@@ -1,0 +1,39 @@
+# AccurateJob · 给 coding agent 的说明
+
+个人求职 Agent：抓职位（JobSpy + ATS 直连）→ 过滤 → 打分 → 按职位排简历 bullet → 在本人原话上最小改写开放题和求职信 → 自检 → 早上的待审队列。提交永远由人完成。
+
+## 先读这些
+
+| 想知道 | 读 |
+|---|---|
+| 最近一次例子运行的结果（5 个虚构职位，演示人物） | `reports/examples/REPORT.md`，机器可读 `reports/examples/report.json` |
+| 模型 × min_retention 对比实验 | `reports/experiments/REPORT.md`，机器可读 `reports/experiments/results.json` |
+| 项目全貌、命令、设计取舍 | `README.md` |
+| 配置 | `config/settings.yaml`（演示用 `samples/demo_settings.yaml`） |
+| 界面怎么启动、每页做什么 | `README.md` 的 “Quick start”；`accuratejob ui [--demo]` |
+| 投递分档（精投 / 快投），逻辑和验收测试 | 实现 `src/accuratejob/routing.py`，测试 `tests/test_routing.py` |
+| 求职信逐句溯源、公司自建 Greenhouse 页 | `src/accuratejob/tailoring/letters.py`，验收测试 `tests/test_letters.py` |
+| 从一篇样本学写作习惯、按习惯扩写 | `src/accuratejob/tailoring/voice.py`，验收测试 `tests/test_voice_habits.py` |
+| 从本人公开 GitHub README 补充项目 | `src/accuratejob/github_import.py`，测试 `tests/test_github_import.py` |
+
+## 代码地图（src/accuratejob/）
+
+- `pipeline.py` 编排；`cli.py` 命令入口；`routing.py` 投递分档（精投 / 快投、求职信栏、提交渠道、选哪份简历；从不自动提交）
+- 发现：`discovery.py`（JobSpy + 汇总）、`throttle.py`（LinkedIn/Indeed 节流、退避、熔断冷却）、`ats.py`（10 种 ATS 连接器 + 自动发现 board + 单个职位链接导入 `fetch_job_url`：JSON-LD → microdata）、`bronze.py`（不可变原始批次）、`identity.py` + `db.py`（跨站去重）
+- 匹配：`filters.py`（硬条件）、`matching.py`（技能 + 向量 + LLM → 1–5 分；技能表用 `skill_groups` = skills + 项目 `tech`）、`calibration.py`（用面试/拒绝结果校准）
+- 定制：`resume.py`（bullet 排序与取舍：每段条数上限、同一件事只留一条，其余列为备选；不改字）、`tailoring/`（检索、风格、改写、预判问题）、`checks/`（事实、保留率、风格、套话）
+- 模型：`model_profiles.py`（offline / local / hybrid / cloud 配置档）、`llm.py`（任务 → 模型层路由）、`embeddings.py`
+- 评估：`evaluation.py`、`experiments.py`（profile × min_retention 网格）
+- GitHub 项目：`github_import.py`（公开 README → 规则拆候选句 → 本人勾选 → `merge_into_profile`；只读 api.github.com，存 `data/github/`）
+- 简历解析：`resume_parse.py`（抽文本 → 规则 / 本地模型拆结构 → `verify` 逐字回原文核对 → `merge_into_profile`，`union=True` 合并多份简历）；解析记录在 `data/resume/.parsed/`，界面“简历库”和 `accuratejob resume import` 读它
+- 界面：`ui/server.py`（标准库 HTTP、令牌、Host 校验）、`ui/api.py`（`App`：所有页面的数据和写操作）、`ui/tasks.py`（后台任务；停止靠 `cancel.py`：长循环里调 `cancel.check()`，等待用 `cancel.sleep()`）、`ui/static/`（原生 JS 单页，无构建步骤）；macOS 应用 `scripts/build_app.py`（生成 `dist/AccurateJob.app`，`--install` 装到 ~/Applications；独立窗口走 `accuratejob ui --native`）
+
+## 约定
+
+- 测试全部离线：`.venv/bin/python -m pytest -q`。网络和模型都用假实现注入；不要在测试里联网。
+- `data/*.yaml`、`.env`、`output/` 是个人数据或运行产物，不要读进提示词以外的地方，不要提交。
+- 演示人物 Alex Demo（`samples/demo_data`）是虚构的，生成的材料不能当作真实申请。
+- 事实只来自 `data/profile.yaml`、`story_bank.yaml`、`answer_bank.yaml`；任何改动都不能让模型新增经历、技能或数字。
+- 定时任务（launchd）默认**关闭**；需要时 `python scripts/schedule.py install`。
+- 界面里的写操作都要经过 `App._guard_write`（演示工作区只读）和 `App._backup_and_write`（先备份再原子替换）；新增读文件的接口必须用 `App._inside` 限定目录。前端渲染外部文本只用 `textContent` / `h()`，不要拼 innerHTML（`md()` 已先转义）。新增界面中文文案时，在 `ui/static/i18n.js` 补一条英文（`tests/test_i18n.py` 会查漏）。
+- 测试界面后端用 `App(tmp_root, probe_ollama=False)`，见 `tests/test_ui.py`。

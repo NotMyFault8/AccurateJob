@@ -1,0 +1,796 @@
+"""公司招聘页直连：各 ATS 的公开职位接口 → 与 JobSpy 相同形状的行 → Bronze。
+
+支持的 ATS（board = 公司在该 ATS 上的标识）：
+  greenhouse       boards-api.greenhouse.io/v1/boards/{board}/jobs?content=true
+  lever            api.lever.co/v0/postings/{board}?mode=json      （region: eu → api.eu.lever.co）
+  ashby            api.ashbyhq.com/posting-api/job-board/{board}
+  smartrecruiters  api.smartrecruiters.com/v1/companies/{board}/postings（+ 逐条详情）
+  workable         apply.workable.com/api/v1/widget/accounts/{board}?details=true
+  recruitee        {board}.recruitee.com/api/offers/
+  workday          POST {tenant}.wdN.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs（+ 逐条详情）
+  bamboohr         {board}.bamboohr.com/careers/list（+ 逐条详情）
+  personio         {board}.jobs.personio.de/xml
+  jsonld           任意招聘页 / 职位页里的 schema.org JobPosting（iCIMS、Taleo、SuccessFactors、
+                   Jobvite、Teamtailor、自建官网等没有公开 JSON 接口的系统都走这里）
+
+两种来源：
+  1. settings.yaml 的 ats.boards 手动列出的公司
+  2. 自动发现：JobSpy 结果里的申请链接指向某个 ATS 时，记住这家公司的 board
+     （output/state/ats_boards.json），之后每晚直接读它的全部职位
+
+先按标题/地点关键词过滤，再抓详情，尽量少发请求；同一主机请求之间有最小间隔。
+"""
+
+from __future__ import annotations
+
+import html
+import json
+import logging
+import re
+import time
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable, Iterable
+from urllib.parse import urljoin, urlsplit
+
+from . import cancel
+
+log = logging.getLogger(__name__)
+
+USER_AGENT = "accuratejob/0.2 (personal job search)"
+SUPPORTED = ("greenhouse", "lever", "ashby", "smartrecruiters", "workable", "recruitee", "workday",
+             "bamboohr", "personio", "jsonld")
+
+
+# ---------------------------------------------------------------- HTTP（可注入，测试用假实现）
+def ssl_context():
+    """macOS 上的 python.org Python 常常缺少中间证书（例：careers.deloitte.ca 报 CERTIFICATE_VERIFY_FAILED）：
+    有 certifi 就用它的根证书包，仍然完整校验证书，不关闭验证。"""
+    import ssl
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        return ssl.create_default_context()
+
+
+class Http:
+    def __init__(self, min_interval_s: float = 1.0, timeout: float = 20.0, retries: int = 2, backoff_s: float = 20.0,
+                 sleep: Callable[[float], None] = cancel.sleep, clock: Callable[[], float] = time.monotonic):
+        self.min_interval_s, self.timeout = min_interval_s, timeout
+        self.retries, self.backoff_s = retries, backoff_s
+        self.sleep, self.clock = sleep, clock
+        self.last: dict[str, float] = {}
+        self.requests = 0
+
+    def _pace(self, url: str) -> None:
+        host = urlsplit(url).hostname or ""
+        if host in self.last:
+            wait = self.min_interval_s - (self.clock() - self.last[host])
+            if wait > 0:
+                self.sleep(wait)
+        self.last[host] = self.clock()
+
+    def request(self, url: str, *, body: dict | None = None, accept: str = "application/json",
+                retries: int | None = None) -> str:
+        import urllib.request
+        cancel.check()                       # 每次请求前看一眼：界面要求停止就不再发请求
+        self._pace(url)
+        data = json.dumps(body).encode() if body is not None else None
+        headers = {"User-Agent": USER_AGENT, "Accept": accept}
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+        req = urllib.request.Request(url, data=data, headers=headers, method="POST" if data is not None else "GET")
+        import urllib.error
+        retries = self.retries if retries is None else retries
+        for attempt in range(retries + 1):
+            self.requests += 1
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout, context=ssl_context()) as resp:
+                    return resp.read(30_000_000).decode(resp.headers.get_content_charset() or "utf-8", "replace")
+            except urllib.error.HTTPError as exc:
+                if exc.code not in (429, 503) or attempt == retries:
+                    raise
+                retry_after = exc.headers.get("Retry-After", "") if exc.headers else ""
+                wait = float(retry_after) if retry_after.isdigit() else self.backoff_s * (2 ** attempt)
+                log.warning("%s 返回 %s，%.0f 秒后重试", urlsplit(url).hostname, exc.code, wait)
+                self.sleep(min(wait, 300))
+        raise RuntimeError("unreachable")
+
+    def json(self, url: str, body: dict | None = None, *, retries=None) -> Any:
+        return json.loads(self.request(url, body=body, retries=retries))
+
+    def text(self, url: str, *, retries=None) -> str:
+        return self.request(url, retries=retries, accept="text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+
+
+# ---------------------------------------------------------------- 文本工具
+def html_to_text(value: Any) -> str:
+    """ATS 返回的 HTML 描述 → 保留段落和列表的纯文本（Greenhouse 的内容还被转义过一次）。"""
+    s = str(value or "")
+    if "&lt;" in s and "<" not in s:
+        s = html.unescape(s)
+    s = re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", s)
+    s = re.sub(r"(?i)<li[^>]*>", "\n- ", s)
+    s = re.sub(r"(?i)<br\s*/?>|</(p|div|li|ul|ol|h[1-6]|tr|section)>", "\n", s)
+    s = re.sub(r"(?i)<h[1-6][^>]*>", "\n\n", s)
+    s = html.unescape(re.sub(r"<[^>]+>", "", s)).replace(" ", " ")
+    s = "\n".join(re.sub(r"[ \t]+", " ", line).strip() for line in s.splitlines())
+    return re.sub(r"\n{3,}", "\n\n", s).strip()
+
+
+def _join(*parts: Any) -> str:
+    return ", ".join(dict.fromkeys(str(p).strip() for p in parts if p and str(p).strip()))
+
+
+def _iso_ms(ms: Any) -> str:
+    try:
+        return time.strftime("%Y-%m-%d", time.gmtime(int(ms) / 1000))
+    except (TypeError, ValueError):
+        return ""
+
+
+def _date(s: Any) -> str:
+    return str(s or "")[:10]
+
+
+REMOTE_RE = re.compile(r"\bremote\b|\bwork from home\b|\btelecommut", re.I)
+
+
+def row(*, site: str, board: str, company: str, title: str, location: str, url: str, apply_url: str = "",
+        description: str, date_posted: str = "", is_remote: bool | None = None, job_type: str = "",
+        ats_job_id: str = "", **extra: Any) -> dict[str, Any]:
+    """与 JobSpy DataFrame 行同形状，Bronze 原样保存。"""
+    if is_remote is None:
+        is_remote = bool(REMOTE_RE.search(location or ""))
+    return {"site": site, "ats": site, "ats_board": board, "ats_job_id": str(ats_job_id),
+            "title": (title or "").strip(), "company": (company or "").strip(), "location": location or "",
+            "job_url": url, "job_url_direct": apply_url or url, "description": description,
+            "date_posted": date_posted, "is_remote": is_remote, "job_type": job_type or None, **extra}
+
+
+# ---------------------------------------------------------------- board 规格
+@dataclass
+class Board:
+    ats: str
+    board: str = ""
+    company: str = ""
+    region: str = ""              # lever: eu
+    url: str = ""                 # workday 招聘页 URL / jsonld 列表页
+    urls: list[str] = field(default_factory=list)   # jsonld：直接给职位页
+    link_pattern: str = ""        # jsonld：列表页里职位链接的正则
+    source: str = "config"        # config | auto
+
+    @property
+    def key(self) -> str:
+        return f"{self.ats}:{(self.board or self.url).lower()}"
+
+    @classmethod
+    def from_cfg(cls, c: dict[str, Any]) -> "Board":
+        if c.get("ats") not in SUPPORTED:
+            raise ValueError(f"Unsupported ATS {c.get('ats')!r}; choose one of {SUPPORTED}")
+        b = cls(**{k: c[k] for k in ("ats", "board", "company", "region", "url", "urls", "link_pattern", "source") if k in c})
+        if b.ats == "workday" and not b.url:
+            raise ValueError("workday board needs url: https://<tenant>.wdN.myworkdayjobs.com/<site>")
+        if b.ats == "jsonld" and not (b.url or b.urls):
+            raise ValueError("jsonld board needs url (listing page) or urls (job pages)")
+        if b.ats not in ("workday", "jsonld") and not b.board:
+            raise ValueError(f"{b.ats} board needs board: <company identifier>")
+        return b
+
+
+BOARD_PATTERNS: list[tuple[str, re.Pattern]] = [
+    ("greenhouse", re.compile(r"^https?://(?:boards|job-boards)(?:\.eu)?\.greenhouse\.io/(?:embed/job_board\?for=)?([\w-]+)", re.I)),
+    ("greenhouse", re.compile(r"^https?://boards-api\.greenhouse\.io/v1/boards/([\w-]+)", re.I)),
+    ("lever", re.compile(r"^https?://jobs\.(eu\.)?lever\.co/([\w.%-]+)", re.I)),
+    ("ashby", re.compile(r"^https?://jobs\.ashbyhq\.com/([\w.%-]+)", re.I)),
+    ("smartrecruiters", re.compile(r"^https?://(?:jobs|careers)\.smartrecruiters\.com/([\w-]+)", re.I)),
+    ("workable", re.compile(r"^https?://apply\.workable\.com/([\w-]+)", re.I)),
+    ("recruitee", re.compile(r"^https?://([\w-]+)\.recruitee\.com", re.I)),
+    ("bamboohr", re.compile(r"^https?://([\w-]+)\.bamboohr\.com/(?:careers|jobs)", re.I)),
+    ("personio", re.compile(r"^https?://([\w-]+)\.jobs\.personio\.(?:de|com)", re.I)),
+    ("workday", re.compile(r"^(https?://[\w-]+\.wd\d+\.myworkdayjobs\.com/(?:[a-z]{2}-[A-Z]{2}/)?[\w-]+)", re.I)),
+]
+IGNORED_BOARDS = {"embed", "api", "v1", "jobs", "careers", "job_app"}
+
+
+def board_from_url(url: str, company: str = "") -> Board | None:
+    """申请链接 → 这家公司在 ATS 上的 board（自动发现用）。"""
+    for ats, pat in BOARD_PATTERNS:
+        m = pat.search(url or "")
+        if not m:
+            continue
+        if ats == "workday":
+            return Board("workday", url=m.group(1), company=company, source="auto")
+        if ats == "lever":
+            return Board("lever", board=m.group(2), region="eu" if m.group(1) else "", company=company, source="auto")
+        name = m.group(1)
+        if name.lower() in IGNORED_BOARDS:
+            return None
+        return Board(ats, board=name, company=company, source="auto")
+    return None
+
+
+# ---------------------------------------------------------------- 各 ATS 连接器
+class Fetcher:
+    def __init__(self, http: Http, *, title_ok: Callable[[str], bool], max_jobs: int = 50,
+                 search_terms: list[str] | None = None, max_pages: int = 3):
+        self.http, self.title_ok, self.max_jobs = http, title_ok, max_jobs
+        self.search_terms, self.max_pages = list(search_terms or []), max_pages
+
+    def fetch(self, b: Board) -> list[dict[str, Any]]:
+        return getattr(self, b.ats)(b)
+
+    def _take(self, items: Iterable[Any], title: Callable[[Any], str]) -> list[Any]:
+        out = [x for x in items if self.title_ok(title(x) or "")]
+        return out[: self.max_jobs]
+
+    # Greenhouse ---------------------------------------------------------------------------
+    def greenhouse(self, b: Board) -> list[dict]:
+        data = self.http.json(f"https://boards-api.greenhouse.io/v1/boards/{b.board}/jobs?content=true")
+        out = []
+        for j in self._take(data.get("jobs", []), lambda j: j.get("title")):
+            loc = (j.get("location") or {}).get("name", "")
+            offices = ", ".join(o.get("name", "") for o in j.get("offices") or [] if o.get("name"))
+            out.append(row(site="greenhouse", board=b.board, company=j.get("company_name") or b.company or b.board,
+                           title=j.get("title", ""), location=loc or offices, url=j.get("absolute_url", ""),
+                           description=html_to_text(j.get("content")), date_posted=_date(j.get("first_published") or j.get("updated_at")),
+                           ats_job_id=j.get("id", ""), requisition_id=j.get("requisition_id") or ""))
+        return out
+
+    # Lever --------------------------------------------------------------------------------
+    def lever(self, b: Board) -> list[dict]:
+        host = "api.eu.lever.co" if b.region == "eu" else "api.lever.co"
+        data = self.http.json(f"https://{host}/v0/postings/{b.board}?mode=json")
+        out = []
+        for j in self._take(data if isinstance(data, list) else [], lambda j: j.get("text")):
+            cats = j.get("categories") or {}
+            parts = [j.get("descriptionPlain") or html_to_text(j.get("description"))]
+            for lst in j.get("lists") or []:
+                parts.append(f"{lst.get('text', '')}\n{html_to_text(lst.get('content'))}")
+            parts.append(j.get("additionalPlain") or html_to_text(j.get("additional")))
+            loc = cats.get("location") or ", ".join(cats.get("allLocations") or [])
+            out.append(row(site="lever", board=b.board, company=b.company or b.board, title=j.get("text", ""),
+                           location=loc, url=j.get("hostedUrl", ""), apply_url=j.get("applyUrl", ""),
+                           description="\n\n".join(p for p in parts if p).strip(), date_posted=_iso_ms(j.get("createdAt")),
+                           is_remote=(j.get("workplaceType") == "remote") or None, job_type=cats.get("commitment", ""),
+                           ats_job_id=j.get("id", "")))
+        return out
+
+    # Ashby --------------------------------------------------------------------------------
+    def ashby(self, b: Board) -> list[dict]:
+        data = self.http.json(f"https://api.ashbyhq.com/posting-api/job-board/{b.board}?includeCompensation=true")
+        out = []
+        jobs = [j for j in data.get("jobs", []) if j.get("isListed", True)]
+        for j in self._take(jobs, lambda j: j.get("title")):
+            sec = [a.get("location", "") for a in j.get("secondaryLocations") or [] if isinstance(a, dict)]
+            out.append(row(site="ashby", board=b.board, company=b.company or b.board, title=j.get("title", ""),
+                           location=_join(j.get("location"), *sec), url=j.get("jobUrl", ""), apply_url=j.get("applyUrl", ""),
+                           description=j.get("descriptionPlain") or html_to_text(j.get("descriptionHtml")),
+                           date_posted=_date(j.get("publishedAt")),
+                           is_remote=bool(j.get("isRemote")) or j.get("workplaceType") == "Remote" or None,
+                           job_type=j.get("employmentType", ""), ats_job_id=j.get("id", "")))
+        return out
+
+    # SmartRecruiters ----------------------------------------------------------------------
+    def smartrecruiters(self, b: Board) -> list[dict]:
+        base = f"https://api.smartrecruiters.com/v1/companies/{b.board}/postings"
+        data = self.http.json(f"{base}?limit=100")
+        out = []
+        for j in self._take(data.get("content", []), lambda j: j.get("name")):
+            d = self.http.json(f"{base}/{j['id']}")
+            secs = ((d.get("jobAd") or {}).get("sections") or {})
+            desc = "\n\n".join(f"{s.get('title', '')}\n{html_to_text(s.get('text'))}".strip()
+                               for k in ("companyDescription", "jobDescription", "qualifications", "additionalInformation")
+                               if (s := secs.get(k)) and s.get("text"))
+            loc = j.get("location") or {}
+            out.append(row(site="smartrecruiters", board=b.board, company=(j.get("company") or {}).get("name") or b.company or b.board,
+                           title=j.get("name", ""), location=_join(loc.get("city"), loc.get("region"), loc.get("country", "").upper()),
+                           url=d.get("postingUrl") or f"https://jobs.smartrecruiters.com/{b.board}/{j['id']}",
+                           apply_url=d.get("applyUrl", ""), description=desc, date_posted=_date(j.get("releasedDate")),
+                           is_remote=bool(loc.get("remote")) or None,
+                           job_type=(j.get("typeOfEmployment") or {}).get("label", ""), ats_job_id=j.get("id", ""),
+                           requisition_id=j.get("refNumber") or ""))
+        return out
+
+    # Workable -----------------------------------------------------------------------------
+    def workable(self, b: Board) -> list[dict]:
+        data = self.http.json(f"https://apply.workable.com/api/v1/widget/accounts/{b.board}?details=true")
+        out = []
+        for j in self._take(data.get("jobs", []), lambda j: j.get("title")):
+            out.append(row(site="workable", board=b.board, company=data.get("name") or b.company or b.board,
+                           title=j.get("title", ""), location=_join(j.get("city"), j.get("state"), j.get("country")),
+                           url=j.get("url") or f"https://apply.workable.com/{b.board}/j/{j.get('shortcode')}/",
+                           apply_url=j.get("application_url", ""), description=html_to_text(j.get("description")),
+                           date_posted=_date(j.get("published_on") or j.get("created_at")),
+                           is_remote=bool(j.get("telecommuting")) or None, job_type=j.get("employment_type", ""),
+                           ats_job_id=j.get("shortcode", "")))
+        return out
+
+    # Recruitee ----------------------------------------------------------------------------
+    def recruitee(self, b: Board) -> list[dict]:
+        data = self.http.json(f"https://{b.board}.recruitee.com/api/offers/")
+        out = []
+        for j in self._take(data.get("offers", []), lambda j: j.get("title")):
+            desc = "\n\n".join(html_to_text(j.get(k)) for k in ("description", "requirements") if j.get(k))
+            out.append(row(site="recruitee", board=b.board, company=j.get("company_name") or b.company or b.board,
+                           title=j.get("title", ""), location=j.get("location") or _join(j.get("city"), j.get("country")),
+                           url=j.get("careers_url", ""), apply_url=j.get("careers_apply_url", ""), description=desc,
+                           date_posted=_date(j.get("published_at")), is_remote=bool(j.get("remote")) or None,
+                           job_type=j.get("employment_type_code", ""), ats_job_id=j.get("id", "")))
+        return out
+
+    # Workday ------------------------------------------------------------------------------
+    def workday(self, b: Board) -> list[dict]:
+        u = urlsplit(b.url)
+        tenant = u.hostname.split(".")[0]
+        site = [p for p in u.path.split("/") if p and not re.fullmatch(r"[a-z]{2}-[A-Z]{2}", p)][0]
+        api = f"{u.scheme}://{u.hostname}/wday/cxs/{tenant}/{site}"
+        # 大公司 Workday 上常有上千个职位：按关键词搜索、每个关键词最多 max_pages 页，避免触发 429
+        postings, seen = [], set()
+        for term in (self.search_terms or [""])[:6]:
+            offset = 0
+            for _ in range(self.max_pages):
+                page = self.http.json(f"{api}/jobs", body={"appliedFacets": {}, "limit": 20, "offset": offset, "searchText": term})
+                items = page.get("jobPostings") or []
+                for it in items:
+                    if it.get("externalPath") and it["externalPath"] not in seen:
+                        seen.add(it["externalPath"])
+                        postings.append(it)
+                offset += 20
+                if not items or offset >= int(page.get("total") or 0):
+                    break
+        out = []
+        for j in self._take(postings, lambda j: j.get("title")):
+            d = self.http.json(f"{api}{j['externalPath']}")
+            info = d.get("jobPostingInfo") or {}
+            out.append(row(site="workday", board=f"{tenant}/{site}",
+                           company=b.company or re.sub(r"^\d+\s+", "", (d.get("hiringOrganization") or {}).get("name") or "") or tenant,
+                           title=info.get("title") or j.get("title", ""),
+                           location=_join(info.get("location"), *(info.get("additionalLocations") or [])) or j.get("locationsText", ""),
+                           url=info.get("externalUrl") or f"{u.scheme}://{u.hostname}/{site}{j['externalPath']}",
+                           description=html_to_text(info.get("jobDescription")), date_posted=_date(info.get("startDate")),
+                           is_remote=(str(info.get("remoteType", "")).lower() == "fully remote") or None,
+                           job_type=info.get("timeType", ""), ats_job_id=info.get("jobReqId") or j["externalPath"],
+                           requisition_id=info.get("jobReqId") or ""))
+        return out
+
+    # BambooHR -----------------------------------------------------------------------------
+    def bamboohr(self, b: Board) -> list[dict]:
+        base = f"https://{b.board}.bamboohr.com/careers"
+        data = self.http.json(f"{base}/list")
+        out = []
+        for j in self._take(data.get("result", []), lambda j: j.get("jobOpeningName")):
+            d = (self.http.json(f"{base}/{j['id']}/detail").get("result") or {}).get("jobOpening") or {}
+            loc = j.get("location") or {}
+            out.append(row(site="bamboohr", board=b.board, company=b.company or b.board, title=j.get("jobOpeningName", ""),
+                           location=_join(loc.get("city"), loc.get("state"), loc.get("addressCountry")),
+                           url=d.get("jobOpeningShareUrl") or f"{base}/{j['id']}", description=html_to_text(d.get("description")),
+                           date_posted=_date(d.get("datePosted")), is_remote=bool(j.get("isRemote")) or None,
+                           job_type=j.get("employmentStatusLabel", ""), ats_job_id=j.get("id", "")))
+        return out
+
+    # Personio -----------------------------------------------------------------------------
+    def personio(self, b: Board) -> list[dict]:
+        root = ET.fromstring(self.http.text(f"https://{b.board}.jobs.personio.de/xml"))
+        positions = root.findall(".//position")
+        out = []
+        for p in self._take(positions, lambda p: p.findtext("name")):
+            desc = "\n\n".join(f"{d.findtext('name', '')}\n{html_to_text(d.findtext('value'))}"
+                               for d in p.findall(".//jobDescription"))
+            pid = p.findtext("id", "")
+            if not desc.strip():          # 部分公司的 XML 不带描述：回退读职位页的 JSON-LD
+                try:
+                    page = self.http.text(f"https://{b.board}.jobs.personio.de/job/{pid}")
+                    ld = jobposting_ld(page)
+                    desc = html_to_text(ld[0].get("description")) if ld else html_section(page, "jobDescriptionItem")
+                except Exception as exc:
+                    log.warning("personio detail failed %s: %s", pid, exc)
+            out.append(row(site="personio", board=b.board, company=p.findtext("subcompany") or b.company or b.board,
+                           title=p.findtext("name", ""), location=_join(p.findtext("office"), *[o.text for o in p.findall(".//additionalOffices/office")]),
+                           url=f"https://{b.board}.jobs.personio.de/job/{pid}", description=desc,
+                           date_posted=_date(p.findtext("createdAt")), job_type=p.findtext("employmentType", ""), ats_job_id=pid))
+        return out
+
+    # 通用 JSON-LD（iCIMS / Taleo / SuccessFactors / Jobvite / 官网 …）------------------------
+    def jsonld(self, b: Board) -> list[dict]:
+        urls = list(b.urls)
+        if b.url:
+            page = self.http.text(b.url)
+            found = jobposting_ld(page)
+            if found and not b.link_pattern:            # 列表页本身就是一个职位页
+                urls.insert(0, b.url)
+            pat = re.compile(b.link_pattern or r"/(?:job|jobs|careers?|position|opening)s?/[^\"'#?<>\s]+", re.I)
+            for href in re.findall(r"href=[\"']([^\"'#]+)[\"']", page):
+                full = urljoin(b.url, html.unescape(href))
+                if pat.search(full) and full not in urls and full != b.url:
+                    urls.append(full)
+        out = []
+        for url in urls[: self.max_jobs * 3]:
+            if len(out) >= self.max_jobs:
+                break
+            try:
+                posts = jobposting_ld(self.http.text(url))
+            except Exception as exc:
+                log.warning("jsonld fetch failed %s: %s", url, exc)
+                continue
+            for jp in posts[:1]:
+                if not self.title_ok(jp.get("title", "")):
+                    continue
+                out.append(_row_from_ld(jp, b, url))
+        return out
+
+
+def _ld_location(jp: dict) -> tuple[str, bool]:
+    locs = jp.get("jobLocation") or []
+    locs = locs if isinstance(locs, list) else [locs]
+    names = []
+    for l in locs:
+        if isinstance(l, str):
+            names.append(l)
+            continue
+        a = (l or {}).get("address") or {} if isinstance(l, dict) else {}
+        if isinstance(a, str):
+            names.append(a)
+        else:
+            names.append(_join(a.get("addressLocality"), a.get("addressRegion"), a.get("addressCountry")
+                               if isinstance(a.get("addressCountry"), str) else (a.get("addressCountry") or {}).get("name")))
+    remote = str(jp.get("jobLocationType", "")).upper() == "TELECOMMUTE"
+    return "; ".join(n for n in names if n), remote
+
+
+def _row_from_ld(jp: dict, b: Board, url: str) -> dict:
+    org = jp.get("hiringOrganization") or {}
+    loc, remote = _ld_location(jp)
+    ident = jp.get("identifier") or {}
+    et = jp.get("employmentType")
+    return row(site="jsonld", board=urlsplit(url).hostname or "", company=(org.get("name") if isinstance(org, dict) else org) or b.company,
+               title=jp.get("title", ""), location=loc, url=jp.get("url") or url, description=html_to_text(jp.get("description")),
+               date_posted=_date(jp.get("datePosted")), is_remote=remote or None,
+               job_type=", ".join(et) if isinstance(et, list) else (et or ""),
+               ats_job_id=(ident.get("value") if isinstance(ident, dict) else ident) or "")
+
+
+def html_section(page: str, class_substr: str) -> str:
+    """没有 JSON-LD 时：取 class 含 class_substr 的区块文本（需要 bs4，JobSpy 已依赖）。"""
+    try:
+        from bs4 import BeautifulSoup
+    except ImportError:
+        return ""
+    soup = BeautifulSoup(page or "", "html.parser")
+    blocks = soup.select(f'[class*="{class_substr}"]')
+    top = [b for b in blocks if not any(p in blocks for p in b.parents)]
+    return "\n\n".join(html_to_text(str(b)) for b in top).strip()
+
+
+def jobposting_ld(page: str) -> list[dict]:
+    out = []
+    for block in re.findall(r"(?is)<script[^>]+application/ld\+json[^>]*>(.*?)</script>", page or ""):
+        try:
+            data = json.loads(html.unescape(block.strip()) if block.strip().startswith("&") else block.strip())
+        except ValueError:
+            continue
+        stack = [data]
+        while stack:
+            x = stack.pop()
+            if isinstance(x, list):
+                stack.extend(x)
+            elif isinstance(x, dict):
+                t = x.get("@type")
+                if t == "JobPosting" or (isinstance(t, list) and "JobPosting" in t):
+                    out.append(x)
+                stack.extend(v for k, v in x.items() if k == "@graph")
+    return out
+
+
+# ---------------------------------------------------------------- 配置 & 自动发现
+def title_matcher(keywords: list[str], exclude: list[str]) -> Callable[[str], bool]:
+    from .filters import title_has
+    inc = [k.casefold() for k in keywords if k]
+    exc = [k.casefold() for k in exclude if k]
+
+    def ok(title: str) -> bool:
+        t = f" {title.casefold()} "
+        if any(title_has(t, e) for e in exc):
+            return False
+        return not inc or any(k in t for k in inc)
+    return ok
+
+
+def location_ok(r: dict, locations_any: list[str]) -> bool:
+    if not locations_any:
+        return True
+    loc = (r.get("location") or "").casefold()
+    if r.get("is_remote") and "remote" in [l.casefold() for l in locations_any]:
+        return True
+    return any(l.casefold() in loc for l in locations_any)
+
+
+class BoardRegistry:
+    """settings 里的 boards + 自动发现的 boards（持久化在 output/state/ats_boards.json）。"""
+
+    def __init__(self, configured: list[dict[str, Any]], state_path: Path, auto_discover: bool = True,
+                 max_auto: int = 60):
+        self.boards = {b.key: b for b in (Board.from_cfg(c) for c in configured or [])}
+        self.state_path, self.auto, self.max_auto = state_path, auto_discover, max_auto
+        self.added: list[str] = []
+        if auto_discover:
+            for c in self._load():
+                try:
+                    b = Board.from_cfg({**c, "source": "auto"})
+                except ValueError:
+                    continue
+                self.boards.setdefault(b.key, b)
+
+    def _load(self) -> list[dict]:
+        try:
+            return json.loads(self.state_path.read_text(encoding="utf-8")).get("boards", [])
+        except (OSError, ValueError):
+            return []
+
+    def learn_from_rows(self, rows: Iterable[dict]) -> None:
+        if not self.auto:
+            return
+        for r in rows:
+            for u in (r.get("job_url_direct"), r.get("job_url")):
+                b = board_from_url(str(u or ""), str(r.get("company") or ""))
+                if b and b.key not in self.boards and sum(x.source == "auto" for x in self.boards.values()) < self.max_auto:
+                    self.boards[b.key] = b
+                    self.added.append(b.key)
+
+    def save(self) -> None:
+        if not self.auto:
+            return
+        autos = [{k: v for k, v in vars(b).items() if v and k != "source"} for b in self.boards.values() if b.source == "auto"]
+        self.state_path.parent.mkdir(parents=True, exist_ok=True)
+        self.state_path.write_text(json.dumps({"boards": autos}, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def crawl(registry: BoardRegistry, fetcher: Fetcher, locations_any: list[str],
+          capture: Callable[..., None]) -> dict[str, int]:
+    """逐个 board 抓取，按地点过滤后交给 capture（BronzeRun.capture）。"""
+    counts = {}
+    for b in registry.boards.values():
+        params = {"ats": b.ats, "board": b.board or b.url, "company": b.company, "source": b.source}
+        try:
+            rows = [r for r in fetcher.fetch(b) if location_ok(r, locations_any)]
+            capture(b.ats, params, rows, status="ok" if rows else "empty")
+            counts[b.key] = len(rows)
+        except Exception as exc:
+            log.warning("ATS %s failed: %s", b.key, exc)
+            capture(b.ats, params, [], status="error", errors={"exception": str(exc)})
+            counts[b.key] = -1
+    return counts
+
+
+# ---------------------------------------------------------------- 单个职位链接导入
+_WORKDAY_HOST = re.compile(r"\.wd\d+\.myworkdayjobs\.com$", re.I)
+
+
+def clean_job_url(url: str) -> str:
+    """去掉跟踪参数（source=LinkedIn、gh_src、src=JB-…），Workday 的 /apply 页换成职位页。"""
+    from urllib.parse import parse_qsl, urlencode, urlunsplit
+    from .identity import TRACKING
+    u = urlsplit(url.strip())
+    if u.scheme not in ("http", "https") or not u.hostname:
+        raise ValueError(f"不是有效的网址：{url}")
+    path = u.path
+    if _WORKDAY_HOST.search(u.hostname):
+        path = re.sub(r"/apply(?:/[^/]*)?/?$", "", path)
+    query = [(k, v) for k, v in parse_qsl(u.query, keep_blank_values=True) if not TRACKING.match(k) and k != "dept"]
+    return urlunsplit((u.scheme, u.netloc, path, urlencode(query), ""))
+
+
+def detect_ats(url: str, page: str = "") -> str:
+    host = (urlsplit(url).hostname or "").lower()
+    if _WORKDAY_HOST.search(host):
+        return "workday"
+    if "greenhouse.io" in host or "gh_jid=" in url or "gh_jid" in page or "greenhouse.io/" in page:
+        return "greenhouse"
+    if "lever.co" in host:
+        return "lever"
+    if "ashbyhq.com" in host:
+        return "ashby"
+    if "successfactors" in page or "jobs2web" in page:
+        return "successfactors"
+    return "jsonld"
+
+
+def microdata_posting(page: str) -> dict[str, Any] | None:
+    """没有 JSON-LD、但用 schema.org microdata 标注的职位页（SAP SuccessFactors 招聘站，如 Deloitte）。"""
+    try:
+        from bs4 import BeautifulSoup
+    except ImportError:
+        return None
+    soup = BeautifulSoup(page or "", "html.parser")
+    title = soup.find(attrs={"itemprop": "title"})
+    descs = [d for d in soup.find_all(attrs={"itemprop": "description"})
+             if not any(p.get("itemprop") == "description" for p in d.parents if hasattr(p, "get"))]
+    if not title or not descs:
+        return None
+    desc = "\n\n".join(t for t in (html_to_text(str(d)) for d in descs) if t.strip(" -\n"))
+    def prop(name: str) -> str:
+        el = soup.find(attrs={"itemprop": name})
+        return (el.get("content") or el.get_text(" ", strip=True)) if el else ""
+    loc = prop("jobLocation") or prop("addressLocality")
+    if not loc:
+        m = re.search(r"(?:Primary\s+)?Location\s*:\s*([^\n]+)", desc, re.I)
+        loc = m.group(1).strip() if m else ""
+    company = prop("hiringOrganization")
+    if not company:
+        t = soup.find("title")
+        parts = re.split(r"\s+[|–—-]\s+", t.get_text(strip=True)) if t else []
+        company = parts[-1] if len(parts) > 1 else ""
+    date = prop("datePosted")
+    if not date:
+        m = re.search(r"Posting Start Date:\s*(\d{1,2})/(\d{1,2})/(\d{2,4})", soup.get_text(" "))
+        if m:
+            y = int(m.group(3)) + (2000 if len(m.group(3)) == 2 else 0)
+            date = f"{y:04d}-{int(m.group(1)):02d}-{int(m.group(2)):02d}"
+    ref = re.search(r"(?:Reference code|Req(?:uisition)?\s*(?:ID|#)?)\s*:\s*([\w-]+)", desc, re.I)
+    return {"title": title.get_text(" ", strip=True), "description": desc, "location": loc, "company": company,
+            "date_posted": date, "ats_job_id": ref.group(1) if ref else ""}
+
+
+def _workday_place(url: str) -> str:
+    """Workday 的 JSON-LD 地点常是楼名（'CDA ON Head Office - 15 York'），城市在路径里：/job/Toronto-ON/…"""
+    m = re.search(r"/job/([^/]+)/[^/]+$", urlsplit(url).path)
+    if not m or not re.fullmatch(r"[A-Za-z.]+(?:-[A-Za-z.]+)*-[A-Z]{2}", m.group(1)):
+        return ""
+    *city, prov = m.group(1).split("-")
+    return f"{' '.join(city)}, {prov}"
+
+
+_QUESTION_ARRAY = re.compile(r"""(?<![\w$])(?:["']questions["']|questions)\s*:\s*(?:\$R\[\d+\]\s*=\s*)?(?=\[)""")
+_JS_LITERAL = re.compile(r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\$R\[\d+\]\s*=\s*|!0|!1|[a-zA-Z_$][\w$]*(?=\s*:)|,\s*(?=[}\]])""")
+
+
+def _inline_questions(page):
+    """只转换序列化表单中的键和常量。用 JSON 解码器确定数组边界，不执行 JS。"""
+    def normalize(m):
+        token = m[0]
+        if token.startswith('"'):
+            return token
+        if token.startswith("'"):
+            return '"' + token[1:-1].replace(r"\'", "'").replace('"', r'\"') + '"'
+        if token.startswith(("$R[", ",")):
+            return ""
+        return {"!0": "true", "!1": "false"}.get(token, json.dumps(token))
+
+    for start in _QUESTION_ARRAY.finditer(page):
+        chunk = page[start.end():start.end() + 500_000].partition("</script>")[0]
+        try:
+            questions, _ = json.JSONDecoder().raw_decode(_JS_LITERAL.sub(normalize, chunk))
+        except (ValueError, RecursionError):
+            continue
+        if questions and _valid_questions(questions):
+            return questions
+    return None
+
+
+def _valid_questions(questions):
+    return isinstance(questions, list) and all(
+        isinstance(q, dict) and isinstance(q.get("label"), str) and isinstance(q.get("fields"), list)
+        and all(isinstance(f, dict) and isinstance(f.get("name"), str) for f in q["fields"])
+        for q in questions)
+
+
+def _question_info(questions):
+    slot, required = "none", []
+    standard = {"first_name", "last_name", "name", "preferred_name", "phone", "email", "resume",
+                "resume_text", "location", "country", "linkedin", "linkedin_profile"}
+    for q in questions:
+        fields = {f["name"] for f in q["fields"]}
+        label = q["label"].strip()
+        if fields & {"cover_letter", "cover_letter_text"}:
+            if slot != "required":
+                slot = "required" if q.get("required") else "optional"
+        elif (q.get("required") and label and not fields.intersection(standard)
+              and not re.fullmatch(r"(?:first name|last name|full name|email|phone|resume(?:/cv)?|linkedin.*)[: *]*", label, re.I)):
+            required.append(label)
+    return dict(cover_letter=slot, required_questions=required)
+
+
+def greenhouse_application(url: str, page: str, job_id: str, http: Http) -> dict:
+    """公开表单只读探测。问题和验证信息互相独立，失败时保留未知状态。"""
+    from urllib.parse import parse_qs
+    app = dict(source="greenhouse", cover_letter="unknown", human_check="unknown", required_questions=[])
+    page = html.unescape(page).replace(r"\/", "/")
+    inline = _inline_questions(page)
+    parts = urlsplit(url)
+    if inline:
+        app.update(_question_info(inline))
+        if not (parts.hostname or "").endswith(".greenhouse.io"):
+            app["hosted"] = "company"
+    query = parse_qs(parts.query)
+    token = query.get("for", [""])[0]
+    jid = query.get("gh_jid", query.get("token", [""]))[0]
+    direct = re.search(r"^/([\w-]+)/jobs/(\d+)", parts.path)
+    if direct and (parts.hostname or "").endswith(".greenhouse.io"):
+        token, jid = direct.groups()
+    for match in re.finditer(r"""greenhouse\.io/embed/job_(?:app|board)\?([^"' <>\s]+)""", page):
+        params = parse_qs(match[1])
+        form_id = params.get("token", [""])[0]
+        if jid and form_id and jid != form_id:
+            continue
+        token = token or params.get("for", [""])[0]
+        jid = jid or form_id
+    api = re.search(r"boards-api\.greenhouse\.io/v1/boards/([\w-]+)", page)
+    token = token or (api[1] if api else "")
+    embedded_id = re.search(r"[?&]gh_jid=(\d+)", page)
+    jid = jid or (embedded_id[1] if embedded_id else str(job_id or ""))
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+", token) or not re.fullmatch(r"[0-9]+", jid):
+        if not inline:
+            log.info("Greenhouse 缺少有效 board 或职位编号")
+        return app
+    # 附加探测各请求一次，保留通用节流，不因限流额外重试。
+    options = {"retries": 0} if isinstance(http, Http) else {}
+    try:
+        data = http.json(f"https://boards-api.greenhouse.io/v1/boards/{token}/jobs/{jid}?questions=true", **options)
+        if data.get("include_ai_disclaimer") is True:
+            app["ai_disclaimer"] = True
+        questions = data.get("questions")
+        if _valid_questions(questions):
+            app.update(_question_info(questions))
+    except Exception as exc:
+        log.warning("Greenhouse 问题读取失败：%s", exc)
+    if app.get("hosted") == "company":
+        return app
+    try:
+        form = http.text(f"https://job-boards.greenhouse.io/embed/job_app?for={token}&token={jid}", **options).lower()
+        checks = [name for name in ("reCAPTCHA", "hCaptcha", "Turnstile") if name.lower() in form]
+        if checks:
+            app.update(human_check="captcha", human_check_detail="表单含 " + " / ".join(checks))
+    except Exception as exc:
+        log.warning("Greenhouse 表单读取失败：%s", exc)
+    return app
+
+
+def fetch_job_url(url: str, http: Http) -> dict[str, Any]:
+    """一个职位链接 → 与各连接器相同形状的一行。依次读页面里的 JSON-LD JobPosting、schema.org microdata；
+    都没有就报错（不猜）。Workday 的 cxs 接口对脚本常返回 429，所以读的是职位页本身。"""
+    clean = clean_job_url(url)
+    page = http.text(clean)
+    ats = detect_ats(clean, page)
+    posts = jobposting_ld(page)
+    if posts:
+        r = _row_from_ld(posts[0], Board("jsonld", url=clean, source="url"), clean)
+        r["job_url"] = r["job_url_direct"] = clean if ats == "workday" else (r["job_url"] or clean)
+    else:
+        md = microdata_posting(page)
+        if not md or not md["description"]:
+            raise ValueError(f"页面里没有找到职位数据（JSON-LD / microdata）：{clean}")
+        r = row(site=ats, board=urlsplit(clean).hostname or "", url=clean, **md)
+    r.update(site=ats, ats=ats, imported_from=url)
+    if ats == "greenhouse":
+        r["application"] = greenhouse_application(clean, page, r.get("ats_job_id", ""), http)
+    if ats == "workday":
+        place = _workday_place(clean)
+        if place and place.split(",")[0].casefold() not in r["location"].casefold():
+            r["location"] = f"{place} ({r['location']})" if r["location"] else place
+    if not r["title"] or not r["company"]:
+        raise ValueError(f"职位缺少标题或公司名：{clean}")
+    return r
+
+
+def fetch_job_urls(urls: list[str], http: Http | None = None) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    http = http or Http(min_interval_s=1.5, retries=1)
+    rows, errors = [], []
+    for u in dict.fromkeys(x.strip() for x in urls if x and x.strip()):
+        try:
+            rows.append(fetch_job_url(u, http))
+            log.info("导入 %s · %s（%s，JD %d 字符）", rows[-1]["company"], rows[-1]["title"], rows[-1]["site"], len(rows[-1]["description"]))
+        except Exception as exc:
+            errors.append({"url": u, "error": f"{type(exc).__name__}: {exc}"})
+            log.warning("导入失败 %s：%s", u, exc)
+    return rows, errors
+
+
+def save_import(output_dir: Path, rows: list[dict[str, Any]]) -> Path:
+    """导入的职位存成样例格式（output/imports/jobs_时间.json），流水线用 sample 方式读取。"""
+    from datetime import datetime
+    out = Path(output_dir) / "imports" / f"jobs_{datetime.now().strftime('%Y%m%dT%H%M%S')}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+    return out

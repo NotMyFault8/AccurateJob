@@ -1,0 +1,396 @@
+"""界面后端 + 简历解析：全部离线（不连 Ollama、不联网）。"""
+
+from __future__ import annotations
+
+import io
+import json
+import shutil
+import threading
+import time
+import urllib.error
+import urllib.request
+import zipfile
+from pathlib import Path
+
+import pytest
+import yaml
+
+from accuratejob.config import ROOT
+from accuratejob.resume_parse import (ResumeError, drop_missing, extract_text, merge_into_profile, parse_resume,
+                                   rule_parse, verify)
+from accuratejob.ui.api import ApiError, App
+from accuratejob.ui.server import make_server
+from accuratejob.ui.tasks import TaskManager
+
+RESUME = ROOT / "samples/demo_data/resume/alex_demo_resume.txt"
+
+
+@pytest.fixture
+def root(tmp_path: Path) -> Path:
+    """临时项目根：正式工作区 = 演示数据的副本；演示工作区 = samples/ 下的副本。"""
+    raw = yaml.safe_load((ROOT / "samples/demo_settings.yaml").read_text(encoding="utf-8"))
+    raw["routing"]["focus_min_score"] = 3  # 离线样例也要覆盖回答编辑与学习
+    shutil.copytree(ROOT / "samples/demo_data", tmp_path / "data")
+    shutil.copytree(ROOT / "samples/demo_data", tmp_path / "samples/demo_data")
+    shutil.copy(ROOT / "samples/jobs.json", tmp_path / "samples/jobs.json")
+    (tmp_path / "samples/demo_settings.yaml").write_text(yaml.safe_dump(raw), encoding="utf-8")
+    main = dict(raw, paths={"data_dir": "data", "output_dir": "output", "db_path": "output/jobs.sqlite"})
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config/settings.yaml").write_text(yaml.safe_dump(main), encoding="utf-8")
+    return tmp_path
+
+
+@pytest.fixture
+def app(root: Path):
+    a = App(root, "main", probe_ollama=False)
+    yield a
+    a.tasks.close()
+
+
+# ---------------------------------------------------------------- 简历解析
+def _docx(paragraphs: list[tuple[str, bool]]) -> bytes:
+    body = "".join(
+        f'<w:p>{"<w:pPr><w:numPr><w:ilvl w:val=\"0\"/></w:numPr></w:pPr>" if bullet else ""}<w:r><w:t>{t}</w:t></w:r></w:p>'
+        for t, bullet in paragraphs)
+    xml = ('<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+           f"<w:body>{body}</w:body></w:document>")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("word/document.xml", xml)
+    return buf.getvalue()
+
+
+def _pdf(lines: list[str]) -> bytes:
+    """最小的单页文本 PDF（不依赖任何生成库）。"""
+    esc = [l.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)") for l in lines]
+    ops = "BT /F1 9 Tf 20 770 Td 11 TL " + " ".join(f"({l}) Tj T*" for l in esc) + " ET"
+    objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+            f"<< /Length {len(ops)} >>\nstream\n{ops}\nendstream", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    out, offsets = b"%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj\n{o}\nendobj\n".encode()
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{o:010d} 00000 n \n".encode() for o in offsets)
+    out += f"trailer << /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF".encode()
+    return out
+
+
+def test_rule_parse_demo_resume_is_fully_verbatim():
+    text = extract_text(RESUME.read_bytes(), RESUME.name)
+    res = parse_resume(RESUME.read_bytes(), RESUME.name)
+    assert res["method"] == "rules" and res["summary"]["missing"] == 0
+    d = res["draft"]
+    assert d["basics"]["email"] == "alex.demo@example.com" and d["basics"]["city"] == "Toronto"
+    assert d["experience"][0]["start"] == "2025-05" and d["experience"][0]["end"] == "2025-08"
+    # 跨行的 bullet 被拼回一行，且每条 bullet 都能在原文里逐字找到
+    assert "Walked operations managers through delay trends in a weekly review meeting" in d["experience"][0]["bullets"]
+    assert all(c["status"] == "verbatim" for c in res["checks"])
+    assert "XGBoost" in d["skills"] and len(text) > 200
+
+
+def test_verify_snaps_reworded_bullets_and_flags_invented_ones():
+    text = RESUME.read_text(encoding="utf-8")
+    draft = {"basics": {"first_name": "Alex"}, "education": [{"school": "Demo University", "graduated": "Jun 2026"}],
+             "experience": [{"title": "Data Analyst Intern", "company": "Demo Logistics Co.", "start": "May 2025",
+                             "end": "Aug 2025", "bullets": [
+                                 "Built weekly SQL reports about shipment delays for the operations team",   # 改了一个词
+                                 "Led a team of 5 engineers to migrate the warehouse"]}],                 # 编的
+             "projects": [], "skills": ["Languages: Python, SQL", "Kubernetes"]}
+    d, checks = verify(draft, text)
+    by = {c["path"]: c for c in checks}
+    assert by["experience[0].bullets[0]"]["status"] == "snapped"
+    assert d["experience"][0]["bullets"][0] == "Built weekly SQL reports on shipment delays for the operations team"
+    assert by["experience[0].bullets[1]"]["status"] == "missing"
+    assert d["education"][0]["graduated"] == "2026-06" and by["education[0].graduated"]["status"] == "verbatim"
+    assert d["skills"] == ["Python", "SQL", "Kubernetes"] and by["skills.Kubernetes"]["status"] == "missing"
+    kept = drop_missing(d, checks)
+    assert len(kept["experience"][0]["bullets"]) == 1 and "Kubernetes" not in kept["skills"]
+
+
+def test_model_output_with_wrong_shapes_falls_back_to_rules():
+    class FakeLLM:
+        def complete_json(self, *a, **k):
+            return {"basics": None, "education": "oops", "projects": [],
+                    "experience": [{"title": "Data Analyst Intern", "company": "Demo Logistics Co.",
+                                    "bullets": "Cleaned GPS trip data in pandas and flagged bad records"}],
+                    "skills": ["Python"]}
+    res = parse_resume(RESUME.read_bytes(), "r.txt", FakeLLM())
+    assert res["method"] == "local_model" and res["summary"]["missing"] == 0
+    assert res["draft"]["basics"]["first_name"] == "Alex"            # 模型漏了，规则补上
+    assert res["draft"]["education"][0]["school"] == "Demo University"
+    assert res["draft"]["experience"][0]["bullets"] == ["Cleaned GPS trip data in pandas and flagged bad records"]
+
+
+def test_extract_docx_pdf_and_rejects_bad_files():
+    docx = _docx([("Alex Demo", False), ("EXPERIENCE", False), ("Data Analyst Intern | Demo Logistics Co.", False),
+                  ("Built weekly SQL reports on shipment delays", True)])
+    t = extract_text(docx, "r.docx")
+    assert "- Built weekly SQL reports on shipment delays" in t
+    pytest.importorskip("pypdf")
+    pdf = extract_text(_pdf(["Alex Demo", "alex.demo@example.com", "Built weekly SQL reports on shipment delays"]), "r.pdf")
+    assert "alex.demo@example.com" in pdf and "shipment delays" in pdf
+    with pytest.raises(ResumeError):
+        extract_text(b"x", "r.exe")
+    with pytest.raises(ResumeError):
+        extract_text(b"too short", "r.txt")
+
+
+def test_merge_keeps_rule_fields_and_existing_basics():
+    profile = {"basics": {"first_name": "Existing", "email": "you@example.com"},
+               "work_authorization": {"canada": "pgwp"}, "skills": [["sql", "postgresql"]]}
+    draft = rule_parse(RESUME.read_text(encoding="utf-8"))
+    out = merge_into_profile(profile, draft)
+    assert out["basics"]["first_name"] == "Existing"                 # 不覆盖已填写的
+    assert out["basics"]["email"] == "alex.demo@example.com"         # 占位值被替换
+    assert out["work_authorization"] == {"canada": "pgwp"}
+    assert ["sql", "postgresql"] in out["skills"] and ["python"] in out["skills"]
+    assert sum("sql" in g for g in out["skills"]) == 1               # 已有别名组不重复
+
+
+# ---------------------------------------------------------------- 后台任务
+def test_task_manager_logs_per_thread_and_exclusive():
+    import logging
+    tm = TaskManager()
+    gate = threading.Event()
+
+    def slow(task):
+        logging.getLogger("accuratejob.test").info("hello from %s", task.id)
+        gate.wait(5)
+        return 42
+    t = tm.submit("run", "slow", slow)
+    with pytest.raises(RuntimeError):
+        tm.submit("discover", "second", lambda task: 1)
+    other = tm.submit("resume", "not exclusive", lambda task: "ok")    # 非互斥任务可以并行
+    assert tm.wait(other.id, 5).result == "ok"
+    gate.set()
+    done = tm.wait(t.id, 5)
+    assert done.status == "done" and done.result == 42
+    assert any("hello from" in l for l in done.logs) and not any("hello from" in l for l in other.logs)
+    failed = tm.wait(tm.submit("run", "boom", lambda task: 1 / 0).id, 5)
+    assert failed.status == "failed" and "ZeroDivisionError" in failed.error
+    tm.close()
+
+
+# ---------------------------------------------------------------- API
+def test_answers_roundtrip_validation_and_backup(app: App, root: Path):
+    data = app.answers()
+    assert not data["is_example"] and data["answers"] and set(data["types"]) >= {"why_role", "cover_letter"}
+    items = [{k: v for k, v in a.items() if not k.startswith("_")} for a in data["answers"]]
+    items.append({"id": "why_company_new", "question": "Why us?", "question_type": "why_company",
+                  "approved": True, "answer": "I like teams that write things down."})
+    r = app.save_answers({"answers": items})
+    assert r["saved"] == len(items) and r["backup"] and (root / r["backup"]).exists()
+    again = app.answers()
+    assert again["coverage"]["why_company"] >= 1
+    assert any(a["id"] == "why_company_new" and a["approved"] for a in again["answers"])
+    with pytest.raises(ApiError):
+        app.save_answers({"answers": items + [dict(items[0])]})                       # id 重复
+    with pytest.raises(ApiError):
+        app.save_answers({"answers": [{"id": "x y!", "question_type": "why_role", "answer": "a"}]})
+    with pytest.raises(ApiError):
+        app.save_answers({"answers": [{"id": "ok_id", "question_type": "nonsense", "answer": "a"}]})
+
+
+def test_analyze_answer_flags_unsupported_numbers_and_cliches(app: App):
+    r = app.analyze_answer({"text": "I am passionate about data. I improved revenue by 47% at my last job.",
+                            "question_type": "why_role"})
+    msgs = " ".join(h["msg"] for h in r["hints"])
+    assert "47%" in msgs and "passionate about" in msgs and "偏短" in msgs
+    assert sum("passionate about" in h["msg"] for h in r["hints"]) == 1
+    ok = app.analyze_answer({"text": "Trained an XGBoost rental model on about 2 million bike rentals.",
+                             "question_type": "project"})
+    assert not [h for h in ok["hints"] if h["level"] == "error"]
+
+
+def test_demo_workspace_is_read_only(root: Path):
+    a = App(root, "demo", probe_ollama=False)
+    before = (root / "samples/demo_data/answer_bank.yaml").read_text(encoding="utf-8")
+    for call in (lambda: a.save_answers({"answers": []}), lambda: a.save_profile({"profile": {}}),
+                 lambda: a.save_stories({"stories": []}), lambda: a.save_config("a: 1"), lambda: a.init_personal()):
+        with pytest.raises(ApiError) as e:
+            call()
+        assert e.value.status == 403
+    assert (root / "samples/demo_data/answer_bank.yaml").read_text(encoding="utf-8") == before
+    r = a.parse_resume(RESUME.read_bytes(), "alex.txt", mode="rules")              # 解析可以，但不保存文件
+    t = a.tasks.wait(r["task"], 10)
+    assert t.status == "done" and not (root / "samples/demo_data/resume/alex.txt").exists()
+    a.tasks.close()
+
+
+def test_resume_upload_task_saves_file_and_merged_draft(app: App, root: Path):
+    r = app.parse_resume(RESUME.read_bytes(), "../../evil name.txt", mode="rules")
+    t = app.tasks.wait(r["task"], 10)
+    assert t.status == "done", t.error
+    assert (root / "data/resume/evil name.txt").exists() and not (root / "evil name.txt").exists()
+    merged = t.result["merged"]
+    assert merged["experience"][0]["company"] == "Demo Logistics Co."
+    assert "work_authorization" in merged                                     # 规则字段保留
+    saved = app.save_profile({"profile": merged})
+    assert saved["backup"] and app.profile()["profile"]["experience"][0]["start"] == "2025-05"
+    with pytest.raises(ApiError):
+        app.parse_resume(b"\x00\x01", "x.exe")
+
+
+def test_config_save_is_validated(app: App, root: Path):
+    path = root / "config/settings.yaml"
+    before = path.read_text(encoding="utf-8")
+    with pytest.raises(ApiError):
+        app.save_config("matching:\n  weights: {skills: 0, semantic: 0, llm: 1}\n")
+    with pytest.raises(ApiError):
+        app.save_config("a: [unclosed\n")
+    assert path.read_text(encoding="utf-8") == before
+    r = app.save_config(before.replace("min_retention: 0.7", "min_retention: 0.75"))
+    assert r["backup"] and "0.75" in path.read_text(encoding="utf-8")
+
+
+def test_file_reader_and_package_paths_are_guarded(app: App, root: Path):
+    for bad in ("../../etc/passwd", "data/profile.yaml", "config/settings.yaml", ".env"):
+        with pytest.raises(ApiError):
+            app.read_file(bad)
+    with pytest.raises(ApiError):
+        app.delete_writing("../profile.yaml")
+
+
+def test_pipeline_task_feeds_every_page(app: App, root: Path):
+    r = app.run_pipeline({"mode": "sample", "sample": "samples/jobs.json", "offline": True})
+    t = app.tasks.wait(r["task"], 120)
+    assert t.status == "done", t.error + "\n".join(t.logs[-5:])
+    assert t.result["tailored"] >= 1 and any("模型" in l for l in t.logs)
+    with pytest.raises(ApiError):
+        app.run_pipeline({"mode": "sample", "sample": "../config/settings.yaml"})
+    ov = app.overview()
+    assert ov["funnel"][0]["n"] == t.result["new"] and ov["queue"] >= 1
+    arch = app.architecture()
+    assert {s["id"] for s in arch["stages"]} >= {"discover", "ats", "bronze", "dedupe", "score", "tailor", "checks", "queue"}
+    assert all(a in {s["id"] for s in arch["stages"]} for e in arch["edges"] for a in e)
+    jobs = app.jobs()["jobs"]
+    assert any(j["status"] == "filtered_out" and j["filter"] for j in jobs)
+    q = app.queue()["rows"]
+    detail = app.job(q[0]["id"])
+    assert q[0]["tier"] == detail["package"]["meta"]["route"]["tier"] == "focus"
+    assert "resume_file" in q[0] and detail["package"]["meta"]["route"]["channel"]["auto_submit"] is False
+    assert detail["package"]["files"]["answers.md"] and detail["observations"]
+    assert detail["package"]["meta"]["answers"][0]["metrics"]
+    runs = app.bronze_runs()
+    assert runs and app.bronze_run(runs[0]["run_id"])["jobs"]
+    # answers.md：改正文可以，改坏题目结构会被拒绝
+    text = detail["package"]["files"]["answers.md"]
+    app.save_package_file(q[0]["id"], "answers.md", text.replace("I ", "I really ", 1))
+    with pytest.raises(ApiError):
+        app.save_package_file(q[0]["id"], "answers.md", "# nothing")
+    with pytest.raises(ApiError):
+        app.save_package_file(q[0]["id"], "package.json", "{}")
+    app.set_status(q[0]["id"], "applied")
+    assert app.status_counts(app.settings())["applied"] == 1
+
+
+# ---------------------------------------------------------------- HTTP 层
+def _http(port, path, token=None, body=None, raw=None, host=None, method=None):
+    data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=data, method=method)
+    if token:
+        req.add_header("X-AccurateJob-Token", token)
+    if host:
+        req.add_header("Host", host)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.status, r.headers, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers, e.read()
+
+
+def test_http_server_token_host_and_static(app: App):
+    server, token = make_server(app, 0)
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        st, headers, body = _http(port, "/")
+        assert st == 200 and token.encode() in body and "frame-ancestors 'none'" in headers["Content-Security-Policy"]
+        assert _http(port, "/app.js")[0] == 200
+        assert _http(port, "/../api.py")[0] == 404
+        assert _http(port, "/api/overview")[0] == 403                               # 没令牌
+        assert _http(port, "/api/overview", token="wrong")[0] == 403
+        assert _http(port, "/api/overview", token=token, host=f"evil.test:{port}")[0] == 421
+        st, _, body = _http(port, "/api/overview", token=token)
+        assert st == 200 and "checklist" in json.loads(body)
+        assert _http(port, "/api/nope", token=token)[0] == 404
+        st, _, body = _http(port, "/api/resume/parse?filename=r.txt&mode=rules", token=token, raw=RESUME.read_bytes())
+        task = json.loads(body)["task"]
+        assert app.tasks.wait(task, 10).status == "done"
+        st, _, body = _http(port, f"/api/tasks/{task}?since=0", token=token)
+        assert json.loads(body)["result"]["summary"]["missing"] == 0
+        st, _, body = _http(port, "/api/answers", token=token, body={"answers": "nope"})
+        assert st == 400 and "列表" in json.loads(body)["error"]
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_unverified_resume_fields_and_blank_bullets():
+    from accuratejob.resume_parse import _sanitize
+    raw = _sanitize({"basics": {"first_name": "Sam", "city": "Paris", "extra": "invented"},
+                     "education": [{"school": "Fake University"}],
+                     "experience": [{"company": "Acme", "end": "present", "salary": "invented",
+                                     "bullets": [" ", "Managed nine teams", "Presented reports"]}]})
+    draft, checks = verify(raw, "Sam\nAcme\nPresented reports")
+    clean = drop_missing(draft, checks)
+    assert clean["basics"] == {"first_name": "Sam"}
+    assert clean["education"] == [{}]
+    assert clean["experience"] == [{"company": "Acme", "bullets": ["Presented reports"]}]
+
+
+def test_demo_rejects_status_material_and_cooldown_changes(app):
+    app.set_workspace("demo")
+    for fn in (lambda: app.set_status("x", "applied"), lambda: app.save_package_file("x", "answers.md", ""),
+               lambda: app.clear_cooldown("linkedin")):
+        with pytest.raises(ApiError) as err:
+            fn()
+        assert err.value.status == 403
+
+
+def test_revision_after_bank_save_and_header_integrity(app):
+    task = app.tasks.wait(app.run_pipeline({"offline": True})["task"])
+    assert task.status == "done"
+    jid = app.queue()["rows"][0]["id"]
+    files = app.job(jid)["package"]["files"]
+    for key in ("## Q: ", "type: ", "base: "):
+        with pytest.raises(ApiError):
+            app.save_package_file(jid, "answers.md", files["answers.md"].replace(key, key + "changed", 1))
+    app.save_package_file(jid, "cover_letter.md", "First approved revision")
+    assert app.learn(jid)["result"]["added_to_bank"] == 1
+    app.save_answers(app.answers())
+    app.save_package_file(jid, "cover_letter.md", "Second approved revision")
+    assert app.learn(jid)["result"]["edited_by_you"] == 1
+    learned = [a for a in app.answers()["answers"] if a.get("learned_job_id") == jid]
+    assert len(learned) == 1 and learned[0]["answer"].strip() == "Second approved revision"
+
+
+@pytest.mark.parametrize('other', [{}, {'include_internships': False}])
+@pytest.mark.parametrize('filters_text', [
+    'filters: # keep limits\n  max_years_required: 3\n',
+    'filters: {max_years_required: 3}\n',
+    'filters: {max_years_required: 3,}\n',
+    'filters: {}\n',
+    'filters: # defaults\n',
+    '',
+    '"filters":\n  max_years_required: 3\n  include_internships: off # keep comment\n',
+    'filters:\n  max_years_required: 3\n  include_internships: on\n',
+])
+def test_internship_toggle_preserves_existing_filters(app, filters_text, other):
+    path = app.root / 'config/settings.yaml'
+    original = yaml.safe_load(path.read_text())
+    original.pop('filters', None)
+    original['other'] = other
+    path.write_text(yaml.safe_dump(original) + filters_text)
+    before = yaml.safe_load(path.read_text())
+    for enabled in (True, False):
+        app.set_internships({'enabled': enabled})
+        expected = dict(before)
+        expected['filters'] = dict(before.get('filters') or {}, include_internships=enabled)
+        assert yaml.safe_load(path.read_text()) == expected
+        for line in filters_text.splitlines():
+            if '#' in line:
+                assert line[line.index('#'):] in path.read_text()

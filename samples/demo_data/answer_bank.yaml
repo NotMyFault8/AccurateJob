@@ -1,0 +1,48 @@
+answers:
+  - id: why_role_analyst
+    question: "Why are you interested in this role?"
+    question_type: why_role
+    approved: true
+    answer: |
+      Honestly, the part of data work I like most is the moment a model is wrong and I have to figure out why. In my internship I spent more time asking "is this number real?" than building anything fancy, and I liked that. This role looks like it has a lot of that. I'd get to work on messy operational data, and I'd get to explain what I find to people who actually use it. That's the job I want right now. I'm not chasing the biggest model, I want to get good at the boring parts that make models trustworthy.
+
+  - id: proud_project
+    question: "Tell us about a project you are proud of."
+    question_type: project
+    story_ids: [rental_leakage]
+    approved: true
+    answer: |
+      The project I'm proudest of is a bike rental model I built on about 2 million rows. It's not proud in the "it worked first try" way. My first version looked great and then fell apart on newer months, because I had split the data randomly and the model was basically peeking at the future. I switched to a time-ordered split, rebuilt the features, and compared one global XGBoost model with smaller local ones. The final RMSE was about 14.6 on months it had never seen. The number matters less to me than the habit I got out of it: I don't trust a validation score until I know how it was made.
+
+  - id: hard_problem
+    question: "Describe a time you solved a difficult technical problem."
+    question_type: challenge
+    story_ids: [rental_leakage]
+    approved: true
+    answer: |
+      The hardest problem I've solved was a model that was lying to me. My bike rental model had a great score, but it got worse every month after deployment in my tests. I went back through the pipeline step by step and found the problem was the split, not the model: random splitting let future trips leak into training. I rebuilt everything around a time-ordered split and the score dropped, which was annoying, but it was finally honest. After that I could actually improve it, and I ended up at an RMSE of about 14.6 on unseen months.
+
+  - id: teamwork_reports
+    question: "Tell us about a time you worked with non-technical teammates."
+    question_type: teamwork
+    story_ids: [delay_reports]
+    approved: true
+    answer: |
+      At Demo Logistics the operations managers were reading delay numbers off a spreadsheet that someone updated by hand. I didn't start by building a dashboard. I sat in on one of their Monday meetings to see what they actually looked at. Then I wrote weekly SQL reports with just those numbers, and I added checks so bad GPS records wouldn't quietly break them. It wasn't glamorous, but by the end of the summer it was the first thing they opened on Monday.
+
+  - id: cover_letter_base
+    question: "Cover letter"
+    question_type: cover_letter
+    approved: true
+    answer: |
+      Hi,
+
+      I'm applying for this role because I want to work on data that real people depend on, and I want to be the person who checks whether the numbers are right before anyone builds on them.
+
+      I graduated in Statistics this year. Last summer I interned at Demo Logistics, where I wrote weekly SQL reports on shipment delays and cleaned up messy GPS data in pandas. On my own I built a bike rental model on about 2 million rows, and the most useful thing I learned there was that a random split can make a model look much better than it is. I switched to a time-ordered split and got an honest RMSE of about 14.6.
+
+      I'm comfortable with Python, SQL, scikit-learn and XGBoost, and I've used Airflow and Snowflake in smaller projects. I'm still early in my career, so I'm looking for a team where I can learn fast and own a real problem.
+
+      Thanks for reading. I'd be happy to walk through any of this in more detail.
+
+      Alex

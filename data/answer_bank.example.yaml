@@ -1,0 +1,35 @@
+# 复制为 data/answer_bank.yaml 后填写。预回答库 = 风格（你的原话）。
+# 不要润色，原汁原味最好：系统会在你的原文上做"最小改写"，保留你的句子和习惯。
+# question_type 用于检索和统计；approved=true 表示是亲自写的原文。
+# `accuratejob learn` 会把你在早上修改过的最终回答追加进来，修改稿默认只用于调优。
+
+answers:
+  - id: why_role_data_analyst
+    question: "Why are you interested in this role?"
+    question_type: why_role
+    approved: true
+    answer: |
+      (用你自己的话写，150–250 词)
+
+  - id: proud_project
+    question: "Tell us about a project you are proud of."
+    question_type: project
+    story_ids: [example_proud_project]
+    approved: true
+    answer: |
+      ...
+
+  - id: hard_problem
+    question: "Describe a time you solved a difficult technical problem."
+    question_type: challenge
+    story_ids: [example_hard_problem]
+    approved: true
+    answer: |
+      ...
+
+  - id: cover_letter_base
+    question: "Cover letter"
+    question_type: cover_letter
+    approved: true
+    answer: |
+      (一封你自己写的通用求职信，系统会针对每家公司做最小改写)

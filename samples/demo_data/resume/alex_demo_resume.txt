@@ -1,0 +1,23 @@
+Alex Demo
+Toronto, ON | alex.demo@example.com | +1-416-555-0100 | linkedin.com/in/alex-demo | github.com/alexdemo
+
+EDUCATION
+Demo University | BSc, Statistics | Sep 2022 – Jun 2026
+
+EXPERIENCE
+Data Analyst Intern | Demo Logistics Co. | Toronto, ON | May 2025 – Aug 2025
+• Built weekly SQL reports on shipment delays for the operations team
+• Cleaned GPS trip data in pandas and flagged bad records
+• Walked operations managers through delay trends in a weekly review
+  meeting
+• Scheduled the report refresh with an Airflow job instead of a manual export
+
+PROJECTS
+Bike rental model (course project)
+• Trained an XGBoost rental model on about 2 million bike rentals
+• Found time leakage from a random split and switched to a time-ordered split; RMSE about 14.6
+• Packaged the training script in Docker so teammates could rerun it
+
+SKILLS
+Languages: Python, SQL
+Tools: pandas, scikit-learn, XGBoost, Airflow, Snowflake, Docker

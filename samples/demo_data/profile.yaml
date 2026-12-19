@@ -1,0 +1,69 @@
+# 虚构演示人物，仅用于试跑。你的真实资料放在 data/profile.yaml。
+basics:
+  first_name: Alex
+  last_name: Demo
+  email: alex.demo@example.com
+  phone: "+1-416-555-0100"
+  city: Toronto
+  province: "ON"
+  country: Canada
+
+education:
+  - school: "Demo University"
+    degree: "BSc"
+    major: "Statistics"
+    graduated: "2026-06"
+
+experience:
+  - title: "Data Analyst Intern"
+    company: "Demo Logistics Co."
+    location: "Toronto"
+    start: "2025-05"
+    end: "2025-08"
+    bullets:
+      - "Built weekly SQL reports on shipment delays for the operations team"
+      - "Cleaned GPS trip data in pandas and flagged bad records"
+      - "Walked operations managers through delay trends in a weekly review meeting"
+      - "Scheduled the report refresh with an Airflow job instead of a manual export"
+
+projects:
+  - name: "Bike rental model (course project)"
+    bullets:
+      - "Trained an XGBoost rental model on about 2 million bike rentals"
+      - "Found time leakage from a random split and switched to a time-ordered split; RMSE about 14.6"
+      - "Packaged the training script in Docker so teammates could rerun it"
+
+skills:
+  - [python]
+  - [sql, postgresql]
+  - [pandas]
+  - [scikit-learn, sklearn]
+  - [xgboost]
+  - [airflow]
+  - [snowflake]
+  - [docker]
+  - [statistics]
+  - [machine learning, ml]
+
+target:
+  years_of_experience: 1
+  roles: [data analyst, data engineer, analytics engineer]
+
+work_authorization:
+  canada: citizen
+  canada_requires_sponsorship: false
+  us: none
+  us_requires_sponsorship: true
+  last_verified: "2026-12-01"
+
+relocation:
+  rule: all_canada
+  remote_ok: true
+  last_verified: "2026-12-01"
+
+salary_expectation:
+  default: "65,000 CAD"
+  by_role:
+    data_engineer: "70,000 CAD"
+
+stale_after_days: 60

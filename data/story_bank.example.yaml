@@ -1,0 +1,25 @@
+# 复制为 data/story_bank.yaml 后填写。故事库 = 内容（事实锁定）。
+# 每个故事用你自己的话写 STAR。生成的回答里出现的数字、工具、公司名，
+# 都必须能在这里或 profile.yaml 里找到，否则事实核查会判失败。
+
+stories:
+  - id: example_hard_problem
+    title: "One line: what went wrong and how you found out"
+    tags: [technical_challenge, debugging]
+    situation: "..."
+    task: "..."
+    action: "..."
+    result: "..."
+    facts:                           # 可被引用的硬事实（数字/工具/名称）
+      - "about 100 thousand rows"
+      - "XGBoost"
+      - "PostgreSQL"
+
+  - id: example_proud_project
+    title: "One line: what you built"
+    tags: [proud_project, ownership]
+    situation: "..."
+    task: "..."
+    action: "..."
+    result: "..."
+    facts: []

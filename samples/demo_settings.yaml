@@ -1,0 +1,43 @@
+# 演示配置：用虚构人物 "Alex Demo" 的资料 + samples/jobs.json 跑通整条流水线。
+# accuratejob --config samples/demo_settings.yaml run --sample samples/jobs.json
+# 想完全离线（不调用任何模型）再加 --offline。
+
+discovery: {}
+
+filters:
+  max_years_required: 3
+  include_internships: true          # 演示数据里有实习岗，保留以便展示
+  title_exclude: [senior, sr., staff, principal, lead, manager, director]
+
+matching:
+  min_score_to_tailor: 3
+  weights: {skills: 0.35, semantic: 0.25, llm: 0.40}
+
+routing:
+  focus_min_score: 4
+  quick_min_score: 3
+  quick_max_per_night: 10
+  focus_letter_words: [110, 130]
+  quick_letter_words: [90, 120]
+
+voice:
+  letter_exemplars: false  # 仅在有本人同文体求职信时启用
+
+tailoring:
+  max_jobs_per_night: 5
+  few_shot_k: 3
+  min_retention: 0.70
+  max_retries: 1
+  predict_questions: 3
+
+llm:
+  local: {backend: ollama, model: "qwen3:8b", host: "http://localhost:11434"}
+  cloud: {backend: anthropic, model: claude-haiku-5-5, escalate_model: claude-sonnet-5-5}
+  writing_tier: cloud
+
+embeddings: {backend: ollama, model: nomic-embed-text}
+
+paths:
+  data_dir: samples/demo_data
+  output_dir: output_demo
+  db_path: output_demo/jobs.sqlite

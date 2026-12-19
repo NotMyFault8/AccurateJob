@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="accuratejob-token" content="__ACCURATEJOB_TOKEN__">
+  <title>AccurateJob · 个人求职 Agent</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f6fed'/%3E%3Cpath d='M9 17l5 5 9-12' stroke='white' stroke-width='3.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/app.css">
+  <script src="/theme.js"></script>
+</head>
+<body>
+  <div id="shell">
+    <aside id="sidebar">
+      <div class="brand">
+        <div class="logo">✓</div>
+        <div><b>AccurateJob</b><small>个人求职 Agent</small></div>
+      </div>
+      <nav id="nav"></nav>
+      <div class="side-foot" id="side-foot"></div>
+    </aside>
+    <main>
+      <header id="topbar">
+        <div id="crumb"></div>
+        <div class="top-right">
+          <span id="task-pill" class="pill hidden"></span>
+          <span id="ollama-pill" class="pill"></span>
+          <label class="ws">外观
+            <select id="theme-select">
+              <option value="system">跟随系统</option>
+              <option value="light">浅色</option>
+              <option value="dark">深色</option>
+            </select>
+          </label>
+          <button id="lang-btn" class="pill clickable no-i18n" type="button" title="中文 / English"></button>
+          <label class="ws">工作区
+            <select id="ws-select"></select>
+          </label>
+        </div>
+      </header>
+      <div id="banner"></div>
+      <section id="view" tabindex="-1"></section>
+    </main>
+  </div>
+  <div id="toasts"></div>
+  <script src="/i18n.js"></script>
+  <script src="/app.js" defer></script>
+</body>
+</html>

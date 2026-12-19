@@ -1,0 +1,569 @@
+{
+  "created": "2026-12-19T00:08:43",
+  "jobs_total": 5,
+  "jobs_passed_filter": 3,
+  "filtered": [
+    {
+      "id": "885cfa38b516",
+      "company": "Northwind Ledger",
+      "title": "Senior Data Engineer",
+      "reasons": [
+        "标题含排除词：senior",
+        "要求 7+ 年经验（上限 3）"
+      ]
+    },
+    {
+      "id": "ad7c07337b1b",
+      "company": "Harbor Defense Systems",
+      "title": "Machine Learning Engineer",
+      "reasons": [
+        "需要安全许可（security clearance）",
+        "要求美国公民"
+      ]
+    }
+  ],
+  "profiles": {
+    "offline": {
+      "availability": {
+        "local": null,
+        "cloud": null,
+        "embeddings": true,
+        "ready": true
+      },
+      "scoring": {
+        "seconds": 0.4,
+        "llm_calls": {},
+        "jobs": [
+          {
+            "id": "df3f61495e4c",
+            "company": "Maple Freight Analytics",
+            "title": "Data Analyst",
+            "score": 3,
+            "raw": 0.569,
+            "components": {
+              "skills": 0.875,
+              "semantic": 0.141,
+              "semantic_raw": 0.06663,
+              "experience_gap": 0
+            },
+            "rationale": "没有可核实的模型清单，按技能和语义打分",
+            "requirements": []
+          },
+          {
+            "id": "81ed84afe215",
+            "company": "Cedar Lane Health Data",
+            "title": "Analytics Engineer",
+            "score": 3,
+            "raw": 0.486,
+            "components": {
+              "skills": 0.8,
+              "semantic": 0.047,
+              "semantic_raw": 0.03535,
+              "experience_gap": 0
+            },
+            "rationale": "没有可核实的模型清单，按技能和语义打分",
+            "requirements": []
+          },
+          {
+            "id": "3ba008d36fb0",
+            "company": "Lumen Transit Labs",
+            "title": "Junior Data Engineer",
+            "score": 2,
+            "raw": 0.303,
+            "components": {
+              "skills": 0.5,
+              "semantic": 0.027,
+              "semantic_raw": 0.02879,
+              "experience_gap": 0
+            },
+            "rationale": "没有可核实的模型清单，按技能和语义打分",
+            "requirements": []
+          }
+        ]
+      }
+    }
+  },
+  "runs": [
+    {
+      "profile": "offline",
+      "min_retention": 0.6,
+      "jobs": 2,
+      "answers": 8,
+      "seconds": 0.0,
+      "llm_calls": {},
+      "pass_rate": 0.0,
+      "needs_review_rate": 1.0,
+      "mean_retention": 1.0,
+      "mean_style_similarity": 0.879,
+      "mean_attempts": 1.0,
+      "mean_words": 121.25,
+      "homogeneity": {
+        "why_role": 1.0,
+        "project": 1.0,
+        "challenge": 1.0,
+        "cover_letter": 1.0
+      },
+      "items": [
+        {
+          "job_id": "df3f61495e4c",
+          "company": "Maple Freight Analytics",
+          "question_type": "why_role",
+          "question": "Why are you interested in this role at Maple Freight Analytics?",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.881,
+          "words": 101.0,
+          "problems": [
+            "LLM 事实核查不可用，需人工确认",
+            "未找到区别于底稿的岗位细节，请人工核对"
+          ]
+        },
+        {
+          "job_id": "df3f61495e4c",
+          "company": "Maple Freight Analytics",
+          "question_type": "project",
+          "question": "Tell us about a project you are proud of.",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.912,
+          "words": 113.0,
+          "problems": [
+            "LLM 事实核查不可用，需人工确认"
+          ]
+        },
+        {
+          "job_id": "df3f61495e4c",
+          "company": "Maple Freight Analytics",
+          "question_type": "challenge",
+          "question": "Describe a time you solved a difficult technical problem.",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.849,
+          "words": 98.0,
+          "problems": [
+            "LLM 事实核查不可用，需人工确认"
+          ]
+        },
+        {
+          "job_id": "df3f61495e4c",
+          "company": "Maple Freight Analytics",
+          "question_type": "cover_letter",
+          "question": "Cover letter",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.872,
+          "words": 173.0,
+          "problems": [
+            "LLM 事实核查不可用，需人工确认",
+            "未找到区别于底稿的岗位细节，请人工核对",
+            "Include the exact job title: Data Analyst",
+            "求职信应为 110–130 词",
+            "求职信缺少公司名称"
+          ]
+        },
+        {
+          "job_id": "81ed84afe215",
+          "company": "Cedar Lane Health Data",
+          "question_type": "why_role",
+          "question": "Why are you interested in this role at Cedar Lane Health Data?",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.881,
+          "words": 101.0,
+          "problems": [
+            "LLM 事实核查不可用，需人工确认",
+            "未找到区别于底稿的岗位细节，请人工核对"
+          ]
+        },
+        {
+          "job_id": "81ed84afe215",
+          "company": "Cedar Lane Health Data",
+          "question_type": "project",
+          "question": "Tell us about a project you are proud of.",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.912,
+          "words": 113.0,
+          "problems": [
+            "LLM 事实核查不可用，需人工确认"
+          ]
+        },
+        {
+          "job_id": "81ed84afe215",
+          "company": "Cedar Lane Health Data",
+          "question_type": "challenge",
+          "question": "Describe a time you solved a difficult technical problem.",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.849,
+          "words": 98.0,
+          "problems": [
+            "LLM 事实核查不可用，需人工确认"
+          ]
+        },
+        {
+          "job_id": "81ed84afe215",
+          "company": "Cedar Lane Health Data",
+          "question_type": "cover_letter",
+          "question": "Cover letter",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.872,
+          "words": 173.0,
+          "problems": [
+            "LLM 事实核查不可用，需人工确认",
+            "未找到区别于底稿的岗位细节，请人工核对",
+            "Include the exact job title: Analytics Engineer",
+            "求职信应为 110–130 词",
+            "求职信缺少公司名称"
+          ]
+        }
+      ]
+    },
+    {
+      "profile": "offline",
+      "min_retention": 0.7,
+      "jobs": 2,
+      "answers": 8,
+      "seconds": 0.0,
+      "llm_calls": {},
+      "pass_rate": 0.0,
+      "needs_review_rate": 1.0,
+      "mean_retention": 1.0,
+      "mean_style_similarity": 0.879,
+      "mean_attempts": 1.0,
+      "mean_words": 121.25,
+      "homogeneity": {
+        "why_role": 1.0,
+        "project": 1.0,
+        "challenge": 1.0,
+        "cover_letter": 1.0
+      },
+      "items": [
+        {
+          "job_id": "df3f61495e4c",
+          "company": "Maple Freight Analytics",
+          "question_type": "why_role",
+          "question": "Why are you interested in this role at Maple Freight Analytics?",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.881,
+          "words": 101.0,
+          "problems": [
+            "LLM 事实核查不可用，需人工确认",
+            "未找到区别于底稿的岗位细节，请人工核对"
+          ]
+        },
+        {
+          "job_id": "df3f61495e4c",
+          "company": "Maple Freight Analytics",
+          "question_type": "project",
+          "question": "Tell us about a project you are proud of.",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.912,
+          "words": 113.0,
+          "problems": [
+            "LLM 事实核查不可用，需人工确认"
+          ]
+        },
+        {
+          "job_id": "df3f61495e4c",
+          "company": "Maple Freight Analytics",
+          "question_type": "challenge",
+          "question": "Describe a time you solved a difficult technical problem.",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.849,
+          "words": 98.0,
+          "problems": [
+            "LLM 事实核查不可用，需人工确认"
+          ]
+        },
+        {
+          "job_id": "df3f61495e4c",
+          "company": "Maple Freight Analytics",
+          "question_type": "cover_letter",
+          "question": "Cover letter",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.872,
+          "words": 173.0,
+          "problems": [
+            "LLM 事实核查不可用，需人工确认",
+            "未找到区别于底稿的岗位细节，请人工核对",
+            "Include the exact job title: Data Analyst",
+            "求职信应为 110–130 词",
+            "求职信缺少公司名称"
+          ]
+        },
+        {
+          "job_id": "81ed84afe215",
+          "company": "Cedar Lane Health Data",
+          "question_type": "why_role",
+          "question": "Why are you interested in this role at Cedar Lane Health Data?",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.881,
+          "words": 101.0,
+          "problems": [
+            "LLM 事实核查不可用，需人工确认",
+            "未找到区别于底稿的岗位细节，请人工核对"
+          ]
+        },
+        {
+          "job_id": "81ed84afe215",
+          "company": "Cedar Lane Health Data",
+          "question_type": "project",
+          "question": "Tell us about a project you are proud of.",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.912,
+          "words": 113.0,
+          "problems": [
+            "LLM 事实核查不可用，需人工确认"
+          ]
+        },
+        {
+          "job_id": "81ed84afe215",
+          "company": "Cedar Lane Health Data",
+          "question_type": "challenge",
+          "question": "Describe a time you solved a difficult technical problem.",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.849,
+          "words": 98.0,
+          "problems": [
+            "LLM 事实核查不可用，需人工确认"
+          ]
+        },
+        {
+          "job_id": "81ed84afe215",
+          "company": "Cedar Lane Health Data",
+          "question_type": "cover_letter",
+          "question": "Cover letter",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.872,
+          "words": 173.0,
+          "problems": [
+            "LLM 事实核查不可用，需人工确认",
+            "未找到区别于底稿的岗位细节，请人工核对",
+            "Include the exact job title: Analytics Engineer",
+            "求职信应为 110–130 词",
+            "求职信缺少公司名称"
+          ]
+        }
+      ]
+    },
+    {
+      "profile": "offline",
+      "min_retention": 0.8,
+      "jobs": 2,
+      "answers": 8,
+      "seconds": 0.0,
+      "llm_calls": {},
+      "pass_rate": 0.0,
+      "needs_review_rate": 1.0,
+      "mean_retention": 1.0,
+      "mean_style_similarity": 0.879,
+      "mean_attempts": 1.0,
+      "mean_words": 121.25,
+      "homogeneity": {
+        "why_role": 1.0,
+        "project": 1.0,
+        "challenge": 1.0,
+        "cover_letter": 1.0
+      },
+      "items": [
+        {
+          "job_id": "df3f61495e4c",
+          "company": "Maple Freight Analytics",
+          "question_type": "why_role",
+          "question": "Why are you interested in this role at Maple Freight Analytics?",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.881,
+          "words": 101.0,
+          "problems": [
+            "LLM 事实核查不可用，需人工确认",
+            "未找到区别于底稿的岗位细节，请人工核对"
+          ]
+        },
+        {
+          "job_id": "df3f61495e4c",
+          "company": "Maple Freight Analytics",
+          "question_type": "project",
+          "question": "Tell us about a project you are proud of.",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.912,
+          "words": 113.0,
+          "problems": [
+            "LLM 事实核查不可用，需人工确认"
+          ]
+        },
+        {
+          "job_id": "df3f61495e4c",
+          "company": "Maple Freight Analytics",
+          "question_type": "challenge",
+          "question": "Describe a time you solved a difficult technical problem.",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.849,
+          "words": 98.0,
+          "problems": [
+            "LLM 事实核查不可用，需人工确认"
+          ]
+        },
+        {
+          "job_id": "df3f61495e4c",
+          "company": "Maple Freight Analytics",
+          "question_type": "cover_letter",
+          "question": "Cover letter",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.872,
+          "words": 173.0,
+          "problems": [
+            "LLM 事实核查不可用，需人工确认",
+            "未找到区别于底稿的岗位细节，请人工核对",
+            "Include the exact job title: Data Analyst",
+            "求职信应为 110–130 词",
+            "求职信缺少公司名称"
+          ]
+        },
+        {
+          "job_id": "81ed84afe215",
+          "company": "Cedar Lane Health Data",
+          "question_type": "why_role",
+          "question": "Why are you interested in this role at Cedar Lane Health Data?",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.881,
+          "words": 101.0,
+          "problems": [
+            "LLM 事实核查不可用，需人工确认",
+            "未找到区别于底稿的岗位细节，请人工核对"
+          ]
+        },
+        {
+          "job_id": "81ed84afe215",
+          "company": "Cedar Lane Health Data",
+          "question_type": "project",
+          "question": "Tell us about a project you are proud of.",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.912,
+          "words": 113.0,
+          "problems": [
+            "LLM 事实核查不可用，需人工确认"
+          ]
+        },
+        {
+          "job_id": "81ed84afe215",
+          "company": "Cedar Lane Health Data",
+          "question_type": "challenge",
+          "question": "Describe a time you solved a difficult technical problem.",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.849,
+          "words": 98.0,
+          "problems": [
+            "LLM 事实核查不可用，需人工确认"
+          ]
+        },
+        {
+          "job_id": "81ed84afe215",
+          "company": "Cedar Lane Health Data",
+          "question_type": "cover_letter",
+          "question": "Cover letter",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.872,
+          "words": 173.0,
+          "problems": [
+            "LLM 事实核查不可用，需人工确认",
+            "未找到区别于底稿的岗位细节，请人工核对",
+            "Include the exact job title: Analytics Engineer",
+            "求职信应为 110–130 词",
+            "求职信缺少公司名称"
+          ]
+        }
+      ]
+    }
+  ],
+  "personal_data_examples": []
+}

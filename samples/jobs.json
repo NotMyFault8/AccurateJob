@@ -1,0 +1,52 @@
+[
+  {
+    "site": "demo",
+    "job_url": "https://example.com/jobs/maple-freight-data-analyst",
+    "title": "Data Analyst",
+    "company": "Maple Freight Analytics",
+    "location": "Toronto, ON",
+    "date_posted": "2026-12-15",
+    "is_remote": false,
+    "description": "Maple Freight Analytics helps mid-size carriers price shipments across Ontario and Quebec. Our pricing team is looking for a Data Analyst to build price and delivery-time models from GPS trip data covering millions of shipments. You will write SQL against Snowflake, build features in Python with pandas, and evaluate models with time-based validation so we do not leak the future into training. Requirements: 1+ years of experience with Python and SQL; familiarity with scikit-learn or XGBoost; ability to explain model errors to non-technical stakeholders. Nice to have: Airflow, Tableau. We value people who dig into why a model is wrong before trying a bigger one."
+  },
+  {
+    "site": "demo",
+    "job_url": "https://example.com/jobs/northwind-senior-de",
+    "title": "Senior Data Engineer",
+    "company": "Northwind Ledger",
+    "location": "Toronto, ON",
+    "date_posted": "2026-12-15",
+    "is_remote": false,
+    "description": "Northwind Ledger is hiring a Senior Data Engineer. Minimum of 7 years of experience building streaming pipelines with Kafka, Flink and Spark on AWS. You will lead a team of four engineers and own our lakehouse architecture."
+  },
+  {
+    "site": "demo",
+    "job_url": "https://example.com/jobs/cedar-analytics-engineer",
+    "title": "Analytics Engineer",
+    "company": "Cedar Lane Health Data",
+    "location": "Vancouver, BC",
+    "date_posted": "2026-12-14",
+    "is_remote": false,
+    "description": "Cedar Lane Health Data turns de-identified clinical trial operations data into dashboards for site managers. As an Analytics Engineer you will model data in dbt on Snowflake, write well-tested SQL, and schedule jobs with Airflow. We are looking for 1-2 years of experience with SQL and Python, curiosity about data quality problems, and clear written communication. Our current challenge: predicting which trial sites will fall behind on enrollment before it happens."
+  },
+  {
+    "site": "demo",
+    "job_url": "https://example.com/jobs/harbor-ml-seattle",
+    "title": "Machine Learning Engineer",
+    "company": "Harbor Defense Systems",
+    "location": "Seattle, WA",
+    "date_posted": "2026-12-15",
+    "is_remote": false,
+    "description": "Harbor Defense Systems builds computer vision for maritime surveillance. Must be a US citizen and able to obtain a security clearance. 3+ years of experience with PyTorch and Kubernetes."
+  },
+  {
+    "site": "demo",
+    "job_url": "https://example.com/jobs/lumen-junior-de",
+    "title": "Junior Data Engineer",
+    "company": "Lumen Transit Labs",
+    "location": "Montreal, QC",
+    "date_posted": "2026-12-15",
+    "is_remote": true,
+    "description": "Lumen Transit Labs analyzes delay data for Canadian transit agencies. We need a Junior Data Engineer to maintain our Python and SQL ETL pipelines, move batch jobs to Databricks and PySpark, and containerize services with Docker. 0-2 years of experience. You will work with real-time vehicle location feeds and help us figure out which routes are most at risk of delays each morning."
+  }
+]

@@ -1,0 +1,18 @@
+stories:
+  - id: rental_leakage
+    title: "Bike rental model: catching time leakage"
+    tags: [technical_challenge, data_quality, modeling, debugging]
+    situation: "My bike rental model looked great with a random split but fell apart on newer months."
+    task: "Figure out why the validation score was lying to me."
+    action: "I switched to a time-ordered split, rebuilt the weather and station features, and compared a global XGBoost model with local grid models."
+    result: "RMSE on truly unseen months dropped to about 14.6, and I stopped trusting random splits for time data."
+    facts: ["about 2 million rows", "XGBoost", "RMSE about 14.6", "time-ordered split", "per-station split"]
+
+  - id: delay_reports
+    title: "Shipment delay reports at Demo Logistics"
+    tags: [teamwork, communication, internship]
+    situation: "Operations managers were reading delays off a spreadsheet someone updated by hand."
+    task: "Give them something they could trust every Monday."
+    action: "I wrote SQL reports on the shipment tables and added checks for bad GPS records."
+    result: "The weekly report became the thing they opened first in their Monday meeting."
+    facts: ["weekly SQL reports", "GPS records"]

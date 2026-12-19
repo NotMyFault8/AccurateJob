@@ -1,0 +1,225 @@
+{
+  "generated": "2026-12-19T00:08:43",
+  "run_id": "20261219T000843",
+  "profile": "offline",
+  "config": "samples/demo_settings.yaml",
+  "jobs_file": "samples/jobs.json",
+  "seconds": 0.6,
+  "summary": {
+    "scraped": 5,
+    "new": 5,
+    "pending": 5,
+    "bronze_run": "output/examples/20261219T000843/bronze/20261219T050843-16b43b7962",
+    "web_fetches": 0,
+    "routes": {
+      "focus": 0,
+      "quick": 2,
+      "skip": 1
+    },
+    "passed_filter": 3,
+    "above_threshold": 2,
+    "tailored": 2,
+    "queue_size": 2,
+    "deferred": 0,
+    "homogeneity": {},
+    "llm_usage": {},
+    "llm_tasks": {},
+    "embedding_backend": "tfidf",
+    "embedding_calls": 0,
+    "index": "output/examples/20261219T000843/queue/2026-12-19/README.md"
+  },
+  "persona": "Alex Demo（虚构演示人物，不代表用户）",
+  "jobs": [
+    {
+      "id": "471013feef6f617e2db9921c",
+      "company": "Cedar Lane Health Data",
+      "title": "Analytics Engineer",
+      "location": "Vancouver, BC",
+      "url": "https://example.com/jobs/cedar-analytics-engineer",
+      "source": "demo",
+      "status": "tailored",
+      "score": 3,
+      "raw_score": 0.486,
+      "components": {
+        "skills": 0.8,
+        "semantic": 0.047,
+        "semantic_raw": 0.03535,
+        "experience_gap": 0
+      },
+      "filter_reasons": null,
+      "package_dir": "output/examples/20261219T000843/queue/2026-12-19/03_cedar-lane-health-da_analytics-engineer_471013",
+      "files": [
+        "package.json",
+        "report.md",
+        "resume.md"
+      ],
+      "match": {
+        "rationale": "没有可核实的模型清单，按技能和语义打分",
+        "matched_skills": [
+          "python",
+          "sql",
+          "airflow",
+          "snowflake"
+        ],
+        "missing_skills": [
+          "dbt"
+        ],
+        "highlights": [
+          "Shipment delay reports at Demo Logistics",
+          "Bike rental model: catching time leakage"
+        ]
+      },
+      "resume": {
+        "moved": [],
+        "order": {
+          "Demo Logistics Co.": [
+            "Built weekly SQL reports on shipment delays for the operations team",
+            "Cleaned GPS trip data in pandas and flagged bad records",
+            "Walked operations managers through delay trends in a weekly review meeting",
+            "Scheduled the report refresh with an Airflow job instead of a manual export"
+          ]
+        },
+        "projects": [
+          "Bike rental model (course project)"
+        ],
+        "skills_order": [
+          "snowflake",
+          "sql",
+          "airflow",
+          "python",
+          "pandas",
+          "scikit-learn",
+          "xgboost",
+          "docker",
+          "statistics",
+          "machine learning"
+        ]
+      },
+      "answers": [],
+      "warnings": []
+    },
+    {
+      "id": "6799c44914377488ec24ea59",
+      "company": "Maple Freight Analytics",
+      "title": "Data Analyst",
+      "location": "Toronto, ON",
+      "url": "https://example.com/jobs/maple-freight-data-analyst",
+      "source": "demo",
+      "status": "tailored",
+      "score": 3,
+      "raw_score": 0.569,
+      "components": {
+        "skills": 0.875,
+        "semantic": 0.141,
+        "semantic_raw": 0.06663,
+        "experience_gap": 0
+      },
+      "filter_reasons": null,
+      "package_dir": "output/examples/20261219T000843/queue/2026-12-19/03_maple-freight-analyt_data-analyst_6799c4",
+      "files": [
+        "package.json",
+        "report.md",
+        "resume.md"
+      ],
+      "match": {
+        "rationale": "没有可核实的模型清单，按技能和语义打分",
+        "matched_skills": [
+          "python",
+          "sql",
+          "pandas",
+          "scikit-learn",
+          "xgboost",
+          "airflow",
+          "snowflake"
+        ],
+        "missing_skills": [
+          "tableau"
+        ],
+        "highlights": [
+          "Bike rental model: catching time leakage",
+          "Shipment delay reports at Demo Logistics"
+        ]
+      },
+      "resume": {
+        "moved": [
+          "Demo Logistics Co."
+        ],
+        "order": {
+          "Demo Logistics Co.": [
+            "Cleaned GPS trip data in pandas and flagged bad records",
+            "Built weekly SQL reports on shipment delays for the operations team",
+            "Scheduled the report refresh with an Airflow job instead of a manual export",
+            "Walked operations managers through delay trends in a weekly review meeting"
+          ]
+        },
+        "projects": [
+          "Bike rental model (course project)"
+        ],
+        "skills_order": [
+          "sql",
+          "snowflake",
+          "python",
+          "pandas",
+          "scikit-learn",
+          "xgboost",
+          "airflow",
+          "docker",
+          "statistics",
+          "machine learning"
+        ]
+      },
+      "answers": [],
+      "warnings": []
+    },
+    {
+      "id": "e53ace5d464d3b006d8d3a42",
+      "company": "Lumen Transit Labs",
+      "title": "Junior Data Engineer",
+      "location": "Montreal, QC",
+      "url": "https://example.com/jobs/lumen-junior-de",
+      "source": "demo",
+      "status": "scored",
+      "score": 2,
+      "raw_score": 0.303,
+      "components": {
+        "skills": 0.5,
+        "semantic": 0.027,
+        "semantic_raw": 0.02879,
+        "experience_gap": 0
+      },
+      "filter_reasons": null
+    },
+    {
+      "id": "67214e90be76b12559291201",
+      "company": "Harbor Defense Systems",
+      "title": "Machine Learning Engineer",
+      "location": "Seattle, WA",
+      "url": "https://example.com/jobs/harbor-ml-seattle",
+      "source": "demo",
+      "status": "filtered_out",
+      "score": null,
+      "raw_score": null,
+      "components": null,
+      "filter_reasons": [
+        "需要安全许可（security clearance）",
+        "要求美国公民"
+      ]
+    },
+    {
+      "id": "26650adb636385cea32b2a7e",
+      "company": "Northwind Ledger",
+      "title": "Senior Data Engineer",
+      "location": "Toronto, ON",
+      "url": "https://example.com/jobs/northwind-senior-de",
+      "source": "demo",
+      "status": "filtered_out",
+      "score": null,
+      "raw_score": null,
+      "components": null,
+      "filter_reasons": [
+        "标题含排除词：senior",
+        "要求 7+ 年经验（上限 3）"
+      ]
+    }
+  ]
+}
