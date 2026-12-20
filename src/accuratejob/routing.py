@@ -18,6 +18,7 @@ import json
 import re
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from .config import PersonalData, Settings
 from .embeddings import Embedder
@@ -57,10 +58,26 @@ def cover_letter_slot(job: Job) -> dict[str, str]:
     return {"slot": "unknown", "why": "Form not opened; unsure whether there's a cover letter field (most ATSs allow attachments)"}
 
 
+JOB_SITES = {"indeed", "linkedin", "glassdoor", "zip_recruiter", "ziprecruiter", "google"}
+
+
+def apply_site(job: Job) -> str:
+    """Where the apply link really leads: a job found on Indeed is often applied to on the company's own site."""
+    site = (job.site or "").casefold()
+    host = (urlsplit(job.url or "").hostname or "").casefold()
+    if site not in JOB_SITES or not host or site.replace("_", "") in host:
+        return site
+    if "successfactors" in host:
+        return "successfactors"
+    from .ats import detect_ats
+    ats = detect_ats(job.url)
+    return ats if ats in CHANNELS and (ats != "greenhouse" or host.endswith("greenhouse.io")) else "company_site"
+
+
 def submission_channel(job: Job | None = None) -> dict[str, Any]:
     """Could a program submit this? Only channels without sign-in and CAPTCHA could; none qualifies today, so you always submit yourself."""
     app = (job.extra.get("application") or {}) if job else {}
-    site = (job.site or "").casefold() if job else ""
+    site = apply_site(job) if job else ""
     if app.get("hosted") == "company":
         kind, why = "unknown", "Company-built application page (Greenhouse behind it); CAPTCHA not confirmed"
     elif app.get("human_check") in {"captcha", "login"}:
@@ -70,6 +87,8 @@ def submission_channel(job: Job | None = None) -> dict[str, Any]:
         kind, why = "unknown", "Couldn't verify the form's verification method; check on the application page"
     elif site in CHANNELS:
         kind, why = CHANNELS[site]
+    elif site == "company_site":
+        kind, why = "unknown", "Applies on the company's own site, not read; check there whether it needs sign-in or a CAPTCHA"
     else:
         kind, why = "unknown", "Application page not read; can't tell whether sign-in or a CAPTCHA is needed"
     return {"auto_submit": False, "human_check": kind, "why": why,

@@ -26,7 +26,7 @@ from typing import Any
 
 import yaml
 
-from ..config import ROOT, Settings, _load_yaml, load_personal, load_settings
+from ..config import ROOT, Settings, _load_yaml, load_personal, load_settings, strip_template
 from ..model_profiles import apply_profile, availability, profiles
 from .catalog import COMMON_QUESTIONS, QUESTION_TYPES, STORY_TAGS
 from .tasks import TaskManager
@@ -354,7 +354,7 @@ class App:
         from ..profile_rules import stale_fields
         real = s.data_dir / "profile.yaml"
         path = real if real.exists() else s.data_dir / "profile.example.yaml"
-        data = _load_yaml(path)
+        data = strip_template(_load_yaml(path))
         resumes = sorted(p.name for p in (s.data_dir / "resume").glob("*") if p.is_file()) if (s.data_dir / "resume").exists() else []
         return {"profile": data, "path": self._rel(path), "is_example": path != real, "readonly": self.readonly,
                 "stale": stale_fields(data), "resumes": resumes}

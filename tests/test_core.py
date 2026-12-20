@@ -150,7 +150,7 @@ def test_demo_shows_a_focus_job_with_letter_and_answers():
         s = with_overrides(load_settings(ROOT / "samples/demo_settings.yaml"),
                            {"paths.output_dir": out, "paths.db_path": f"{out}/jobs.sqlite"})
         summary = run(s, sample=ROOT / "samples/jobs.json", offline=True)
-        assert summary["routes"] == {"focus": 1, "quick": 2, "skip": 1}
+        assert summary["routes"] == {"focus": 3, "quick": 1, "skip": 0}
         folder = next(Path(summary["index"]).parent.glob("*kingfisher*"))
         letter = (folder / "cover_letter.md").read_text()
         pkg = json.loads((folder / "package.json").read_text())

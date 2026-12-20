@@ -255,7 +255,8 @@ def test_retry_limit(cfg,tier,retries,expected):
 
 
 def test_original_cedar_lane_case(cfg):
-    cfg.raw["matching"]["min_score_to_tailor"]=3
+    cfg.raw["matching"]["min_score_to_tailor"]=4
+    cfg.raw["routing"]["quick_min_score"]=4            # leaves the two strong matches: Maple and Cedar Lane
     first=execute(cfg,limit=1)
     second=execute(cfg,limit=1)
     assert first["deferred"]==1 and second["new"]==0 and second["tailored"]==1

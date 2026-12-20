@@ -7,23 +7,22 @@ basics:
   last_name: "YOUR_LAST_NAME"
   email: "you@example.com"
   phone: "+1-000-000-0000"
-  city: "Toronto"
-  province: "ON"
+  city: ""
+  province: ""
   country: "Canada"
   linkedin: "https://linkedin.com/in/..."
   github: "https://github.com/..."
 
 education:
-  - school: "Example University"
-    degree: "BSc"
-    major: "Statistics"
-    minors: ["Economics"]
-    graduated: "2025-06"
+  - school: "SCHOOL"                   # entries still named SCHOOL / COMPANY / PROJECT NAME are ignored
+    degree: "..."
+    major: "..."
+    graduated: "YYYY-MM"
 
 experience:                          # same as on your resume; bullets are used to order what the resume emphasizes
-  - title: "Data Analyst Intern"
+  - title: "..."
     company: "COMPANY"
-    location: "Remote (Toronto)"
+    location: ""
     start: "YYYY-MM"
     end: "YYYY-MM"
     bullets:
@@ -35,23 +34,14 @@ projects:                            # course / personal projects, ordered by re
     bullets:
       - "..."
 
-skills:                              # for JD skill matching; put aliases together
-  - [python]
-  - [sql, postgresql, mysql]
-  - [pandas]
-  - [scikit-learn, sklearn]
-  - [xgboost]
-  - [airflow]
-  - [snowflake]
-  - [docker]
-  - [fastapi]
-  - [databricks, spark, pyspark]
-  - [machine learning, ml]
-  - [statistics, statistical modeling]
+skills: []                           # for JD skill matching; put aliases together. For example:
+#  - [python]
+#  - [sql, postgresql, mysql]
+#  - [scikit-learn, sklearn]
 
 target:
   years_of_experience: 1             # years of experience you can claim (including internships)
-  roles: [data analyst, data engineer, analytics engineer, machine learning engineer]
+  roles: []                          # e.g. [data analyst, data engineer]; used to rank jobs by title. Empty = your search terms in settings.yaml
 
 # ---------- Rule fields (maintained by you, with last_verified) ----------
 work_authorization:

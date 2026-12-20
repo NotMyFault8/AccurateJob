@@ -34,7 +34,7 @@ python3.12 -m venv .venv
 
 This opens http://127.0.0.1:8765 with a fictional person, Alex Demo. No model or account is needed: go to **Pipeline & runs**, keep the sample jobs and the `offline` profile, and run it.
 
-The six sample jobs show each outcome: one strong match gets answers and a cover letter, two get a quick-apply plan, one scores too low and two are filtered out. Open **Kingfisher Bikeshare** in the review queue to see the materials. Without a model they are Alex's own texts with the company and role filled in, marked for review; a model also adapts them to the posting.
+The six sample jobs show each outcome: three strong matches get answers and a cover letter, one gets a quick-apply plan and two are filtered out. Open **Kingfisher Bikeshare** in the review queue to see the materials. Without a model they are Alex's own texts with the company and role filled in, marked for review; a model also adapts them to the posting.
 
 The same run from the command line:
 

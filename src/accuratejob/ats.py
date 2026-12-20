@@ -692,22 +692,18 @@ def _question_info(questions):
     return dict(cover_letter=slot, required_questions=required)
 
 
-def greenhouse_application(url: str, page: str, job_id: str, http: Http) -> dict:
-    """Read-only probe of the public form. Questions and verification are independent; a failure leaves that part unknown."""
+def _greenhouse_ids(url: str, page: str, job_id: str = "") -> tuple[str, str]:
+    """(board, job ID) behind a Greenhouse link or a company page that embeds its form; ("", "") when either isn't there."""
     from urllib.parse import parse_qs
-    app = dict(source="greenhouse", cover_letter="unknown", human_check="unknown", required_questions=[])
     page = html.unescape(page).replace(r"\/", "/")
-    inline = _inline_questions(page)
     parts = urlsplit(url)
-    if inline:
-        app.update(_question_info(inline))
-        if not (parts.hostname or "").endswith(".greenhouse.io"):
-            app["hosted"] = "company"
     query = parse_qs(parts.query)
     token = query.get("for", [""])[0]
     jid = query.get("gh_jid", query.get("token", [""]))[0]
-    direct = re.search(r"^/([\w-]+)/jobs/(\d+)", parts.path)
-    if direct and (parts.hostname or "").endswith(".greenhouse.io"):
+    host = parts.hostname or ""
+    direct = (re.search(r"^/([\w-]+)/jobs/(\d+)", parts.path) if host.endswith(".greenhouse.io")
+              else re.search(r"^/job-board/([\w-]+)/job/(\d+)", parts.path) if host.endswith(".careerpuck.com") else None)
+    if direct:
         token, jid = direct.groups()
     for match in re.finditer(r"""greenhouse\.io/embed/job_(?:app|board)\?([^"' <>\s]+)""", page):
         params = parse_qs(match[1])
@@ -721,6 +717,36 @@ def greenhouse_application(url: str, page: str, job_id: str, http: Http) -> dict
     embedded_id = re.search(r"[?&]gh_jid=(\d+)", page)
     jid = jid or (embedded_id[1] if embedded_id else str(job_id or ""))
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", token) or not re.fullmatch(r"[0-9]+", jid):
+        return "", ""
+    return token, jid
+
+
+def greenhouse_job(url: str, page: str, http: Http) -> dict[str, Any] | None:
+    """The job from Greenhouse's public API: its own job pages no longer carry JSON-LD."""
+    token, jid = _greenhouse_ids(url, page)
+    if not token:
+        return None
+    j = http.json(f"https://boards-api.greenhouse.io/v1/boards/{token}/jobs/{jid}")
+    if not isinstance(j, dict) or not j.get("title") or not j.get("content"):
+        return None
+    return row(site="greenhouse", board=token, company=j.get("company_name") or token, title=j["title"],
+               location=(j.get("location") or {}).get("name", ""), url=url, description=html_to_text(j["content"]),
+               date_posted=_date(j.get("first_published") or j.get("updated_at")), ats_job_id=jid,
+               requisition_id=j.get("requisition_id") or "")
+
+
+def greenhouse_application(url: str, page: str, job_id: str, http: Http) -> dict:
+    """Read-only probe of the public form. Questions and verification are independent; a failure leaves that part unknown."""
+    app = dict(source="greenhouse", cover_letter="unknown", human_check="unknown", required_questions=[])
+    page = html.unescape(page).replace(r"\/", "/")
+    inline = _inline_questions(page)
+    parts = urlsplit(url)
+    if inline:
+        app.update(_question_info(inline))
+        if not (parts.hostname or "").endswith(".greenhouse.io"):
+            app["hosted"] = "company"
+    token, jid = _greenhouse_ids(url, page, job_id)
+    if not token:
         if not inline:
             log.info("Greenhouse: no valid board or job ID")
         return app
@@ -748,8 +774,8 @@ def greenhouse_application(url: str, page: str, job_id: str, http: Http) -> dict
 
 
 def fetch_job_url(url: str, http: Http) -> dict[str, Any]:
-    """One job link → one row shaped like the connectors'. Tries JSON-LD JobPosting on the page, then schema.org microdata;
-    raises if neither exists (no guessing). Workday's cxs API often answers scripts with 429, so the job page itself is read."""
+    """One job link → one row shaped like the connectors'. Tries JSON-LD JobPosting on the page, then schema.org microdata,
+    then (Greenhouse only) its public API; raises if none has the job (no guessing). Workday's cxs API often answers scripts with 429, so the job page itself is read."""
     clean = clean_job_url(url)
     page = http.text(clean)
     ats = detect_ats(clean, page)
@@ -757,11 +783,12 @@ def fetch_job_url(url: str, http: Http) -> dict[str, Any]:
     if posts:
         r = _row_from_ld(posts[0], Board("jsonld", url=clean, source="url"), clean)
         r["job_url"] = r["job_url_direct"] = clean if ats == "workday" else (r["job_url"] or clean)
-    else:
-        md = microdata_posting(page)
-        if not md or not md["description"]:
-            raise ValueError(f"No job data (JSON-LD / microdata) found on the page: {clean}")
+    elif (md := microdata_posting(page)) and md["description"]:
         r = row(site=ats, board=urlsplit(clean).hostname or "", url=clean, **md)
+    else:
+        r = greenhouse_job(clean, page, http) if ats == "greenhouse" else None
+        if r is None:
+            raise ValueError(f"No job data (JSON-LD / microdata) found on the page: {clean}")
     r.update(site=ats, ats=ats, imported_from=url)
     if ats == "greenhouse":
         r["application"] = greenhouse_application(clean, page, r.get("ats_job_id", ""), http)

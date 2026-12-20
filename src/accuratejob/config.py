@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import sys
+from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -151,14 +152,44 @@ def _bank_items(path: Path, key: str) -> list[dict[str, Any]]:
     return _load_yaml(path).get(key, []) or []
 
 
+# Values the templates ship with: things to replace, never facts about you
+PLACEHOLDERS = {"", "YOUR_FIRST_NAME", "YOUR_LAST_NAME", "you@example.com", "+1-000-000-0000", "FILL_IN",
+                "https://linkedin.com/in/...", "https://github.com/...", "COMPANY", "PROJECT NAME", "SCHOOL", "YYYY-MM", "...", "…"}
+
+
+def strip_template(profile: dict[str, Any] | None) -> dict[str, Any]:
+    """The profile without entries nobody has filled in since `init`. Otherwise "COMPANY" and the template's skills would be
+    merged with your resume, raise match scores and count as facts about you."""
+    out = deepcopy(profile or {})
+    basics = out.get("basics") if isinstance(out.get("basics"), dict) else {}
+    if basics.get("first_name") == "YOUR_FIRST_NAME":      # nothing confirmed yet: earlier templates came with example skills, school, roles and city
+        out["skills"] = []
+        out["education"] = [e for e in out.get("education") or [] if isinstance(e, dict) and e.get("school") != "Example University"]
+        if isinstance(out.get("target"), dict):
+            out["target"]["roles"] = []
+        basics.update({k: "" for k in ("city", "province") if k in basics})
+    basics.update({k: "" for k, v in basics.items() if isinstance(v, str) and v.strip() in PLACEHOLDERS})
+    for section, name in (("education", "school"), ("experience", "company"), ("projects", "name")):
+        if isinstance(out.get(section), list):
+            out[section] = [x for x in out[section] if not (
+                isinstance(x, dict) and str(x.get(name) or "").strip() in PLACEHOLDERS - {""}
+                and all(str(b).strip() in PLACEHOLDERS for b in x.get("bullets") or []))]
+    return out
+
+
+def _filled_in(story: dict[str, Any]) -> bool:
+    """False while the action and result are still the template's "...": its facts are examples, not yours."""
+    return not all(str(story.get(k) or "").strip() in {"...", "…"} for k in ("action", "result"))
+
+
 def load_personal(settings: Settings) -> PersonalData:
     d = settings.data_dir
     fb: list[str] = []
-    profile = _load_yaml(_personal_file(d, "profile", fb))
+    profile = strip_template(_load_yaml(_personal_file(d, "profile", fb)))
     # Stories / answers in the examples are only templates to fill in (some show sample facts such as "about 4 million rows"):
     # they must not reach scoring prompts, the fact allow-list or retrieval, and are only shown as templates in the interface. The example profile still loads as a template; the identity check before a run stops it
     stories = [s for s in _bank_items(_personal_file(d, "story_bank", fb), "stories")
-               if s.get("approved", True) is True]
+               if s.get("approved", True) is True and _filled_in(s)]
     answers = _bank_items(_personal_file(d, "answer_bank", fb), "answers")
     style = _load_yaml(d / "style_profile.yaml")
     return PersonalData(profile=profile, stories=stories, answers=answers, style=style, using_examples=fb)
