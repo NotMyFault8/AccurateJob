@@ -147,12 +147,14 @@ def test_requirements_cache_misses_when_profile_changes(tmp_path):
     llm.complete_json.return_value = {"requirements": [
         dict(requirement="present findings to product teams", priority="must", kind="domain",
              evidence="Presented churn findings to the product team.", status="met")]}
+    def score_calls():                                       # skill-evidence lookups are cached by term on their own
+        return sum(c.args[0] == "score" for c in llm.complete_json.call_args_list)
     score_job(posting(), pd, s, llm, Emb())
     score_job(posting(), pd, s, llm, Emb())
-    assert llm.complete_json.call_count == 1                 # profile unchanged: cached, stable score
+    assert score_calls() == 1                                # profile unchanged: cached, stable score
     pd.profile["experience"][0]["bullets"].append("Built a churn dashboard in Tableau.")
     score_job(posting(), pd, s, llm, Emb())
-    assert llm.complete_json.call_count == 2                 # profile changed: the model must see the new evidence
+    assert score_calls() == 2                                # profile changed: the model must see the new evidence
 
 
 def test_template_bridge_sentences_are_flagged():

@@ -24,7 +24,7 @@
 
 - `pipeline.py` 编排；`cli.py` 命令入口；`routing.py` 投递分档（精投 / 快投、求职信栏、提交渠道、选哪份简历；从不自动提交）
 - 发现：`discovery.py`（JobSpy + 汇总）、`throttle.py`（间隔、退避、熔断冷却）、`ats.py`（10 种 ATS 连接器 + 自动发现 board + 单个职位链接导入 `fetch_job_url`：JSON-LD → microdata）、`bronze.py`（不可变原始批次）、`identity.py` + `db.py`（跨站去重）
-- 匹配：`filters.py`（硬条件）、`matching.py`（技能 + 向量 + LLM → 1–5 分；技能表用 `skill_groups` = skills + 项目 `tech`）、`calibration.py`（用面试/拒绝结果校准）
+- 匹配：`filters.py`（硬条件）、`matching.py`（技能 + 向量 + LLM → 1–5 分；技能表用 `skill_groups` = skills + 项目 `tech`）、`skill_evidence.py`（JD 技能 → 证据技能 + 权重；取最高权重，≥ 0.8 会 / 相关 / 缺口；相关不进写作）、`calibration.py`（用面试/拒绝结果校准）
 - 定制：`resume.py`（bullet 排序与取舍：每段条数上限、同一件事只留一条，其余列为备选；不改字）、`tailoring/`（检索、风格、改写、预判问题；`fill_job` 不用模型填入 `[company]` 和 `[role]`）、`checks/`（事实、保留率、风格、套话）
 - 模型：`model_profiles.py`（offline / local / hybrid / cloud 配置档）、`llm.py`（任务 → 模型层路由）、`embeddings.py`
 - 评估：`evaluation.py`、`experiments.py`（profile × min_retention 网格）

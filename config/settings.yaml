@@ -79,6 +79,15 @@ matching:
     - [forecasting, forecast, forecasts]
     - [time series, time-series]
     - [a/b testing, a/b test, a/b tests, ab testing]
+  # Skill evidence: each skill the JD names is expanded, on the job's side, into evidence skills with weights
+  # ("machine learning ← XGBoost 0.85"). A requirement takes the highest weight among the skills you show (never a sum):
+  # ≥ 0.8 have · 0.3–0.8 related (score only, never claimed in writing) · < 0.3 gap. Your profile is never changed.
+  # Weights come from the local model, once per term, cached in output/cache/evidence/; without a model a built-in table is used.
+  # evidence_weights overrides or adds weights for a term, e.g.:
+  #   evidence_weights:
+  #     data warehouse: {snowflake: 0.9, dbt: 0.8, sql: 0.3}
+  evidence_weights: {}
+  skill_priority_weights: {must: 0.8, nice: 0.2}   # required and nice-to-have skills are averaged separately, then weighted
   experience_cap: {1: 4, 3: 3}       # years short → highest possible score; an empty mapping turns this off
   semantic_top_k: 5
   min_score_to_tailor: 4             # 1–5; only jobs at or above this score are tailored

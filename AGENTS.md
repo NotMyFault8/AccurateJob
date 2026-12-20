@@ -24,7 +24,7 @@ A personal job search agent: collect jobs (ATS career pages + JobSpy) → filter
 
 - `pipeline.py` runs the stages; `cli.py` is the command line; `routing.py` decides the tier, cover letter field, submission channel and resume file (never submits)
 - Discovery: `discovery.py` (JobSpy + merge), `throttle.py` (spacing, backoff, cooldown), `ats.py` (10 ATS connectors, board discovery, single job links through `fetch_job_url`: JSON-LD → microdata), `bronze.py` (immutable raw batches), `identity.py` + `db.py` (dedupe across sites)
-- Matching: `filters.py` (hard rules), `matching.py` (skills + embeddings + LLM → 1–5; skills come from `skill_groups` = skills + project `tech`), `calibration.py` (interview / rejection outcomes)
+- Matching: `filters.py` (hard rules), `matching.py` (skills + embeddings + LLM → 1–5; skills come from `skill_groups` = skills + project `tech`), `skill_evidence.py` (JD skill → evidence skills with weights; highest weight, have ≥ 0.8 / related / gap; related never reaches writing), `calibration.py` (interview / rejection outcomes)
 - Tailoring: `resume.py` (orders and selects bullets, never rewords), `tailoring/` (retrieval, style, rewriting, predicted questions; `fill_job` fills `[company]` and `[role]` without a model), `checks/` (facts, retention, style, clichés)
 - Models: `model_profiles.py` (offline / local / hybrid / cloud), `llm.py` (task → model), `embeddings.py`
 - Evaluation: `evaluation.py`, `experiments.py` (profile × min_retention grid)

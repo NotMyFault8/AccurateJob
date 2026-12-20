@@ -131,6 +131,16 @@ discover ─► dedupe ─► filter ─► score ─► tailor ─► check ─
 | Check | Sources for facts, share of your wording kept, style similarity, clichés and length |
 | Learn | Your edited finals return to the answer bank; interview results help calibrate the scoring |
 
+### Skill matching
+
+Your profile is never expanded. Instead, each skill a posting asks for is expanded into evidence skills with weights: how far having that skill shows the requirement is met. For example, machine learning ← PyTorch 0.9, XGBoost 0.85, scikit-learn 0.85, Python 0.4; data warehouse ← Snowflake 0.9, dbt 0.8, SQL 0.3.
+
+- A requirement takes the **highest** weight among the skills you show; weights are never added up.
+- ≥ 0.8 counts as **have**, 0.3–0.8 as **related**, below 0.3 as a **gap**. Required and nice-to-have skills are averaged separately (0.8 / 0.2 by default, `matching.skill_priority_weights`).
+- Every row is traceable, for example `machine learning ✓ ← XGBoost 0.85 (from project NYC Taxi Fare Prediction)`, in the report and on the job page.
+- **Related** only counts toward the score. It never leads a cover letter, and the fact check still flags a draft that claims such a skill.
+- The weights come from your local model, once per term, cached in `output/cache/evidence/`. Without a model, a built-in table is used. `matching.evidence_weights` overrides any term.
+
 ## Commands
 
 | Command | Purpose |

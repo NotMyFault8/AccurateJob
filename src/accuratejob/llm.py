@@ -145,7 +145,7 @@ class LLMRouter:
         self.task_usage[task] = self.task_usage.get(task, 0) + 1
 
     def _pick(self, task: str) -> Backend:
-        if task in {"fact_check", "resume_parse", "style_describe", "voice_expand", "voice_letter"}:
+        if task in {"fact_check", "resume_parse", "style_describe", "voice_expand", "voice_letter", "skill_evidence"}:
             if (not isinstance(self.local, OllamaBackend) or not self.local.api.is_loopback
                     or self.local.model.lower().endswith((":cloud", "-cloud"))):
                 return Backend()

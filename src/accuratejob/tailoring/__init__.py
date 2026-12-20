@@ -54,6 +54,8 @@ def cover_letter_from_facts(job, settings, pd, llm, bank, highlights, short=Fals
     for row in requirements:
         if row.get("status") not in {"met", "partial"} or not row.get("evidence"):
             continue
+        if row.get("tier") == "related":         # related evidence only counts toward the score; it never leads a letter
+            continue
         for kind, owner, text in units:
             if (kind == row.get("source") and row.get("section", owner) == owner
                     and row["evidence"] in text):

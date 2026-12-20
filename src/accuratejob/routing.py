@@ -149,30 +149,54 @@ def _skill_terms(settings: Settings) -> list[list[str]]:
     return groups
 
 
-def pick_resume_file(job: Job, settings: Settings, pd: PersonalData, emb: Embedder) -> dict[str, Any]:
-    """Choose the resume you uploaded that fits this job best: mainly by JD skills matched, then by semantic similarity.
-    JD skills missing from the chosen version fall into two groups: in your profile (can be added to this resume) and not in your profile (a gap that must not be written in)."""
-    from .matching import _mentions, profile_text
+def _short_trace(row: dict[str, Any]) -> str:
+    """'machine learning ← XGBoost 0.85'; just the term when the evidence is the term itself."""
+    from .skill_evidence import canon
+    via = row.get("via") or ""
+    if not via or canon(via) == row["term"]:
+        return row["term"]
+    return f"{row['term']} ← {via} {float(row.get('weight', 0)):.2f}"
+
+
+def pick_resume_file(job: Job, settings: Settings, pd: PersonalData, emb: Embedder,
+                     rows: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Choose the resume you uploaded that fits this job best: mainly by JD skills it shows, then by semantic similarity.
+    Uses the skill rows from scoring (skill_evidence: each JD skill with its best evidence and tier) when given.
+    JD skills the chosen version doesn't show fall into three groups by tier:
+      have    → addable: you show it elsewhere in your profile (directly or through strong evidence), so a bullet can be added
+      related → only counts toward the score; never written as a claim
+      gap     → not in your profile; must not be written in"""
+    from .matching import _mentions, evidence_units, skill_groups
+    from .skill_evidence import EvidenceTable, _owned, skill_rows
     versions = [v for v in resume_versions(settings) if v["exists"]]
     if not versions:
         return {}
-    jd_groups = [g for g in _skill_terms(settings) if any(_mentions(job.description, a) for a in g)]
-    has = lambda text, g: any(_mentions(text, a) for a in g)  # noqa: E731
+    table = EvidenceTable(settings)
+    groups = skill_groups(pd.profile)
+    if rows is None:
+        rows = skill_rows(job.description, evidence_units(pd), groups, table)
+
+    def shows(text: str, row: dict[str, Any]) -> bool:
+        names = _owned(row["term"], groups, table) + ([row["via"]] if row.get("via") and row.get("tier") != "gap" else [])
+        return any(_mentions(text, n) for n in names)
+
     sims = emb.similarity([f"{job.title}\n{job.description}"[:5000]], [v["text"][:5000] for v in versions])[0]
     ranked = []
     for v, sim in zip(versions, sims):
-        hits = [g[0] for g in jd_groups if has(v["text"], g)]
-        cov = len(hits) / len(jd_groups) if jd_groups else 0.0
+        hits = [r["term"] for r in rows if shows(v["text"], r)]
+        cov = len(hits) / len(rows) if rows else 0.0
         ranked.append({"file": v["file"], "skill_hits": hits, "coverage": round(cov, 3),
                        "similarity": round(float(sim), 3), "score": round(0.6 * cov + 0.4 * float(sim), 3),
                        "stale": v["stale"]})
     ranked.sort(key=lambda r: (-r["score"], r["stale"]))
     best = ranked[0]
-    known = profile_text(pd)
-    absent = [g for g in jd_groups if g[0] not in best["skill_hits"]]
-    best = {**best, "jd_terms": [g[0] for g in jd_groups],
-            "addable": [g[0] for g in absent if has(known, g)],
-            "gaps": [g[0] for g in absent if not has(known, g)],
+    absent = [r for r in rows if r["term"] not in best["skill_hits"]]
+    best = {**best, "jd_terms": [r["term"] for r in rows],
+            "addable": [r["term"] for r in absent if r.get("tier") == "have"],
+            "addable_traces": [_short_trace(r) for r in absent if r.get("tier") == "have"],
+            "related": [r["term"] for r in rows if r.get("tier") == "related"],
+            "related_traces": [_short_trace(r) for r in rows if r.get("tier") == "related"],
+            "gaps": [r["term"] for r in absent if r.get("tier") == "gap"],
             "others": [{k: r[k] for k in ("file", "coverage", "similarity", "score")} for r in ranked[1:]]}
     return best
 
@@ -191,7 +215,7 @@ def route(job: Job, match: MatchReport, settings: Settings, pd: PersonalData, em
     slot = cover_letter_slot(job)
     channel = submission_channel(job)
     write_letter = slot["slot"] != "none" if tier == "focus" else slot["slot"] in {"required", "optional"}
-    resume_file = pick_resume_file(job, settings, pd, emb)
+    resume_file = pick_resume_file(job, settings, pd, emb, match.skill_rows or None)
     reminders = []
     if tier == "focus":
         why = f"Score {match.score}, meets the focus cutoff {focus_min}"
@@ -210,10 +234,16 @@ def route(job: Job, match: MatchReport, settings: Settings, pd: PersonalData, em
     if resume_file.get("stale"):
         reminders.append(f"Resume {resume_file['file']} changed but wasn't re-parsed: parse it again in “Resume library”")
     if resume_file.get("addable"):
-        reminders.append("In the JD and your profile but not on this resume: " + ", ".join(resume_file["addable"][:6])
+        reminders.append("In the JD and your profile but not on this resume: "
+                         + ", ".join((resume_file.get("addable_traces") or resume_file["addable"])[:6])
                          + " (you can add the matching bullet from your profile)")
-    if resume_file.get("gaps"):
-        reminders.append("In the JD but not in your profile: " + ", ".join(resume_file["gaps"][:6]) + " (a gap; don't put it in the resume or letter)")
+    related = resume_file.get("related_traces") if resume_file else [_short_trace(r) for r in match.skill_rows if r.get("tier") == "related"]
+    if related:
+        reminders.append("Only related evidence: " + ", ".join(related[:6])
+                         + " (counts toward the score; don't claim the skill itself in the resume or letter)")
+    gaps = resume_file.get("gaps") if resume_file else [r["term"] for r in match.skill_rows if r.get("tier") == "gap"]
+    if gaps:
+        reminders.append("In the JD but not in your profile: " + ", ".join(gaps[:6]) + " (a gap; don't put it in the resume or letter)")
     application = job.extra.get("application") or {}
     if application.get("ai_disclaimer"):
         reminders.append("The form has an AI-use statement; answer it honestly")

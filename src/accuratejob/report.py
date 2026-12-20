@@ -116,6 +116,7 @@ def write_package(pkg: ApplicationPackage, qdir: Path) -> Path:
         "",
         f"**Reasons**: {m.rationale}",
         f"**Matched skills**: {', '.join(m.matched_skills) or '—'}",
+        *([f"**Related skills** (score only, never claimed in writing): {', '.join(m.related_skills)}"] if m.related_skills else []),
         f"**Missing skills**: {', '.join(m.missing_skills) or '—'}",
         f"**Highlight on resume**: {', '.join(m.highlights) or '—'}",
         "",
@@ -129,6 +130,15 @@ def write_package(pkg: ApplicationPackage, qdir: Path) -> Path:
         "## Derived fields (confirm before using)",
         *[f"- {k}: **{v}**" for k, v in pkg.derived_fields.items()],
     ]
+    if m.skill_rows:
+        from .skill_evidence import trace
+        rep += ["", "## Skill coverage",
+                "Each JD skill takes the highest weight among the skills you show (never a sum): "
+                "✓ have ≥ 0.80 · ~ related 0.30–0.80 (score only, never claimed in writing) · ✗ gap < 0.30"]
+        for row in m.skill_rows:
+            extra = [x for x in ("nice to have" if row.get("priority") == "nice" else "",
+                                 f"weights: {row['weights_from']}" if row.get("weights_from") else "") if x]
+            rep.append(f"- {trace(row)}" + (f" · {' · '.join(extra)}" if extra else ""))
     if m.requirements:
         kinds = {"years": "Years (from profile, not scored)", "degree": "Education", "tool": "Skills", "domain": "Experience",
                  "soft": "Soft skills (not scored)"}
@@ -137,6 +147,8 @@ def write_package(pkg: ApplicationPackage, qdir: Path) -> Path:
             cells = [" ".join(str(row.get(key, "")).split()).replace("|", r"\|") or "—"
                      for key in ("requirement", "priority", "kind", "status", "evidence")]
             cells[2] = kinds.get(cells[2], cells[2])
+            if row.get("via"):          # met / partly met through expansion: show which skill and weight carried it
+                cells[4] += " · " + str(row["via"]).replace("|", r"\|")
             rep.append("| " + " | ".join(cells) + " |")
     if pkg.resume:
         moved = [f"{s['company']} (bullets {', '.join(str(b['original_index'] + 1) for b in s['bullets'])})"

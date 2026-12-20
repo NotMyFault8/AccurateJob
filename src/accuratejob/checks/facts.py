@@ -34,12 +34,30 @@ def _norm_num(s: str) -> str:
     return re.sub(r"[,\s]", "", s.lower())
 
 
+def skill_claims(profile: dict[str, Any], stories: list[dict[str, Any]], present: str = "") -> list[str]:
+    """Skills you show at the "have" level without writing the word (machine learning ← XGBoost in a project): a letter may name them.
+    Related evidence (0.3–0.8) is never a claim, so naming such a skill is still flagged."""
+    from ..config import PersonalData
+    from ..matching import evidence_units, skill_groups
+    from ..skill_evidence import EvidenceTable, claim_lines
+    pd = PersonalData(profile=profile or {}, stories=[s for s in stories or [] if isinstance(s, dict)])
+    return claim_lines(evidence_units(pd), skill_groups(pd.profile), EvidenceTable(), present=present)
+
+
 def allowed_text(profile: dict[str, Any], stories: list[dict[str, Any]], base: str = "") -> str:
     import yaml
 
-    profile = {k:profile[k] for k in ("education","experience","skills","projects") if k in profile}
-    return (yaml.safe_dump(profile, allow_unicode=True, width=1000000) + "\n" +
-            yaml.safe_dump(stories, allow_unicode=True, width=1000000) + "\n" + (base or "")).lower()
+    kept = {k:profile[k] for k in ("education","experience","skills","projects") if k in profile}
+    own = yaml.safe_dump(kept, allow_unicode=True, width=1000000) + "\n" + yaml.safe_dump(stories, allow_unicode=True, width=1000000)
+    if own not in _CLAIMS:              # checks run for every answer and draft: the evidence lines depend only on your materials
+        if len(_CLAIMS) > 32:
+            _CLAIMS.clear()
+        _CLAIMS[own] = skill_claims(profile, stories, present=own)
+    claims = _CLAIMS[own]
+    return (own + "\n" + (base or "") + ("\nShown by evidence:\n" + "\n".join(claims) if claims else "")).lower()
+
+
+_CLAIMS: dict[str, list[str]] = {}
 
 
 def rule_check(text: str, allowed: str, jd: str = "", *, number_text=None) -> list[str]:

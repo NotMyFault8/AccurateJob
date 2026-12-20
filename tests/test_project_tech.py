@@ -68,7 +68,7 @@ def test_skill_groups_add_project_tech_without_double_counting():
     assert groups[4:] == [["xgboost"], ["nlp"], ["tableau"]]
     without, m0, miss0 = skill_coverage(JD, PROFILE["skills"])
     with_tech, m1, miss1 = skill_coverage(JD, groups)
-    assert "nlp" in miss0 and "xgboost" in miss0
+    assert "xgboost" in miss0 and "nlp" not in m0          # without tech, NLP is only related (← Python 0.3): scored, never "have"
     assert {"nlp", "xgboost"} <= set(m1) and not ({"nlp", "xgboost"} & set(miss1))
     assert m1.count("airflow") == 1 and with_tech > without
 

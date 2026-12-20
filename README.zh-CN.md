@@ -95,6 +95,16 @@ ats:
 
 常用命令和各环节说明见[英文 README](README.md#commands)。
 
+### 技能匹配
+
+不会扩写你的资料，而是把职位要求的每项技能展开成"证据技能 + 权重"：有这个技能，能在多大程度上说明满足这条要求。例如 machine learning ← PyTorch 0.9、XGBoost 0.85、scikit-learn 0.85、Python 0.4；data warehouse ← Snowflake 0.9、dbt 0.8、SQL 0.3。
+
+- 每条要求取你已有技能里的**最高**权重，不累加。
+- ≥ 0.8 算**会**，0.3–0.8 算**相关**，< 0.3 算**缺口**。必备和加分项分开平均（默认 0.8 / 0.2，`matching.skill_priority_weights`）。
+- 每一行都能追溯，例如 `machine learning ✓ ← XGBoost 0.85 (from project NYC Taxi Fare Prediction)`，报告和职位页都会显示。
+- **相关**只用于打分：不会成为求职信的依据，草稿里如果声称会这项技能，事实核查照样标出来。
+- 权重由本地模型对每个词生成一次，缓存在 `output/cache/evidence/`；没有模型时用内置表。`matching.evidence_weights` 可以覆盖任何词。
+
 ## 隐私
 
 - **不收集任何使用数据。** 没有遥测、统计、崩溃上报或更新检查，维护者看不到谁在用、怎么用，只能看到 GitHub 自带的仓库访问和克隆数。

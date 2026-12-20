@@ -105,36 +105,26 @@ def skill_groups(profile: dict[str, Any]) -> list[list[str]]:
 
 def skill_coverage(jd: str, profile_skills: list[list[str]], extra_skills=(),
                    candidate_text: str = "", min_evidence: int = MIN_EVIDENCE) -> tuple[float, list[str], list[str]]:
-    """How many of the common skills in the JD you have: in the skills section / project tech, or written in a role or project bullet
-    (e.g. the JD wants data visualization and your bullet says dashboards: make them synonyms in extra_skills)."""
-    jd_l = (jd or "").lower()
-    profile_skills = [([g] if isinstance(g, str) else g) for g in profile_skills if g]
-    groups = [[a.casefold() for a in g if a] for g in profile_skills]
-    required = [[s] for s in COMMON_SKILLS]
-    for group in extra_skills or []:
-        aliases = [str(a).strip().casefold() for a in ([group] if isinstance(group, str) else group) if str(a).strip()]
-        if not aliases:
-            continue
-        hits = [g for g in required if set(g).intersection(aliases)]
-        required = [g for g in required if g not in hits]
-        required.append(list(dict.fromkeys(aliases + [a for g in hits for a in g])))
-    missing = []
-    for terms in required:
-        if not any(_mentions(jd_l, term) for term in terms):
-            continue
-        known = next((g for g in groups if set(g).intersection(terms)), None)
-        if known is None and candidate_text and any(_mentions(candidate_text, t) for t in terms):
-            groups.append(list(terms))
-            continue
-        if known is None:
-            missing.append(terms[0])
-        else:
-            known.extend(terms)
-    matched = list(dict.fromkeys(g[0] for g in groups if any(_mentions(jd_l, a) for a in g)))
-    denom = len(set(matched) | set(missing))
-    # When only one or two skill words are found in the JD (say a forecasting job that only names Excel), "1/1 = 100%" can't be trusted: the part below min_evidence counts as 0.5
-    pad = max(0, min_evidence - denom)
-    return ((len(matched) + 0.5 * pad) / (denom + pad) if denom else 0.5), matched, missing
+    """Coverage of the skills a JD names, from your skills section / project tech and from text you wrote
+    (e.g. the JD wants data visualization and your bullet says dashboards: make them synonyms in extra_skills).
+    Each JD skill is expanded on the job's side (skill_evidence, built-in weights here); returns (score, have, gaps).
+    Related skills (0.3–0.8) count toward the score but appear in neither list."""
+    from .config import Settings
+    from .skill_evidence import EvidenceTable, coverage_score, skill_rows
+    table = EvidenceTable(Settings({"matching": {"extra_skills": list(extra_skills or [])}}))
+    groups = [([g] if isinstance(g, str) else list(g)) for g in profile_skills if g]
+    units = [("skills", "Skills", "Skills: " + ", ".join(a for g in groups for a in g))]
+    if candidate_text:
+        units.append(("text", "", candidate_text))
+    rows = skill_rows(jd, units, groups, table)
+    return (coverage_score(rows, min_evidence), [r["term"] for r in rows if r["tier"] == "have"],
+            [r["term"] for r in rows if r["tier"] == "gap"])
+
+
+def job_skill_rows(job: Job, pd: PersonalData, table) -> list[dict[str, Any]]:
+    """One row per skill the posting names: its best evidence in your materials, the weight and the tier."""
+    from .skill_evidence import skill_rows
+    return skill_rows(job.description, evidence_units(pd), skill_groups(pd.profile), table)
 
 
 def title_match(title: str, roles: list[str]) -> float | None:
@@ -331,28 +321,38 @@ def is_preferred(requirement: str, jd: str) -> bool:
 RANK = {"unmet": 0, "partial": 1, "met": 2}
 
 
-def _skill_backstop(req: str, units, groups: list[list[str]]):
+def _skill_backstop(req: str, units, groups: list[list[str]], table=None):
     """Tools named in the requirement that your profile mentions: met if a bullet or project tech uses them, partial if only listed under skills.
-    8B models often miss this evidence (marking Snowflake unmet although it is in the skills line) or treat the skills line as direct proof."""
+    8B models often miss this evidence (marking Snowflake unmet although it is in the skills line) or treat the skills line as direct proof.
+    With an evidence table, skills the requirement names are also expanded (machine learning ← XGBoost): a "have" weight from a bullet
+    or project counts as met; a related one only as partial, marked tier=related so writing never uses it."""
     named = [a for g in groups for a in g if len(a) > 1 or a.isalpha()]
     named = [a for a in dict.fromkeys(named) if _mentions(req, a)]
     hits = [(sum(_mentions(u[2], a) for a in named), -i, u) for i, u in enumerate(units)
             if u[0] in {"experience", "project", "story"}]
     best = max(hits, default=(0, 0, None))
     if best[0]:
-        return "met", best[2][2], best[2]
+        return "met", best[2][2], best[2], None
     for alias in named:
         quote, unit = _quote_in(alias, [u for u in units if u[0] == "project_name"])
         if quote:
-            return "met", unit[2], unit
+            return "met", unit[2], unit, None
+    if table is not None:
+        from .skill_evidence import cover, jd_terms
+        rows = [cover(t, units, groups, table) for t in jd_terms(req, table)]
+        rows = [r for r in rows if r["tier"] != "gap" and r["source"] not in {"skills", "text", ""}]
+        top = max(rows, key=lambda r: r["coverage"], default=None)
+        if top:
+            unit = next(u for u in units if u[0] == top["source"] and u[1] == top["section"] and u[2].startswith(top["quote"]))
+            return ("met" if top["tier"] == "have" else "partial"), unit[2], unit, top
     quotes = [q for q, u in (_quote_in(a, [x for x in units if x[0] == "skills"]) for a in named) if q]
     if quotes:
-        return "partial", ", ".join(dict.fromkeys(quotes)), next(u for u in units if u[0] == "skills")
-    return "unmet", "", None
+        return "partial", ", ".join(dict.fromkeys(quotes)), next(u for u in units if u[0] == "skills"), None
+    return "unmet", "", None, None
 
 
 def check_requirements(response, jd: str, source, *, profile: dict[str, Any] | None = None,
-                       years: float | None = None) -> list[dict[str, str]]:
+                       years: float | None = None, table=None) -> list[dict[str, str]]:
     """Accepts only requirements from the posting text and continuous quotes from your own profile.
     source is the result of evidence_units() (a single block of text also works, as one entry); with profile, the skill table is the fallback;
     with years, year requirements are judged from the profile."""
@@ -369,6 +369,7 @@ def check_requirements(response, jd: str, source, *, profile: dict[str, Any] | N
         priority = "nice" if is_preferred(row["requirement"], jd_text) else row["priority"]
         quote, unit = _quote_in(row["evidence"], units)
         status = row["status"] if quote else "unmet"
+        via = None
         if kind == "degree" and unit and unit[0] not in {"education", "text"}:
             status = "unmet"
         if status == "unmet":
@@ -384,15 +385,19 @@ def check_requirements(response, jd: str, source, *, profile: dict[str, Any] | N
             if need is not None:
                 status, quote, unit = ("met" if years >= need else "unmet"), f"Years of experience in profile: {years:g}", ("rule", "", "")
         elif groups and (status != "met" or (unit and unit[0] == "skills")) and kind in {"tool", "domain"}:
-            b_status, b_quote, b_unit = _skill_backstop(row["requirement"], units, groups)
+            b_status, b_quote, b_unit, b_via = _skill_backstop(row["requirement"], units, groups, table)
             if RANK[b_status] > RANK[status] or (b_status == status and unit and unit[0] == "skills"):
-                status, quote, unit = b_status, b_quote, b_unit
+                status, quote, unit, via = b_status, b_quote, b_unit, b_via
         source_kind = unit[0] if unit else ""
         if source_kind == "skills" and quote and len(quote) > 80:
             quote = quote[:quote.rfind(",", 0, 80)].removeprefix("Skills:").strip() + " …"     # show only the start of a whole skills line
-        checked.append({"requirement": row["requirement"].strip(), "priority": priority, "kind": kind,
-                        "status": status, "evidence": quote if status != "unmet" and quote else "",
-                        "source": source_kind, "section": unit[1] if unit else ""})
+        out = {"requirement": row["requirement"].strip(), "priority": priority, "kind": kind,
+               "status": status, "evidence": quote if status != "unmet" and quote else "",
+               "source": source_kind, "section": unit[1] if unit else ""}
+        if via:
+            from .skill_evidence import trace
+            out.update(tier=via["tier"], via=trace(via))
+        checked.append(out)
     return checked
 
 
@@ -461,9 +466,15 @@ def _requirements(settings, llm, prompt, refresh):
 def score_job(job: Job, pd: PersonalData, settings: Settings, llm: LLMRouter,
               embedder: Embedder, *, refresh_llm: bool = False) -> MatchReport:
     from .filters import required_years
+    from .skill_evidence import EvidenceTable, coverage_score
     w = settings.get("matching.weights", {"skills": 0.35, "semantic": 0.25, "llm": 0.40})
-    skills, matched, missing = skill_coverage(job.description, skill_groups(pd.profile),
-                                             settings.get("matching.extra_skills", []), profile_text(pd))
+    table = EvidenceTable(settings, llm)
+    skill_rows = job_skill_rows(job, pd, table)
+    priority_w = settings.get("matching.skill_priority_weights", {}) or {}
+    skills = coverage_score(skill_rows, MIN_EVIDENCE, priority_w)
+    matched = [r["term"] for r in skill_rows if r["tier"] == "have"]
+    related = [r["term"] for r in skill_rows if r["tier"] == "related"]
+    missing = [r["term"] for r in skill_rows if r["tier"] == "gap"]
     semantic, sem_raw = semantic_match(job, pd, embedder, settings)
     comps = {"skills": round(skills, 3), "semantic": round(semantic, 3), "semantic_raw": round(sem_raw, 5)}
     ptxt = focused_profile_text(job, pd, embedder, settings.get("resume", {}) or {})
@@ -471,7 +482,7 @@ def score_job(job: Job, pd: PersonalData, settings: Settings, llm: LLMRouter,
     response = _requirements(settings, llm, prompt, refresh_llm)
     target = (pd.profile.get("target") or {}).get("years_of_experience")
     known_years = float(target) if type(target) in (int, float) and target >= 0 else None
-    rows = check_requirements(response, job.description, evidence_units(pd), profile=pd.profile, years=known_years)
+    rows = check_requirements(response, job.description, evidence_units(pd), profile=pd.profile, years=known_years, table=table)
     counted = [r for r in rows if r["kind"] not in UNSCORED_KINDS]
     years = required_years(job.description)
     cap, reasons = 5, []
@@ -501,8 +512,7 @@ def score_job(job: Job, pd: PersonalData, settings: Settings, llm: LLMRouter,
             reasons.append(f"{len(soft)} soft-skill requirement(s) can't be verified from the resume; not scored")
     else:
         # Word overlap with a real posting is nearly the same for every job, so the job title has to help tell them apart
-        coverage, _, _ = skill_coverage(job.description, skill_groups(pd.profile), settings.get("matching.extra_skills", []),
-                                        profile_text(pd), MIN_EVIDENCE_RULES)
+        coverage = coverage_score(skill_rows, MIN_EVIDENCE_RULES, priority_w)
         comps["skills"] = round(coverage, 3)
         roles = (pd.profile.get("target") or {}).get("roles") or [
             x["term"] for x in settings.get("discovery.searches", []) or [] if isinstance(x, dict) and x.get("term")]
@@ -514,7 +524,7 @@ def score_job(job: Job, pd: PersonalData, settings: Settings, llm: LLMRouter,
                        else "No verifiable model checklist; scored on skills and semantics")
         if coverage < 0.4:
             cap = 2
-            reasons.append("Fewer than 40% of the skills in the posting are in your profile; max 2")
+            reasons.append("Your profile covers under 40% of the skills in the posting; max 2")
     if years is not None and known_years is not None:
         gap = comps["experience_gap"] = max(0, years - target)
         limits = settings.get("matching.experience_cap", {1: 4, 3: 3})
@@ -537,4 +547,5 @@ def score_job(job: Job, pd: PersonalData, settings: Settings, llm: LLMRouter,
                                    [f"{s.get('title')} {s.get('action', '')}" for s in pd.stories])[0]
         highlights = [pd.stories[i].get("title", "") for i in sorted(range(len(sims)), key=lambda i: -sims[i])[:2]]
     return MatchReport(score=score, raw=round(raw, 3), components=comps, matched_skills=matched,
-                       missing_skills=missing, rationale="; ".join(reasons), highlights=highlights, requirements=rows)
+                       missing_skills=missing, rationale="; ".join(reasons), highlights=highlights, requirements=rows,
+                       related_skills=related, skill_rows=skill_rows)

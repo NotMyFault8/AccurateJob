@@ -968,7 +968,8 @@ PAGES.job = async (id) => {
     h("div", { class: "btns" }, j.url ? ext(j.url, "Open original posting ↗") : null, h("label", { class: "ws" }, "Status", statusSel))),
     h("div", { class: "grid g3" }, card("Score", null, h("div", { class: "btns" }, scoreBox(j.score), h("span", { class: "muted small" }, `Raw ${fmt.n(j.raw_score, 2)}`)),
       h("div", { style: { marginTop: "8px" } }, hbars(scoreParts))),
-      card("Match notes", null, match ? kv({ "Matched skills": raw((match.matched_skills || []).join(", ")) || "—", "Missing skills": raw((match.missing_skills || []).join(", ")) || "—", "Reasons": match.rationale || "—" }) : h("div", { class: "muted" }, "None")),
+      card("Match notes", null, match ? (match.skill_rows?.length ? h("div", {}, skillCoverage(match.skill_rows), kv({ "Reasons": match.rationale || "—" }))
+        : kv({ "Matched skills": raw((match.matched_skills || []).join(", ")) || "—", "Missing skills": raw((match.missing_skills || []).join(", ")) || "—", "Reasons": match.rationale || "—" })) : h("div", { class: "muted" }, "None")),
       card("Needs your confirmation", null, notices.length ? notices.map(w => h("div", { class: "hint-row warn" }, w)) : h("div", { class: "muted" }, "None"),
         meta.derived_fields ? h("div", { style: { marginTop: "8px" } }, kv(meta.derived_fields)) : null)),
     routeCard(plan),
@@ -978,9 +979,33 @@ PAGES.job = async (id) => {
         h("td", {}, r.priority === "must" ? "Required" : "Nice to have"),
         h("td", {}, { years: "Years (not scored)", degree: "Education", tool: "Skills", domain: "Experience", soft: "Soft skills (not scored)" }[r.kind] || "—"),
         h("td", {}, { met: "Met", partial: "Partly met", unmet: "Not shown" }[r.status]),
-        h("td", RAW, r.evidence || "—"))))))) : null,
+        h("td", {}, raw(r.evidence || "—"), r.via ? h("div", { class: "muted small no-i18n" }, r.via) : null))))))) : null,
     h("div", { class: "card", style: { marginTop: "16px" } }, tabs, pane));
 };
+
+// One JD skill with its best evidence: "machine learning ✓ ← XGBoost 0.85 (from project NYC Taxi)".
+// Related evidence counts toward the score only; it is never written into a letter as a claim.
+const TIER_MARK = { have: "✓", related: "~", gap: "✗" };
+const FROM = { project: "from project", project_name: "from project", experience: "from", role: "from", story: "from story",
+  education: "from education", skills: "from your skills list", text: "from your profile" };
+function skillTrace(r) {
+  const parts = [raw(r.term), ` ${TIER_MARK[r.tier] || ""}`];
+  if (r.via) {
+    const sec = ["project", "project_name"].includes(r.source) ? (r.section || "").replace(/^Project /, "")
+      : ["experience", "role", "story"].includes(r.source) ? r.section : "";
+    parts.push(" ← ", raw(r.via), ` ${fmt.n(r.weight, 2)} (`, h("span", {}, FROM[r.source] || "from your profile"), sec ? " " : "", raw(sec), ")");
+  }
+  if (r.priority === "nice") parts.push(" · ", h("span", { class: "muted" }, "Nice to have"));
+  return h("div", { class: "small", title: r.weights_from ? `Weights: ${r.weights_from}` : "" }, ...parts);
+}
+function skillCoverage(rows) {
+  const group = (tier, label) => {
+    const list = rows.filter(r => r.tier === tier);
+    return list.length ? h("div", { style: { marginBottom: "6px" } }, h("div", { class: "muted small" }, label), list.map(skillTrace)) : null;
+  };
+  return h("div", {}, group("have", "Have (weight ≥ 0.80)"), group("related", "Related (0.30–0.80): counts toward the score, never claimed in writing"),
+    group("gap", "Gaps (< 0.30)"));
+}
 
 // ================================================================== Data collection
 PAGES.discovery = async (runId) => {
