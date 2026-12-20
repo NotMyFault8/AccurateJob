@@ -5,18 +5,17 @@
 stories:
   - id: example_hard_problem
     title: "One line: what went wrong and how you found out"
+    approved: false                  # change to true once the story is yours and correct
     tags: [technical_challenge, debugging]
     situation: "..."
     task: "..."
     action: "..."
     result: "..."
-    facts:                           # hard facts that may be cited (numbers / tools / names)
-      - "about 100 thousand rows"
-      - "XGBoost"
-      - "PostgreSQL"
+    facts: []                        # hard facts that may be cited (numbers / tools / names), e.g. ["about 100 thousand rows", "PostgreSQL"]
 
   - id: example_proud_project
     title: "One line: what you built"
+    approved: false                  # change to true once the story is yours and correct
     tags: [proud_project, ownership]
     situation: "..."
     task: "..."

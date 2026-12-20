@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-19T16:32:14",
-  "run_id": "20261219T163214",
+  "generated": "2026-12-19T19:47:44",
+  "run_id": "20261219T194744",
   "profile": "offline",
   "config": "samples/demo_settings.yaml",
   "jobs_file": "samples/jobs.json",
@@ -9,27 +9,182 @@
     "scraped": 6,
     "new": 6,
     "pending": 6,
-    "bronze_run": "output/examples/20261219T163214/bronze/20261219T213214-f574f4896e",
+    "bronze_run": "output/examples/20261219T194744/bronze/20261220T004744-721678ee79",
     "web_fetches": 0,
     "routes": {
-      "focus": 1,
-      "quick": 2,
-      "skip": 1
+      "focus": 3,
+      "quick": 1,
+      "skip": 0
     },
     "passed_filter": 4,
-    "above_threshold": 3,
-    "tailored": 3,
-    "queue_size": 3,
+    "above_threshold": 4,
+    "tailored": 4,
+    "queue_size": 4,
     "deferred": 0,
-    "homogeneity": {},
+    "homogeneity": {
+      "why_role": 1.0,
+      "project": 1.0,
+      "challenge": 1.0,
+      "cover_letter": 0.972
+    },
     "llm_usage": {},
     "llm_tasks": {},
     "embedding_backend": "tfidf",
     "embedding_calls": 0,
-    "index": "output/examples/20261219T163214/queue/2026-12-19/README.md"
+    "index": "output/examples/20261219T194744/queue/2026-12-19/README.md"
   },
   "persona": "Alex Demo (fictional demo persona, not the user)",
   "jobs": [
+    {
+      "id": "471013feef6f617e2db9921c",
+      "company": "Cedar Lane Health Data",
+      "title": "Analytics Engineer",
+      "location": "Vancouver, BC",
+      "url": "https://example.com/jobs/cedar-analytics-engineer",
+      "source": "demo",
+      "status": "tailored",
+      "score": 4,
+      "raw_score": 0.627,
+      "components": {
+        "skills": 0.8,
+        "semantic": 0.085,
+        "semantic_raw": 0.03535,
+        "title": 1.0,
+        "experience_gap": 0
+      },
+      "filter_reasons": null,
+      "package_dir": "output/examples/20261219T194744/queue/2026-12-19/04_cedar-lane-health-da_analytics-engineer_471013",
+      "files": [
+        "answers.md",
+        "cover_letter.md",
+        "package.json",
+        "report.md",
+        "resume.md"
+      ],
+      "match": {
+        "rationale": "No verifiable model checklist; scored on skills, semantics and job title",
+        "matched_skills": [
+          "python",
+          "sql",
+          "airflow",
+          "snowflake"
+        ],
+        "missing_skills": [
+          "dbt"
+        ],
+        "highlights": [
+          "Shipment delay reports at Demo Logistics",
+          "Bike rental model: catching time leakage"
+        ]
+      },
+      "resume": {
+        "moved": [],
+        "order": {
+          "Demo Logistics Co.": [
+            "Built weekly SQL reports on shipment delays for the operations team",
+            "Cleaned GPS trip data in pandas and flagged bad records",
+            "Walked operations managers through delay trends in a weekly review meeting",
+            "Scheduled the report refresh with an Airflow job instead of a manual export"
+          ]
+        },
+        "projects": [
+          "Bike rental model (course project)"
+        ],
+        "skills_order": [
+          "snowflake",
+          "sql",
+          "airflow",
+          "python",
+          "pandas",
+          "scikit-learn",
+          "xgboost",
+          "docker",
+          "statistics",
+          "machine learning"
+        ]
+      },
+      "answers": [
+        {
+          "question": "Why are you interested in this role at Cedar Lane Health Data?",
+          "type": "why_role",
+          "text": "Honestly, the part of data work I like most is the moment a model is wrong and I have to figure out why. In my internship I spent more time asking \"is this number real?\" than building anything fancy, and I liked that. This role looks like it has a lot of that. I'd get to work on messy operational data, and I'd get to explain what I find to people who actually use it. That's the job I want right now. I'm not chasing the biggest model, I want to get good at the boring parts that make models trustworthy.",
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "base_answer_id": "why_role_analyst",
+          "hook": "As an Analytics Engineer you will model data in dbt on Snowflake, write well-tested SQL, and schedule jobs with Airflow.",
+          "metrics": {
+            "retention": 1.0,
+            "style_similarity": 0.867,
+            "banned_hits": 0.0,
+            "words": 101.0
+          },
+          "problems": [
+            "LLM fact check unavailable; please confirm by hand",
+            "No job-specific detail beyond the base answer; please check by hand"
+          ]
+        },
+        {
+          "question": "Tell us about a project you are proud of.",
+          "type": "project",
+          "text": "The project I'm proudest of is a bike rental model I built on about 2 million rows. It's not proud in the \"it worked first try\" way. My first version looked great and then fell apart on newer months, because I had split the data randomly and the model was basically peeking at the future. I switched to a time-ordered split, rebuilt the features, and compared one global XGBoost model with smaller local ones. The final RMSE was about 14.6 on months it had never seen. The number matters less to me than the habit I got out of it: I don't trust a validation score until I know how it was made.",
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "base_answer_id": "proud_project",
+          "hook": "",
+          "metrics": {
+            "retention": 1.0,
+            "style_similarity": 0.919,
+            "banned_hits": 0.0,
+            "words": 113.0
+          },
+          "problems": [
+            "LLM fact check unavailable; please confirm by hand"
+          ]
+        },
+        {
+          "question": "Describe a time you solved a difficult technical problem.",
+          "type": "challenge",
+          "text": "The hardest problem I've solved was a model that was lying to me. My bike rental model had a great score, but it got worse every month after deployment in my tests. I went back through the pipeline step by step and found the problem was the split, not the model: random splitting let future trips leak into training. I rebuilt everything around a time-ordered split and the score dropped, which was annoying, but it was finally honest. After that I could actually improve it, and I ended up at an RMSE of about 14.6 on unseen months.",
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "base_answer_id": "hard_problem",
+          "hook": "",
+          "metrics": {
+            "retention": 1.0,
+            "style_similarity": 0.853,
+            "banned_hits": 0.0,
+            "words": 98.0
+          },
+          "problems": [
+            "LLM fact check unavailable; please confirm by hand"
+          ]
+        },
+        {
+          "question": "Cover letter",
+          "type": "cover_letter",
+          "text": "Hi,\n\nI'm applying for the Analytics Engineer role at Cedar Lane Health Data because I want to work on data that real people depend on.\n\nLast summer I interned at Demo Logistics, where I wrote weekly SQL reports on shipment delays and cleaned up messy GPS data in pandas. On my own I built a bike rental model on about 2 million rows. The most useful thing I learned there was that a random split can make a model look much better than it is. I switched to a time-ordered split and got an honest RMSE of about 14.6.\n\nI'm still early in my career, so I want a team where I can learn fast and own a real problem.\n\nThanks for reading,\nAlex Demo",
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "base_answer_id": "cover_letter_base",
+          "hook": "Cedar Lane Health Data turns de-identified clinical trial operations data into dashboards for site managers.",
+          "metrics": {
+            "retention": 1.0,
+            "style_similarity": 0.86,
+            "banned_hits": 0.0,
+            "words": 125.0
+          },
+          "problems": [
+            "LLM fact check unavailable; please confirm by hand",
+            "No job-specific detail beyond the base answer; please check by hand"
+          ]
+        }
+      ],
+      "warnings": []
+    },
     {
       "id": "810db2ef5679568c389774ba",
       "company": "Kingfisher Bikeshare",
@@ -39,15 +194,16 @@
       "source": "demo",
       "status": "tailored",
       "score": 4,
-      "raw_score": 0.665,
+      "raw_score": 0.8,
       "components": {
         "skills": 1.0,
-        "semantic": 0.196,
+        "semantic": 0.359,
         "semantic_raw": 0.08455,
+        "title": 1.0,
         "experience_gap": 0
       },
       "filter_reasons": null,
-      "package_dir": "output/examples/20261219T163214/queue/2026-12-19/04_kingfisher-bikeshare_data-analyst-demand-forec_810db2",
+      "package_dir": "output/examples/20261219T194744/queue/2026-12-19/04_kingfisher-bikeshare_data-analyst-demand-forec_810db2",
       "files": [
         "answers.md",
         "cover_letter.md",
@@ -56,7 +212,7 @@
         "resume.md"
       ],
       "match": {
-        "rationale": "No verifiable model checklist; scored on skills and semantics",
+        "rationale": "No verifiable model checklist; scored on skills, semantics and job title",
         "matched_skills": [
           "python",
           "sql",
@@ -184,74 +340,6 @@
       "warnings": []
     },
     {
-      "id": "471013feef6f617e2db9921c",
-      "company": "Cedar Lane Health Data",
-      "title": "Analytics Engineer",
-      "location": "Vancouver, BC",
-      "url": "https://example.com/jobs/cedar-analytics-engineer",
-      "source": "demo",
-      "status": "tailored",
-      "score": 3,
-      "raw_score": 0.486,
-      "components": {
-        "skills": 0.8,
-        "semantic": 0.047,
-        "semantic_raw": 0.03535,
-        "experience_gap": 0
-      },
-      "filter_reasons": null,
-      "package_dir": "output/examples/20261219T163214/queue/2026-12-19/03_cedar-lane-health-da_analytics-engineer_471013",
-      "files": [
-        "package.json",
-        "report.md",
-        "resume.md"
-      ],
-      "match": {
-        "rationale": "No verifiable model checklist; scored on skills and semantics",
-        "matched_skills": [
-          "python",
-          "sql",
-          "airflow",
-          "snowflake"
-        ],
-        "missing_skills": [
-          "dbt"
-        ],
-        "highlights": [
-          "Shipment delay reports at Demo Logistics",
-          "Bike rental model: catching time leakage"
-        ]
-      },
-      "resume": {
-        "moved": [],
-        "order": {
-          "Demo Logistics Co.": [
-            "Built weekly SQL reports on shipment delays for the operations team",
-            "Cleaned GPS trip data in pandas and flagged bad records",
-            "Walked operations managers through delay trends in a weekly review meeting",
-            "Scheduled the report refresh with an Airflow job instead of a manual export"
-          ]
-        },
-        "projects": [
-          "Bike rental model (course project)"
-        ],
-        "skills_order": [
-          "snowflake",
-          "sql",
-          "airflow",
-          "python",
-          "pandas",
-          "scikit-learn",
-          "xgboost",
-          "docker",
-          "statistics",
-          "machine learning"
-        ]
-      },
-      "answers": [],
-      "warnings": []
-    },
-    {
       "id": "6799c44914377488ec24ea59",
       "company": "Maple Freight Analytics",
       "title": "Data Analyst",
@@ -259,23 +347,26 @@
       "url": "https://example.com/jobs/maple-freight-data-analyst",
       "source": "demo",
       "status": "tailored",
-      "score": 3,
-      "raw_score": 0.569,
+      "score": 4,
+      "raw_score": 0.714,
       "components": {
         "skills": 0.875,
-        "semantic": 0.141,
+        "semantic": 0.259,
         "semantic_raw": 0.06663,
+        "title": 1.0,
         "experience_gap": 0
       },
       "filter_reasons": null,
-      "package_dir": "output/examples/20261219T163214/queue/2026-12-19/03_maple-freight-analyt_data-analyst_6799c4",
+      "package_dir": "output/examples/20261219T194744/queue/2026-12-19/04_maple-freight-analyt_data-analyst_6799c4",
       "files": [
+        "answers.md",
+        "cover_letter.md",
         "package.json",
         "report.md",
         "resume.md"
       ],
       "match": {
-        "rationale": "No verifiable model checklist; scored on skills and semantics",
+        "rationale": "No verifiable model checklist; scored on skills, semantics and job title",
         "matched_skills": [
           "python",
           "sql",
@@ -321,7 +412,86 @@
           "machine learning"
         ]
       },
-      "answers": [],
+      "answers": [
+        {
+          "question": "Why are you interested in this role at Maple Freight Analytics?",
+          "type": "why_role",
+          "text": "Honestly, the part of data work I like most is the moment a model is wrong and I have to figure out why. In my internship I spent more time asking \"is this number real?\" than building anything fancy, and I liked that. This role looks like it has a lot of that. I'd get to work on messy operational data, and I'd get to explain what I find to people who actually use it. That's the job I want right now. I'm not chasing the biggest model, I want to get good at the boring parts that make models trustworthy.",
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "base_answer_id": "why_role_analyst",
+          "hook": "Our pricing team is looking for a Data Analyst to build price and delivery-time models from GPS trip data covering millions of shipments.",
+          "metrics": {
+            "retention": 1.0,
+            "style_similarity": 0.867,
+            "banned_hits": 0.0,
+            "words": 101.0
+          },
+          "problems": [
+            "LLM fact check unavailable; please confirm by hand",
+            "No job-specific detail beyond the base answer; please check by hand"
+          ]
+        },
+        {
+          "question": "Tell us about a project you are proud of.",
+          "type": "project",
+          "text": "The project I'm proudest of is a bike rental model I built on about 2 million rows. It's not proud in the \"it worked first try\" way. My first version looked great and then fell apart on newer months, because I had split the data randomly and the model was basically peeking at the future. I switched to a time-ordered split, rebuilt the features, and compared one global XGBoost model with smaller local ones. The final RMSE was about 14.6 on months it had never seen. The number matters less to me than the habit I got out of it: I don't trust a validation score until I know how it was made.",
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "base_answer_id": "proud_project",
+          "hook": "",
+          "metrics": {
+            "retention": 1.0,
+            "style_similarity": 0.919,
+            "banned_hits": 0.0,
+            "words": 113.0
+          },
+          "problems": [
+            "LLM fact check unavailable; please confirm by hand"
+          ]
+        },
+        {
+          "question": "Describe a time you solved a difficult technical problem.",
+          "type": "challenge",
+          "text": "The hardest problem I've solved was a model that was lying to me. My bike rental model had a great score, but it got worse every month after deployment in my tests. I went back through the pipeline step by step and found the problem was the split, not the model: random splitting let future trips leak into training. I rebuilt everything around a time-ordered split and the score dropped, which was annoying, but it was finally honest. After that I could actually improve it, and I ended up at an RMSE of about 14.6 on unseen months.",
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "base_answer_id": "hard_problem",
+          "hook": "",
+          "metrics": {
+            "retention": 1.0,
+            "style_similarity": 0.853,
+            "banned_hits": 0.0,
+            "words": 98.0
+          },
+          "problems": [
+            "LLM fact check unavailable; please confirm by hand"
+          ]
+        },
+        {
+          "question": "Cover letter",
+          "type": "cover_letter",
+          "text": "Hi,\n\nI'm applying for the Data Analyst role at Maple Freight Analytics because I want to work on data that real people depend on.\n\nLast summer I interned at Demo Logistics, where I wrote weekly SQL reports on shipment delays and cleaned up messy GPS data in pandas. On my own I built a bike rental model on about 2 million rows. The most useful thing I learned there was that a random split can make a model look much better than it is. I switched to a time-ordered split and got an honest RMSE of about 14.6.\n\nI'm still early in my career, so I want a team where I can learn fast and own a real problem.\n\nThanks for reading,\nAlex Demo",
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "base_answer_id": "cover_letter_base",
+          "hook": "Maple Freight Analytics helps mid-size carriers price shipments across Ontario and Quebec.",
+          "metrics": {
+            "retention": 1.0,
+            "style_similarity": 0.86,
+            "banned_hits": 0.0,
+            "words": 124.0
+          },
+          "problems": [
+            "LLM fact check unavailable; please confirm by hand",
+            "No job-specific detail beyond the base answer; please check by hand"
+          ]
+        }
+      ],
       "warnings": []
     },
     {
@@ -331,16 +501,68 @@
       "location": "Montreal, QC",
       "url": "https://example.com/jobs/lumen-junior-de",
       "source": "demo",
-      "status": "scored",
-      "score": 2,
-      "raw_score": 0.303,
+      "status": "tailored",
+      "score": 3,
+      "raw_score": 0.484,
       "components": {
         "skills": 0.5,
-        "semantic": 0.027,
+        "semantic": 0.049,
         "semantic_raw": 0.02879,
+        "title": 1.0,
         "experience_gap": 0
       },
-      "filter_reasons": null
+      "filter_reasons": null,
+      "package_dir": "output/examples/20261219T194744/queue/2026-12-19/03_lumen-transit-labs_junior-data-engineer_e53ace",
+      "files": [
+        "package.json",
+        "report.md",
+        "resume.md"
+      ],
+      "match": {
+        "rationale": "No verifiable model checklist; scored on skills, semantics and job title",
+        "matched_skills": [
+          "python",
+          "sql",
+          "docker"
+        ],
+        "missing_skills": [
+          "pyspark",
+          "databricks",
+          "etl"
+        ],
+        "highlights": [
+          "Shipment delay reports at Demo Logistics",
+          "Bike rental model: catching time leakage"
+        ]
+      },
+      "resume": {
+        "moved": [],
+        "order": {
+          "Demo Logistics Co.": [
+            "Built weekly SQL reports on shipment delays for the operations team",
+            "Cleaned GPS trip data in pandas and flagged bad records",
+            "Walked operations managers through delay trends in a weekly review meeting",
+            "Scheduled the report refresh with an Airflow job instead of a manual export"
+          ]
+        },
+        "projects": [
+          "Bike rental model (course project)"
+        ],
+        "skills_order": [
+          "python",
+          "sql",
+          "docker",
+          "pandas",
+          "scikit-learn",
+          "xgboost",
+          "airflow",
+          "snowflake",
+          "statistics",
+          "machine learning"
+        ]
+      },
+      "answers": [],
+      "warnings": []
     },
     {
       "id": "67214e90be76b12559291201",

@@ -963,7 +963,7 @@ PAGES.job = async (id) => {
   T.forEach(([label], i) => tabs.append(h("button", { onclick: () => show(i) }, label)));
   show(pkg.dir ? 0 : 4);
   const notices = [...new Set([...(match?.notes || []), ...(meta.warnings || [])])];
-  const scoreParts = { "Skill coverage": comp.skills, "Semantic similarity": comp.semantic, ...(comp.llm != null ? { "LLM rating": comp.llm } : {}) };
+  const scoreParts = { "Skill coverage": comp.skills, "Semantic similarity": comp.semantic, ...(comp.title != null ? { "Job title match": comp.title } : {}), ...(comp.llm != null ? { "LLM rating": comp.llm } : {}) };
   return h("div", {}, pageHead(raw(`${j.company} · ${j.title}`), [raw(j.location), j.location ? " · " : "", `${j.site || "—"} · first seen ${(j.first_seen || "").slice(0, 10)}`],
     h("div", { class: "btns" }, j.url ? ext(j.url, "Open original posting ↗") : null, h("label", { class: "ws" }, "Status", statusSel))),
     h("div", { class: "grid g3" }, card("Score", null, h("div", { class: "btns" }, scoreBox(j.score), h("span", { class: "muted small" }, `Raw ${fmt.n(j.raw_score, 2)}`)),

@@ -85,7 +85,7 @@ matching:
   weights:                           # weights of the rule score, semantic score and LLM score
     skills: 0.35
     semantic: 0.25
-    llm: 0.40                        # redistributed in proportion when there is no LLM
+    llm: 0.40                        # redistributed when there is no LLM; the job title then counts too (weight 0.20)
 
 # ---------- 3. Tailoring ----------
 resume:

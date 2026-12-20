@@ -21,6 +21,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from .config import PLACEHOLDERS, strip_template
 from .docx_read import DocxError, read_parts
 
 MAX_BYTES = 10 * 1024 * 1024
@@ -764,8 +765,6 @@ def summarize(checks: list[dict[str, Any]]) -> dict[str, int]:
 
 
 # ---------------------------------------------------------------- 4. merging into the profile
-PLACEHOLDERS = {"", "YOUR_FIRST_NAME", "YOUR_LAST_NAME", "you@example.com", "+1-000-000-0000", "FILL_IN",
-                "https://linkedin.com/in/...", "https://github.com/...", "COMPANY", "YYYY-MM", "..."}
 
 
 def _blank(v: Any) -> bool:
@@ -872,7 +871,7 @@ def merge_into_profile(profile: dict[str, Any], draft: dict[str, Any], overwrite
     inside the draft are still merged, e.g. when the model splits a minor into its own education entry);
     union=True: merge with the existing profile (several resume versions): the same role / project / school becomes one entry,
     bullets and tech are unioned, and one of any near-identical sentences is kept. The first name seen wins."""
-    out = deepcopy(profile or {})
+    out = strip_template(profile)
     basics = out.setdefault("basics", {})
     for k, v in (draft.get("basics") or {}).items():
         if v and (overwrite_basics or _blank(basics.get(k))):

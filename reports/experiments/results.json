@@ -1,5 +1,5 @@
 {
-  "created": "2026-12-19T16:31:55",
+  "created": "2026-12-19T19:47:55",
   "jobs_total": 6,
   "jobs_passed_filter": 4,
   "filtered": [
@@ -38,45 +38,48 @@
             "id": "df3f61495e4c",
             "company": "Maple Freight Analytics",
             "title": "Data Analyst",
-            "score": 3,
-            "raw": 0.569,
+            "score": 4,
+            "raw": 0.714,
             "components": {
               "skills": 0.875,
-              "semantic": 0.141,
+              "semantic": 0.259,
               "semantic_raw": 0.06663,
+              "title": 1.0,
               "experience_gap": 0
             },
-            "rationale": "No verifiable model checklist; scored on skills and semantics",
+            "rationale": "No verifiable model checklist; scored on skills, semantics and job title",
             "requirements": []
           },
           {
             "id": "81ed84afe215",
             "company": "Cedar Lane Health Data",
             "title": "Analytics Engineer",
-            "score": 3,
-            "raw": 0.486,
+            "score": 4,
+            "raw": 0.627,
             "components": {
               "skills": 0.8,
-              "semantic": 0.047,
+              "semantic": 0.085,
               "semantic_raw": 0.03535,
+              "title": 1.0,
               "experience_gap": 0
             },
-            "rationale": "No verifiable model checklist; scored on skills and semantics",
+            "rationale": "No verifiable model checklist; scored on skills, semantics and job title",
             "requirements": []
           },
           {
             "id": "3ba008d36fb0",
             "company": "Lumen Transit Labs",
             "title": "Junior Data Engineer",
-            "score": 2,
-            "raw": 0.303,
+            "score": 3,
+            "raw": 0.484,
             "components": {
               "skills": 0.5,
-              "semantic": 0.027,
+              "semantic": 0.049,
               "semantic_raw": 0.02879,
+              "title": 1.0,
               "experience_gap": 0
             },
-            "rationale": "No verifiable model checklist; scored on skills and semantics",
+            "rationale": "No verifiable model checklist; scored on skills, semantics and job title",
             "requirements": []
           },
           {
@@ -84,14 +87,15 @@
             "company": "Kingfisher Bikeshare",
             "title": "Data Analyst, Demand Forecasting",
             "score": 4,
-            "raw": 0.665,
+            "raw": 0.8,
             "components": {
               "skills": 1.0,
-              "semantic": 0.196,
+              "semantic": 0.359,
               "semantic_raw": 0.08455,
+              "title": 1.0,
               "experience_gap": 0
             },
-            "rationale": "No verifiable model checklist; scored on skills and semantics",
+            "rationale": "No verifiable model checklist; scored on skills, semantics and job title",
             "requirements": []
           }
         ]
@@ -102,16 +106,16 @@
     {
       "profile": "offline",
       "min_retention": 0.6,
-      "jobs": 3,
-      "answers": 12,
-      "seconds": 0.0,
+      "jobs": 4,
+      "answers": 16,
+      "seconds": 0.1,
       "llm_calls": {},
       "pass_rate": 0.0,
       "needs_review_rate": 1.0,
       "mean_retention": 1.0,
       "mean_style_similarity": 0.875,
       "mean_attempts": 1.0,
-      "mean_words": 109.167,
+      "mean_words": 109.188,
       "homogeneity": {
         "why_role": 1.0,
         "project": 1.0,
@@ -303,6 +307,72 @@
         {
           "job_id": "81ed84afe215",
           "company": "Cedar Lane Health Data",
+          "question_type": "cover_letter",
+          "question": "Cover letter",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.86,
+          "words": 125.0,
+          "problems": [
+            "LLM fact check unavailable; please confirm by hand",
+            "No job-specific detail beyond the base answer; please check by hand"
+          ]
+        },
+        {
+          "job_id": "3ba008d36fb0",
+          "company": "Lumen Transit Labs",
+          "question_type": "why_role",
+          "question": "Why are you interested in this role at Lumen Transit Labs?",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.867,
+          "words": 101.0,
+          "problems": [
+            "LLM fact check unavailable; please confirm by hand",
+            "No job-specific detail beyond the base answer; please check by hand"
+          ]
+        },
+        {
+          "job_id": "3ba008d36fb0",
+          "company": "Lumen Transit Labs",
+          "question_type": "project",
+          "question": "Tell us about a project you are proud of.",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.919,
+          "words": 113.0,
+          "problems": [
+            "LLM fact check unavailable; please confirm by hand"
+          ]
+        },
+        {
+          "job_id": "3ba008d36fb0",
+          "company": "Lumen Transit Labs",
+          "question_type": "challenge",
+          "question": "Describe a time you solved a difficult technical problem.",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.853,
+          "words": 98.0,
+          "problems": [
+            "LLM fact check unavailable; please confirm by hand"
+          ]
+        },
+        {
+          "job_id": "3ba008d36fb0",
+          "company": "Lumen Transit Labs",
           "question_type": "cover_letter",
           "question": "Cover letter",
           "passed": false,
@@ -322,16 +392,16 @@
     {
       "profile": "offline",
       "min_retention": 0.7,
-      "jobs": 3,
-      "answers": 12,
-      "seconds": 0.0,
+      "jobs": 4,
+      "answers": 16,
+      "seconds": 0.1,
       "llm_calls": {},
       "pass_rate": 0.0,
       "needs_review_rate": 1.0,
       "mean_retention": 1.0,
       "mean_style_similarity": 0.875,
       "mean_attempts": 1.0,
-      "mean_words": 109.167,
+      "mean_words": 109.188,
       "homogeneity": {
         "why_role": 1.0,
         "project": 1.0,
@@ -523,6 +593,72 @@
         {
           "job_id": "81ed84afe215",
           "company": "Cedar Lane Health Data",
+          "question_type": "cover_letter",
+          "question": "Cover letter",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.86,
+          "words": 125.0,
+          "problems": [
+            "LLM fact check unavailable; please confirm by hand",
+            "No job-specific detail beyond the base answer; please check by hand"
+          ]
+        },
+        {
+          "job_id": "3ba008d36fb0",
+          "company": "Lumen Transit Labs",
+          "question_type": "why_role",
+          "question": "Why are you interested in this role at Lumen Transit Labs?",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.867,
+          "words": 101.0,
+          "problems": [
+            "LLM fact check unavailable; please confirm by hand",
+            "No job-specific detail beyond the base answer; please check by hand"
+          ]
+        },
+        {
+          "job_id": "3ba008d36fb0",
+          "company": "Lumen Transit Labs",
+          "question_type": "project",
+          "question": "Tell us about a project you are proud of.",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.919,
+          "words": 113.0,
+          "problems": [
+            "LLM fact check unavailable; please confirm by hand"
+          ]
+        },
+        {
+          "job_id": "3ba008d36fb0",
+          "company": "Lumen Transit Labs",
+          "question_type": "challenge",
+          "question": "Describe a time you solved a difficult technical problem.",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.853,
+          "words": 98.0,
+          "problems": [
+            "LLM fact check unavailable; please confirm by hand"
+          ]
+        },
+        {
+          "job_id": "3ba008d36fb0",
+          "company": "Lumen Transit Labs",
           "question_type": "cover_letter",
           "question": "Cover letter",
           "passed": false,
@@ -542,16 +678,16 @@
     {
       "profile": "offline",
       "min_retention": 0.8,
-      "jobs": 3,
-      "answers": 12,
-      "seconds": 0.0,
+      "jobs": 4,
+      "answers": 16,
+      "seconds": 0.1,
       "llm_calls": {},
       "pass_rate": 0.0,
       "needs_review_rate": 1.0,
       "mean_retention": 1.0,
       "mean_style_similarity": 0.875,
       "mean_attempts": 1.0,
-      "mean_words": 109.167,
+      "mean_words": 109.188,
       "homogeneity": {
         "why_role": 1.0,
         "project": 1.0,
@@ -743,6 +879,72 @@
         {
           "job_id": "81ed84afe215",
           "company": "Cedar Lane Health Data",
+          "question_type": "cover_letter",
+          "question": "Cover letter",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.86,
+          "words": 125.0,
+          "problems": [
+            "LLM fact check unavailable; please confirm by hand",
+            "No job-specific detail beyond the base answer; please check by hand"
+          ]
+        },
+        {
+          "job_id": "3ba008d36fb0",
+          "company": "Lumen Transit Labs",
+          "question_type": "why_role",
+          "question": "Why are you interested in this role at Lumen Transit Labs?",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.867,
+          "words": 101.0,
+          "problems": [
+            "LLM fact check unavailable; please confirm by hand",
+            "No job-specific detail beyond the base answer; please check by hand"
+          ]
+        },
+        {
+          "job_id": "3ba008d36fb0",
+          "company": "Lumen Transit Labs",
+          "question_type": "project",
+          "question": "Tell us about a project you are proud of.",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.919,
+          "words": 113.0,
+          "problems": [
+            "LLM fact check unavailable; please confirm by hand"
+          ]
+        },
+        {
+          "job_id": "3ba008d36fb0",
+          "company": "Lumen Transit Labs",
+          "question_type": "challenge",
+          "question": "Describe a time you solved a difficult technical problem.",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 1,
+          "model": "none",
+          "retention": 1.0,
+          "style_similarity": 0.853,
+          "words": 98.0,
+          "problems": [
+            "LLM fact check unavailable; please confirm by hand"
+          ]
+        },
+        {
+          "job_id": "3ba008d36fb0",
+          "company": "Lumen Transit Labs",
           "question_type": "cover_letter",
           "question": "Cover letter",
           "passed": false,

@@ -29,6 +29,7 @@ COMMON_SKILLS = [
 ]
 
 MIN_EVIDENCE = 3
+MIN_EVIDENCE_RULES = 5          # without a model the skill words carry most of the score, so a few hits must not look like a full match
 
 KINDS = ["years", "degree", "tool", "domain", "soft"]
 REQUIREMENT_SCHEMA = {
@@ -103,7 +104,7 @@ def skill_groups(profile: dict[str, Any]) -> list[list[str]]:
 
 
 def skill_coverage(jd: str, profile_skills: list[list[str]], extra_skills=(),
-                   candidate_text: str = "") -> tuple[float, list[str], list[str]]:
+                   candidate_text: str = "", min_evidence: int = MIN_EVIDENCE) -> tuple[float, list[str], list[str]]:
     """How many of the common skills in the JD you have: in the skills section / project tech, or written in a role or project bullet
     (e.g. the JD wants data visualization and your bullet says dashboards: make them synonyms in extra_skills)."""
     jd_l = (jd or "").lower()
@@ -131,9 +132,18 @@ def skill_coverage(jd: str, profile_skills: list[list[str]], extra_skills=(),
             known.extend(terms)
     matched = list(dict.fromkeys(g[0] for g in groups if any(_mentions(jd_l, a) for a in g)))
     denom = len(set(matched) | set(missing))
-    # When only one or two skill words are found in the JD (say a forecasting job that only names Excel), "1/1 = 100%" can't be trusted: the part below MIN_EVIDENCE counts as 0.5
-    pad = max(0, MIN_EVIDENCE - denom)
+    # When only one or two skill words are found in the JD (say a forecasting job that only names Excel), "1/1 = 100%" can't be trusted: the part below min_evidence counts as 0.5
+    pad = max(0, min_evidence - denom)
     return ((len(matched) + 0.5 * pad) / (denom + pad) if denom else 0.5), matched, missing
+
+
+def title_match(title: str, roles: list[str]) -> float | None:
+    """How well the job title fits your target roles: 1 when it contains every word of one, otherwise the squared share,
+    because half a role ("analyst" in "Policy Analyst") says little. None without target roles."""
+    words = set(re.findall(r"[^\W_]+", (title or "").casefold()))
+    wanted = [set(re.findall(r"[^\W_]+", str(r).casefold())) for r in roles or []]
+    shares = [len(w & words) / len(w) for w in wanted if w]
+    return max(shares) ** 2 if shares else None
 
 
 def skills_line(profile: dict[str, Any]) -> str:
@@ -403,7 +413,7 @@ def semantic_match(job, pd, embedder, settings):
     best = sorted((float(max(row)) for row in sims), reverse=True)
     k = int(settings.get("matching.semantic_top_k", 5))
     raw = sum(best[:k]) / len(best[:k])
-    lo, hi = (0.02, 0.35) if embedder.backend == "tfidf" else (0.0, 1.0)
+    lo, hi = (0.02, 0.20) if embedder.backend == "tfidf" else (0.0, 1.0)
     path = settings.output_dir / "calibration" / "semantic.json"
     try:
         bounds = json.loads(path.read_text(encoding="utf-8"))[semantic_key(embedder)]
@@ -490,7 +500,21 @@ def score_job(job: Job, pd: PersonalData, settings: Settings, llm: LLMRouter,
         if soft:
             reasons.append(f"{len(soft)} soft-skill requirement(s) can't be verified from the resume; not scored")
     else:
-        reasons.append("No verifiable model checklist; scored on skills and semantics")
+        # Word overlap with a real posting is nearly the same for every job, so the job title has to help tell them apart
+        coverage, _, _ = skill_coverage(job.description, skill_groups(pd.profile), settings.get("matching.extra_skills", []),
+                                        profile_text(pd), MIN_EVIDENCE_RULES)
+        comps["skills"] = round(coverage, 3)
+        roles = (pd.profile.get("target") or {}).get("roles") or [
+            x["term"] for x in settings.get("discovery.searches", []) or [] if isinstance(x, dict) and x.get("term")]
+        title = title_match(job.title, roles)
+        if title is not None:
+            comps["title"] = round(title, 3)
+            w = {"title": 0.20, **w}
+        reasons.append("No verifiable model checklist; scored on skills, semantics and job title" if title is not None
+                       else "No verifiable model checklist; scored on skills and semantics")
+        if coverage < 0.4:
+            cap = 2
+            reasons.append("Fewer than 40% of the skills in the posting are in your profile; max 2")
     if years is not None and known_years is not None:
         gap = comps["experience_gap"] = max(0, years - target)
         limits = settings.get("matching.experience_cap", {1: 4, 3: 3})
