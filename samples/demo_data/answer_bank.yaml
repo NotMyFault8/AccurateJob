@@ -37,12 +37,11 @@ answers:
     answer: |
       Hi,
 
-      I'm applying for this role because I want to work on data that real people depend on, and I want to be the person who checks whether the numbers are right before anyone builds on them.
+      I'm applying for the [role] role at [company] because I want to work on data that real people depend on.
 
-      I graduated in Statistics this year. Last summer I interned at Demo Logistics, where I wrote weekly SQL reports on shipment delays and cleaned up messy GPS data in pandas. On my own I built a bike rental model on about 2 million rows, and the most useful thing I learned there was that a random split can make a model look much better than it is. I switched to a time-ordered split and got an honest RMSE of about 14.6.
+      Last summer I interned at Demo Logistics, where I wrote weekly SQL reports on shipment delays and cleaned up messy GPS data in pandas. On my own I built a bike rental model on about 2 million rows. The most useful thing I learned there was that a random split can make a model look much better than it is. I switched to a time-ordered split and got an honest RMSE of about 14.6.
 
-      I'm comfortable with Python, SQL, scikit-learn and XGBoost, and I've used Airflow and Snowflake in smaller projects. I'm still early in my career, so I'm looking for a team where I can learn fast and own a real problem.
+      I'm still early in my career, so I want a team where I can learn fast and own a real problem.
 
-      Thanks for reading. I'd be happy to walk through any of this in more detail.
-
-      Alex
+      Thanks for reading,
+      Alex Demo

@@ -1,4 +1,4 @@
-"""离线验收：只用虚构人物和假模型。"""
+"""Offline acceptance: fictional people and fake models only."""
 import json
 from datetime import date, timedelta
 from pathlib import Path
@@ -47,7 +47,7 @@ def test_broken_words_and_uncertainty(monkeypatch):
     result = parse_resume(text.encode(), "sam.txt")
     assert "end-to-end systems by integrating cross-site feeds" in result["text"]
     assert "interaction logs" in result["text"]
-    assert "可能是断行连字符：zorb-flag" in result["warnings"]
+    assert "Possibly a line-break hyphen: zorb-flag" in result["warnings"]
     assert result["summary"]["missing"] == 0
     assert resume_parse.normalize("inte-\ngrating", wrapped=True) == "integrating"
     assert resume_parse.normalize("Already inte-grating") == "Already inte-grating"
@@ -64,14 +64,14 @@ def test_proof_and_must_cap(app, tmp_path):
                            ("Acme Planner", "I used Acme Planner for 8 years.")]]}
     settings = app.settings()
     m = score_job(job, pd, settings, llm, Emb())
-    # 一条必要条件缺证据只按覆盖率扣分（4/5 → 0.7·0.8 + 0.1 年限，再归一）；一半以上缺证据才封顶 3 分
+    # one required item without evidence only lowers coverage (4/5 → 0.7·0.8 + 0.1 years, then normalized); the cap of 3 needs over half missing
     assert m.components["llm"] == pytest.approx(0.825) and m.score == 5
     worse = Mock()
-    # Excel 虽被标 unmet，资料 bullet 里用过 Excel，会被技能兜底找回；Reports、Acme Planner 找不到证据
+    # Excel is labelled unmet but a profile bullet uses it, so the skill fallback finds it; Reports and Acme Planner have no evidence
     worse.complete_json.return_value = {"requirements": [
         {**row, "status": "unmet", "evidence": ""} for row in llm.complete_json.return_value["requirements"][2:]]}
     capped = score_job(job, pd, settings, worse, Emb())
-    assert capped.score == 3 and "一半以上必要条件缺少证据" in capped.rationale
+    assert capped.score == 3 and "Over half the requirements lack evidence" in capped.rationale
     assert capped.requirements[0]["status"] == "met" and capped.requirements[0]["evidence"] == "Used Python and Excel."
     assert m.requirements[0]["status"] == "met"
     assert m.requirements[0]["evidence"] == "Built SQL reports."
@@ -80,7 +80,7 @@ def test_proof_and_must_cap(app, tmp_path):
     pkg = ApplicationPackage(job, apply_filters(job, settings, pd.profile), m)
     path = write_package(pkg, settings.output_dir / "queue")
     report = (path / "report.md").read_text()
-    assert "岗位要求核对表" in report and "Acme Planner" in report and "8 years" not in report
+    assert "Requirements checklist" in report and "Acme Planner" in report and "8 years" not in report
     with JobDB(settings.db_path) as db:
         db.insert_new([job])
         db.update(job.id, package_dir=str(path))
@@ -101,7 +101,7 @@ def test_experience_ceiling(tmp_path, years, cap):
     job = posting(f"{years}+ years\nSQL, Python, Excel")
     result = score_job(job, person(), s, llm, Emb())
     assert result.score == cap and result.components["experience_gap"] == years - 1
-    assert f"最高 {cap} 分" in result.rationale
+    assert f"max {cap}" in result.rationale
     s.raw["matching"] = {"experience_cap": {}}
     assert score_job(job, person(), s, llm, Emb()).score == 5
 
@@ -121,7 +121,7 @@ def test_other_versions_and_manual_groups():
     assert duplicate_groups(p) == [{"section": "experience", "index": 0, "indices": [0, 1]}]
     job = posting("SQL reports")
     md = resume_markdown(job, tailor_resume(job, p, Emb()))
-    assert "同一句的其他版本（1）" in md and md.count(a) == md.count(b) == 1
+    assert "Other wordings of this bullet (1)" in md and md.count(a) == md.count(b) == 1
 
 
 def test_semantic_separation_and_calibration(tmp_path):
@@ -175,7 +175,7 @@ def test_age_is_advisory(days, expected):
     job = posting("SQL")
     job.date_posted = (date.today() - timedelta(days=days)).isoformat() + "T05:00:00Z"
     result = apply_filters(job, Settings({}), {"relocation": {"rule": "all_canada"}})
-    assert result.passed and any("可能已招满" in note for note in result.notes) == expected
+    assert result.passed and any("may be filled" in note for note in result.notes) == expected
 
 
 def test_merge_cli_reuses_parse_and_blocks_stale(app, root, monkeypatch, capsys):
@@ -189,7 +189,7 @@ def test_merge_cli_reuses_parse_and_blocks_stale(app, root, monkeypatch, capsys)
     assert "sam_.txt" in capsys.readouterr().out
     assert "Built SQL reports" in str(app.profile()["profile"])
     (root / "data/resume/sam_.txt").write_bytes(b"updated")
-    with pytest.raises(SystemExit, match="重新解析"):
+    with pytest.raises(SystemExit, match="re-parse first"):
         cli.main(["--config", str(root / "config/settings.yaml"), "resume", "merge", "--save"])
 
 
@@ -206,14 +206,14 @@ def test_experiment_report_compares_verified_scores(tmp_path):
     report = render_report({"jobs_total": 1, "jobs_passed_filter": 1, "filtered": [], "runs": [],
                             "personal_data_examples": [], "profiles": {"local": {"scoring": {"jobs": [row]}}}},
                            tmp_path)
-    assert "逐岗打分" in report and "1 / 0 / 1 | 1 |" in report
+    assert "Scores per job" in report and "1 / 0 / 1 | 1 |" in report
     assert "Used Go" not in report
 
 
 def test_merge_cli_respects_demo_workspace(root, monkeypatch):
     from accuratejob import cli
     monkeypatch.setattr(cli, "ROOT", root)
-    with pytest.raises(SystemExit, match="只读"):
+    with pytest.raises(SystemExit, match="read-only"):
         cli.main(["--config", str(root / "samples/demo_settings.yaml"), "resume", "merge", "--save"])
 
 
@@ -224,7 +224,7 @@ def test_letter_inside_word_is_not_evidence():
     assert check_requirements(response, "R required", "SQL, R")[0]["status"] == "met"
 
 
-# ---- 2026-12-17 真实职位重跑后发现的问题（只用虚构人物 Sam Example） ----
+# ---- problems found when rerunning real jobs on 2026-12-17 (fictional Sam Example only) ----
 
 def sam():
     return PersonalData(profile={
@@ -265,14 +265,14 @@ def test_requirement_kinds_priority_and_skill_evidence(tmp_path):
     m = score_job(posting(jd), sam(), Settings({}, root=tmp_path), llm, Emb())
     got = {r["requirement"]: r for r in m.requirements}
     assert got["2+ years of experience in analytics"]["kind"] == "years"
-    assert got["2+ years of experience in analytics"]["status"] == "unmet"          # 资料 1 年 < 2 年，由程序判断
+    assert got["2+ years of experience in analytics"]["status"] == "unmet"          # profile 1 year < 2 years, decided by code
     assert got["Strong SQL skills"]["status"] == "met" and got["Strong SQL skills"]["source"] == "experience"
-    assert got["Experience with Tableau"]["status"] == "partial"                     # 只在技能行出现
+    assert got["Experience with Tableau"]["status"] == "partial"                     # only in the skills line
     assert got["Experience with Tableau"]["evidence"] == "Tableau"
     assert got["Ability to work with large and complex datasets"]["kind"] == "domain"
     assert got["Strong communication skills"]["kind"] == "soft"
-    assert got["Master's degree in Analytics"]["priority"] == "nice"                 # JD 写了 preferred
-    assert "学历要求" not in m.rationale and m.components["experience_gap"] == 1
+    assert got["Master's degree in Analytics"]["priority"] == "nice"                 # the JD says preferred
+    assert "education requirement" not in m.rationale and m.components["experience_gap"] == 1
     assert m.score == 4 and "Data Analyst Intern at Northwind" in m.highlights
 
 
@@ -281,7 +281,7 @@ def test_missing_degree_caps_and_thin_checklists_weigh_less(tmp_path):
     llm.complete_json.return_value = {"requirements": [
         {"requirement": "PhD in Physics", "priority": "must", "kind": "degree", "status": "unmet", "evidence": ""}]}
     m = score_job(posting("PhD in Physics. SQL and Python."), sam(), Settings({}, root=tmp_path), llm, Emb())
-    assert m.score == 3 and "学历要求" in m.rationale and m.components["evidence_rows"] == 1
+    assert m.score == 3 and "education requirement" in m.rationale and m.components["evidence_rows"] == 1
 
 
 def test_profile_text_includes_education():

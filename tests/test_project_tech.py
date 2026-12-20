@@ -1,4 +1,4 @@
-"""项目技术栈（profile.projects[].tech）：解析 → 保存 → 技能匹配 / 项目排序 / 写作 FACTS / 事实自检。全部离线。"""
+"""Project tech stacks (profile.projects[].tech): parse → save → skill matching / project order / writing FACTS / fact checks. All offline."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def test_rules_extract_tech_lines_but_not_sentences():
     assert [(p["name"], p["tech"]) for p in d["projects"]] == [
         ("Library Loan Forecaster", ["Python", "Apache Airflow", "PostgreSQL", "Docker"]),
         ("Survey Checker", ["Python", "pandas"]),
-        ("Course Project", [])]                       # 一句话不当技术栈
+        ("Course Project", [])]                       # a sentence isn't a tech stack
 
 
 def test_model_tech_is_verified_and_filled_from_rules():
@@ -48,15 +48,15 @@ def test_model_tech_is_verified_and_filled_from_rules():
             return {"basics": {"first_name": "Sam"}, "education": [], "experience": [], "skills": ["Python"],
                     "projects": [{"name": "Library Loan Forecaster", "tech": ["Python", "Apache Airflow", "Kubernetes"],
                                   "bullets": []},
-                                 {"name": "Survey Quality Checker", "bullets": []}]}       # 模型漏了 tech
+                                 {"name": "Survey Quality Checker", "bullets": []}]}       # the model missed tech
 
     res = parse_resume(_pdf(LINES), "resume.pdf", FakeLLM())
     by = {c["path"]: c["status"] for c in res["checks"]}
     assert by["projects[0].tech.Apache Airflow"] == "verbatim"
-    assert by["projects[0].tech.Kubernetes"] == "missing"                   # 原文没有 → 默认不保存
+    assert by["projects[0].tech.Kubernetes"] == "missing"                   # not in the source → not saved by default
     kept = drop_missing(res["draft"], res["checks"])
     assert kept["projects"][0]["tech"] == ["Python", "Apache Airflow"]
-    assert kept["projects"][1]["tech"] == ["Python", "pandas"]              # 规则补上
+    assert kept["projects"][1]["tech"] == ["Python", "pandas"]              # filled in by the rules
     merged = merge_into_profile({"skills": [["python"]]}, kept)
     assert merged["projects"][1]["tech"] == ["Python", "pandas"]
 
@@ -64,7 +64,7 @@ def test_model_tech_is_verified_and_filled_from_rules():
 def test_skill_groups_add_project_tech_without_double_counting():
     groups = skill_groups(PROFILE)
     assert project_tech(PROFILE) == ["Python", "XGBoost", "NLP", "Apache Airflow", "Tableau"]
-    # python / airflow 已在技能节（Apache Airflow 被 airflow 覆盖）→ 不重复；xgboost / nlp / tableau 新增
+    # python / airflow are already in the skills section (Apache Airflow is covered by airflow) → no repeats; xgboost / nlp / tableau are added
     assert groups[4:] == [["xgboost"], ["nlp"], ["tableau"]]
     without, m0, miss0 = skill_coverage(JD, PROFILE["skills"])
     with_tech, m1, miss1 = skill_coverage(JD, groups)
@@ -80,7 +80,7 @@ def test_profile_text_includes_projects_and_tech_first():
 
 
 def test_project_order_gets_tech_bonus_but_skill_line_stays_unchanged():
-    class Emb:                                         # 两个项目语义相似度相同，只差技术栈
+    class Emb:                                         # two projects with equal semantic similarity that differ only in tech
         def similarity(self, queries, texts):
             return np.array([[0.5 for _ in texts]])
 
@@ -90,17 +90,17 @@ def test_project_order_gets_tech_bonus_but_skill_line_stays_unchanged():
     first = plan["projects"][0]
     assert first["title"] == "Trial Risk Model" and first["tech_hits"] == ["Python", "XGBoost", "NLP"]
     assert first["relevance"] == pytest.approx(0.5 * 1.3) and plan["projects"][1]["relevance"] == 0.5
-    assert plan["skills_order"] == ["python", "sql", "airflow", "docker"]    # 不往技能行里加项目里的词
+    assert plan["skills_order"] == ["python", "sql", "airflow", "docker"]    # project words aren't added to the skills line
     md = resume_markdown(job, plan)
-    assert "*Python, XGBoost, NLP, Apache Airflow*  <!-- JD 命中：Python, XGBoost, NLP -->" in md
+    assert "*Python, XGBoost, NLP, Apache Airflow*  <!-- JD matches: Python, XGBoost, NLP -->" in md
 
 
 def test_writer_facts_and_fact_check_know_project_tech():
     facts = _profile_facts(PROFILE)
     assert "Projects: Trial Risk Model (Python, XGBoost, NLP, Apache Airflow); Delay Dashboard (Tableau)" in facts
     allowed = allowed_text(PROFILE, [])
-    assert not [p for p in rule_check("I used NLP and XGBoost in a project.", allowed) if "技能" in p]
-    assert rule_check("I used Kubernetes.", allowed) == ["技能无出处：kubernetes"]
+    assert not [p for p in rule_check("I used NLP and XGBoost in a project.", allowed) if "Skills" in p]
+    assert rule_check("I used Kubernetes.", allowed) == ["Skill without a source: kubernetes"]
 
 
 def test_profile_save_normalizes_tech(root):  # noqa: F811

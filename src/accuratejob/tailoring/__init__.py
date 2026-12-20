@@ -1,4 +1,4 @@
-"""③ 定制：对一个职位生成全部开放题回答 + 求职信。"""
+"""3. Tailoring: produce all open question answers + the cover letter for one job."""
 
 from __future__ import annotations
 
@@ -81,7 +81,7 @@ def cover_letter_from_facts(job, settings, pd, llm, bank, highlights, short=Fals
     lines = bullets + education_lines(pd.profile)
     if not bullets:
         return TailoredAnswer("Cover letter", "cover_letter", "", "facts", model="none", needs_review=True,
-                              check=CheckResult(False, {}, problems=["资料中没有可用事实，请手写求职信"]))
+                              check=CheckResult(False, {}, problems=["No usable facts in your materials; write this cover letter by hand"]))
     base = dict(id="facts", question="facts", question_type="facts", answer="\n".join(lines), bullets=bullets, story_ids=[])
     base["opening"] = opening
     rw = Rewriter(settings, pd, llm, bank)
@@ -94,8 +94,8 @@ def cover_letter_from_facts(job, settings, pd, llm, bank, highlights, short=Fals
         ans.source_ids.append(opening["id"])
     ans.needs_review = True
     ans.check.passed = False
-    ans.check.problems.append("请核对本人开头、动机和正文事实" if opening else
-                              "这封信的语气来自简历 bullet，不是你写的原话：投递前把开头和动机句改成你自己的话")
+    ans.check.problems.append("Check your opening, motivation and the facts in the body" if opening else
+                              "This letter's voice comes from resume bullets, not your own words: rewrite the opening and motivation in your words before applying")
     return ans
 
 

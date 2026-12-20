@@ -1,4 +1,4 @@
-# 虚构演示人物，仅用于试跑。你的真实资料放在 data/profile.yaml。
+# Fictional demo persona, for trying things out only. Your real profile goes in data/profile.yaml.
 basics:
   first_name: Alex
   last_name: Demo

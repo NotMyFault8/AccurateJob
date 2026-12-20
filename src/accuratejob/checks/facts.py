@@ -1,10 +1,10 @@
-"""事实核查：生成文本里"关于你"的硬事实，必须能在你的资料里找到出处。
+"""Fact check: every hard fact about you in generated text must have a source in your materials.
 
-规则层（总是运行）：
-  - 数字 / 百分比 → 必须出现在 profile、故事库或基础回答里
-  - 技术名词（Python、Spark…）→ 必须是你的技能或故事里出现过的
-    （出现在 JD 里但你没有的技能，最容易被模型"顺手"写进回答，这是重点拦截对象）
-LLM 层（可选）：本地模型逐条列出"无依据的关于候选人的断言"。
+Rule layer (always runs):
+  - numbers / percentages → must appear in the profile, story bank or base answer
+  - technology names (Python, Spark...) → must be among your skills or stories
+    (skills in the JD that you don't have are what models most easily slip in; these are the main target)
+LLM layer (optional): the local model lists unsupported claims about the candidate one by one.
 """
 
 from __future__ import annotations
@@ -51,13 +51,13 @@ def rule_check(text: str, allowed: str, jd: str = "", *, number_text=None) -> li
         if not bare or re.fullmatch(r"\d", n):
             continue
         if n not in allowed_nums:
-            problems.append(f"数字无出处：{m.strip()}")
+            problems.append(f"Number without a source: {m.strip()}")
 
     t, jd_l = (text or "").lower(), (jd or "").lower()
     for s in COMMON_SKILLS:
         if _mentions(t, s) and not _mentions(allowed, s):
-            src = "（来自 JD）" if _mentions(jd_l, s) else ""
-            problems.append(f"技能无出处{src}：{s}")
+            src = " (from the JD)" if _mentions(jd_l, s) else ""
+            problems.append(f"Skill without a source{src}: {s}")
     return problems
 
 
@@ -76,7 +76,7 @@ def _stem(w: str) -> str:
 
 
 def literally_supported(claim: str, allowed: str, min_cover: float = 0.85) -> bool:
-    """仅在一条来源句独立支持断言时消除告警，疑义保留。"""
+    """Clear a warning only when a single source sentence supports the claim by itself; keep it when in doubt."""
     def neg(text):
         return {w for w in tokens(text) if w in {"not", "no", "never", "without", "neither", "nor"} or w.endswith(("n't", "n’t"))}
     def content(text):
@@ -102,5 +102,5 @@ def llm_check(text: str, allowed: str, llm: LLMRouter, employer: str = "", *, in
                             f"EMPLOYER CONTEXT (not evidence of personal experience, ignore employer details and proposed future work when checking claims):\n{employer[:1800]}\nSOURCE FACTS:\n{allowed[:7000]}\n\nANSWER:\n{text}", CLAIM_SCHEMA)
     if isinstance(res, dict):
         claims = [c for c in res.get("unsupported", []) if isinstance(c, str) and (include_literal or not literally_supported(c, allowed))]
-        return [f"LLM 判定无依据：{c}" for c in claims][:5]
-    return ["LLM 事实核查不可用，需人工确认"]
+        return [f"LLM judged unsupported: {c}" for c in claims][:5]
+    return ["LLM fact check unavailable; please confirm by hand"]

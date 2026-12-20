@@ -1,16 +1,16 @@
-"""模型框架：命名的模型配置档（profile），一处定义，流水线 / 实验 / 校准共用。
+"""Model profiles: named model settings, defined once and shared by the pipeline, experiments and calibration.
 
-每个 profile 只覆盖 settings 里的 llm 和 embeddings 两段，其余配置不变：
+A profile only overrides the llm and embeddings sections of settings; everything else stays:
 
-  offline   无模型：规则 + TF-IDF。打分只看技能覆盖和语义，写作直接给你的原话并标记需人工
-  local     本地 Ollama：qwen3:8b 打分 / 写作 / 事实核查，nomic-embed-text 做向量。零云端请求
-  hybrid    打分、抽取、核查在本地；写作（开放题、求职信）走云端 Claude Haiku，失败升级 Sonnet
-  cloud     同 hybrid，但写作固定用 Sonnet（质量上限对照组）
+  offline   no model: rules + TF-IDF. Scores use skill coverage and semantics; writing returns your own text, marked for review
+  local     local Ollama: qwen3:8b for scoring / writing / fact checks, nomic-embed-text for embeddings. No cloud requests
+  hybrid    scoring, extraction and checks are local; writing (open questions, cover letters) uses Claude Haiku, then Sonnet on failure
+  cloud     like hybrid, but writing always uses Sonnet (quality ceiling baseline)
 
-settings.yaml 的 model_profiles 可以覆盖或新增 profile；active_model_profile 选默认值；
-命令行 `accuratejob --profile local run ...` 临时切换。`accuratejob models` 列出全部及可用性。
+model_profiles in settings.yaml can override or add profiles; active_model_profile sets the default;
+`accuratejob --profile local run ...` switches for one command. `accuratejob models` lists them all with availability.
 
-任务 → 模型层的路由不在这里：见 llm.py（WRITING_TASKS 走 writing_tier，其余走 local）。
+Routing of tasks to model tiers isn't here: see llm.py (WRITING_TASKS use writing_tier, the rest use local).
 """
 
 from __future__ import annotations
@@ -24,17 +24,17 @@ _LOCAL = {"backend": "ollama", "model": "qwen3:8b", "host": "http://localhost:11
 _EMB_LOCAL = {"backend": "ollama", "model": "nomic-embed-text"}
 
 BUILTIN: dict[str, dict[str, Any]] = {
-    "offline": {"description": "无模型：规则 + TF-IDF（零成本、完全离线、可复现）",
+    "offline": {"description": "No model: rules + TF-IDF (free, fully offline, reproducible)",
                 "llm": {"local": {"backend": "none"}, "cloud": {"backend": "none"}, "writing_tier": "local"},
                 "embeddings": {"backend": "tfidf"}},
-    "local": {"description": "本地 Ollama：qwen3:8b + nomic-embed-text（零云端请求）",
+    "local": {"description": "Local Ollama: qwen3:8b + nomic-embed-text (no cloud requests)",
               "llm": {"local": _LOCAL, "cloud": {"backend": "none"}, "writing_tier": "local"},
               "embeddings": _EMB_LOCAL},
-    "hybrid": {"description": "本地打分/核查 + 云端 Haiku 写作，失败升级 Sonnet",
+    "hybrid": {"description": "Local scoring/checks + cloud Haiku writing, escalating to Sonnet on failure",
                "llm": {"local": _LOCAL, "cloud": {"backend": "anthropic", "model": "claude-haiku-5-5",
                                                   "escalate_model": "claude-sonnet-5-5"}, "writing_tier": "cloud"},
                "embeddings": _EMB_LOCAL},
-    "cloud": {"description": "本地打分/核查 + 云端 Sonnet 写作（质量上限对照组）",
+    "cloud": {"description": "Local scoring/checks + cloud Sonnet writing (quality ceiling baseline)",
               "llm": {"local": _LOCAL, "cloud": {"backend": "anthropic", "model": "claude-sonnet-5-5"},
                       "writing_tier": "cloud"},
               "embeddings": _EMB_LOCAL},
@@ -55,7 +55,7 @@ def profiles(settings: Settings) -> dict[str, dict[str, Any]]:
 
 
 def apply_profile(settings: Settings, name: str | None) -> Settings:
-    """返回一份新的 Settings：llm / embeddings 两段替换为 profile 的值。name 为空时用 active_model_profile。"""
+    """Returns a new Settings with the llm / embeddings sections replaced by the profile's. An empty name uses active_model_profile."""
     name = name or settings.get("active_model_profile")
     if not name:
         return settings
@@ -71,7 +71,7 @@ def apply_profile(settings: Settings, name: str | None) -> Settings:
 
 
 def with_overrides(settings: Settings, overrides: dict[str, Any]) -> Settings:
-    """点号路径覆盖，例如 {"tailoring.min_retention": 0.8}（实验网格用）。"""
+    """Override by dotted path, e.g. {"tailoring.min_retention": 0.8} (for the experiment grid)."""
     raw = copy.deepcopy(settings.raw)
     for dotted, value in overrides.items():
         node = raw
@@ -83,7 +83,7 @@ def with_overrides(settings: Settings, overrides: dict[str, Any]) -> Settings:
 
 
 def availability(settings: Settings, name: str) -> dict[str, Any]:
-    """profile 实际能不能用（不回落）：本地 / 云端 / 向量各自状态。"""
+    """Whether the profile really works (no fallback): status of local / cloud / embeddings."""
     from .embeddings import Embedder
     from .llm import LLMRouter
 

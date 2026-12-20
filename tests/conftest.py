@@ -1,4 +1,4 @@
-"""离线测试不加载开发机的密钥或个人工作区。"""
+"""Offline tests never load the developer's keys or personal workspace."""
 import pytest
 
 from accuratejob import config
@@ -12,7 +12,7 @@ def isolate_workspace(monkeypatch):
     def guarded(prop):
         def get(settings):
             path = prop.fget(settings)
-            assert not any(path.resolve().is_relative_to(root) for root in private), "测试必须使用临时目录或演示资料"
+            assert not any(path.resolve().is_relative_to(root) for root in private), "Tests must use temporary folders or the demo data"
             return path
         return property(get)
 

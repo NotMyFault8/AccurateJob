@@ -1,32 +1,32 @@
-"""命令行入口：accuratejob <command>
+"""Command line entry point: accuratejob <command>
 
-  init                     复制 example 个人数据文件，创建 .env
-  doctor                   检查环境（Ollama / API key / JobSpy / 个人数据）
+  init                     copy the example data files and create .env
+  doctor                   check the environment (Ollama / API key / JobSpy / personal data)
   run [--sample F] [--offline] [--no-tailor] [--limit N]
-                           跑一次完整夜间流水线
-  style add FILE           清洗并保存写作样本
-  style build | show       构建风格档案或查看习惯卡
-  expand --file FILE       保留原句，按本人写法扩写
-  experiment voice         对比队列求职信的写作习惯
-  style ban "短语" ...       把你不想出现的说法加入禁用列表
-  queue                    查看今天的待投递队列
+                           run the full nightly pipeline once
+  style add FILE           clean and save a writing sample
+  style build | show       build the style profile or show the habits card
+  expand --file FILE       keep your sentences and expand in your own style
+  experiment voice         compare the writing habits of letters in the queue
+  style ban "PHRASE" ...    add phrases you never want to see to the banned list
+  queue                    show today's review queue
   mark <job_id> applied|skipped
-  learn <package_dir>      把你改过的回答收回预回答库
-  eval metrics | blind     评估
-  stats                    各状态的职位数量
-  models                   列出模型 profile 及可用性（--profile NAME 可加在任何命令前临时切换）
+  learn <package_dir>      bring your edited answers back into the answer bank
+  eval metrics | blind     evaluation
+  stats                    number of jobs per status
+  models                   list model profiles and availability (--profile NAME before any command switches for that run)
   ats list | ats test <ats> <board|url>
-                           ATS 直连：查看已知 board / 试抓一个公司的招聘页
+                           ATS direct: list known boards / test-fetch one company's careers page
   calibrate [--ghost-days N]
-                           用 interview / rejected 结果校准打分
+                           calibrate scoring with interview / rejected outcomes
   experiment --jobs F --profiles a,b --retention 0.6,0.7
-                           不同模型 × min_retention 的对比实验
-  import-url URL… [--run]  按链接导入职位（Workday / Greenhouse / SuccessFactors / JSON-LD 职位页）
-  resume import 文件… [--rules] [--save]
-  resume merge [文件…] [--save]
-                           解析多份简历并合并进资料（和界面同一套核对）
+                           experiment comparing models × min_retention
+  import-url URL… [--run]  import jobs by link (Workday / Greenhouse / SuccessFactors / JSON-LD job pages)
+  resume import FILE… [--rules] [--save]
+  resume merge [FILE…] [--save]
+                           parse several resumes and merge them into the profile (same checks as the interface)
   ui [--port 8765] [--demo] [--no-browser] [--native]
-                           打开本机界面（简历解析、答案库、流水线、后台数据可视化）
+                           open the local interface (resume parsing, answer bank, pipeline, backend data)
 """
 
 from __future__ import annotations
@@ -53,14 +53,14 @@ def cmd_init(args, settings) -> None:
     for name in ("profile", "story_bank", "answer_bank"):
         src, dst = d / f"{name}.example.yaml", d / f"{name}.yaml"
         if dst.exists():
-            print(f"已存在，跳过：{dst.relative_to(ROOT)}")
+            print(f"Already exists, skipped: {dst.relative_to(ROOT)}")
         else:
             shutil.copy(src, dst)
-            print(f"已创建：{dst.relative_to(ROOT)}  ← 请填写")
+            print(f"Created: {dst.relative_to(ROOT)}  ← fill this in")
     env = ROOT / ".env"
     if not env.exists():
         shutil.copy(ROOT / ".env.example", env)
-        print("已创建：.env  ← 如需云端写作层，填入 ANTHROPIC_API_KEY")
+        print("Created: .env  ← add ANTHROPIC_API_KEY if you want the cloud writing tier")
 
 
 def cmd_doctor(args, settings) -> None:
@@ -69,18 +69,17 @@ def cmd_doctor(args, settings) -> None:
 
     pd = load_personal(settings)
     llm = LLMRouter(settings)
-    print("模型层：", llm.describe())
-    print("Embedding：", Embedder(settings).backend)
+    print("Models:", llm.describe())
+    print("Embedding: ", Embedder(settings).backend)
     try:
         import jobspy  # noqa: F401
-        print("JobSpy：已安装")
+        print("JobSpy: installed")
     except ImportError:
-        print("JobSpy：未安装（pip install python-jobspy）")
-    print("个人数据仍为 example：", pd.using_examples or "无")
+        print("JobSpy: not installed (pip install python-jobspy)")
+    print("Still using example files for:", pd.using_examples or "None")
     from .tailoring.retrieval import is_placeholder
     real = [a for a in pd.answers if not is_placeholder(a.get("answer"))]
-    print(f"故事库 {len(pd.stories)} 条 · 预回答库有效回答 {len(real)} 条 · 风格档案 "
-          f"{'已构建' if pd.style else '未构建（accuratejob style build）'}")
+    print(f"Story bank {len(pd.stories)} · usable answers {len(real)} · style profile {"Built" if pd.style else "not built (accuratejob style build)"}")
 
 
 def cmd_run(args, settings) -> None:
@@ -93,7 +92,7 @@ def cmd_run(args, settings) -> None:
     shown["merged"] = len(s.get("merged") or [])
     shown["possible_duplicates"] = len(s.get("possible_duplicates") or [])
     print(json.dumps(shown, ensure_ascii=False, indent=2))
-    print(f"\n早上从这里开始看：{s['index']}")
+    print(f"\nStart here in the morning: {s['index']}")
 
 
 def cmd_discover(args, settings) -> None:
@@ -102,11 +101,11 @@ def cmd_discover(args, settings) -> None:
     manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
     print(json.dumps(manifest, ensure_ascii=False, indent=2))
     print(f"Bronze: {path}")
-    if args.require_both and not args.sample:
+    if args.require_sites and not args.sample:
         if any(manifest["coverage"].get(site, {}).get("clean", 0) == 0 or
                any(status != "ok" for status in manifest["coverage"].get(site, {}).get("search_statuses", []))
-               for site in ("linkedin", "indeed")):
-            sys.exit("Live verification failed: both sites must return usable rows without batch errors/empty results")
+               for site in settings.get("discovery.sites", ["indeed"])):
+            sys.exit("Live verification failed: every enabled job site must return usable rows without batch errors/empty results")
     if not jobs:
         sys.exit("No usable jobs; inspect bronze manifest")
 
@@ -126,7 +125,7 @@ def cmd_verify_ollama(args, settings) -> None:
                       "embedding_model":emb.model, "similarity":similarity.tolist()}, indent=2))
 
 def cmd_github(args, settings) -> None:
-    """读取本人公开仓库的 README，列出候选句。勾选和并进资料在界面“简历与资料”里做。"""
+    """Read the READMEs of your public repositories and list candidate sentences. Ticking and merging happens under "Resume & profile" in the interface."""
     import json
     from .config import load_personal
     from .github_import import fetch, parse_user, suggest_project
@@ -138,23 +137,23 @@ def cmd_github(args, settings) -> None:
         try:
             user = parse_user(user)
         except ValueError as exc:
-            raise SystemExit(f"{exc}（或在 data/profile.yaml 的 basics.github 里填写）")
+            raise SystemExit(f"{exc} (or set basics.github in data/profile.yaml)")
         rec = fetch(user, Http(min_interval_s=0.5, retries=1))
         folder.mkdir(parents=True, exist_ok=True)
         (folder / f"{user}.json").write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
     files = sorted(folder.glob("*.json"), key=lambda f: -f.stat().st_mtime) if folder.exists() else []
     if not files:
-        raise SystemExit("还没有读取过：accuratejob github fetch <用户名>")
+        raise SystemExit("Nothing read yet: accuratejob github fetch <username>")
     rec = json.loads(files[0].read_text(encoding="utf-8"))
     projects = load_personal(settings).profile.get("projects") or []
-    print(f"{rec['user']} · 读取于 {rec['fetched_at']} · {len(rec['repos'])} 个仓库")
+    print(f"{rec['user']} · read {rec['fetched_at']} · {len(rec['repos'])} repositories")
     for r in rec["repos"]:
         hint = suggest_project(r, projects)
-        print(f"\n== {r['name']}（{r['language'] or '—'}，README {r['readme_words']} 词）"
-              + (f" → 可能是资料里的「{hint}」" if hint else ""))
+        print(f"\n== {r['name']} ({r['language'] or '—'}, README {r['readme_words']} words)"
+              + (f" → may be “{hint}” in your profile" if hint else ""))
         for i, c in enumerate(r["candidates"]):
             print(f"  [{i}] {c['text']}")
-    print("\n在界面“简历与资料 → GitHub 项目”里勾选，填进表单后点“保存资料”才会写入。")
+    print("\nTick sentences under “Resume & profile → GitHub projects” in the interface; nothing is written until you click “Save profile”.")
 
 
 def cmd_style(args, settings) -> None:
@@ -164,7 +163,7 @@ def cmd_style(args, settings) -> None:
     if args.action == "add":
         from .ui.api import App
         if len(args.phrases) != 1:
-            raise SystemExit("用法：accuratejob style add FILE")
+            raise SystemExit("Usage: accuratejob style add FILE")
         path = Path(args.phrases[0])
         workspace = "demo" if settings.data_dir.resolve() == (settings.root / "samples/demo_data").resolve() else "main"
         app = App(settings.root, workspace=workspace, probe_ollama=False, cli_settings=settings)
@@ -176,16 +175,16 @@ def cmd_style(args, settings) -> None:
         from .tailoring.style import style_notes
         style = load_personal(settings).style
         if not style.get("habits"):
-            raise SystemExit("请先运行 accuratejob style build --offline")
+            raise SystemExit("Run accuratejob style build --offline first")
         print(style_notes(style))
     elif args.action == "build":
         prof = build_style_profile(settings, load_personal(settings), LLMRouter(settings, force_offline=args.offline, require_local=args.require_ollama))
-        print(f"风格档案已写入 {settings.data_dir / 'style_profile.yaml'}（{prof['corpus_docs']} 篇，{prof['corpus_words']} 词）")
+        print(f"Style profile written to {settings.data_dir / 'style_profile.yaml'} ({prof['corpus_docs']} docs, {prof['corpus_words']} words)")
         if prof.get("warning"):
             print("⚠️", prof["warning"])
         print("\n" + prof["description"])
     elif args.action == "ban":
-        print("已更新：", append_banned(settings, args.phrases))
+        print("Updated:", append_banned(settings, args.phrases))
 
 
 def cmd_expand(args, settings):
@@ -198,10 +197,10 @@ def cmd_expand(args, settings):
         if not 1 <= lo <= hi:
             raise ValueError
     except ValueError:
-        raise SystemExit("--target 需要正整数范围，例如 150-230")
+        raise SystemExit("--target needs a positive range such as 150-230")
     pd = load_personal(settings)
     if not pd.style.get("habits"):
-        raise SystemExit("请先运行 accuratejob style build --offline")
+        raise SystemExit("Run accuratejob style build --offline first")
     units = [u for u in evidence_units(pd) if u[0] in {"experience", "project", "story"}]
     result = expand_text(Path(args.file).read_text(), facts=[u[2] for u in units], units=units,
                          llm=LLMRouter(settings, require_local=True), habits=pd.style["habits"], target=(lo, hi))
@@ -209,7 +208,7 @@ def cmd_expand(args, settings):
     dest.mkdir(parents=True, exist_ok=True)
     path = dest / (datetime.now().strftime("%Y%m%d-%H%M%S-%f") + ".txt")
     path.write_text(result.text)
-    print(f"待人工核对 · 贴近你的写法 {result.check.metrics['voice_score']:.2f} · {path}")
+    print(f"To check · close to your writing {result.check.metrics['voice_score']:.2f} · {path}")
     for issue in result.check.problems:
         print(issue)
 
@@ -223,7 +222,7 @@ def cmd_queue(args, settings) -> None:
             print(state, path)
         return
     if getattr(args, "apply", False):
-        raise SystemExit("--apply 仅用于 queue prune")
+        raise SystemExit("--apply only works with queue prune")
     with JobDB(settings.db_path) as db:
         qdir = queue_dir(settings.output_dir)
         rows = pending_rows(db, qdir)
@@ -236,7 +235,7 @@ def cmd_mark(args, settings) -> None:
     db = JobDB(settings.db_path)
     row = db.get(args.job_id)
     if not row:
-        sys.exit(f"找不到 {args.job_id}")
+        sys.exit(f"Not found {args.job_id}")
     db.update(args.job_id, status=args.status)
     print(f"{row['company']} · {row['title']} → {args.status}")
 
@@ -256,7 +255,7 @@ def cmd_eval(args, settings) -> None:
     if args.kind == "metrics":
         m = metrics(settings)
         print(json.dumps(m, ensure_ascii=False, indent=2))
-        print("已保存：", save_metrics(settings, m))
+        print("Saved:", save_metrics(settings, m))
     else:
         blind_test(settings, n=args.n)
 
@@ -270,8 +269,8 @@ def cmd_stats(args, settings) -> None:
 def cmd_models(args, settings) -> None:
     from .model_profiles import availability, profiles
 
-    active = settings.get("active_model_profile") or "（未设置：直接用 settings.yaml 的 llm / embeddings 段）"
-    print("当前：", active)
+    active = settings.get("active_model_profile") or "(not set: uses the llm / embeddings sections of settings.yaml)"
+    print("Current:", active)
     for name, p in profiles(settings).items():
         st = availability(settings, name) if args.check else {}
         flag = ("✅" if st.get("ready") else "❌") if st else "·"
@@ -286,10 +285,10 @@ def cmd_ats(args, settings) -> None:
         reg = BoardRegistry(cfg.get("boards", []) or [], settings.root / cfg.get("state_file", "output/state/ats_boards.json"))
         for b in reg.boards.values():
             print(f"{b.source:6s} {b.ats:15s} {b.board or b.url}  {b.company}")
-        print(f"共 {len(reg.boards)} 个 board；ats.enabled={bool(cfg.get('enabled'))}")
+        print(f"{len(reg.boards)} boards; ats.enabled={bool(cfg.get('enabled'))}")
         return
     if not args.target or len(args.target) != 2:
-        sys.exit("用法：accuratejob ats test <ats> <board 或 url>")
+        sys.exit("Usage: accuratejob ats test <ats> <board or url>")
     ats, target = args.target
     spec = {"ats": ats, ("url" if target.startswith("http") else "board"): target}
     kw = [] if args.all else (cfg.get("title_keywords") or [x["term"] for x in settings.get("discovery.searches", []) or []])
@@ -297,8 +296,8 @@ def cmd_ats(args, settings) -> None:
                 max_jobs=args.n, search_terms=kw)
     rows = f.fetch(Board.from_cfg(spec))
     for r in rows:
-        print(f"- {r['company']} · {r['title']} · {r['location']} · {r['date_posted']} · JD {len(r['description'])} 字符\n  {r['job_url']}")
-    print(f"{len(rows)} 条（标题过滤：{'无' if args.all else kw}）")
+        print(f"- {r['company']} · {r['title']} · {r['location']} · {r['date_posted']} · JD {len(r['description'])} characters\n  {r['job_url']}")
+    print(f"{len(rows)} jobs (title filter: {"None" if args.all else kw})")
 
 
 def cmd_calibrate(args, settings) -> None:
@@ -306,7 +305,7 @@ def cmd_calibrate(args, settings) -> None:
 
     path, result = run_calibration(settings, args.ghost_days)
     print(path.read_text(encoding="utf-8"))
-    print("机器可读：", path.parent / "calibration.json")
+    print("Machine-readable:", path.parent / "calibration.json")
 
 
 def cmd_experiment(args, settings) -> None:
@@ -314,15 +313,15 @@ def cmd_experiment(args, settings) -> None:
 
     if args.mode == "voice":
         if args.jobs or args.bronze_run or args.publish:
-            raise SystemExit("voice 实验从队列取职位，汇总固定保存到 reports/experiments/voice/")
+            raise SystemExit("the voice experiment takes jobs from the queue and always saves its summary to reports/experiments/voice/")
         from .voice_experiment import run_voice
         print(run_voice(settings, args.limit, include_unwritten=args.include_unwritten,
                         sample_file=Path(args.sample_file) if args.sample_file else None))
         return
     if args.sample_file or args.include_unwritten:
-        raise SystemExit("--sample-file 和 --include-unwritten 仅适用于 experiment voice")
+        raise SystemExit("--sample-file and --include-unwritten only work with experiment voice")
     if not args.jobs and not args.bronze_run:
-        raise SystemExit("请指定 --jobs 或 --bronze-run")
+        raise SystemExit("Pass --jobs or --bronze-run")
     jobs = load_jobs(Path(args.jobs) if args.jobs else None, Path(args.bronze_run) if args.bronze_run else None)
     out = run_experiment(settings, jobs, [p.strip() for p in args.profiles.split(",") if p.strip()],
                          [float(x) for x in args.retention.split(",")], limit=args.limit)
@@ -333,36 +332,36 @@ def cmd_experiment(args, settings) -> None:
         shutil.copy(out / "report.md", dest / "REPORT.md")
         for name in ("results.json", "results.csv"):
             shutil.copy(out / name, dest / name)
-        print("已发布到：", dest)
+        print("Published to:", dest)
     print((out / "report.md").read_text(encoding="utf-8"))
-    print("结果目录：", out)
+    print("Results folder:", out)
 
 
 def cmd_import_url(args, settings) -> None:
-    """按链接导入职位：读职位页里的 JSON-LD / microdata，存成样例格式，可直接 run --sample。"""
+    """Import jobs by link: read the JSON-LD / microdata on the job page and save it in the sample format for run --sample."""
     from .ats import fetch_job_urls, save_import
 
     rows, errors = fetch_job_urls(args.urls)
     for r in rows:
-        print(f"- {r['company']} · {r['title']} · {r['location']} · {r['date_posted'] or '日期未知'} · {r['site']} · JD {len(r['description'])} 字符")
+        print(f"- {r['company']} · {r['title']} · {r['location']} · {r['date_posted'] or "date unknown"} · {r['site']} · JD {len(r['description'])} characters")
     for e in errors:
         print(f"! {e['url']}\n  {e['error']}")
     if not rows:
-        sys.exit("没有导入任何职位")
+        sys.exit("No jobs imported")
     path = save_import(settings.output_dir, rows)
-    print("已保存：", path)
+    print("Saved:", path)
     if args.run:
         from .pipeline import run
         s = run(settings, sample=path, tailor=not args.no_tailor, limit=args.limit, rescore=True)
         print(json.dumps({k: v for k, v in s.items() if k not in ("stale", "merged", "possible_duplicates")},
                          ensure_ascii=False, indent=2))
-        print(f"\n队列：{s['index']}")
+        print(f"\nQueue: {s['index']}")
     else:
-        print(f"下一步：accuratejob run --sample {path}")
+        print(f"Next: accuratejob run --sample {path}")
 
 
 def cmd_resume(args, settings) -> None:
-    """accuratejob resume import 文件… [--rules] [--save]：与界面共用解析、核对和合并逻辑，遵守所选配置的资料目录。"""
+    """accuratejob resume import FILE… [--rules] [--save]: shares parsing, checking and merging with the interface and follows the data folder of the chosen settings."""
     from .ui.api import App, ApiError
 
     demo = (ROOT / settings.get("paths.data_dir", "data")).resolve() == (ROOT / "samples/demo_data").resolve()
@@ -379,22 +378,22 @@ def cmd_resume(args, settings) -> None:
 
 def _resume_action(app, args):
     if args.action == "import" and not args.files:
-        raise SystemExit("resume import 需要文件名")
+        raise SystemExit("resume import needs a file name")
     for f in args.files if args.action == "import" else []:
         path = Path(f).expanduser()
         t = app.tasks.wait(app.parse_resume(path.read_bytes(), path.name, "rules" if args.rules else "local")["task"], timeout=600)
         print(f"\n## {path.name} · {t.status}")
         print("\n".join(f"  {line}" for line in t.logs))
         if t.status != "done":
-            raise SystemExit(t.error or "解析超时")
+            raise SystemExit(t.error or "Parsing timed out")
     selected = args.action == "merge" or args.only_these
     merged = app.merge_resume_library([app.resume_name(f) for f in args.files] if selected and args.files else None)
-    print("\n合并：", merged["sources"], merged["counts"])
+    print("\nMerged:", merged["sources"], merged["counts"])
     if args.save:
         r = app.save_profile({"profile": merged["merged"]})
-        print("已保存", r["saved"], "· 备份", r["backup"] or "无（第一次保存）")
+        print("Saved", r["saved"], "· backup", r["backup"] or "none (first save)")
     else:
-        print("没有保存。确认无误后用 accuratejob resume merge [文件…] --save，或在界面“简历与资料”页查看、合并、保存。")
+        print("Not saved. When it looks right, run accuratejob resume merge [FILE…] --save, or review, merge and save on the “Resume & profile” page.")
 
 
 def cmd_ui(args, settings) -> None:
@@ -404,10 +403,10 @@ def cmd_ui(args, settings) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    p = argparse.ArgumentParser(prog="accuratejob", description="个人求职 Agent：夜间匹配 + 专属定制")
+    p = argparse.ArgumentParser(prog="accuratejob", description="Personal job search agent: overnight matching + tailored applications")
     p.add_argument("-v", "--verbose", action="store_true")
-    p.add_argument("--config", help="settings.yaml 路径")
-    p.add_argument("--profile", help="模型 profile：offline | local | hybrid | cloud | 自定义（见 accuratejob models）")
+    p.add_argument("--config", help="path to settings.yaml")
+    p.add_argument("--profile", help="model profile: offline | local | hybrid | cloud | custom (see accuratejob models)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("init").set_defaults(fn=cmd_init)
@@ -416,24 +415,25 @@ def main(argv: list[str] | None = None) -> None:
     r = sub.add_parser("run")
     inputs = r.add_mutually_exclusive_group()
     inputs.add_argument("--bronze-run", help="Replay verified Bronze Clean run without scraping again")
-    inputs.add_argument("--sample", help="用本地 JSON 职位代替抓取，例：samples/jobs.json")
+    inputs.add_argument("--sample", help="use jobs from a local JSON file instead of fetching, e.g. samples/jobs.json")
     r.add_argument("--require-ollama", action="store_true", help="Require real local chat and embedding; forbid fallback")
-    r.add_argument("--offline", action="store_true", help="不调用任何模型（规则 + TF-IDF）")
-    r.add_argument("--no-tailor", action="store_true", help="只打分不定制")
+    r.add_argument("--offline", action="store_true", help="call no models (rules + TF-IDF)")
+    r.add_argument("--no-tailor", action="store_true", help="Score only, no tailoring")
     r.add_argument("--limit", type=int)
-    r.add_argument("--refresh-llm", action="store_true", help="重新提取岗位要求，刷新缓存并重评未完成职位")
-    r.add_argument("--rescore", action="store_true", help="重新处理发现的未完成职位（保留已定制或人工状态）")
+    r.add_argument("--refresh-llm", action="store_true", help="re-extract requirements, refresh the cache and rescore unfinished jobs")
+    r.add_argument("--rescore", action="store_true", help="reprocess discovered jobs that are unfinished (keeps tailored or manual statuses)")
     r.set_defaults(fn=cmd_run)
 
     d = sub.add_parser("discover", help="Capture raw and clean Bronze data only")
     d.add_argument("--sample")
-    d.add_argument("--require-both", action="store_true")
+    d.add_argument("--require-sites", "--require-both", dest="require_sites", action="store_true",
+                   help="fail unless every job site enabled in the settings returned usable rows")
     d.set_defaults(fn=cmd_discover)
     sub.add_parser("verify-ollama").set_defaults(fn=cmd_verify_ollama)
 
-    gh = sub.add_parser("github", help="读取本人公开 GitHub 仓库的 README，列出可补充进项目的句子")
+    gh = sub.add_parser("github", help="read the READMEs of your public GitHub repositories and list sentences you could add to projects")
     gh.add_argument("action", choices=["fetch", "show"])
-    gh.add_argument("user", nargs="?", help="用户名或主页链接；默认用资料里的 basics.github")
+    gh.add_argument("user", nargs="?", help="username or profile link; defaults to basics.github in your profile")
     gh.set_defaults(fn=cmd_github)
 
     s = sub.add_parser("style")
@@ -449,7 +449,7 @@ def main(argv: list[str] | None = None) -> None:
 
     queue = sub.add_parser("queue")
     queue.add_argument("action", nargs="?", choices=["prune"])
-    queue.add_argument("--apply", action="store_true", help="把已核验的未编辑旧稿移入备份目录")
+    queue.add_argument("--apply", action="store_true", help="move verified, unedited old drafts to the backup folder")
     queue.set_defaults(fn=cmd_queue)
 
     m = sub.add_parser("mark")
@@ -469,53 +469,53 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("stats").set_defaults(fn=cmd_stats)
 
     mo = sub.add_parser("models")
-    mo.add_argument("--check", action="store_true", help="实际探测每个 profile 是否可用")
+    mo.add_argument("--check", action="store_true", help="actually probe whether each profile works")
     mo.set_defaults(fn=cmd_models)
 
     a = sub.add_parser("ats")
     a.add_argument("action", choices=["list", "test"])
     a.add_argument("target", nargs="*")
     a.add_argument("-n", type=int, default=5)
-    a.add_argument("--all", action="store_true", help="不按标题关键词过滤")
+    a.add_argument("--all", action="store_true", help="don't filter by title keywords")
     a.set_defaults(fn=cmd_ats)
 
     c = sub.add_parser("calibrate")
-    c.add_argument("--ghost-days", type=int, default=30, help="applied 超过 N 天无回音视为未获面试；0 = 不计入")
+    c.add_argument("--ghost-days", type=int, default=30, help="count applications with no reply after N days as no interview; 0 = leave them out")
     c.set_defaults(fn=cmd_calibrate)
 
     x = sub.add_parser("experiment")
     x.add_argument("mode", nargs="?", choices=["voice"])
-    x.add_argument("--include-unwritten", action="store_true", help="voice 实验也包含已分档但尚未写信的职位")
-    x.add_argument("--sample-file", help="voice 实验临时使用单篇样本，不修改正式风格档案")
+    x.add_argument("--include-unwritten", action="store_true", help="voice experiment: also include tiered jobs without a letter yet")
+    x.add_argument("--sample-file", help="voice experiment: use one sample temporarily without changing the real style profile")
     src = x.add_mutually_exclusive_group()
     src.add_argument("--jobs", help="sample JSON")
     src.add_argument("--bronze-run")
     x.add_argument("--profiles", default="offline,local")
     x.add_argument("--retention", default="0.6,0.7,0.8")
-    x.add_argument("--limit", type=int, help="每组最多定制几个职位")
-    x.add_argument("--publish", help="把 REPORT.md / results.json / results.csv 复制到这个目录（例：reports/experiments）")
+    x.add_argument("--limit", type=int, help="max jobs to tailor per group")
+    x.add_argument("--publish", help="copy REPORT.md / results.json / results.csv to this folder (e.g. reports/experiments)")
     x.set_defaults(fn=cmd_experiment)
 
-    iu = sub.add_parser("import-url", help="按链接导入职位（Workday / Greenhouse / SuccessFactors / 任何带 JSON-LD 的职位页）")
+    iu = sub.add_parser("import-url", help="import jobs by link (Workday / Greenhouse / SuccessFactors / any job page with JSON-LD)")
     iu.add_argument("urls", nargs="+")
-    iu.add_argument("--run", action="store_true", help="导入后直接跑流水线（打分 + 定制）")
+    iu.add_argument("--run", action="store_true", help="run the pipeline right after importing (score + tailor)")
     iu.add_argument("--no-tailor", action="store_true")
     iu.add_argument("--limit", type=int)
     iu.set_defaults(fn=cmd_import_url)
 
-    rs = sub.add_parser("resume", help="解析简历并合并进资料（正式工作区）")
+    rs = sub.add_parser("resume", help="parse resumes and merge them into your profile (main workspace)")
     rs.add_argument("action", choices=["import", "merge"])
     rs.add_argument("files", nargs="*")
-    rs.add_argument("--rules", action="store_true", help="只用规则解析，不调用本地模型")
-    rs.add_argument("--only-these", action="store_true", help="只合并这次给的文件（默认合并简历库里全部已解析的版本）")
-    rs.add_argument("--save", action="store_true", help="写入 data/profile.yaml（先备份）")
+    rs.add_argument("--rules", action="store_true", help="rule-based parsing only, no local model")
+    rs.add_argument("--only-these", action="store_true", help="merge only the files given now (default: every parsed version in the resume library)")
+    rs.add_argument("--save", action="store_true", help="write data/profile.yaml (backs it up first)")
     rs.set_defaults(fn=cmd_resume)
 
-    u = sub.add_parser("ui", help="打开本机界面")
+    u = sub.add_parser("ui", help="open the local interface")
     u.add_argument("--port", type=int, default=8765)
-    u.add_argument("--demo", action="store_true", help="以演示工作区（Alex Demo）启动")
+    u.add_argument("--demo", action="store_true", help="start in the demo workspace (Alex Demo)")
     u.add_argument("--no-browser", action="store_true")
-    u.add_argument("--native", action="store_true", help="用独立窗口打开（需要 pip install pywebview）")
+    u.add_argument("--native", action="store_true", help="open in its own window (needs pip install pywebview)")
     u.set_defaults(fn=cmd_ui)
 
     args = p.parse_args(argv)

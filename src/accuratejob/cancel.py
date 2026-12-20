@@ -1,11 +1,11 @@
-"""后台任务的协作式停止。
+"""Cooperative stopping of background tasks.
 
-Python 线程不能从外部强行结束，所以“停止”是协作式的：界面设置停止标志，
-任务在检查点（每次搜索之间、每个职位之间、每次节流等待中）看到标志后抛出 Cancelled 退出。
-已经写进数据库的职位保留；正在进行的那一次请求或模型调用会先跑完。
+Python threads can't be killed from outside, so stopping is cooperative: the interface sets a stop flag,
+and the task raises Cancelled when it sees it at a checkpoint (between searches, between jobs, during throttle waits).
+Jobs already in the database are kept; the request or model call in progress finishes first.
 
-Cancelled 继承 BaseException：连接器里的 `except Exception`（例如把异常当作限流处理）不会把它吞掉。
-命令行运行时没有绑定任何标志，sleep / check 等同于 time.sleep / 空操作。
+Cancelled subclasses BaseException so `except Exception` in connectors (e.g. treating errors as rate limits) can't swallow it.
+On the command line no flag is bound, so sleep / check are just time.sleep / a no-op.
 """
 from __future__ import annotations
 
@@ -31,18 +31,18 @@ def _requested() -> bool:
     ev = _events.get(threading.get_ident())
     if ev is not None:
         return ev.is_set()
-    # 第三方库自己开的工作线程（JobSpy 用线程池）没有绑定：只要有任务要求停止就停。
-    # 界面同一时间只跑一个抓取 / 流水线任务，所以不会误停别的长任务。
+    # Worker threads started by third-party libraries (JobSpy uses a pool) aren't bound: they stop if any task asked to stop.
+    # The interface runs one fetch / pipeline task at a time, so no other long task is stopped by mistake.
     return any(e.is_set() for e in list(_events.values()))
 
 
 def check() -> None:
     if _requested():
-        raise Cancelled("已按要求停止")
+        raise Cancelled("Stopped as requested")
 
 
 def sleep(seconds: float) -> None:
-    """可被停止打断的 sleep。"""
+    """A sleep that a stop request can interrupt."""
     end = time.monotonic() + max(0.0, seconds)
     while True:
         check()
@@ -52,6 +52,6 @@ def sleep(seconds: float) -> None:
         ev = _events.get(threading.get_ident())
         if ev is not None:
             if ev.wait(min(left, 1.0)):
-                raise Cancelled("已按要求停止")
+                raise Cancelled("Stopped as requested")
         else:
             time.sleep(min(left, 0.5))

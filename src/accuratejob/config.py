@@ -1,20 +1,29 @@
-"""配置与个人数据加载。
+"""Loads settings and personal data.
 
-- settings: config/settings.yaml（怎么跑）
-- profile / story_bank / answer_bank / style_profile: data/*.yaml（你是谁）
-  正式文件不存在时回落到 *.example.yaml，方便第一次试跑。
+- settings: config/settings.yaml (how to run)
+- profile / story_bank / answer_bank / style_profile: data/*.yaml (who you are)
+  Falls back to *.example.yaml when the real file is missing, so a first trial run works.
 """
 
 from __future__ import annotations
 
 import os
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-ROOT = Path(__file__).resolve().parents[2]
+
+def _root() -> Path:
+    """The project folder, or the user's own data folder when running as the standalone app (see desktop.py)."""
+    if getattr(sys, "frozen", False):
+        return Path(os.environ.get("ACCURATEJOB_HOME") or Path.home() / "Library/Application Support/AccurateJob").resolve()
+    return Path(__file__).resolve().parents[2]
+
+
+ROOT = _root()
 
 
 def _load_yaml(path: Path) -> dict[str, Any]:
@@ -28,7 +37,7 @@ def _load_yaml(path: Path) -> dict[str, Any]:
 
 
 def _load_dotenv(path: Path) -> None:
-    """极简 .env 读取（不额外依赖 python-dotenv）。已存在的环境变量优先。"""
+    """Minimal .env reader (no python-dotenv dependency). Existing environment variables win."""
     if not path.exists():
         return
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -71,7 +80,7 @@ class PersonalData:
     stories: list[dict[str, Any]] = field(default_factory=list)
     answers: list[dict[str, Any]] = field(default_factory=list)
     style: dict[str, Any] = field(default_factory=dict)
-    using_examples: list[str] = field(default_factory=list)  # 哪些文件回落到了 example
+    using_examples: list[str] = field(default_factory=list)  # which files fell back to the example
 
 
 def load_settings(path: Path | None = None) -> Settings:
@@ -146,8 +155,8 @@ def load_personal(settings: Settings) -> PersonalData:
     d = settings.data_dir
     fb: list[str] = []
     profile = _load_yaml(_personal_file(d, "profile", fb))
-    # example 里的故事 / 回答只是填写模板（有的写了示范事实，如 "about 4 million rows"）：
-    # 不能进打分提示、事实白名单或检索，只在界面里当模板显示。example 资料仍作为模板加载，靠 run 前的身份检查拦住
+    # Stories / answers in the examples are only templates to fill in (some show sample facts such as "about 4 million rows"):
+    # they must not reach scoring prompts, the fact allow-list or retrieval, and are only shown as templates in the interface. The example profile still loads as a template; the identity check before a run stops it
     stories = [s for s in _bank_items(_personal_file(d, "story_bank", fb), "stories")
                if s.get("approved", True) is True]
     answers = _bank_items(_personal_file(d, "answer_bank", fb), "answers")

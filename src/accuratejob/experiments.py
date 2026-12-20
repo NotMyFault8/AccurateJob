@@ -1,15 +1,15 @@
-"""对比实验：不同模型 profile × 不同 min_retention 在同一批职位上的指标。
+"""Experiment: metrics of different model profiles × min_retention values on the same jobs.
 
   accuratejob experiment --jobs samples/jobs.json --profiles offline,local --retention 0.6,0.7,0.8
 
-- 职位来自 sample JSON 或已校验的 Bronze 批次（--bronze-run），不联网抓取、不写数据库、不进早上的队列
-- 打分每个 profile 只跑一次（与 min_retention 无关）；定制在每个 (profile, retention) 组合下各跑一次
-- profile 不可用时整组记为 skipped，不静默回落（否则对比没有意义）
-- 输出 output/experiments/<时间>/：report.md（人看）、results.json / results.csv（机器读）、drafts/（每份草稿原文）
+- Jobs come from a sample JSON or a verified Bronze batch (--bronze-run); no fetching, no database writes, nothing added to the review queue
+- Scoring runs once per profile (it doesn't depend on min_retention); tailoring runs once per (profile, retention) pair
+- An unavailable profile is recorded as skipped, never silently replaced (that would make the comparison meaningless)
+- Output in output/experiments/<time>/: report.md (people), results.json / results.csv (machines), drafts/ (every draft)
 
-指标：
-  打分   各分数段分布、与 offline 的排序一致性（Spearman）、耗时
-  写作   保留率、风格相似度、自检通过率、需人工比例、平均尝试次数、字数、跨公司同质化、耗时、模型调用数
+Metrics:
+  scoring  distribution by score, rank agreement with offline (Spearman), time
+  writing  retention, style similarity, check pass rate, share needing review, avg attempts, words, homogeneity across companies, time, model calls
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ def load_jobs(jobs: Path | None = None, bronze_run: Path | None = None) -> list[
 def _spearman(a: list[float], b: list[float]) -> float | None:
     if len(a) < 3:
         return None
-    from scipy.stats import spearmanr  # scikit-learn 依赖 scipy
+    from scipy.stats import spearmanr  # scikit-learn depends on scipy
     r = spearmanr(a, b).statistic
     return None if r != r else round(float(r), 3)
 
@@ -62,7 +62,7 @@ def run_experiment(settings: Settings, jobs: list[Job], profiles: list[str], ret
     if limit is not None and limit < 0:
         raise ValueError("limit must be nonnegative")
     if not profiles or not retentions or any(not 0 <= r <= 1 for r in retentions):
-        raise ValueError("请选择模型和 0 到 1 之间的保留率")
+        raise ValueError("Choose a model and a retention between 0 and 1")
     pd = load_personal(settings)
     out = (out_root or settings.output_dir / "experiments") / datetime.now().strftime("%Y%m%dT%H%M%S%f")
     (out / "drafts").mkdir(parents=True, exist_ok=False)
@@ -78,7 +78,7 @@ def run_experiment(settings: Settings, jobs: list[Job], profiles: list[str], ret
         ready = availability(settings, name)
         results["profiles"][name] = {"availability": ready}
         if not ready["ready"]:
-            log.warning("profile %s 不可用，跳过：%s", name, ready)
+            log.warning("Profile %s unavailable, skipped: %s", name, ready)
             results["profiles"][name]["skipped"] = True
             continue
         offline = name == "offline"
@@ -164,19 +164,19 @@ def _fmt(v, pct=False):
 
 
 def render_report(res: dict[str, Any], out: Path) -> str:
-    L = [f"# 对比实验 · {out.name}", "",
-         f"职位 {res['jobs_total']} 条，通过过滤 {res['jobs_passed_filter']} 条。"
-         + (f" 个人资料使用 example：{res['personal_data_examples']}" if res["personal_data_examples"] else ""), ""]
+    L = [f"# Experiment · {out.name}", "",
+         f"{res['jobs_total']} jobs, {res['jobs_passed_filter']} passed filters."
+         + (f" Profile uses example files: {res['personal_data_examples']}" if res["personal_data_examples"] else ""), ""]
     if res["filtered"]:
-        L += ["被过滤：", *[f"- {f['company']} · {f['title']}：{'; '.join(f['reasons'])}" for f in res["filtered"]], ""]
-    L += ["## 模型 profile", "", "| profile | 可用 | 打分耗时 | 与 offline 排序一致性 | 分数 |", "|---|---|---|---|---|"]
+        L += ["Filtered out: ", *[f"- {f['company']} · {f['title']}: {'; '.join(f['reasons'])}" for f in res["filtered"]], ""]
+    L += ["## Model profile", "", "| profile | Available | Scoring time | Rank agreement with offline | Score |", "|---|---|---|---|---|"]
     for name, p in res["profiles"].items():
         sc = p.get("scoring", {})
         dist = ", ".join(f"{j['company'][:14]}={j['score']}" for j in sc.get("jobs", []))
-        L.append(f"| {name} | {'否 ' + json.dumps(p['availability']) if p.get('skipped') else '是'} | "
+        L.append(f"| {name} | {"No " + json.dumps(p['availability']) if p.get('skipped') else "Yes"} | "
                  f"{sc.get('seconds', '—')}s | {_fmt(p.get('spearman_vs_offline'))} | {dist or '—'} |")
-    L += ["", "## 逐岗打分", "",
-          "| 职位 | 模式 | 技能 | 语义 | 模型 | 满足 / 部分 / 未满足 | 年限缺口 | 加权分 | 最终分 |",
+    L += ["", "## Scores per job", "",
+          "| Job | Mode | Skills | Semantic | Model | Met / partly / not met | Years short | Weighted | Final |",
           "|---|---|---:|---:|---:|---|---:|---:|---:|"]
     for name, p in res["profiles"].items():
         for job in p.get("scoring", {}).get("jobs", []):
@@ -187,18 +187,17 @@ def render_report(res: dict[str, Any], out: Path) -> str:
             L.append(f"| {label} | **{name}** | {_fmt(c['skills'])} | {_fmt(c['semantic'])} | "
                      f"{_fmt(c.get('llm'))} | {counts} | {_fmt(c.get('experience_gap'))} | "
                      f"{_fmt(job['raw'])} | {job['score']} |")
-    L += ["", "分项与加权分为 0–1，最终分为 1–5。必要条件和年限缺口可能限制最终分。"
-          "破折号表示没有可用数据。逐条要求与证据见 results.json。"]
-    L += ["", "## 写作：profile × min_retention", "",
-          "| profile | min_retention | 回答数 | 自检通过 | 需人工 | 平均保留率 | 风格相似度 | 平均尝试 | 平均字数 | 耗时 |",
+    L += ["", "Component and weighted scores are 0–1; final scores are 1–5. Required items and missing years can cap the final score. A dash means no data. Each requirement and its evidence is in results.json."]
+    L += ["", "## Writing: profile × min_retention", "",
+          "| profile | min_retention | Answers | Checks passed | Needs review | Avg retention | Style similarity | Avg attempts | Avg words | Time |",
           "|---|---|---|---|---|---|---|---|---|---|"]
     for r in res["runs"]:
         L.append(f"| {r['profile']} | {r['min_retention']:.2f} | {r['answers']} | {_fmt(r['pass_rate'], True)} | "
                  f"{_fmt(r['needs_review_rate'], True)} | {_fmt(r['mean_retention'])} | {_fmt(r['mean_style_similarity'])} | "
                  f"{_fmt(r['mean_attempts'])} | {_fmt(r['mean_words'])} | {r['seconds']}s |")
-    L += ["", "## 怎么读", "",
-          "- offline 直接使用底稿，作为对照。不同模式可能有不同数量的职位进入写作环节。",
-          "- min_retention 是最低保留率要求。比较实际保留率和自检通过率时，也要看回答数与人工复核结果。",
-          "- 同质化指同类题在不同公司之间的最大相似度。样本少时不能据此判断写作质量。",
-          "- 原始运行目录的 drafts/ 保存草稿。发布的汇总文件为 results.json 和 results.csv。", ""]
+    L += ["", "## How to read this", "",
+          "- offline uses the base text as is, as the baseline. Different modes may send different numbers of jobs to the writing stage.",
+          "- min_retention is the minimum retention required. When comparing actual retention and pass rates, also look at the number of answers and the manual review.",
+          "- Homogeneity is the highest similarity between answers to the same question type at different companies. With few samples it says little about writing quality.",
+          "- Drafts are kept in drafts/ in the original run folder. The published summaries are results.json and results.csv.", ""]
     return "\n".join(L)

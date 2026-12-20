@@ -1,9 +1,9 @@
-"""界面后端：把流水线的每一层（资料、采集、去重、打分、定制、自检、队列、反馈、实验、校准、系统）
-整理成 JSON。HTTP 只是一层薄壳（server.py），这里的函数都能在测试里直接调用。
+"""Interface backend: turns every layer of the pipeline (profile, collection, dedupe, scoring, tailoring, checks, queue, feedback, experiments, calibration, system)
+into JSON. HTTP is only a thin shell (server.py); every function here can be called directly in tests.
 
-工作区：
-  main  config/settings.yaml          你的正式数据（data/、output/）
-  demo  samples/demo_settings.yaml    虚构人物 Alex Demo；个人资料和配置只读（测试依赖这些文件）
+Workspaces:
+  main  config/settings.yaml          your real data (data/, output/)
+  demo  samples/demo_settings.yaml    the fictional Alex Demo; profile and settings are read-only (tests depend on these files)
 """
 
 from __future__ import annotations
@@ -32,8 +32,8 @@ from .catalog import COMMON_QUESTIONS, QUESTION_TYPES, STORY_TAGS
 from .tasks import TaskManager
 
 WORKSPACES = {
-    "main": {"config": "config/settings.yaml", "label": "正式", "readonly": False},
-    "demo": {"config": "samples/demo_settings.yaml", "label": "演示（Alex Demo）", "readonly": True},
+    "main": {"config": "config/settings.yaml", "label": "Main", "readonly": False},
+    "demo": {"config": "samples/demo_settings.yaml", "label": "Demo (Alex Demo)", "readonly": True},
 }
 READABLE_SUFFIX = {".md", ".json", ".jsonl", ".csv", ".txt", ".log", ".yaml", ".yml"}
 STATUSES = ["new", "filtered_out", "scored", "deferred", "tailored", "applied", "skipped", "interview", "rejected", "offer"]
@@ -53,17 +53,21 @@ def _yaml_dump(data: Any) -> str:
     return yaml.safe_dump(data, allow_unicode=True, sort_keys=False, width=100)
 
 
+def _question_key(text: Any) -> str:
+    return re.sub(r"\W+", " ", str(text or "")).strip().casefold()
+
+
 class App:
     def __init__(self, root: Path = ROOT, workspace: str = "main", probe_ollama: bool = True,
                  *, cli_settings: Settings | None = None):
         self._cli_settings = cli_settings
         self.root = root
         self.workspace = workspace if workspace in WORKSPACES else "main"
-        self.probe_ollama = probe_ollama          # 测试里关掉：不连本机 Ollama
+        self.probe_ollama = probe_ollama          # off in tests: don't connect to the local Ollama
         self.tasks = TaskManager(root / "output" / "ui_tasks.jsonl")
         self.ollama_proc: subprocess.Popen | None = None
 
-    # ------------------------------------------------------------------ 工作区
+    # ------------------------------------------------------------------ workspaces
     @property
     def ws(self) -> dict[str, Any]:
         return WORKSPACES[self.workspace]
@@ -80,9 +84,9 @@ class App:
 
     def set_workspace(self, name: str) -> dict:
         if name not in WORKSPACES:
-            raise ApiError(f"未知工作区 {name}")
+            raise ApiError(f"Unknown workspace {name}")
         if any(t["status"] in ("queued", "running") for t in self.tasks.list()):
-            raise ApiError("有任务在运行，结束后再切换工作区", 409)
+            raise ApiError("A task is running; switch workspace after it finishes", 409)
         self.workspace = name
         return self.workspace_info()
 
@@ -100,7 +104,7 @@ class App:
 
     def _guard_write(self) -> None:
         if self.readonly:
-            raise ApiError("演示工作区的资料和配置是只读的（测试依赖这些文件）。切换到“正式”工作区再编辑。", 403)
+            raise ApiError("The demo workspace's profile and config are read-only (tests depend on them). Switch to the “Main” workspace to edit.", 403)
 
     def _inside(self, path: Path, *bases: Path) -> Path:
         p = Path(path).resolve()
@@ -110,7 +114,7 @@ class App:
                 return p
             except ValueError:
                 continue
-        raise ApiError("路径不在允许的目录内", 403)
+        raise ApiError("Path is outside the allowed folders", 403)
 
     def _backup_and_write(self, path: Path, text: str | bytes) -> str | None:
         self._guard_write()
@@ -129,7 +133,7 @@ class App:
             Path(tmp.name).unlink(missing_ok=True)
         return self._rel(backup) if backup else None
 
-    # ------------------------------------------------------------------ 总览
+    # ------------------------------------------------------------------ overview
     def _db(self, s: Settings) -> sqlite3.Connection | None:
         if not s.db_path.exists():
             return None
@@ -159,22 +163,22 @@ class App:
                     for p in (s.data_dir / "writing_samples").glob("*") if p.suffix in {".txt", ".md"} and p.name != "README.md") \
             if (s.data_dir / "writing_samples").exists() else 0
         resume_files = ([f for f in (s.data_dir / "resume").iterdir() if f.is_file() and not f.name.startswith(".")]
-                        if (s.data_dir / "resume").exists() else [])      # 不数 .parsed / .backups
+                        if (s.data_dir / "resume").exists() else [])      # leave out .parsed / .backups
         ollama = self.ollama_status(s)
         items = [
-            ("profile", "基本资料", "profile" not in pd.using_examples and basics.get("first_name") not in ("", None, "YOUR_FIRST_NAME"),
-             "填写姓名、联系方式", "profile"),
-            ("resume", "上传简历并解析", bool(bullets), f"经历 bullet {len(bullets)} 条" + (f" · 已上传 {len(resume_files)} 份" if resume_files else ""), "profile"),
-            ("rules", "工作许可 / 搬迁 / 薪资", str((pd.profile.get("work_authorization") or {}).get("canada", "FILL_IN")) != "FILL_IN",
-             "规则字段由你确认，不让模型猜", "profile"),
-            ("answers", "亲笔回答 ≥ 4 类", len(types) >= 4 and "cover_letter" in types,
-             f"{len(answers)} 条 · 覆盖 {len(types)} 类" + ("" if "cover_letter" in types else " · 缺通用求职信"), "answers"),
-            ("stories", "故事库 ≥ 2 个", len(stories) >= 2, f"{len(stories)} 个完整 STAR 故事", "stories"),
-            ("samples", "写作样本 ≥ 1500 词", words >= 1500, f"{words} 词", "style"),
-            ("style", "风格档案", bool(pd.style), "已构建" if pd.style else "未构建", "style"),
-            ("model", "本地模型可用", ollama["running"] and not ollama.get("missing"),
-             "运行中" + (f"，缺 {', '.join(ollama['missing'])}" if ollama.get("missing") else "") if ollama["running"] else "未启动", "system"),
-            ("first_run", "第一次运行", s.db_path.exists(), "已有职位数据库" if s.db_path.exists() else "还没跑过", "pipeline"),
+            ("profile", "Basic profile", "profile" not in pd.using_examples and basics.get("first_name") not in ("", None, "YOUR_FIRST_NAME"),
+             "Fill in name and contact details", "profile"),
+            ("resume", "Upload and parse resume", bool(bullets), f"{len(bullets)} experience bullets" + (f" · {len(resume_files)} uploaded" if resume_files else ""), "profile"),
+            ("rules", "Work permit / relocation / salary", str((pd.profile.get("work_authorization") or {}).get("canada", "FILL_IN")) != "FILL_IN",
+             "Rule fields are confirmed by you; the model never guesses them", "profile"),
+            ("answers", "Own answers for ≥ 4 question types", len(types) >= 4 and "cover_letter" in types,
+             f"{len(answers)} answers · {len(types)} types covered" + ("" if "cover_letter" in types else " · no general cover letter"), "answers"),
+            ("stories", "Story bank ≥ 2", len(stories) >= 2, f"{len(stories)} complete STAR stories", "stories"),
+            ("samples", "Writing samples ≥ 1500 words", words >= 1500, f"{words} words", "style"),
+            ("style", "Style profile", bool(pd.style), "Built" if pd.style else "Not built", "style"),
+            ("model", "Local model available", ollama["running"] and not ollama.get("missing"),
+             "Running" + (f", missing {', '.join(ollama['missing'])}" if ollama.get("missing") else "") if ollama["running"] else "Not started", "system"),
+            ("first_run", "First run", s.db_path.exists(), "Job database exists" if s.db_path.exists() else "Not run yet", "pipeline"),
         ]
         return [{"id": i, "label": l, "done": bool(d), "detail": det, "page": page} for i, l, d, det, page in items]
 
@@ -185,22 +189,22 @@ class App:
         after_filter = total - counts.get("filtered_out", 0) - counts.get("new", 0)
         prepared = sum(counts.get(k, 0) for k in ("tailored", "applied", "interview", "offer", "rejected", "skipped"))
         applied = sum(counts.get(k, 0) for k in ("applied", "interview", "offer", "rejected"))
-        funnel = [{"stage": "进入数据库", "n": total}, {"stage": "通过过滤并打分", "n": after_filter},
-                  {"stage": "生成材料", "n": prepared}, {"stage": "已投递", "n": applied},
-                  {"stage": "面试 / offer", "n": counts.get("interview", 0) + counts.get("offer", 0)}]
+        funnel = [{"stage": "In database", "n": total}, {"stage": "Passed filters & scored", "n": after_filter},
+                  {"stage": "Materials generated", "n": prepared}, {"stage": "Applied", "n": applied},
+                  {"stage": "Interview / offer", "n": counts.get("interview", 0) + counts.get("offer", 0)}]
         runs = self.bronze_runs(limit=1)
         return {"workspace": self.workspace_info(), "checklist": self.checklist(s), "counts": counts, "funnel": funnel,
                 "queue": len(self.queue()["rows"]), "latest_bronze": runs[0] if runs else None,
                 "rate_limit": self.rate_limit_state(s), "tasks": self.tasks.list()[:6],
                 "schedule": self.schedule_status(), "active_profile": s.get("active_model_profile") or ""}
 
-    # ------------------------------------------------------------------ 系统
+    # ------------------------------------------------------------------ system
     def ollama_status(self, s: Settings | None = None) -> dict[str, Any]:
         s = s or self.settings()
         host = s.get("llm.local.host", "http://localhost:11434")
         want = [m for m in {s.get("llm.local.model", "qwen3:8b"), s.get("embeddings.model", "nomic-embed-text")} if m]
         if not self.probe_ollama:
-            return {"running": False, "host": host, "models": [], "missing": want, "error": "未探测", "can_start": False}
+            return {"running": False, "host": host, "models": [], "missing": want, "error": "Not probed", "can_start": False}
         try:
             from ..ollama_api import OllamaAPI
             data = OllamaAPI(host).request("/api/tags", timeout=2)
@@ -217,7 +221,7 @@ class App:
             return self.ollama_status()
         binary = self.root / ".runtime/ollama"
         if not binary.exists():
-            raise ApiError("项目里没有 .runtime/ollama；请安装 Ollama 后手动启动", 404)
+            raise ApiError("No .runtime/ollama in the project; install Ollama and start it manually", 404)
         env = {**os.environ, "HOME": str(self.root / ".runtime"), "OLLAMA_MODELS": str(self.root / ".runtime/models"),
                "OLLAMA_NO_CLOUD": "1", "OLLAMA_HOST": "127.0.0.1:11434"}
         (self.root / "output/logs").mkdir(parents=True, exist_ok=True)
@@ -271,7 +275,7 @@ class App:
         s = self.settings()
         return {name: availability(s, name) for name in profiles(s)}
 
-    # ------------------------------------------------------------------ 架构图
+    # ------------------------------------------------------------------ architecture map
     def architecture(self) -> dict[str, Any]:
         s = self.settings()
         c = self.status_counts(s)
@@ -283,68 +287,68 @@ class App:
         def n(*keys):
             return sum(c.get(k, 0) for k in keys)
         stages = [
-            {"id": "discover", "group": "① 发现", "name": "JobSpy 抓取", "module": "discovery.py · throttle.py",
-             "desc": "LinkedIn / Indeed 搜索；同站点间隔、搜索上限、429 退避、熔断冷却",
+            {"id": "discover", "group": "① Discover", "name": "JobSpy fetch", "module": "discovery.py · throttle.py",
+             "desc": "Searches the job sites in your settings (LinkedIn is off by default); per-site spacing, search cap, 429 backoff, circuit-breaker cooldown",
              "config": {"sites": g("discovery.sites"), "searches": len(g("discovery.searches", []) or []), "hours_old": g("discovery.hours_old")},
-             "metric": f"上次 {last.get('raw_count', '—')} 行原始数据" if last else "未运行"},
-            {"id": "ats", "group": "① 发现", "name": "ATS 直连", "module": "ats.py",
-             "desc": "9 种 ATS 公开接口 + JSON-LD 兜底；从申请链接自动发现公司",
+             "metric": f"Last run {last.get('raw_count', '—')} raw rows" if last else "Not running"},
+            {"id": "ats", "group": "① Discover", "name": "ATS direct", "module": "ats.py",
+             "desc": "Public APIs of 9 ATSs + JSON-LD fallback; companies auto-discovered from apply links",
              "config": {"enabled": g("ats.enabled"), "boards": len(boards["boards"]), "auto_discover": g("ats.auto_discover")},
-             "metric": f"{len(boards['boards'])} 个公司 board"},
-            {"id": "bronze", "group": "① 发现", "name": "Bronze 原始批次", "module": "bronze.py",
-             "desc": "原样保存返回数据 + 清洗结果 + SHA-256，任何职位都能追溯到原始行",
+             "metric": f"{len(boards['boards'])} company boards"},
+            {"id": "bronze", "group": "① Discover", "name": "Bronze raw batches", "module": "bronze.py",
+             "desc": "Raw responses + cleaned rows + SHA-256; every job traces back to its raw row",
              "config": {"output": self._rel(s.output_dir / "bronze")},
-             "metric": f"{last.get('clean_count', '—')} 条可用 / {last.get('rejected_count', '—')} 条隔离" if last else "—"},
-            {"id": "dedupe", "group": "① 发现", "name": "跨站去重", "module": "identity.py · db.py",
-             "desc": "强标识 → 冲突证据 → 内容相似 → 访问申请链接 → 仍不确定则不合并",
+             "metric": f"{last.get('clean_count', '—')} usable / {last.get('rejected_count', '—')} quarantined" if last else "—"},
+            {"id": "dedupe", "group": "① Discover", "name": "Cross-site dedupe", "module": "identity.py · db.py",
+             "desc": "Strong IDs → conflicting evidence → content similarity → visit apply link → if still unsure, don't merge",
              "config": {"resolve_web": g("dedupe.resolve_web"), "window_days": g("dedupe.fuzzy_window_days")},
-             "metric": f"数据库 {total} 个职位"},
-            {"id": "filter", "group": "② 匹配", "name": "硬条件过滤", "module": "filters.py · profile_rules.py",
-             "desc": "年限、标题排除词、地点与工签规则", "config": {"max_years": g("filters.max_years_required"),
+             "metric": f"{total} jobs in database"},
+            {"id": "filter", "group": "② Match", "name": "Hard filters", "module": "filters.py · profile_rules.py",
+             "desc": "Years, title exclusions, location and work-permit rules", "config": {"max_years": g("filters.max_years_required"),
                                                          "exclude": len(g("filters.title_exclude", []) or [])},
-             "metric": f"过滤 {n('filtered_out')} 个"},
-            {"id": "score", "group": "② 匹配", "name": "打分", "module": "matching.py",
-             "desc": "技能覆盖 + 向量相似 + LLM 评分 → 1–5 分", "config": {"weights": g("matching.weights"),
+             "metric": f"{n('filtered_out')} filtered"},
+            {"id": "score", "group": "② Match", "name": "Scoring", "module": "matching.py",
+             "desc": "Skill coverage + embedding similarity + LLM rating → 1–5", "config": {"weights": g("matching.weights"),
                                                                  "focus": g("routing.focus_min_score", g("matching.min_score_to_tailor", 4)),
                                                                  "quick": g("routing.quick_min_score", 3)},
-             "metric": f"低于分数线 {n('scored')} 个"},
-            {"id": "resume", "group": "③ 定制", "name": "简历 bullet 排序", "module": "resume.py",
-             "desc": "只排序、不改字；经历保持时间顺序", "config": {}, "metric": "每个材料包一份 resume.md"},
-            {"id": "tailor", "group": "③ 定制", "name": "分档定制", "module": "routing.py · tailoring/",
-             "desc": "精投准备开放题，快投优先选简历。按表单要求生成求职信", "config": {
+             "metric": f"{n('scored')} below cutoff"},
+            {"id": "resume", "group": "③ Tailor", "name": "Resume bullet ordering", "module": "resume.py",
+             "desc": "Reorders only, never rewords; experience stays chronological", "config": {}, "metric": "One resume.md per package"},
+            {"id": "tailor", "group": "③ Tailor", "name": "Tiered tailoring", "module": "routing.py · tailoring/",
+             "desc": "Focus prepares open questions; quick picks a resume first. Cover letters only when the form asks", "config": {
                  "min_retention": g("tailoring.min_retention"), "max_jobs": g("tailoring.max_jobs_per_night"),
                  "quick_max": g("routing.quick_max_per_night", 10),
-                 "writing_tier": g("llm.writing_tier")}, "metric": f"已生成 {n('tailored', 'applied', 'interview', 'offer', 'rejected')} 份"},
-            {"id": "checks", "group": "④ 自检", "name": "自检与重写", "module": "checks/",
-             "desc": "事实出处、保留率、风格相似度、套话、长度；不通过带反馈重写", "config": {"max_retries": g("tailoring.max_retries")},
-             "metric": "不通过 → 标记需人工"},
-            {"id": "queue", "group": "⑤ 早上", "name": "待投递队列", "module": "report.py",
-             "desc": "报告、回答、求职信、简历顺序；人工审核后用 Simplify 提交",
-             "config": {"output": self._rel(s.output_dir / "queue")}, "metric": f"待处理 {n('tailored', 'deferred')} 个"},
-            {"id": "learn", "group": "⑥ 反馈", "name": "反馈与调优", "module": "learn.py · optimize/dspy_tune.py",
-             "desc": "收回你改过的终稿 → 评估与提示词调优", "config": {}, "metric": f"已投递 {n('applied', 'interview', 'offer', 'rejected')} 个"},
-            {"id": "calibrate", "group": "⑦ 评估", "name": "校准与实验", "module": "calibration.py · experiments.py",
-             "desc": "用面试 / 拒绝结果校准打分；模型 × min_retention 对比", "config": {},
-             "metric": f"面试 {n('interview', 'offer')} · 拒绝 {n('rejected')}"},
+                 "writing_tier": g("llm.writing_tier")}, "metric": f"{n('tailored', 'applied', 'interview', 'offer', 'rejected')} generated"},
+            {"id": "checks", "group": "④ Self-check", "name": "Checks & rewrite", "module": "checks/",
+             "desc": "Fact sources, retention, style similarity, clichés, length; failures are rewritten with feedback", "config": {"max_retries": g("tailoring.max_retries")},
+             "metric": "Fail → flagged for review"},
+            {"id": "queue", "group": "⑤ Morning", "name": "Review queue", "module": "report.py",
+             "desc": "Report, answers, cover letter, resume order; you review, then submit with Simplify",
+             "config": {"output": self._rel(s.output_dir / "queue")}, "metric": f"{n('tailored', 'deferred')} pending"},
+            {"id": "learn", "group": "⑥ Feedback", "name": "Feedback & tuning", "module": "learn.py · optimize/dspy_tune.py",
+             "desc": "Collect your edited finals → evaluation and prompt tuning", "config": {}, "metric": f"{n('applied', 'interview', 'offer', 'rejected')} applied"},
+            {"id": "calibrate", "group": "⑦ Evaluate", "name": "Calibration & experiments", "module": "calibration.py · experiments.py",
+             "desc": "Calibrate scoring with interview / rejection outcomes; model × min_retention comparison", "config": {},
+             "metric": f"Interviews {n('interview', 'offer')} · Rejections {n('rejected')}"},
         ]
         edges = [["discover", "bronze"], ["ats", "bronze"], ["bronze", "dedupe"], ["dedupe", "filter"], ["filter", "score"],
                  ["score", "resume"], ["score", "tailor"], ["tailor", "checks"], ["checks", "tailor"], ["checks", "queue"],
                  ["resume", "queue"], ["queue", "learn"], ["learn", "tailor"], ["queue", "calibrate"], ["calibrate", "score"]]
         llm = s.get("llm", {}) or {}
-        local_model = (llm.get("local") or {}).get("model", "—") if (llm.get("local") or {}).get("backend") != "none" else "无"
+        local_model = (llm.get("local") or {}).get("model", "—") if (llm.get("local") or {}).get("backend") != "none" else "None"
         cloud_ok = (llm.get("cloud") or {}).get("backend") not in (None, "none") and bool(os.environ.get("ANTHROPIC_API_KEY"))
         writing = (llm.get("cloud") or {}).get("model") if llm.get("writing_tier") == "cloud" and cloud_ok else local_model
-        loops = [{"from": "checks", "to": "tailor", "label": "自检不通过 → 带着问题清单重写（最多 max_retries 次）"},
-                 {"from": "learn", "to": "tailor", "label": "你改过的终稿 → 回到答案库，成为下次改写的底稿"},
-                 {"from": "calibrate", "to": "score", "label": "面试 / 拒绝结果 → 建议新的打分权重和分数线"}]
+        loops = [{"from": "checks", "to": "tailor", "label": "Check fails → rewrite with the list of problems (up to max_retries times)"},
+                 {"from": "learn", "to": "tailor", "label": "Your edited finals → back into the answer bank as the base for next time"},
+                 {"from": "calibrate", "to": "score", "label": "Interview / rejection outcomes → suggested scoring weights and cutoff"}]
         edges = [e for e in edges if e not in (["checks", "tailor"], ["learn", "tailor"], ["calibrate", "score"])]
         return {"stages": stages, "edges": edges, "loops": loops, "counts": c, "writing_model": writing,
-                "writing_note": "" if writing != local_model or llm.get("writing_tier") != "cloud" else "writing_tier=cloud 但没有 ANTHROPIC_API_KEY，写作退回本地模型",
-                "models": {"local": (llm.get("local") or {}).get("model", "—") if (llm.get("local") or {}).get("backend") != "none" else "无",
-                           "cloud": (llm.get("cloud") or {}).get("model", "—") if (llm.get("cloud") or {}).get("backend") != "none" else "无",
+                "writing_note": "" if writing != local_model or llm.get("writing_tier") != "cloud" else "writing_tier=cloud but no ANTHROPIC_API_KEY; writing falls back to the local model",
+                "models": {"local": (llm.get("local") or {}).get("model", "—") if (llm.get("local") or {}).get("backend") != "none" else "None",
+                           "cloud": (llm.get("cloud") or {}).get("model", "—") if (llm.get("cloud") or {}).get("backend") != "none" else "None",
                            "writing_tier": llm.get("writing_tier"), "embeddings": s.get("embeddings.backend")}}
 
-    # ------------------------------------------------------------------ 个人资料
+    # ------------------------------------------------------------------ profile
     def profile(self) -> dict[str, Any]:
         s = self.settings()
         from ..profile_rules import stale_fields
@@ -363,10 +367,10 @@ class App:
         self._guard_write()
         data = body.get("profile")
         if not isinstance(data, dict):
-            raise ApiError("profile 必须是对象")
+            raise ApiError("profile must be an object")
         for key in ("education", "experience", "projects"):
             if key in data and not isinstance(data[key], list):
-                raise ApiError(f"{key} 必须是列表")
+                raise ApiError(f"{key} must be a list")
         data["skills"] = [([g] if isinstance(g, str) else [str(x) for x in g]) for g in data.get("skills") or [] if g]
         for proj in data.get("projects") or []:
             if isinstance(proj, dict) and "tech" in proj:
@@ -382,52 +386,51 @@ class App:
         return re.sub(r"[^\w.\- ]+", "_", Path(filename or "resume.txt").name)[:80] or "resume.txt"
 
     def parse_resume(self, data: bytes, filename: str, mode: str = "local") -> dict[str, Any]:
-        """后台任务：保存上传文件（正式工作区）→ 解析 → 核对 → 合并草稿。"""
+        """Background task: save the upload (main workspace) → parse → check → merge the draft."""
         from ..resume_parse import ResumeError, drop_missing, extract_text, merge_into_profile, parse_resume
         s = self.settings()
         safe = self.resume_name(filename)
         try:
-            extract_text(data, safe)          # 先同步校验格式，坏文件不进后台
+            extract_text(data, safe)          # validate the format right away so broken files never reach the background
         except ResumeError as exc:
             raise ApiError(str(exc))
         if not self.readonly:
             rdir = s.data_dir / "resume"
             self._backup_and_write(self._inside(rdir / safe, rdir), data)
         prof = self.profile()
-        current, union = prof["profile"], not prof["is_example"]      # 已有正式资料：和它合并，不整段替换
+        current, union = prof["profile"], not prof["is_example"]      # a real profile exists: merge with it instead of replacing sections
 
         def job(task):
             llm = None
-            task.logs.append(f"读取 {safe}（{len(data) // 1024 + 1} KB）")
+            task.logs.append(f"Reading {safe} ({len(data) // 1024 + 1} KB)")
             if mode == "local":
                 from ..llm import LLMRouter, OllamaBackend
                 ls = apply_profile(s, "local")
                 llm = LLMRouter(ls)
                 if not isinstance(llm.local, OllamaBackend) or not llm.local.api.is_loopback or not llm.local.available():
-                    task.logs.append("WARNING 本地模型不可用，改用规则解析（可在“系统”页启动 Ollama 后重试）")
+                    task.logs.append("WARNING Local model unavailable; using rule-based parsing (start Ollama on the System page and retry)")
                     llm = None
                 else:
-                    task.logs.append(f"调用本地模型 {ls.get('llm.local.model')} 拆分结构（通常 10–40 秒）…")
+                    task.logs.append(f"Calling local model {ls.get('llm.local.model')} to split the structure (usually 10–40 s)…")
             res = parse_resume(data, safe, llm)
             sm = res["summary"]
-            task.logs.append(f"方法：{'本地模型' if res['method'] == 'local_model' else '规则'} · 回到原文核对："
-                             f"逐字 {sm['verbatim']} · 替换回原文 {sm['snapped']} · 找不到 {sm['missing']}")
+            task.logs.append(f"Method: {"Local model" if res['method'] == 'local_model' else "Rules"} · checked against source: verbatim {sm['verbatim']} · swapped back {sm['snapped']} · not found {sm['missing']}")
             for w in res.get("warnings") or []:
-                task.logs.append(f"WARNING 结构提示：{w}")
+                task.logs.append(f"WARNING Structure hint: {w}")
             kept = drop_missing(res["draft"], res["checks"])
             res["merged"] = merge_into_profile(current, kept, union=union)
             res["filename"] = safe
-            if not self.readonly:          # 记下解析结果，之后在“简历库”里随时查看、合并
+            if not self.readonly:          # keep the parse result so it can be viewed and merged later in the resume library
                 record = {k: res[k] for k in ("filename", "method", "summary", "warnings", "checks", "text")}
                 record.update(parsed_at=_now(), sha256=hashlib.sha256(data).hexdigest(), draft=kept)
                 pdir = s.data_dir / "resume" / ".parsed"
                 self._backup_and_write(self._inside(pdir / f"{safe}.json", pdir),
                                        json.dumps(record, ensure_ascii=False, indent=1))
             return res
-        t = self.tasks.submit("resume", f"解析简历 {safe}", job, {"mode": mode, "filename": safe})
+        t = self.tasks.submit("resume", f"Parse resume {safe}", job, {"mode": mode, "filename": safe})
         return {"task": t.id}
 
-    # ------------------------------------------------------------------ 简历库：多个版本的解析结果
+    # ------------------------------------------------------------------ resume library: parse results of several versions
     def _resume_dirs(self) -> tuple[Path, Path]:
         rdir = self.settings().data_dir / "resume"
         return rdir, rdir / ".parsed"
@@ -466,25 +469,25 @@ class App:
     def resume_record(self, name: str) -> dict[str, Any]:
         rec = self._resume_record(name)
         if rec is None:
-            raise ApiError("这份简历还没有解析记录：重新上传一次即可", 404)
+            raise ApiError("This resume has no parse record yet: upload it again", 404)
         return rec
 
     def merge_resume_library(self, names: list[str] | None = None) -> dict[str, Any]:
-        """把简历库里已解析的版本（默认全部，新的在前）合并成一份资料草稿，返回给表单，不写文件。
-        同一段经历 / 项目合成一条，bullet 取并集、几乎相同的句子只留一句；名称以较新的版本为准。"""
+        """Merge the parsed versions in the resume library (all by default, newest first) into one profile draft for the form; writes no file.
+        The same role / project becomes one entry, bullets are unioned with one of any near-identical sentences; names follow the newer version."""
         from ..resume_parse import merge_into_profile
         if names is not None and not (isinstance(names, list) and all(isinstance(x, str) for x in names)):
-            raise ApiError("names 必须是文件名列表")
+            raise ApiError("names must be a list of file names")
         lib = [r for r in self.resume_library()["resumes"] if r["parsed"] and (not names or r["name"] in names)]
         missing = set(names or []) - {r["name"] for r in lib}
         stale = [r["name"] for r in lib if r["parsed"]["stale"]]
         if missing or stale:
-            raise ApiError("没有解析记录或文件已变更，请先重新解析：" + "、".join(sorted(missing) + stale))
+            raise ApiError("No parse record, or the file changed; re-parse first: " + ", ".join(sorted(missing) + stale))
         if not lib:
-            raise ApiError("简历库里没有已解析的简历")
+            raise ApiError("No parsed resumes in the library")
         prof = self.profile()
         merged, union, used = prof["profile"], not prof["is_example"], []
-        for r in lib:                                  # resume_library 已按修改时间从新到旧排好
+        for r in lib:                                  # resume_library is already sorted by modification time, newest first
             merged = merge_into_profile(merged, self._resume_record(r["name"])["draft"], union=union)
             union = True
             used.append(r["name"])
@@ -492,7 +495,7 @@ class App:
         n["bullets"] = sum(len(x.get("bullets") or []) for x in (merged.get("experience") or []) + (merged.get("projects") or []))
         return {"merged": merged, "sources": used, "counts": n}
 
-    # ------------------------------------------------------------------ GitHub 项目：公开 README → 候选句 → 本人勾选 → 填进资料表单
+    # ------------------------------------------------------------------ GitHub projects: public README → candidate sentences → you tick → fill the profile form
     def _github_dir(self) -> Path:
         return self.settings().data_dir / "github"
 
@@ -520,7 +523,7 @@ class App:
         return {"user": user, "record": rec, "projects": [p.get("name", "") for p in projects], "readonly": self.readonly}
 
     def github_fetch(self, body: dict[str, Any]) -> dict[str, Any]:
-        """联网只读 api.github.com 的公开数据；结果存 data/github/<用户名>.json，不改资料。"""
+        """Only reads public data from api.github.com; results go to data/github/<username>.json and the profile isn't changed."""
         self._guard_write()
         from ..ats import Http
         from ..github_import import fetch, parse_user
@@ -536,33 +539,33 @@ class App:
             d.mkdir(parents=True, exist_ok=True)
             self._backup_and_write(path, json.dumps(rec, ensure_ascii=False, indent=1))
             return {"repos": len(rec["repos"]), "candidates": sum(len(r["candidates"]) for r in rec["repos"])}
-        return {"task": self.tasks.submit("github", f"读取 GitHub {user}", job).id}
+        return {"task": self.tasks.submit("github", f"Read GitHub {user}", job).id}
 
     def github_merge(self, body: dict[str, Any]) -> dict[str, Any]:
-        """把勾选的 README 句子并进资料，返回给表单，不写文件（和合并简历库一样，本人点保存才写）。"""
+        """Merge ticked README sentences into the profile and return it to the form; writes no file (you click save, as with merging resumes)."""
         from ..github_import import to_draft
         from ..resume_parse import merge_into_profile, same_project
         picks = body.get("picks")
         if not (isinstance(picks, list) and all(isinstance(p, dict) for p in picks)):
-            raise ApiError("picks 必须是列表")
+            raise ApiError("picks must be a list")
         rec = self._github_record()
         if rec is None:
-            raise ApiError("还没有读取过 GitHub")
+            raise ApiError("GitHub has not been read yet")
         try:
             draft = to_draft(rec, picks)
         except ValueError as exc:
             raise ApiError(str(exc))
         if not draft["projects"]:
-            raise ApiError("没有勾选任何句子")
+            raise ApiError("No sentences ticked")
         merged = merge_into_profile(self.profile()["profile"], draft, union=True)
-        for p in draft["projects"]:                  # 并进已有项目时补上仓库链接
+        for p in draft["projects"]:                  # when merging into an existing project
             hit = next((m for m in merged.get("projects") or [] if same_project(m.get("name"), p["name"])), None)
             if hit is not None and not hit.get("url"):
                 hit["url"] = p["url"]
         return {"merged": merged, "added": sum(len(p["bullets"]) for p in draft["projects"]),
                 "projects": [p["name"] for p in draft["projects"]]}
 
-    # ------------------------------------------------------------------ 答案库 / 故事库 / 写作样本
+    # ------------------------------------------------------------------ answer bank / story bank / writing samples
     def _bank(self, name: str, key: str) -> tuple[list[dict], Path, bool]:
         s = self.settings()
         real = s.data_dir / f"{name}.yaml"
@@ -582,29 +585,41 @@ class App:
                 "types": QUESTION_TYPES, "common": COMMON_QUESTIONS, "coverage": coverage,
                 "stories": [{"id": x.get("id"), "title": x.get("title", "")} for x in stories]}
 
+    def import_answers(self, data: bytes, filename: str) -> dict[str, Any]:
+        """Split a prepared Q&A file into entries for you to check and tick. Writes nothing."""
+        from ..qa_import import QAImportError, parse_file
+        try:
+            result = parse_file(data, filename)
+        except QAImportError as exc:
+            raise ApiError(str(exc)) from exc
+        known = {_question_key(a.get("question")) for a in self.answers()["answers"] if a["_original"]}
+        for item in result["items"]:
+            item["duplicate"] = _question_key(item["question"]) in known
+        return result
+
     def save_answers(self, body: dict[str, Any]) -> dict[str, Any]:
         self._guard_write()
         items = body.get("answers")
         if not isinstance(items, list):
-            raise ApiError("answers 必须是列表")
+            raise ApiError("answers must be a list")
         clean, seen = [], set()
         for i, a in enumerate(items):
             if not isinstance(a, dict):
-                raise ApiError(f"第 {i + 1} 条不是对象")
+                raise ApiError(f"Item {i + 1} is not an object")
             aid = str(a.get("id") or "").strip()
             if not re.fullmatch(r"[\w-]{2,60}", aid):
-                raise ApiError(f"第 {i + 1} 条 id 只能用字母、数字、下划线、短横线（2–60 字符）")
+                raise ApiError(f"Item {i + 1}: the id may only use letters, digits, underscores and hyphens (2–60 characters)")
             if aid in seen:
-                raise ApiError(f"id 重复：{aid}")
+                raise ApiError(f"Duplicate id: {aid}")
             seen.add(aid)
             qt = a.get("question_type") or "other"
             if qt not in QUESTION_TYPES:
-                raise ApiError(f"{aid}：未知题型 {qt}")
+                raise ApiError(f"{aid}: unknown question type {qt}")
             row = {"id": aid, "question": str(a.get("question") or "").strip(), "question_type": qt}
             if a.get("story_ids"):
                 row["story_ids"] = [str(x) for x in a["story_ids"]]
             row["approved"] = a.get("approved") is True
-            for k in ("source", "job_id", "learned_job_id", "company"):        # learn 产生的字段原样保留
+            for k in ("source", "job_id", "learned_job_id", "company"):        # fields written by learn are kept as they are
                 if a.get(k):
                     row[k] = a[k]
             row["answer"] = str(a.get("answer") or "").strip() + "\n"
@@ -614,7 +629,7 @@ class App:
         return {"saved": len(clean), "backup": backup}
 
     def analyze_answer(self, body: dict[str, Any]) -> dict[str, Any]:
-        """写答案时的实时提示：字数、句长、套话、数字和技能是否有出处。"""
+        """Live hints while writing an answer: word count, sentence length, clichés, and whether numbers and skills have a source."""
         from ..checks import facts
         from ..checks.style_metrics import DEFAULT_BANNED, banned_hits, features, sentences
         text = str(body.get("text") or "")
@@ -629,19 +644,19 @@ class App:
         sents = sentences(text)
         hints = []
         if n and n < lo:
-            hints.append({"level": "info", "msg": f"偏短：{n} 词，建议 {lo}–{hi} 词"})
+            hints.append({"level": "info", "msg": f"Short: {n} words, suggested {lo}–{hi}"})
         if n > hi:
-            hints.append({"level": "warn", "msg": f"偏长：{n} 词，建议 {lo}–{hi} 词"})
+            hints.append({"level": "warn", "msg": f"Long: {n} words, suggested {lo}–{hi}"})
         for h in banned_hits(text, sorted(set(DEFAULT_BANNED) | set((pd.style or {}).get("banned_phrases") or []))):
-            hints.append({"level": "warn", "msg": f"套话：“{h}”。换成你自己会说的具体句子"})
+            hints.append({"level": "warn", "msg": f"Cliché: “{h}”. Replace it with something specific you'd actually say"})
         for p in facts.rule_check(text, allowed):
-            hints.append({"level": "error", "msg": p + "（先把它写进故事库 facts 或资料里）"})
+            hints.append({"level": "error", "msg": p + " (add it to story bank facts or your profile first)"})
         if qtype in ("why_role", "why_company", "cover_letter"):
             if re.search(r"\b(at|join)\s+[A-Z][a-z]+\b", text):
-                hints.append({"level": "info", "msg": "通用回答里尽量别写具体公司名，系统会针对每家公司改写"})
+                hints.append({"level": "info", "msg": "Avoid naming a specific company in a general answer; the system adapts it for each company"})
         long = [x for x in sents if len(x.split()) > 40]
         if long:
-            hints.append({"level": "info", "msg": f"{len(long)} 句超过 40 词，读起来吃力"})
+            hints.append({"level": "info", "msg": f"{len(long)} sentence(s) over 40 words are hard to read"})
         return {"words": n, "sentences": len(sents), "avg_sentence": f.get("sent_len_mean", 0) if f else 0,
                 "first_person": f.get("first_person_rate", 0) if f else 0,
                 "contractions": f.get("contraction_rate", 0) if f else 0, "target": [lo, hi], "hints": hints}
@@ -656,7 +671,7 @@ class App:
         return {"stories": items, "path": self._rel(path), "is_example": example, "readonly": self.readonly, "tags": STORY_TAGS}
 
     def draft_story(self, body: dict) -> dict:
-        """仅返回待编辑草稿，不写入故事库，也不调用模型。"""
+        """Only returns a draft to edit; nothing is written to the story bank and no model is called."""
         self._guard_write()
         from ..checks.facts import NUM_RE
         from ..matching import COMMON_SKILLS, skill_groups
@@ -665,11 +680,11 @@ class App:
         profile = _load_yaml(profile_path)
         section, index = body.get("section"), body.get("index")
         if section not in ("experience", "projects") or type(index) is not int or not 0 <= index < len(profile.get(section) or []):
-            raise ApiError("请先选择已保存的经历或项目")
+            raise ApiError("Choose a saved role or project first")
         item = profile[section][index]
         bullets = [b for b in item.get("bullets") or [] if isinstance(b, str) and not is_placeholder(b) and b.strip() != "…"]
         if not bullets:
-            raise ApiError("这段资料没有可用的原文")
+            raise ApiError("This entry has no usable source text")
         tools = set(COMMON_SKILLS) | {a for group in skill_groups(profile) for a in group if a}
         facts = []
         for b in bullets:
@@ -686,12 +701,12 @@ class App:
         self._guard_write()
         items = body.get("stories")
         if not isinstance(items, list):
-            raise ApiError("stories 必须是列表")
+            raise ApiError("stories must be a list")
         clean, seen = [], set()
         for i, x in enumerate(items):
             sid = str((x or {}).get("id") or "").strip()
             if not re.fullmatch(r"[\w-]{2,60}", sid) or sid in seen:
-                raise ApiError(f"第 {i + 1} 个故事 id 无效或重复：{sid!r}")
+                raise ApiError(f"Story {i + 1}: invalid or duplicate id: {sid!r}")
             seen.add(sid)
             clean.append({"id": sid, "approved": x.get("approved", True) is True, "title": str(x.get("title") or ""), "tags": [str(t) for t in x.get("tags") or []],
                           **{k: str(x.get(k) or "") for k in ("situation", "task", "action", "result")},
@@ -706,19 +721,19 @@ class App:
         from ..tailoring.voice import LIMITS, learn_habits, prepare_sample
         file = Path(filename)
         if file.suffix.lower() not in {".txt", ".md", ".pdf", ".docx"}:
-            raise ApiError("仅支持 PDF、DOCX、TXT 和 Markdown")
+            raise ApiError("Only PDF, DOCX, TXT and Markdown are supported")
         stem = re.sub(r"[^\w. -]+", "_", file.stem).strip(" .")
         if not stem or stem.casefold() == "readme":
-            raise ApiError("请换一个样本文件名")
+            raise ApiError("Please use a different sample file name")
         sample = prepare_sample(extract_text(data, filename))
         if len(sample["text"].replace("[quote]", "").split()) < 20:
-            raise ApiError("清洗后样本不足 20 词")
+            raise ApiError("Fewer than 20 words left after cleaning")
         root = (self.settings().data_dir if self._cli_settings or (self.root / self.ws["config"]).exists()
                 else self.root / "data")
         folder = self._inside(root / "writing_samples", root)
         path = self._inside(folder / (stem + ".md"), folder)
         if path.parent != folder or path.name != stem + ".md":
-            raise ApiError("无效的样本路径")
+            raise ApiError("Invalid sample path")
         limits = learn_habits(sample["text"])["cannot_learn"]
         self._backup_and_write(path, sample["text"])
         return {"saved": path.name, "removed": sample["removed"], "cannot_learn": limits,
@@ -745,14 +760,14 @@ class App:
         self._guard_write()
         name = re.sub(r"[^\w.\- ]+", "_", str(body.get("name") or "")).strip()
         if not name:
-            raise ApiError("需要文件名")
+            raise ApiError("A file name is required")
         if name.lower() == "readme.md":
-            raise ApiError("README.md 是样本目录说明，请使用其他文件名")
+            raise ApiError("README.md describes the samples folder; use another file name")
         if not name.endswith((".txt", ".md")):
             name += ".txt"
         text = str(body.get("text") or "")
         if len(text.split()) < 20:
-            raise ApiError("样本太短（少于 20 词）")
+            raise ApiError("Sample too short (under 20 words)")
         s = self.settings()
         path = self._inside(s.data_dir / "writing_samples" / name, s.data_dir / "writing_samples")
         self._backup_and_write(path, text)
@@ -764,7 +779,7 @@ class App:
         path = self._inside(s.data_dir / "writing_samples" / name, s.data_dir / "writing_samples")
         if (path.name.lower() == "readme.md" or path.suffix.lower() not in {".txt", ".md"}
                 or not path.is_file() or path.parent != (s.data_dir / "writing_samples").resolve()):
-            raise ApiError("找不到该样本", 404)
+            raise ApiError("Sample not found", 404)
         trash = s.data_dir / ".backups"
         trash.mkdir(parents=True, exist_ok=True)
         shutil.move(str(path), trash / f"{path.stem}.deleted.{int(time.time())}{path.suffix}")
@@ -780,12 +795,12 @@ class App:
             prof = build_style_profile(s, load_personal(s), LLMRouter(s, force_offline=offline), save=False)
             path = self._inside(s.data_dir / "style_profile.yaml", s.data_dir)
             if self.settings().data_dir != s.data_dir:
-                raise ApiError("工作区已切换，请重新构建")
+                raise ApiError("Workspace changed; please rebuild")
             self._backup_and_write(path, _yaml_dump(prof))
             return {k: prof.get(k) for k in ("corpus_docs", "corpus_words", "warning")}
-        return {"task": self.tasks.submit("style", "构建风格档案", job).id}
+        return {"task": self.tasks.submit("style", "Build style profile", job).id}
 
-    # ------------------------------------------------------------------ 职位 / 队列 / 材料
+    # ------------------------------------------------------------------ jobs / queue / materials
     def jobs(self, status: str = "", q: str = "", limit: int = 500) -> dict[str, Any]:
         s = self.settings()
         conn = self._db(s)
@@ -821,11 +836,11 @@ class App:
         s = self.settings()
         conn = self._db(s)
         if not conn:
-            raise ApiError("还没有职位数据库", 404)
+            raise ApiError("No job database yet", 404)
         try:
             r = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
             if not r:
-                raise ApiError("找不到该职位", 404)
+                raise ApiError("Job not found", 404)
             d = dict(r)
             for k in ("components", "extra", "notes", "match_detail"):
                 try:
@@ -865,22 +880,22 @@ class App:
     def set_status(self, job_id: str, status: str) -> dict[str, Any]:
         self._guard_write()
         if status not in STATUSES:
-            raise ApiError(f"未知状态 {status}")
+            raise ApiError(f"Unknown status {status}")
         from ..db import JobDB
         s = self.settings()
         with JobDB(s.db_path) as db:
             if not db.get(job_id):
-                raise ApiError("找不到该职位", 404)
+                raise ApiError("Job not found", 404)
             db.update(job_id, status=status)
         return {"id": job_id, "status": status}
 
     def save_package_file(self, job_id: str, name: str, text: str) -> dict[str, Any]:
         self._guard_write()
         if name not in ("answers.md", "cover_letter.md"):
-            raise ApiError("只能编辑 answers.md 和 cover_letter.md")
+            raise ApiError("Only answers.md and cover_letter.md can be edited")
         d = self.job(job_id)
         if not d["package"] or name not in d["package"]["files"]:
-            raise ApiError("这个职位还没有材料", 404)
+            raise ApiError("This job has no materials yet", 404)
         s = self.settings()
         path = self._inside(self.root / d["package"]["dir"] / name, s.output_dir)
         if name == "answers.md":
@@ -892,7 +907,7 @@ class App:
             old = d["package"]["files"].get(name, "")
             expected = headers(old)
             if headers(text) != expected or len(re.findall(r"^## Q: ", text, re.M)) != len(expected):
-                raise ApiError("answers.md 的题目或来源标记被改动了。请只改回答正文。")
+                raise ApiError("The questions or source markers in answers.md were changed. Edit only the answer text.")
         self._backup_and_write(path, text)
         return {"saved": name}
 
@@ -900,7 +915,7 @@ class App:
         self._guard_write()
         d = self.job(job_id)
         if not d["package"]:
-            raise ApiError("这个职位还没有材料", 404)
+            raise ApiError("This job has no materials yet", 404)
         from ..learn import learn
         try:
             return {"result": learn(self.settings(), self.root / d["package"]["dir"])}
@@ -919,7 +934,7 @@ class App:
                 r["status"] = (db.get(r["id"]) or {"status": "tailored"})["status"]
         return {"rows": sorted(rows, key=lambda r: (-(r["score"] or 0), -r.get("raw", 0), r["company"]))}
 
-    # ------------------------------------------------------------------ 采集
+    # ------------------------------------------------------------------ collection
     def bronze_runs(self, limit: int = 30) -> list[dict[str, Any]]:
         s = self.settings()
         base = s.output_dir / "bronze"
@@ -943,7 +958,7 @@ class App:
         s = self.settings()
         p = self._inside(s.output_dir / "bronze" / run_id, s.output_dir / "bronze")
         if not (p / "manifest.json").exists():
-            raise ApiError("找不到该批次", 404)
+            raise ApiError("Batch not found", 404)
         searches = [json.loads(l) for l in (p / "raw/searches.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
         jobs = []
         for line in (p / "clean/jobs.jsonl").read_text(encoding="utf-8").splitlines()[:300]:
@@ -1004,9 +1019,9 @@ class App:
             rows = f.fetch(board)
             return [{k: r.get(k) for k in ("company", "title", "location", "date_posted", "job_url", "is_remote")}
                     | {"jd_chars": len(r.get("description") or "")} for r in rows]
-        return {"task": self.tasks.submit("ats_test", f"试抓 {board.ats}:{board.board or board.url}", job).id}
+        return {"task": self.tasks.submit("ats_test", f"Test fetch {board.ats}:{board.board or board.url}", job).id}
 
-    # ------------------------------------------------------------------ 运行
+    # ------------------------------------------------------------------ running
     def run_pipeline(self, body: dict[str, Any]) -> dict[str, Any]:
         mode = body.get("mode") or "sample"
         profile = body.get("profile") or None
@@ -1017,20 +1032,20 @@ class App:
             sample = self._inside(self.root / (body.get("sample") or "samples/jobs.json"), self.root / "samples",
                                   s.output_dir / "imports")
             if not sample.exists():
-                raise ApiError("样例文件不存在", 404)
+                raise ApiError("Sample file not found", 404)
         elif mode == "bronze":
             bronze = self._inside(self.root / str(body.get("bronze_run") or ""), s.output_dir / "bronze")
         elif mode == "urls":
             raw = body.get("urls") or []
             urls = [u.strip() for u in (raw.splitlines() if isinstance(raw, str) else raw) if isinstance(u, str) and u.strip()]
             if not urls or not all(re.match(r"https?://", u) for u in urls):
-                raise ApiError("请每行粘贴一个 http(s) 职位链接")
+                raise ApiError("Paste one http(s) job link per line")
             if len(urls) > 30:
-                raise ApiError("一次最多导入 30 个链接")
+                raise ApiError("At most 30 links per import")
             if self.readonly:
-                raise ApiError("演示工作区只读：切换到“正式”工作区再按链接导入", 403)
+                raise ApiError("Demo workspace is read-only: switch to “Main” to import by link", 403)
         elif mode != "live":
-            raise ApiError("mode 只能是 sample / bronze / urls / live")
+            raise ApiError("mode must be sample / bronze / urls / live")
         offline = bool(body.get("offline")) or profile == "offline"
         limit = body.get("limit")
         limit = int(limit) if limit not in (None, "") else None
@@ -1042,9 +1057,9 @@ class App:
                 from ..ats import fetch_job_urls, save_import
                 rows, errors = fetch_job_urls(urls)
                 if not rows:
-                    raise RuntimeError("没有导入任何职位：" + "；".join(e["error"] for e in errors))
+                    raise RuntimeError("No jobs imported: " + "; ".join(e["error"] for e in errors))
                 src = save_import(s.output_dir, rows)
-                task.logs.append(f"已导入 {len(rows)} 个职位，保存在 {self._rel(src)}；失败 {len(errors)} 个")
+                task.logs.append(f"Imported {len(rows)} jobs, saved in {self._rel(src)}; {len(errors)} failed")
             summary = run(s, sample=src, offline=offline, tailor=not body.get("no_tailor"), limit=limit,
                           rescore=bool(body.get("rescore")) or mode == "urls", bronze_run=bronze,
                           refresh_llm=bool(body.get("refresh_llm")))
@@ -1052,8 +1067,8 @@ class App:
                 summary["imported"], summary["import_errors"] = self._rel(src), errors
             return {k: (len(v) if k in ("merged", "possible_duplicates") and isinstance(v, list) else v)
                     for k, v in summary.items()}
-        title = {"sample": f"流水线 · 样例 {sample.name if sample else ''}", "bronze": "流水线 · 重放 Bronze",
-                 "urls": f"流水线 · 按链接导入 {len(urls)} 个", "live": "流水线 · 实时抓取"}[mode]
+        title = {"sample": f"Pipeline · sample {sample.name if sample else ''}", "bronze": "Pipeline · replay Bronze",
+                 "urls": f"Pipeline · import {len(urls)} links", "live": "Pipeline · live fetch"}[mode]
         return {"task": self.tasks.submit("run", title + (f" · {profile}" if profile else ""), job,
                                           {k: v for k, v in body.items()}).id}
 
@@ -1064,7 +1079,7 @@ class App:
             from ..discovery import collect
             jobs, path = collect(s)
             return json.loads((path / "manifest.json").read_text(encoding="utf-8")) | {"path": self._rel(path)}
-        return {"task": self.tasks.submit("discover", "只抓取（JobSpy + ATS）", job).id}
+        return {"task": self.tasks.submit("discover", "Fetch only (JobSpy + ATS)", job).id}
 
     def experiment(self, body: dict[str, Any]) -> dict[str, Any]:
         s = self.settings()
@@ -1077,7 +1092,7 @@ class App:
             limit = int(body["limit"]) if body.get("limit") not in (None, "") else None
             out = run_experiment(s, load_jobs(jobs_file), profiles_, rets, limit=limit)
             return {"dir": self._rel(out), "results": json.loads((out / "results.json").read_text(encoding="utf-8"))}
-        return {"task": self.tasks.submit("experiment", f"对比实验 {','.join(profiles_)} × {rets}", job).id}
+        return {"task": self.tasks.submit("experiment", f"Experiment {','.join(profiles_)} × {rets}", job).id}
 
     def calibrate(self, ghost_days: int = 30) -> dict[str, Any]:
         s = self.settings()
@@ -1086,7 +1101,7 @@ class App:
             from ..calibration import run_calibration
             path, result = run_calibration(s, ghost_days)
             return {"path": self._rel(path), **result}
-        return {"task": self.tasks.submit("calibrate", "打分校准", job).id}
+        return {"task": self.tasks.submit("calibrate", "Score calibration", job).id}
 
     def samples(self) -> list[str]:
         found = sorted(self._rel(p) for p in (self.root / "samples").rglob("*.json") if "jobs" in p.name)
@@ -1094,7 +1109,7 @@ class App:
         mine = sorted((self._rel(p) for p in imports.glob("jobs_*.json")), reverse=True) if imports.exists() else []
         return mine + sorted(found, key=lambda x: (x != "samples/jobs.json", x))
 
-    # ------------------------------------------------------------------ 报告
+    # ------------------------------------------------------------------ reports
     def reports(self) -> dict[str, Any]:
         s = self.settings()
         ex = _load_json(self.root / "reports/examples/report.json")
@@ -1114,7 +1129,7 @@ class App:
             from ..evaluation import metrics
             m = metrics(s)
         except Exception as exc:
-            m = {"note": f"无法计算：{exc}"}
+            m = {"note": f"Can't compute: {exc}"}
         return {"examples": ex or None, "experiments": exp or None, "experiment_runs": exp_runs,
                 "calibration": cal, "metrics": m}
 
@@ -1123,7 +1138,7 @@ class App:
         p = self._inside(self.root / rel, self.root / "reports", self.root / "output", self.root / "output_demo",
                          s.output_dir, self.root / "README.md", self.root / "AGENTS.md")
         if p.suffix not in READABLE_SUFFIX or not p.is_file():
-            raise ApiError("不能读取这种文件", 403)
+            raise ApiError("Can't read this kind of file", 403)
         text = p.read_text(encoding="utf-8", errors="replace")
         return {"path": self._rel(p), "text": text[-400_000:], "truncated": len(text) > 400_000}
 
@@ -1140,7 +1155,7 @@ class App:
             hist = [json.loads(l) for l in hp.read_text(encoding="utf-8").splitlines()[-50:] if l.strip()]
         return {"files": sorted(files, key=lambda f: -f["mtime"]), "history": hist[::-1]}
 
-    # ------------------------------------------------------------------ 配置
+    # ------------------------------------------------------------------ settings
     def config(self) -> dict[str, Any]:
         path = self.root / self.ws["config"]
         return {"path": self.ws["config"], "text": path.read_text(encoding="utf-8"), "readonly": self.readonly,
@@ -1150,7 +1165,7 @@ class App:
         return {"enabled": bool(self.settings().get("filters.include_internships", False)), "readonly": self.readonly}
 
     def set_internships(self, body: dict[str, Any]) -> dict[str, Any]:
-        """勾选 / 取消“包含 Internship / Co-op 岗位”：只改配置文件里 filters.include_internships 这一行，其余内容和注释不动。"""
+        """Tick / untick "Include internship / co-op jobs": changes only the filters.include_internships line in the settings file; other content and comments stay."""
         self._guard_write()
         on = bool(body.get("enabled"))
         path = self.root / self.ws["config"]
@@ -1177,7 +1192,7 @@ class App:
             start, end = filters.start_mark.index, filters.end_mark.index
             text = text[:start] + f" {{include_internships: {value}}}" + text[end:]
         else:
-            raise ApiError("filters 必须是一个映射")
+            raise ApiError("Filters must be a mapping")
         res = self.save_config(text)
         return {"enabled": on, **res}
 
@@ -1186,23 +1201,23 @@ class App:
         try:
             data = yaml.safe_load(text)
         except yaml.YAMLError as exc:
-            raise ApiError(f"YAML 语法错误：{exc}")
+            raise ApiError(f"YAML syntax error: {exc}")
         if not isinstance(data, dict):
-            raise ApiError("配置必须是一个映射")
+            raise ApiError("Config must be a mapping")
         with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False, encoding="utf-8") as tmp:
             tmp.write(text)
         try:
             s = load_settings(Path(tmp.name))
             apply_profile(s, None)
         except (ValueError, FileNotFoundError) as exc:
-            raise ApiError(f"配置校验失败：{exc}")
+            raise ApiError(f"Config validation failed: {exc}")
         finally:
             Path(tmp.name).unlink(missing_ok=True)
         backup = self._backup_and_write(self.root / self.ws["config"], text)
         return {"saved": self.ws["config"], "backup": backup}
 
     def init_personal(self) -> dict[str, Any]:
-        """把 example 复制成正式文件（已存在的不覆盖）。"""
+        """Copy the examples to real files (never overwrites existing ones)."""
         self._guard_write()
         s = self.settings()
         made = []

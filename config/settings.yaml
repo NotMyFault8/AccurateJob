@@ -1,25 +1,27 @@
-# AccurateJob 全局配置
-# 个人数据放在 data/ 下（已被 .gitignore 排除），这里只放"怎么跑"的参数。
+# AccurateJob settings
+# Personal data lives in data/ (excluded by .gitignore). This file only holds how to run.
 
-# ---------- ① 职位发现 ----------
+# ---------- 1. Job discovery ----------
 discovery:
-  sites: [linkedin, indeed]          # JobSpy 支持: linkedin, indeed, glassdoor, google, zip_recruiter
+  # LinkedIn is off by default: its user agreement forbids automated scraping. Adding "linkedin" here is your own
+  # decision and risk. Check the terms of every other site you enable too; [] = company career pages only (ats below).
+  sites: [indeed]                    # JobSpy supports: linkedin, indeed, glassdoor, google, zip_recruiter
   country_indeed: Canada
-  hours_old: 24                      # 只抓过去 24 小时的新职位（夜间每天跑一次）
-  results_per_search: 20             # 未在 rate_limit 里单独配置的站点用这个值
-  proxies_env: JOBSPY_PROXIES        # 可选：环境变量里逗号分隔的代理；不设置就不用
-  # 节流与熔断（src/accuratejob/throttle.py）。LinkedIn 的 429 主要来自逐条抓 JD，所以它要的结果更少、停顿更长
+  hours_old: 24                      # only jobs posted in the last 24 hours (the nightly run is daily)
+  results_per_search: 20             # used for sites not configured separately under rate_limit
+  proxies_env: JOBSPY_PROXIES        # optional: comma-separated proxies in this environment variable; unset = none
+  # Throttling and circuit breaker (src/accuratejob/throttle.py). LinkedIn's 429s mostly come from fetching each JD, so it gets fewer results and longer pauses
   rate_limit:
-    state_file: output/state/rate_limit.json   # 冷却状态：撞到 429 后 cooldown_hours 内直接跳过该站点
-    linkedin:
-      results_per_search: 8          # 每次搜索只要 8 条（每条都要单独抓一次 JD，这是 429 的主要来源）
-      min_interval_s: 45             # 同站点两次搜索至少间隔 45 秒 + 0–30 秒随机
+    state_file: output/state/rate_limit.json   # cooldown state: after a 429 the site is skipped for cooldown_hours
+    linkedin:                        # only used if you enable linkedin above
+      results_per_search: 8          # only 8 results per search (each needs its own JD request, the main source of 429s)
+      min_interval_s: 45             # at least 45 s + 0–30 s random between two searches on the same site
       jitter_s: 30
-      page_delay_s: [8, 15]          # 翻页间隔（JobSpy 默认 3–7 秒）
-      detail_delay_s: [2.5, 5.0]     # 每条 JD 详情请求前停顿
-      max_searches: 2                # 每次运行最多 2 次 LinkedIn 搜索；搜索词按运行轮换，两晚覆盖全部 4 个
+      page_delay_s: [8, 15]          # delay between result pages (JobSpy default: 3–7 s)
+      detail_delay_s: [2.5, 5.0]     # pause before each JD request
+      max_searches: 2                # at most 2 LinkedIn searches per run; terms rotate between runs, so two nights cover all 4
       retries: 1
-      backoff_s: 180                 # 429 后等 3 分钟重试一次；仍失败 → 熔断 + 冷却
+      backoff_s: 180                 # after a 429, wait 3 minutes and retry once; if it fails again: trip + cooldown
       cooldown_hours: 12
     indeed:
       results_per_search: 15
@@ -29,65 +31,65 @@ discovery:
       retries: 2
       backoff_s: 30
       cooldown_hours: 2
-  searches:                          # 每一项 = 一次搜索
+  searches:                          # each entry = one search
     - {term: "data analyst", location: "Canada"}
     - {term: "data engineer", location: "Canada"}
     - {term: "machine learning engineer junior", location: "Canada"}
     - {term: "analytics engineer", location: "Canada", remote: true}
 
-# ---------- 公司招聘页直连（src/accuratejob/ats.py）----------
-# 支持 greenhouse / lever / ashby / smartrecruiters / workable / recruitee / workday / bamboohr / personio，
-# 其余（iCIMS、Taleo、SuccessFactors、Jobvite、官网）用 jsonld 读页面里的 schema.org JobPosting。
+# ---------- Company career pages (src/accuratejob/ats.py) ----------
+# Supports greenhouse / lever / ashby / smartrecruiters / workable / recruitee / workday / bamboohr / personio.
+# Others (iCIMS, Taleo, SuccessFactors, Jobvite, company sites) use jsonld to read the schema.org JobPosting on the page.
 ats:
   enabled: true
-  auto_discover: true                # JobSpy 结果的申请链接指向某个 ATS → 记住这家公司，之后每晚直接读它
+  auto_discover: true                # when a JobSpy result's apply link points to an ATS, remember the company and read it directly from then on
   state_file: output/state/ats_boards.json
   max_auto_boards: 60
-  min_interval_s: 1.5                # 同一主机请求间隔
+  min_interval_s: 1.5                # delay between requests to the same host
   max_jobs_per_board: 40
-  max_pages: 3                       # Workday：每个关键词最多翻几页
+  max_pages: 3                       # Workday: max result pages per keyword
   title_keywords: [data analyst, data engineer, analytics engineer, data scientist, machine learning, business intelligence, bi analyst]
   locations_any: [canada, toronto, ontario, vancouver, montreal, ", on", ", bc", ", qc", remote]
-  boards: []                         # 手动添加，例：
+  boards: []                         # Add your own, for example:
   #  - {ats: greenhouse, board: stripe}
   #  - {ats: lever, board: palantir}
   #  - {ats: ashby, board: ramp}
   #  - {ats: workday, url: "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite"}
   #  - {ats: jsonld, url: "https://careers.example.com/jobs", link_pattern: "/jobs/\\d+"}
 
-# ---------- 去重（规则见 src/accuratejob/identity.py）----------
+# ---------- Dedupe (rules in src/accuratejob/identity.py) ----------
 dedupe:
-  resolve_web: true                  # 规则不确定时访问申请链接，读出真实 ATS 链接和岗位编号再判
-  max_web_fetches: 40                # 每次运行最多访问多少个链接
-  fuzzy_window_days: 120             # 内容相似匹配只和最近这么多天内见过的职位比
+  resolve_web: true                  # when the rules are unsure, visit the apply link to read the real ATS link and job ID
+  max_web_fetches: 40                # max links visited per run
+  fuzzy_window_days: 120             # content similarity only compares with jobs seen in the last N days
 
-# ---------- ② 筛选 + 打分 ----------
+# ---------- 2. Filtering and scoring ----------
 filters:
-  stale_posting_days: 45             # 只提醒，不过滤
-  max_years_required: 3              # JD 要求的年限超过这个值直接过滤
-  include_internships: false         # Internship / Co-op / 学生岗：false = 直接剔除（界面“流水线与运行”里可勾选）
+  stale_posting_days: 45             # reminder only, not a filter
+  max_years_required: 3              # jobs asking for more years than this are filtered out
+  include_internships: false         # internship / co-op / student jobs: false = drop them (also a checkbox under "Pipeline & runs")
   title_exclude: [senior, sr., staff, principal, lead, manager, director, head of]
-  title_include_any: []              # 留空 = 不限制
+  title_include_any: []              # empty = no restriction
   company_blocklist: []
 
 matching:
-  extra_skills:                      # 同义词组：JD 或资料里出现组内任何一个词，都算同一项技能
+  extra_skills:                      # synonym groups: any word of a group in the JD or profile counts as the same skill
     - [data visualization, data visualisation, dashboards, dashboard]
     - [predictive modeling, predictive modelling, predictive model, predictive models]
     - [forecasting, forecast, forecasts]
     - [time series, time-series]
     - [a/b testing, a/b test, a/b tests, ab testing]
-  experience_cap: {1: 4, 3: 3}       # 相差年数 → 总分上限，空映射关闭
+  experience_cap: {1: 4, 3: 3}       # years short → highest possible score; an empty mapping turns this off
   semantic_top_k: 5
-  min_score_to_tailor: 4             # 1–5 分，>= 这个分数才进入定制
-  weights:                           # 规则分 + 语义分 + LLM 评分 的加权
+  min_score_to_tailor: 4             # 1–5; only jobs at or above this score are tailored
+  weights:                           # weights of the rule score, semantic score and LLM score
     skills: 0.35
     semantic: 0.25
-    llm: 0.40                        # 没有 LLM 时自动按比例重分配
+    llm: 0.40                        # redistributed in proportion when there is no LLM
 
-# ---------- ③ 定制 ----------
+# ---------- 3. Tailoring ----------
 resume:
-  # 资料可能合并了多个简历版本：每段经历 / 每个项目只选最相关的几条，同一件事的不同写法只选一条
+  # The profile may merge several resume versions: each role / project keeps only its most relevant bullets, one wording per achievement
   max_bullets_per_role: 3
   max_projects: 3
   max_bullets_per_project: 3
@@ -100,41 +102,41 @@ routing:
   quick_letter_words: [90, 120]
 
 voice:
-  letter_exemplars: false  # 仅在有本人同文体求职信时启用
+  letter_exemplars: false  # turn on only if you have cover letters you wrote yourself
 
 tailoring:
-  max_jobs_per_night: 15             # 控制每次运行的数量：精选而不是海投
-  few_shot_k: 3                      # KNN 检索的示例条数
-  min_retention: 0.70                # 最小改写：至少保留原句的 70%
-  max_retries: 1                     # 自检不通过时带反馈重写的次数
-  predict_questions: 4               # 每个职位预判几道开放题
+  max_jobs_per_night: 15             # caps each run: selective, not mass applying
+  few_shot_k: 3                      # number of examples for KNN retrieval
+  min_retention: 0.70                # minimal edits: keep at least 70% of the original sentences
+  max_retries: 1                     # rewrites with feedback after a failed check
+  predict_questions: 4               # open questions predicted per job
 
-# ---------- 模型框架（src/accuratejob/model_profiles.py）----------
-# 内置 profile：offline | local | hybrid | cloud（accuratejob models 查看）。设置后覆盖下面的 llm / embeddings 两段；
-# 命令行 accuratejob --profile local ... 临时切换。留空 = 直接用下面两段。
+# ---------- Model profiles (src/accuratejob/model_profiles.py) ----------
+# Built in: offline | local | hybrid | cloud (see accuratejob models). Setting one overrides the llm / embeddings sections below;
+# accuratejob --profile local ... switches for one command. Empty = use the two sections below.
 active_model_profile: ""
-model_profiles: {}                   # 覆盖或新增，例：{local: {llm: {local: {model: "qwen3:14b"}}}}
+model_profiles: {}                   # override or add, e.g. {local: {llm: {local: {model: "qwen3:14b"}}}}
 
-# ---------- 模型分层 ----------
+# ---------- Model tiers ----------
 llm:
-  # 本地层：打分、抽取、预判问题（免费）
+  # Local tier: scoring, extraction, question prediction (free)
   local:
     backend: ollama                  # ollama | none
     model: qwen3:8b
     host: http://localhost:11434
-  # 云端层：写作类任务（开放题、求职信）。没有 API key 时自动回落到本地层
+  # Cloud tier: writing tasks (open questions, cover letters). Falls back to the local tier without an API key
   cloud:
     backend: anthropic               # anthropic | none
     model: claude-haiku-5-5
-    escalate_model: claude-sonnet-5-5   # 自检连续失败时升级
-  # 写作任务用哪一层：cloud | local
+    escalate_model: claude-sonnet-5-5   # used when checks keep failing
+  # tier for writing tasks: cloud | local
   writing_tier: cloud
 
 embeddings:
-  backend: ollama                    # ollama | tfidf （tfidf 无需任何模型，离线可用）
+  backend: ollama                    # ollama | tfidf (tfidf needs no model and works offline)
   model: nomic-embed-text
 
-# ---------- 输出 ----------
+# ---------- Output ----------
 paths:
   data_dir: data
   output_dir: output

@@ -1,4 +1,4 @@
-"""去重判定规则（identity.py + JobDB.insert_new）。全部离线；"访问网页"用假的 fetcher 模拟。"""
+"""Dedupe rules (identity.py + JobDB.insert_new). All offline; page visits use a fake fetcher."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def verdict(a, b):
     return compare(identity_of(a), identity_of(b))
 
 
-# ---------------------------------------------------------------- 第 1 层：强标识
+# ---------------------------------------------------------------- layer 1: strong IDs
 def test_same_ats_job_on_two_boards_merges_even_if_text_differs():
     li = job("li", site="linkedin", listing_url="https://www.linkedin.com/jobs/view/4012345678",
              apply_url="https://boards.greenhouse.io/acme/jobs/7654321?gh_src=linkedin", desc=ROLE[:300])
@@ -66,12 +66,12 @@ def test_same_platform_post_seen_again():
     assert verdict(a, b).verdict == SAME
 
 
-# ---------------------------------------------------------------- 第 2 层：冲突证据一票否决
+# ---------------------------------------------------------------- layer 2: conflicting evidence is a veto
 def test_different_req_numbers_never_merge_even_with_identical_jd():
     a = job("a", desc=ROLE + "\nReq #: 104411")
     b = job("b", desc=ROLE + "\nReq #: 104412")
     d = verdict(a, b)
-    assert d.verdict == DIFFERENT and "编号不同" in d.reason
+    assert d.verdict == DIFFERENT and "Different requisition numbers" in d.reason
 
 
 def test_different_ats_ids_never_merge():
@@ -80,8 +80,8 @@ def test_different_ats_ids_never_merge():
     assert verdict(a, b).verdict == DIFFERENT
 
 
-@pytest.mark.parametrize("t2,why", [("Senior Data Analyst", "级别"), ("Data Analyst II", "级别"),
-                                     ("Data Analyst Intern", "级别"), ("Data Analyst (12-month contract)", "雇佣类型")])
+@pytest.mark.parametrize("t2,why", [("Senior Data Analyst", "Different levels"), ("Data Analyst II", "Different levels"),
+                                     ("Data Analyst Intern", "Different levels"), ("Data Analyst (12-month contract)", "Different employment types")])
 def test_level_and_employment_type_split(t2, why):
     d = verdict(job("a", job_type="fulltime"), job("b", title=t2))
     assert d.verdict == DIFFERENT and why in d.reason
@@ -93,7 +93,7 @@ def test_different_cities_split_but_remote_or_region_is_compatible():
     assert verdict(job("a"), job("b", location="Canada", is_remote=True)).verdict == SAME
 
 
-# ---------------------------------------------------------------- 第 3 层：内容相似
+# ---------------------------------------------------------------- layer 3: similar content
 def test_same_post_on_two_boards_without_ids_merges_despite_formatting_and_eeo():
     li = job("li", title="Data Analyst - Toronto (Hybrid)", desc=ROLE)
     ind = job("in", site="indeed", location="Toronto, ON M5V", desc="## About the role\n\n" + ROLE.replace("\n", " ") + EEO)
@@ -119,7 +119,7 @@ def test_different_company_never_fuzzy_merges():
     assert verdict(job("a"), job("b", company="Maple Freight")).verdict == DIFFERENT
 
 
-# ---------------------------------------------------------------- 第 4 层：访问申请链接
+# ---------------------------------------------------------------- layer 4: visiting the apply link
 def test_web_resolution_settles_uncertain_pair():
     a = job("a", desc="Data analyst. SQL.", apply_url="https://acme.com/careers/apply?id=55501")
     b = job("b", desc="Data analyst. SQL and Python.", site="indeed",
@@ -134,7 +134,7 @@ def test_web_resolution_settles_uncertain_pair():
     from accuratejob.identity import decide
     r = WebResolver(fetch=lambda u: pages.get(u))
     d = decide(identity_of(a), identity_of(b), r)
-    assert d.verdict == SAME and "访问申请链接" in d.reason and r.fetched == 2
+    assert d.verdict == SAME and "apply link" in d.reason and r.fetched == 2
 
 
 def test_web_resolution_ignores_aggregator_pages_with_many_ats_links():
@@ -146,7 +146,7 @@ def test_web_resolution_ignores_aggregator_pages_with_many_ats_links():
     assert not ident.ats
 
 
-# ---------------------------------------------------------------- 提取规则本身
+# ---------------------------------------------------------------- the extraction rules themselves
 @pytest.mark.parametrize("text,expected", [
     ("Job ID: R-12345", {"R12345", "#12345"}),
     ("Req #: 4521", {"4521"}),
@@ -162,12 +162,12 @@ def test_req_extraction(text, expected):
 def test_ats_and_url_rules():
     assert ("greenhouse", "", "4012345") in ats_ids("https://job-boards.greenhouse.io/acme/jobs/4012345")
     assert canonical_url("https://www.Acme.com/jobs/123/?utm_source=x&id=9") == "https://acme.com/jobs/123?id=9"
-    assert not specific_url(canonical_url("https://acme.com/careers"))          # 通用招聘首页不能当身份
+    assert not specific_url(canonical_url("https://acme.com/careers"))          # a general careers page can't serve as identity
     assert not specific_url(canonical_url("https://www.linkedin.com/jobs/search?keywords=2024"))
     assert norm_city("Montréal, QC") == "montreal"
 
 
-# ---------------------------------------------------------------- 数据库：跨夜、合并、疑似重复
+# ---------------------------------------------------------------- database: across nights, merging, possible duplicates
 def test_db_merges_cross_platform_and_keeps_all_sources(tmp_path):
     li = job("li", listing_url="https://www.linkedin.com/jobs/view/1", source_key="linkedin:1", desc=ROLE)
     ind = job("in", site="indeed", desc="Job ID: R-5550001\n\n" + ROLE + EEO,
@@ -175,10 +175,10 @@ def test_db_merges_cross_platform_and_keeps_all_sources(tmp_path):
     later = job("in2", site="indeed", title="Pricing Analyst", desc="Requisition ID: R5550001\n" + OTHER_ROLE,
                 listing_url="https://ca.indeed.com/viewjob?jk=bb", source_key="indeed:bb")
     with JobDB(tmp_path / "j.sqlite") as db:
-        assert db.insert_new([li, ind]) == [li]          # 同一晚：内容相似合并，Indeed 带来的岗位编号归到 li 名下
+        assert db.insert_new([li, ind]) == [li]          # same night: merged by similar content; the job ID from Indeed goes to li
         db.update("li", status="applied")
     with JobDB(tmp_path / "j.sqlite") as db:
-        assert db.insert_new([later]) == []              # 第二晚：换标题、换内容，但岗位编号相同
+        assert db.insert_new([later]) == []              # second night: new title and content, but the same job ID
         assert db.canonical["in2"] == "li" and db.merges[0]["into_status"] == "applied"
         n = db.conn.execute("SELECT count(*) FROM observations WHERE job_id='li'").fetchone()[0]
         assert n == 3
@@ -193,12 +193,12 @@ def test_db_records_possible_duplicate_without_merging(tmp_path):
 
 def test_db_does_not_chain_merge_across_conflicts(tmp_path):
     a = job("a", desc=ROLE + "\nReq #: 104411")
-    b = job("b", desc=ROLE)                      # 没有编号，和 a 内容一样 → 合并到 a
-    c = job("c", desc=ROLE + "\nReq #: 104412")  # 和 b 内容一样，但和 a 的编号冲突 → 必须是新职位
+    b = job("b", desc=ROLE)                      # no ID, same content as a → merged into a
+    c = job("c", desc=ROLE + "\nReq #: 104412")  # same content as b, but its ID conflicts with a's → must be a new job
     with JobDB(tmp_path / "j.sqlite") as db:
         fresh = db.insert_new([a, b, c])
     assert [j.id for j in fresh] == ["a", "c"]
-    with JobDB(tmp_path / "k.sqlite") as db:                # 顺序反过来：b 先入库，a 的编号会并到 b 名下
+    with JobDB(tmp_path / "k.sqlite") as db:                # the other way round: b is stored first and a's ID is merged into b
         fresh = db.insert_new([b, a, c])
     assert [j.id for j in fresh] == ["b", "c"]
 

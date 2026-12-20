@@ -1,14 +1,14 @@
-"""简历上传 → 文本 → 结构化资料草稿 → 逐字核对 → 合并进 profile.yaml（由人确认后保存）。
+"""Resume upload → text → structured draft → word-for-word check → merge into profile.yaml (saved after you confirm).
 
-原则：模型只负责"拆结构"，不负责"写内容"。
-  1. 抽文本：PDF（pypdf）/ DOCX（标准库解压 XML）/ TXT / MD / HTML
-  2. 解析：本地模型按 JSON Schema 输出结构；没有模型时用规则解析兜底（邮箱、电话、链接、分节、bullet）
-  3. 核对：每个字段都回到原文里找出处
-       verbatim  原文里逐字存在
-       snapped   模型改了措辞，已替换回原文里最接近的那一行（≥ 0.80 相似）
-       missing   原文里找不到 → 界面上标红，默认不保存
-  4. 合并：只覆盖简历能提供的部分（basics / education / experience / projects（含技术栈 tech）/ skills），
-     工作许可、搬迁、薪资、目标岗位等规则字段保留你原来的值
+Principle: the model only splits the structure, it never writes content.
+  1. Extract text: PDF (pypdf) / DOCX (XML via the standard library) / TXT / MD / HTML
+  2. Parse: the local model outputs JSON by schema; without a model, rules take over (email, phone, links, sections, bullets)
+  3. Check: every field is traced back to the source text
+       verbatim  appears word for word in the source
+       snapped   the model changed the wording; replaced by the closest source line (similarity ≥ 0.80)
+       missing   not found in the source → marked red in the interface and not saved by default
+  4. Merge: only overwrites what a resume can provide (basics / education / experience / projects with tech / skills);
+     rule fields such as work permit, relocation, salary and target roles keep your existing values
 """
 
 from __future__ import annotations
@@ -16,11 +16,12 @@ from __future__ import annotations
 import difflib
 import io
 import re
-import zipfile
 from copy import deepcopy
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
+
+from .docx_read import DocxError, read_parts
 
 MAX_BYTES = 10 * 1024 * 1024
 SUPPORTED = (".pdf", ".docx", ".txt", ".md", ".markdown", ".html", ".htm")
@@ -30,10 +31,10 @@ class ResumeError(ValueError):
     pass
 
 
-# ---------------------------------------------------------------- 1. 抽文本
+# ---------------------------------------------------------------- 1. extracting text
 def extract_text(data: bytes, filename: str, *, uncertain: list[str] | None = None) -> str:
     if len(data) > MAX_BYTES:
-        raise ResumeError("文件超过 10 MB")
+        raise ResumeError("File is over 10 MB")
     name = (filename or "").lower()
     wrapped = False
     if name.endswith(".pdf") or data[:5] == b"%PDF-":
@@ -46,10 +47,10 @@ def extract_text(data: bytes, filename: str, *, uncertain: list[str] | None = No
     elif name.endswith((".txt", ".md", ".markdown")) or not name:
         text = _decode(data)
     else:
-        raise ResumeError(f"不支持的格式：{filename}（支持 {', '.join(SUPPORTED)}）")
+        raise ResumeError(f"Unsupported format: {filename} (supported: {', '.join(SUPPORTED)})")
     text = normalize(text, wrapped=wrapped, uncertain=uncertain)
     if len(re.sub(r"\s", "", text)) < 40:
-        raise ResumeError("没有读到文字。若是扫描版 PDF（图片），请导出带文字层的 PDF 或另存为 DOCX/TXT")
+        raise ResumeError("No text found. If this is a scanned PDF (images), export a PDF with a text layer or save as DOCX/TXT")
     return text
 
 
@@ -66,35 +67,37 @@ def _pdf_text(data: bytes) -> str:
     try:
         from pypdf import PdfReader
     except ImportError as exc:
-        raise ResumeError("读取 PDF 需要 pypdf：.venv/bin/pip install pypdf") from exc
+        raise ResumeError("Reading PDFs needs pypdf: .venv/bin/pip install pypdf") from exc
     try:
         reader = PdfReader(io.BytesIO(data))
         return "\n".join((p.extract_text() or "") for p in reader.pages)
-    except Exception as exc:  # 损坏或加密的 PDF
-        raise ResumeError(f"PDF 无法读取：{exc}") from exc
+    except Exception as exc:  # broken or encrypted PDF
+        raise ResumeError(f"Couldn't read the PDF: {exc}") from exc
 
 
 def _docx_text(data: bytes) -> str:
     try:
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            xml = z.read("word/document.xml").decode("utf-8")
-    except (zipfile.BadZipFile, KeyError) as exc:
-        raise ResumeError("不是有效的 .docx 文件") from exc
+        xml = read_parts(data, "word/document.xml")[0].decode("utf-8")
+    except DocxError as exc:
+        raise ResumeError(str(exc)) from exc
+    except UnicodeDecodeError as exc:
+        raise ResumeError("Not a valid .docx file") from exc
     paras = []
     for p in re.findall(r"<w:p[ >].*?</w:p>", xml, re.S):
         bullet = "- " if re.search(r"<w:numPr>", p) else ""
-        p = re.sub(r"<w:tab/>", "\t", p)
-        p = re.sub(r"<w:br/>", "\n", p)
+        # these stand between the text runs, so they are turned into runs of their own
+        for tag, char in (("tab", "\t"), ("br", "\n"), ("cr", "\n"), ("noBreakHyphen", "-")):
+            p = p.replace(f"<w:{tag}/>", f"<w:t>{char}</w:t>")
         runs = "".join(re.findall(r"<w:t(?: [^>]*)?>(.*?)</w:t>", p, re.S))
         import html
         paras.append(bullet + html.unescape(runs))
     return "\n".join(paras)
 
 
-BULLET_RE = re.compile(r"^\s*(?:(?:[-*•●▪◦‣∙·–—]|||o\s)\s*)+")     # '• • Built …' 这种重复符号一起去掉
+BULLET_RE = re.compile(r"^\s*(?:(?:[-*•●▪◦‣∙·–—]|||o\s)\s*)+")     # also removes doubled symbols such as '• • Built …'
 
 
-# 上一行以这些词 / 符号结尾，说明句子没写完
+# a previous line ending in one of these words / symbols means the sentence isn't finished
 _DANGLING = re.compile(r"(?:\b(?:a|an|the|and|or|nor|of|to|with|for|in|on|by|from|into|onto|at|as|via|vs\.?|than|that|"
                        r"which|across|over|under|between|per|using|including|while|whose)|[,(/&+–—-])$", re.I)
 _TERMINAL = re.compile(r"[.!?;:]$")
@@ -131,22 +134,22 @@ def _repair_breaks(text: str, uncertain: list[str] | None) -> str:
 
 
 def normalize(text: str, wrapped: bool = False, *, uncertain: list[str] | None = None) -> str:
-    """统一空白和 bullet 符号，把断成多行的 bullet 接回一行。wrapped=True（PDF）时还按行宽判断续行。"""
+    """Normalize whitespace and bullet symbols and rejoin bullets broken over several lines. With wrapped=True (PDF) line width is also used to detect continuation."""
     text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\u00a0", " ").replace("\u200b", "")
     lines = []
     for line in text.split("\n"):
         line = re.sub(r"[ \t]+", " ", line).strip()
-        if _PAGE_MARK.fullmatch(line):          # 页码 '1 / 3'、'Page 2 of 3' 会把一条 bullet 截成两段
+        if _PAGE_MARK.fullmatch(line):          # page numbers like '1 / 3' or 'Page 2 of 3' would cut a bullet in two
             continue
         if BULLET_RE.match(line) and len(BULLET_RE.sub("", line)) > 2:
             line = "- " + BULLET_RE.sub("", line)
         lines.append(line)
-    # 在有符号、无符号两条解析路径分开之前修复，verify 也使用同一份文本。
+    # Fix this before the with-symbol and without-symbol parsing paths split; verify uses the same text.
     lines = _repair_breaks("\n".join(lines), uncertain).split("\n")
     lengths = sorted(len(l) for l in lines if l)
     wide = 0.8 * lengths[int(len(lengths) * 0.9)] if wrapped and lengths else float("inf")
     merged: list[str] = []
-    last = ""                                   # 上一条物理行（不是拼接后的整条 bullet）
+    last = ""                                   # the previous physical line (not the whole rejoined bullet)
     for line in lines:
         if merged and line and merged[-1].startswith("- ") and not line.startswith("- ") \
                 and not _is_heading(line) and _continues(last, line, wide):
@@ -159,10 +162,10 @@ def normalize(text: str, wrapped: bool = False, *, uncertain: list[str] | None =
 
 
 def _continues(prev: str, line: str, wide: float) -> bool:
-    """line 是不是上一行 bullet 的续行。"""
+    """Is line a continuation of the bullet on the previous line?"""
     if line[:1].islower():
         return True
-    if RANGE_RE.search(line):                  # 带起止日期的是新条目的标题行
+    if RANGE_RE.search(line):                  # a line with a date range is the heading of a new entry
         return False
     if _DANGLING.search(prev):                 # '… backfill and' ↵ 'Docker/GitHub Actions CI.'
         return True
@@ -171,18 +174,18 @@ def _continues(prev: str, line: str, wide: float) -> bool:
     return len(prev) >= wide and not _TERMINAL.search(prev) and not titleish
 
 
-# ---------------------------------------------------------------- 2a. 规则解析（无模型兜底）
+# ---------------------------------------------------------------- 2a. rule-based parsing (fallback without a model)
 SECTIONS = {
-    "education": r"education|academic background|学历|教育",
+    "education": r"education|academic background|学历|教育|教育背景|教育经历",
     "experience": r"(?:work |professional |relevant )?experience|employment(?: history)?|work history|工作经历|实习经历",
     "projects": r"(?:selected |academic |personal |technical )?projects?|项目经历|项目",
-    "skills": r"(?:technical )?skills|skills? (?:&|and) (?:tools|technologies)|technologies|tools|技能",
+    "skills": "(?:technical )?skills|skills? (?:&|and) (?:tools|technologies)|technologies|tools|技能|专业技能",
     "other": r"awards?|honou?rs|certifications?|publications?|leadership|volunteer(?:ing)?|activities|interests|languages|summary|profile|objective",
 }
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 PHONE_RE = re.compile(r"(?:\+?\d{1,3}[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}")
 URL_RE = re.compile(r"(?:https?://)?(?:www\.)?(linkedin\.com/in/[\w-]+|github\.com/[\w-]+)[/\w-]*", re.I)
-MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()     # 正好 12 个；sept 靠 [:3] 归到 sep
+MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()     # exactly 12; sept maps to sep through [:3]
 DATE_RE = re.compile(r"(?:(?P<m>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|"
                      r"oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+|(?P<mm>\d{1,2})[/.-])?(?P<y>(?:19|20)\d{2})", re.I)
 _DATE_CORE = re.sub(r"\(\?P<\w+>", "(?:", DATE_RE.pattern)
@@ -221,8 +224,8 @@ def _is_heading(line: str) -> str | None:
     for name, pat in SECTIONS.items():
         if re.fullmatch(pat, s, re.I):
             return name
-    # 'SELECTED ENGINEERING PROJECTS' / 'Relevant Work Experience'：限定词 + 节名，须全大写或每个词首字母大写。
-    # 首字母大写时单数 'Project' 不算（'Capstone Project' 多半是项目名，不是节标题）
+    # 'SELECTED ENGINEERING PROJECTS' / 'Relevant Work Experience': qualifier + section name, all caps or every word capitalized.
+    # With initial capitals a singular 'Project' doesn't count ('Capstone Project' is probably a project name, not a heading)
     words = s.split()
     last = words[-1].lower()
     if 2 <= len(words) <= 5 and s.isupper():
@@ -233,13 +236,13 @@ def _is_heading(line: str) -> str | None:
 
 
 def ym(token: str | None) -> str:
-    """'Sep 2025' / '09/2025' / '2025' → '2025-09' / '2025'；present → 'present'。"""
+    """'Sep 2025' / '09/2025' / '2025' → '2025-09' / '2025'; present → 'present'."""
     if not token:
         return ""
     t = token.strip().lower()
     if t in {"present", "current", "now", "today", "至今"}:
         return "present"
-    if re.fullmatch(r"(?:19|20)\d{2}(?:-(?:0[1-9]|1[0-2]))?", t):     # 已经是规范格式
+    if re.fullmatch(r"(?:19|20)\d{2}(?:-(?:0[1-9]|1[0-2]))?", t):     # already in the standard format
         return t
     m = DATE_RE.search(t)
     if not m:
@@ -271,8 +274,8 @@ def _is_entry_head(line: str) -> bool:
 
 
 def _paragraphs(lines: list[str]) -> list[str]:
-    """没有 bullet 符号的版面（有些 PDF 的圆点是图形，抽不出文字）：带日期或 ' | ' 的行是条目标题，
-    其余按句末标点分段，每段当作一条 bullet。已经有 bullet 符号的段落原样返回。"""
+    """Layouts without bullet symbols (some PDFs draw dots as graphics, so no text comes out): lines with a date or ' | ' are entry headings,
+    the rest is split at sentence-ending punctuation, one bullet each. Paragraphs that already have bullet symbols are returned as is."""
     if any(l.startswith("- ") for l in lines) or not any(_is_entry_head(l) for l in lines):
         return lines
     out: list[str] = []
@@ -292,7 +295,7 @@ def _paragraphs(lines: list[str]) -> list[str]:
 
 
 def _edu_groups(lines: list[str]) -> list[list[str]]:
-    """教育：出现新的学校名才开始新条目；Major / Coursework 和它们的折行都归到当前学校。"""
+    """Education: only a new school name starts a new entry; Major / Coursework and their wrapped lines belong to the current school."""
     groups: list[list[str]] = []
     for line in lines:
         line = line[2:].strip() if line.startswith("- ") else line
@@ -305,7 +308,7 @@ def _edu_groups(lines: list[str]) -> list[list[str]]:
 
 
 def _skill_lines(lines: list[str]) -> list[str]:
-    """技能行折行：'…, boosted trees (ToolA, ToolB,' ↵ 'ToolC), ToolD' 接回一行再拆。"""
+    """Wrapped skill lines: '…, boosted trees (ToolA, ToolB,' ↵ 'ToolC), ToolD' are rejoined before splitting."""
     out: list[str] = []
     for line in lines:
         if out and not re.match(r"^[^:]{1,40}:", line) and (line[:1].islower() or _DANGLING.search(out[-1])):
@@ -316,7 +319,7 @@ def _skill_lines(lines: list[str]) -> list[str]:
 
 
 def _entries(lines: list[str]) -> list[dict[str, Any]]:
-    """经历 / 项目：非 bullet 行开启新条目，bullet 归到当前条目。"""
+    """Experience / projects: a non-bullet line starts a new entry; bullets belong to the current one."""
     entries: list[dict[str, Any]] = []
     for line in lines:
         if line.startswith("- "):
@@ -331,8 +334,8 @@ def _entries(lines: list[str]) -> list[dict[str, Any]]:
 
 
 def _split_location(seg: str) -> tuple[str, str]:
-    """'Data Analyst Intern Toronto, ON' → ('Data Analyst Intern', 'Toronto, ON')；
-    'Research Assistant Remote (Ottawa, ON)' → ('Research Assistant', 'Remote (Ottawa, ON)')。"""
+    """'Data Analyst Intern Toronto, ON' → ('Data Analyst Intern', 'Toronto, ON');
+    'Research Assistant Remote (Ottawa, ON)' → ('Research Assistant', 'Remote (Ottawa, ON)')."""
     seg = seg.strip()
     if _LOC_ONLY.fullmatch(seg):
         return "", seg
@@ -355,7 +358,7 @@ def _segments(line: str) -> list[str]:
 
 
 def _dates(lines: list[str]) -> tuple[str, str, list[str]]:
-    """从条目标题行里取起止日期，返回 (start, end, 去掉日期后的行)。"""
+    """Take the date range from an entry heading; returns (start, end, line without the dates)."""
     joined = " | ".join(lines)
     rng = RANGE_RE.search(joined)
     if rng:
@@ -367,7 +370,7 @@ def _dates(lines: list[str]) -> tuple[str, str, list[str]]:
 
 
 def _head_fields(head: list[str]) -> dict[str, str]:
-    """经历条目：公司和职位谁在前都行（按职位词判断），行尾的地点单独拆出来。"""
+    """Experience entries: company or title may come first (decided by job words); a location at the end of the line is split off."""
     start, end, lines = _dates(head)
     names, loc = [], ""
     for line in lines:
@@ -394,8 +397,8 @@ _TECH_LABEL = re.compile(r"^(?:tech(?:nolog(?:y|ies))?|tech stack|stack|tools|bu
 
 
 def _project_tech(head: list[str]) -> list[str]:
-    """项目名下面一行（或同一行 | 后面）列出的技术栈：'PySpark, Databricks, Delta Lake' → 列表。
-    只认"像清单"的行：带 Tech:/Stack: 标签，或者逗号分隔的短词组、不以句号结尾。"""
+    """Tech stack on the line below the project name (or after | on the same line): 'PySpark, Databricks, Delta Lake' → list.
+    Only lines that look like a list count: labelled Tech: / Stack:, or comma-separated short phrases without a final period."""
     _, _, lines = _dates(head)
     cands = (_segments(lines[0])[1:] if lines else []) + lines[1:]
     for c in cands:
@@ -429,8 +432,8 @@ def _education(head: list[str]) -> dict[str, str]:
 
 
 def split_skills(line: str) -> list[str]:
-    """'Languages: Java, SQL (MySQL, SQLite), Go' → Java, SQL, MySQL, SQLite, Go。
-    括号里的逗号不拆；'ETL/ELT' 拆成两个，'CI/CD' 这类短缩写保留原样。"""
+    """'Languages: Java, SQL (MySQL, SQLite), Go' → Java, SQL, MySQL, SQLite, Go.
+    Don't split at commas in brackets; 'ETL/ELT' becomes two, short forms like 'CI/CD' stay whole."""
     line = re.sub(r"^- ", "", str(line).strip())
     if ":" in line[:40]:
         line = line.split(":", 1)[1]
@@ -489,7 +492,7 @@ def rule_parse(text: str) -> dict[str, Any]:
             "skills": list(dict.fromkeys(skills))}
 
 
-# ---------------------------------------------------------------- 2b. 本地模型解析
+# ---------------------------------------------------------------- 2b. local model parsing
 _STR = {"type": "string"}
 SCHEMA = {
     "type": "object",
@@ -526,7 +529,7 @@ SYSTEM = (
 
 
 def _sanitize(raw: dict[str, Any]) -> dict[str, Any]:
-    """模型输出的形状不可信：字段类型不对就当作空。"""
+    """The shape of model output can't be trusted: a field of the wrong type counts as empty."""
     fields = SCHEMA["properties"]
     basics = raw.get("basics")
     out: dict[str, Any] = {"basics": {k: v for k, v in basics.items()
@@ -553,7 +556,7 @@ def llm_parse(text: str, llm) -> dict[str, Any] | None:
     return res if isinstance(res, dict) else None
 
 
-# ---------------------------------------------------------------- 3. 逐字核对
+# ---------------------------------------------------------------- 3. word-for-word check
 def _canon(s: str) -> str:
     s = s.casefold().replace("’", "'").replace("–", "-").replace("—", "-")
     return re.sub(r"\s+", " ", re.sub(r"[^\w%$+#.@/'-]+", " ", s)).strip()
@@ -581,11 +584,11 @@ class Source:
 
 
 def verify(draft: dict[str, Any], text: str, snap_at: float = 0.80) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """返回（核对后的草稿，逐字段检查表）。bullet 被替换为原文行；找不到出处的标 missing。"""
+    """Returns (checked draft, field-by-field table). Bullets are replaced with the source line; anything without a source is marked missing."""
     src = Source(text)
     d = deepcopy(draft)
     checks: list[dict[str, Any]] = []
-    # 模型常把日期原样抄成 'Jun 2026'，统一成 YYYY-MM 再核对（原文里的写法仍然要找得到）
+    # Models often copy dates as written ('Jun 2026'); normalize to YYYY-MM, then check (the source must still contain it)
     for e in d.get("education") or []:
         if e.get("graduated"):
             e["graduated"] = ym(str(e["graduated"])) or str(e["graduated"])
@@ -609,7 +612,7 @@ def verify(draft: dict[str, Any], text: str, snap_at: float = 0.80) -> tuple[dic
         checks.append({"path": path, "value": value, "status": "verbatim" if src.contains(value) else "missing"})
 
     b = d.setdefault("basics", {})
-    for k in ("first_name", "last_name"):                 # 全大写的姓名改成首字母大写（核对不分大小写）
+    for k in ("first_name", "last_name"):                 # turn an all-caps name into initial capitals (the check ignores case)
         if isinstance(b.get(k), str) and len(b[k]) > 1 and b[k].isupper():
             b[k] = b[k].title()
     for k in ("first_name", "last_name", "email", "phone", "city", "province", "country"):
@@ -649,7 +652,7 @@ def verify(draft: dict[str, Any], text: str, snap_at: float = 0.80) -> tuple[dic
                                    "similarity": round(score, 3)})
                     fixed.append(bullet)
             e["bullets"] = fixed
-            if sect == "projects" and "tech" in e:      # 项目技术栈：和技能一样逐个回原文核对
+            if sect == "projects" and "tech" in e:      # project tech: each item is checked against the source, like skills
                 tech: list[str] = []
                 for raw in e.get("tech") or []:
                     for t in split_skills(str(raw)):
@@ -685,45 +688,45 @@ def _date_in(value: str, text: str) -> bool:
 
 
 def structure_warnings(draft: dict[str, Any], uncertain=()) -> list[str]:
-    """逐字核对只能证明"原文里有这句话"，证明不了"放对了字段"。这里查结构上可疑的地方，交给人看。"""
-    w = [f'可能是断行连字符：{word}' for word in uncertain]
+    """A word-for-word check only proves the sentence is in the source, not that it's in the right field. This looks for suspicious structure and shows it to you."""
+    w = [f"Possibly a line-break hyphen: {word}" for word in uncertain]
     for i, e in enumerate(draft.get("experience") or []):
         title, company = str(e.get("title") or ""), str(e.get("company") or "")
-        label = company or title or f"第 {i + 1} 段"
+        label = company or title or f"entry {i + 1}"
         if title.isupper() and len(title.split()) >= 2:
-            w.append(f"经历「{label}」的职位像一个节标题，可能把别的节并进了经历")
+            w.append(f"Role “{label}”: the job title looks like a section heading; another section may have been merged into experience")
         if not title or not company:
-            w.append(f"经历「{label}」缺少{'职位' if not title else '公司'}")
+            w.append(f"Role “{label}” is missing: {'title' if not title else 'company'}")
         elif not ROLE_RE.search(title) and ROLE_RE.search(company):
-            w.append(f"经历「{label}」的职位和公司可能填反了")
+            w.append(f"Role “{label}”: title and company may be swapped")
         if not e.get("start") and not e.get("end"):
-            w.append(f"经历「{label}」没有日期")
+            w.append(f"Role “{label}” has no dates")
         if not e.get("bullets"):
-            w.append(f"经历「{label}」没有 bullet")
+            w.append(f"Role “{label}” has no bullets")
     for i, p in enumerate(draft.get("projects") or []):
         name = str(p.get("name") or "")
         if not name or len(name) > 90 or name.endswith("."):
-            w.append(f"项目 {i + 1} 的名称「{name[:40]}」像一句话，可能是断行没接上")
+            w.append(f"Project {i + 1}: the name “{name[:40]}” reads like a sentence; a line break may have been missed")
         if not p.get("bullets"):
-            w.append(f"项目「{name[:40]}」没有 bullet")
+            w.append(f"Project “{name[:40]}” has no bullets")
     for i, ed in enumerate(draft.get("education") or []):
         if not ed.get("school"):
-            w.append(f"教育 {i + 1} 没有学校名")
+            w.append(f"Education {i + 1} has no school name")
         elif not SCHOOL_RE.search(str(ed["school"])) and DEGREE_RE.search(str(ed["school"])):
-            w.append(f"教育「{ed['school']}」像学位而不是学校")
+            w.append(f"Education “{ed['school']}” looks like a degree, not a school")
         if ed.get("degree") and not DEGREE_RE.search(str(ed["degree"])):
-            w.append(f"教育「{ed.get('school') or i + 1}」的学位「{ed['degree']}」不像学位名称（可能是辅修或课程）")
+            w.append(f"Education “{ed.get('school') or i + 1}”: “{ed['degree']}” doesn't look like a degree (maybe a minor or course)")
         if not ed.get("graduated"):
-            w.append(f"教育「{ed.get('school') or i + 1}」没有毕业时间")
+            w.append(f"Education “{ed.get('school') or i + 1}” has no graduation date")
     if not draft.get("experience") and not draft.get("projects"):
-        w.append("没有解析出经历和项目：检查简历的节标题（如 EXPERIENCE / PROJECTS）")
+        w.append("No experience or projects found: check the resume's section headings (e.g. EXPERIENCE / PROJECTS)")
     if not draft.get("skills"):
-        w.append("没有解析出技能")
+        w.append("No skills found")
     return w
 
 
 def _fill_from_rules(raw: dict[str, Any], rules: dict[str, Any]) -> None:
-    """模型常省略地点 / 日期：按公司名或职位名对上规则解析的条目，补空字段（之后照样逐字核对）。"""
+    """Models often leave out locations / dates: match entries by company or title with the rule-based parse and fill the gaps (still checked word for word afterwards)."""
     for e in raw.get("experience") or []:
         matches = []
         for candidate in rules.get("experience") or []:
@@ -734,7 +737,7 @@ def _fill_from_rules(raw: dict[str, Any], rules: dict[str, Any]) -> None:
         for k in ("location", "start", "end"):
             if r and r.get(k) and not str(e.get(k) or "").strip():
                 e[k] = r[k]
-        if r and r.get("start") and r.get("end"):          # 日期：规则从同一行的起止区间读出，比模型可靠
+        if r and r.get("start") and r.get("end"):          # dates: the rules read them from the range on the same line, which is more reliable than the model
             e["start"], e["end"] = r["start"], r["end"]
     projects = {_canon(r["name"]): r for r in rules.get("projects") or [] if r.get("name")}
     for e in raw.get("projects") or []:
@@ -747,10 +750,10 @@ def _fill_from_rules(raw: dict[str, Any], rules: dict[str, Any]) -> None:
         for k in ("degree", "major", "graduated"):
             if r and r.get(k) and not str(e.get(k) or "").strip():
                 e[k] = r[k]
-        if r and r.get("graduated"):                       # 模型常把入学时间当毕业时间（'Sep 2022 – Oct 2026' → 2022-09）
+        if r and r.get("graduated"):                       # models often take the start date for the graduation date ('Sep 2022 – Oct 2026' → 2022-09)
             e["graduated"] = r["graduated"]
         if r and r.get("degree") and e.get("degree") and not DEGREE_RE.search(str(e["degree"])):
-            e["degree"] = r["degree"]                      # 'Minors' 不是学位
+            e["degree"] = r["degree"]                      # 'Minors' isn't a degree
 
 
 def summarize(checks: list[dict[str, Any]]) -> dict[str, int]:
@@ -760,7 +763,7 @@ def summarize(checks: list[dict[str, Any]]) -> dict[str, int]:
     return out
 
 
-# ---------------------------------------------------------------- 4. 合并进 profile
+# ---------------------------------------------------------------- 4. merging into the profile
 PLACEHOLDERS = {"", "YOUR_FIRST_NAME", "YOUR_LAST_NAME", "you@example.com", "+1-000-000-0000", "FILL_IN",
                 "https://linkedin.com/in/...", "https://github.com/...", "COMPANY", "YYYY-MM", "..."}
 
@@ -770,7 +773,7 @@ def _blank(v: Any) -> bool:
 
 
 def drop_missing(draft: dict[str, Any], checks: list[dict[str, Any]]) -> dict[str, Any]:
-    """默认不保存原文里找不到的字段（界面上可以手动加回来）。"""
+    """Fields not found in the source are not saved by default (you can add them back by hand in the interface)."""
     d = deepcopy(draft)
     missing = {c["path"] for c in checks if c["status"] == "missing"}
     for key in list(d.get("basics") or {}):
@@ -803,8 +806,8 @@ def _name_tokens(s: Any) -> set[str]:
 
 
 def same_project(a: Any, b: Any) -> bool:
-    """不同版本简历里同一个项目常换个名字：'Churn Default Risk Model' ≈ 'Churn Risk and Model
-    Stability Platform'。至少两个实词相同，且占较短名字的一半以上，才算同一个。"""
+    """The same project often has another name in another resume version: 'Churn Default Risk Model' ≈ 'Churn Risk and Model
+    Stability Platform'. They count as one with at least two shared content words covering over half of the shorter name."""
     ta, tb = _name_tokens(a), _name_tokens(b)
     common = ta & tb
     return bool(ta and tb) and len(common) >= min(2, len(ta), len(tb)) and len(common) / min(len(ta), len(tb)) >= 0.5
@@ -831,7 +834,7 @@ def _union_list(old: list, new: list, same) -> list:
 
 
 def _union_item(dst: dict, src: dict) -> None:
-    """同一条经历 / 项目：空字段补齐，bullet 取并集（几乎相同的句子只留先出现的），技术栈取并集。"""
+    """Same role / project: fill empty fields, union the bullets (of near-identical sentences the first one stays) and union the tech."""
     for k, v in src.items():
         if k in ("bullets", "tech"):
             continue
@@ -845,7 +848,7 @@ def _union_item(dst: dict, src: dict) -> None:
 
 
 def _same_school(a: dict, b: dict) -> bool:
-    """同一所学校：除非两条都写了真实学位且不同（本科 + 硕士），否则合成一条（'Minors' 那种拆出来的会并回去）。"""
+    """Same school: merged into one unless both entries have real, different degrees (bachelor + master); split-off entries like 'Minors' are folded back."""
     if not _norm_key(a.get("school")) or _norm_key(a.get("school")) != _norm_key(b.get("school")):
         return False
     da, db = str(a.get("degree") or ""), str(b.get("degree") or "")
@@ -853,7 +856,7 @@ def _same_school(a: dict, b: dict) -> bool:
 
 
 def _same_term(x: Any, y: Any) -> bool:
-    """'Airflow' 与 'Apache Airflow'、'sklearn' 与 'sklearn' 算同一个技术栈词。"""
+    """'Airflow' and 'Apache Airflow', or 'sklearn' and 'sklearn', count as the same tech term."""
     a, b = str(x).casefold().strip(), str(y).casefold().strip()
     return a == b or bool(re.search(rf"(?<![\w+#.]){re.escape(a)}(?![\w+#])", b) or re.search(rf"(?<![\w+#.]){re.escape(b)}(?![\w+#])", a))
 
@@ -865,10 +868,10 @@ SAME_ITEM = {"experience": _same_experience,
 
 def merge_into_profile(profile: dict[str, Any], draft: dict[str, Any], overwrite_basics: bool = False,
                        union: bool = False) -> dict[str, Any]:
-    """把一份解析草稿并进资料。union=False：草稿里有的段落整段替换（资料还是模板时用；草稿内部重复的同一条目
-    仍会合成一条，例如模型把辅修单独拆成一条教育）；
-    union=True：和已有资料合并（多份简历版本）——同一段经历 / 同一个项目 / 同一所学校合成一条，
-    bullet 和技术栈取并集，几乎相同的句子只留一句。名称以先出现的为准。"""
+    """Merge a parsed draft into the profile. union=False: sections in the draft replace the whole section (used while the profile is still the template; duplicates
+    inside the draft are still merged, e.g. when the model splits a minor into its own education entry);
+    union=True: merge with the existing profile (several resume versions): the same role / project / school becomes one entry,
+    bullets and tech are unioned, and one of any near-identical sentences is kept. The first name seen wins."""
     out = deepcopy(profile or {})
     basics = out.setdefault("basics", {})
     for k, v in (draft.get("basics") or {}).items():
@@ -897,7 +900,7 @@ def merge_into_profile(profile: dict[str, Any], draft: dict[str, Any], overwrite
 
 
 def parse_resume(data: bytes, filename: str, llm=None) -> dict[str, Any]:
-    """完整流程（不保存）：返回原文、所用方法、核对后的草稿和检查表。"""
+    """The whole process (without saving): returns the source text, method used, checked draft and check table."""
     uncertain = []
     text = extract_text(data, filename, uncertain=uncertain)
     method, raw = "rules", None
@@ -908,7 +911,7 @@ def parse_resume(data: bytes, filename: str, llm=None) -> dict[str, Any]:
     rules = rule_parse(text)
     if raw is None:
         raw = rules
-    else:   # 模型漏掉的字段用规则结果补（两者都要经过同样的逐字核对）
+    else:   # fields the model missed are filled from the rule-based result (both go through the same word-for-word check)
         raw = _sanitize(raw)
         basics = raw["basics"]
         for k, v in rules["basics"].items():

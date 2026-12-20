@@ -1,8 +1,8 @@
 #!/bin/zsh
-# 双击打开 AccurateJob 界面（macOS）。关闭这个终端窗口即退出界面，界面启动的 Ollama 也会一起停止。
+# Double-click to open the AccurateJob interface (macOS). Closing this terminal window quits it and the Ollama it started.
 cd "$(dirname "$0")/.." || exit 1
 if [[ ! -x .venv/bin/accuratejob ]]; then
-  echo "没有找到 .venv：先在项目目录执行 python3.12 -m venv .venv && .venv/bin/pip install -e '.[dev,scrape,ui]'"
+  echo "No .venv found. In the project folder run: python3.12 -m venv .venv && .venv/bin/pip install -e '.[dev,scrape,ui]'"
   read -k 1
   exit 1
 fi

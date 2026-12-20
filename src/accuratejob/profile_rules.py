@@ -1,6 +1,6 @@
-"""推导类事实：由 profile.yaml 里的规则计算，不让模型猜。
+"""Derived facts: computed from the rules in profile.yaml, never guessed by the model.
 
-例：relocation.rule = all_canada  →  "Can you relocate to Vancouver?" = Yes
+e.g. relocation.rule = all_canada  →  "Can you relocate to Vancouver?" = Yes
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ CANADA_HINTS = ["canada", ", on", ", bc", ", qc", ", ab", ", mb", ", sk", ", ns"
 
 def detect_province(location: str) -> str | None:
     loc = (location or "").lower()
-    # Greenhouse / Lever 常写 "Toronto, ON, CA"：省份代码后面的 CA 是国家代码，不是加州
+    # Greenhouse / Lever often write "Toronto, ON, CA": the CA after a province code is the country, not California
     loc = re.sub(rf",\s*({'|'.join(c.lower() for c in PROVINCES)})\s*,\s*ca\s*$", r", \1, canada", loc)
     if re.search(r"\b(?:united states|usa|u\.s\.a\.|us)\b|,\s*(?:wa|ny|ca|tx|mi|fl|or|il|ma|oh|pa|nj)\s*(?:,|$)", loc):
         return None
@@ -44,7 +44,7 @@ def is_canada(location: str) -> bool:
 
 
 def can_relocate_to(profile: dict[str, Any], location: str, is_remote: bool = False) -> bool | None:
-    """True/False = 规则能确定；None = 规则覆盖不到，需人工。"""
+    """True/False = the rules can tell; None = not covered by the rules, needs a person."""
     r = profile.get("relocation", {}) or {}
     if is_remote and r.get("remote_ok") is True and is_canada(location):
         return True
@@ -78,22 +78,22 @@ def work_auth_answer(profile: dict[str, Any], country: str = "canada") -> dict[s
 
 
 def stale_fields(profile: dict[str, Any], today: date | None = None) -> list[str]:
-    """超过 stale_after_days 没确认过的推导规则 → 报告里提醒你更新。"""
+    """Rule fields not confirmed within stale_after_days → the report reminds you to update them."""
     today = today or date.today()
     limit = int(profile.get("stale_after_days", 60))
     out = []
     for key in ("work_authorization", "relocation"):
         v = (profile.get(key) or {}).get("last_verified")
         if not v:
-            out.append(f"{key}: 从未确认")
+            out.append(f"{key}: never confirmed")
             continue
         try:
             d = datetime.strptime(str(v), "%Y-%m-%d").date()
         except ValueError:
-            out.append(f"{key}: last_verified 格式不对（应为 YYYY-MM-DD）")
+            out.append(f"{key}: last_verified has the wrong format (should be YYYY-MM-DD)")
             continue
         if (today - d).days > limit:
-            out.append(f"{key}: 上次确认是 {v}，已超过 {limit} 天")
+            out.append(f"{key}: last confirmed {v}, over {limit} days ago")
     return out
 
 
@@ -107,7 +107,7 @@ def salary_for(profile: dict[str, Any], job_title: str) -> str | None:
 
 
 def derive_fields(profile: dict[str, Any], job_title: str, location: str, is_remote: bool) -> dict[str, Any]:
-    """一个职位可能被问到的推导类问题，提前算好写进报告，早上直接照抄。"""
+    """Derived questions a job may ask, worked out in advance and put in the report for you to copy."""
     reloc = can_relocate_to(profile, location, False)
     loc = (location or "").lower()
     country = "canada" if is_canada(location) else "us" if re.search(r"\b(?:united states|usa|us)\b|,\s*(?:wa|ny|ca|tx|mi|fl|or|il|ma|oh|pa|nj)\s*(?:,|$)", loc) else None
@@ -119,11 +119,11 @@ def derive_fields(profile: dict[str, Any], job_title: str, location: str, is_rem
         reloc = None
     salary = salary_for(profile, job_title)
     def yn(v: Any) -> str:
-        return "Yes" if v is True else "No" if v is False else "需人工确认"
+        return "Yes" if v is True else "No" if v is False else "Needs your confirmation"
 
     return {
         "willing_to_relocate": yn(reloc),
-        "work_authorization": wa["status"] or "需人工确认",
+        "work_authorization": wa["status"] or "Needs your confirmation",
         "requires_sponsorship": yn(wa["requires_sponsorship"]),
-        "salary_expectation": salary or "需人工确认",
+        "salary_expectation": salary or "Needs your confirmation",
     }

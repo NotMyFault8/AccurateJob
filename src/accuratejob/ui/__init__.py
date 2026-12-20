@@ -1,1 +1,1 @@
-"""本机界面：accuratejob ui"""
+"""Local interface: accuratejob ui"""

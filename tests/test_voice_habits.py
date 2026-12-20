@@ -1,7 +1,7 @@
-"""一篇样本学写作习惯 → 按习惯扩写的离线验收测试。
+"""Offline acceptance tests: learn writing habits from one sample → expand in that style.
 
-样本是虚构的（Sam Example 的课程论文），格式模仿真实的课程作业：
-抬头、题号、引用别人的原话、括号页码、参考文献。全部离线，模型用假实现。
+The sample is fictional (a course paper by Sam Example) in the format of real coursework:
+header, question numbers, quotations, page numbers in brackets, references. All offline, with a fake model.
 """
 from unittest.mock import Mock
 
@@ -29,12 +29,12 @@ City of Example. Branch Library Report. 2019.
 Lee, Dana. Streets and Rooms. Example Press, 2021.
 """
 
-# 同样的习惯，换了话题
+# same habits, different topic
 SIMILAR = ("The team report says delivery times went down. However, it's not the whole story. Most of the gain came "
            "from two warehouses near the highway. Therefore, in this case, it's about location rather than effort. "
            "This is the main point. At the same time, the report doesn't explain why the other sites stayed slow. "
            "Even so, it remains useful because it records each site's numbers.")
-# 典型 AI 求职信腔
+# typical AI cover letter tone
 GENERIC = ("I am thrilled to apply for this exciting opportunity; my robust background in data-driven decision-making "
            "uniquely positions me to deliver transformative, scalable solutions — leveraging cutting-edge analytics to "
            "empower cross-functional stakeholders. Furthermore, my multifaceted experience spearheading innovative "
@@ -45,14 +45,14 @@ BULLETS = ["Wrote Snowflake SQL to join 800K+ sensor readings with weather table
            "Presented churn findings to the product team."]
 
 
-# ---------------------------------------------------------------- V1 样本清洗
+# ---------------------------------------------------------------- V1 cleaning the sample
 def test_prepare_sample_keeps_only_the_writers_own_sentences():
     from accuratejob.tailoring.voice import prepare_sample
     r = prepare_sample(SAMPLE)
     t = r["text"]
     for gone in ["Sam Example", "URB101", "April 2, 2026", "Question 1:", "Works Cited", "Example Press",
-                 "living room for every neighbourhood", "public space is never neutral",      # 别人的原话
-                 "(City Report, 12)", "(14)", "(Lee, 40)"]:                                     # 引文页码
+                 "living room for every neighbourhood", "public space is never neutral",      # someone else's words
+                 "(City Report, 12)", "(14)", "(Lee, 40)"]:                                     # citation page numbers
         assert gone not in t, gone
     assert "Therefore, in this case, it's about access rather than architecture." in t
     assert "Even so, the report remains useful because it records where each library branch was built." in t
@@ -60,18 +60,18 @@ def test_prepare_sample_keeps_only_the_writers_own_sentences():
     assert r["removed"]["references"] is True and r["removed"]["header"] >= 4
 
 
-# ---------------------------------------------------------------- V2 学习习惯
+# ---------------------------------------------------------------- V2 learning habits
 def test_learn_habits_separates_style_from_topic():
     from accuratejob.tailoring.voice import learn_habits, prepare_sample
     h = learn_habits(prepare_sample(SAMPLE)["text"])
     assert {"however", "therefore", "at the same time", "even so"} <= set(h["markers"])
-    assert h["rhythm"]["short_share"] > 0.1                        # 有不少 ≤8 词的短判断句
-    assert h["contractions"]["count"] == 5                         # it's ×3、doesn't、won't；city's / people's 是所有格
+    assert h["rhythm"]["short_share"] > 0.1                        # quite a few short statements of ≤8 words
+    assert h["contractions"]["count"] == 5                         # it's ×3, doesn't, won't; city's / people's are possessives
     assert {"library", "libraries"} & set(h["topic_terms"])
     assert "however" not in h["topic_terms"] and "the" not in h["topic_terms"]
     topic = set(h["topic_terms"])
-    assert all(not topic & set(p.split()) for p in h["signature_phrases"])   # 签名短语里没有话题词
-    assert "first_person" in h["cannot_learn"]                     # 这篇没有 I，学不到怎么写自己
+    assert all(not topic & set(p.split()) for p in h["signature_phrases"])   # no topic words among the signature phrases
+    assert "first_person" in h["cannot_learn"]                     # no "I" in this sample, so self-reference can't be learned
 
 
 def test_contraction_rate_ignores_possessives():
@@ -85,13 +85,13 @@ def test_habit_card_and_exemplars_carry_habits_not_content():
     h = learn_habits(clean)
     card = habit_card(h)
     assert "However" in card and "Therefore" in card
-    assert "library" in card.lower()                               # 出现在“不要照搬的话题词”里
+    assert "library" in card.lower()                               # appears under "topic words not to copy"
     assert "living room" not in card
     ex = select_exemplars(clean, k=2)
     assert len(ex) == 2 and all(p in clean for p in ex)
 
 
-# ---------------------------------------------------------------- V3 核验：像不像本人、有没有串题
+# ---------------------------------------------------------------- V3 check: does it sound like the writer, any topic leaks
 def test_voice_score_prefers_the_writers_habits():
     from accuratejob.tailoring.voice import prepare_sample, voice_distance
     samples = [prepare_sample(SAMPLE)["text"]]
@@ -108,7 +108,7 @@ def test_topic_leaks_flag_sample_words_not_in_posting():
     assert topic_leaks(text, h, allowed="library branch access") == []
 
 
-# ---------------------------------------------------------------- V4 按习惯扩写
+# ---------------------------------------------------------------- V4 expanding by habit
 DRAFT = "I like data work because the numbers have to match what people see. At Northwind I wrote SQL for weekly KPI reports."
 REWRITES_DRAFT = ("I enjoy data work because numbers must match what people see. At Northwind I wrote SQL for weekly KPI "
                   "reports. However, trust matters.")
@@ -136,13 +136,13 @@ def test_expand_keeps_every_original_sentence_and_drops_inventions():
     out = expand_text(DRAFT, facts=BULLETS, llm=llm, habits=habits(),
                       exemplars=select_exemplars(prepare_sample(SAMPLE)["text"], k=2), target=(40, 120), n=2)
     assert llm.complete.call_count == 2
-    assert out.text.startswith(DRAFT)                              # 原句一字不改、顺序不变
+    assert out.text.startswith(DRAFT)                              # original sentences unchanged and in order
     assert "I presented churn findings to the product team." in out.text
     assert "forecasting model in R" not in out.text
-    assert any("已删除无出处的句子" in p and "forecasting model in R" in p for p in out.check.problems)
+    assert any("Removed an unsourced sentence" in p and "forecasting model in R" in p for p in out.check.problems)
     assert out.model == "fake" and out.needs_review is True and "voice_score" in out.check.metrics
     system = llm.complete.call_args.args[1]
-    assert "However" in system and "living room" not in system   # 带了习惯卡，没带别人的原话
+    assert "However" in system and "living room" not in system   # carries the habits card, not other people's words
 
 
 def test_expand_falls_back_to_draft_when_every_candidate_rewrites_it():
@@ -150,10 +150,10 @@ def test_expand_falls_back_to_draft_when_every_candidate_rewrites_it():
     out = expand_text(DRAFT, facts=BULLETS, llm=llm_returning(REWRITES_DRAFT, REWRITES_DRAFT), habits=habits(),
                       target=(40, 120), n=2)
     assert out.text == DRAFT and out.model == "none"
-    assert any("改动了你的原句" in p for p in out.check.problems)
+    assert any("changed your sentences" in p for p in out.check.problems)
 
 
-# ---------------------------------------------------------------- V5 接入：风格档案、求职信
+# ---------------------------------------------------------------- V5 integration: style profile, cover letters
 def test_style_profile_records_habits_from_pdf_like_sample(tmp_path):
     from accuratejob.tailoring.style import build_style_profile
     (tmp_path / "data" / "writing_samples").mkdir(parents=True)
@@ -164,7 +164,7 @@ def test_style_profile_records_habits_from_pdf_like_sample(tmp_path):
     prof = build_style_profile(s, PersonalData(), llm)
     assert "however" in prof["habits"]["markers"]
     assert not {"library", "libraries"} & {w for p in prof["signature_phrases"] for w in p.split()}
-    assert prof["stats"]["contraction_rate"] == round(100 * 5 / 183, 2)  # 5 个缩写，正文 183 词
+    assert prof["stats"]["contraction_rate"] == round(100 * 5 / 183, 2)  # 5 contractions, 183 words in the body
 
 
 def test_writing_sample_upload_accepts_pdf_text_and_reports_cleaning(tmp_path, monkeypatch):
@@ -204,14 +204,14 @@ def test_facts_letter_uses_habits_and_users_own_opening(tmp_path):
               "You will build weekly KPI reports with SQL and present findings to product teams.")
     s = Settings({"paths": {"output_dir": str(tmp_path)}}, root=tmp_path)
     letter = cover_letter_from_facts(job, s, pd, llm, bank, highlights=["Data Analyst Intern at Northwind"], hook="weekly KPI reports")
-    assert opening in letter.text                                  # 本人写的开头原样放进去
-    assert not any(opening in p for p in letter.check.problems if "已删除" in p)
-    assert "However" in llm.complete.call_args.args[1]   # 提示词里带习惯卡
+    assert opening in letter.text                                  # your own opening goes in unchanged
+    assert not any(opening in p for p in letter.check.problems if "Removed" in p)
+    assert "However" in llm.complete.call_args.args[1]   # the prompt carries the habits card
     assert "voice_score" in letter.check.metrics
 
 
-# ---------------------------------------------------------------- 实测后补充：习惯不能用成公式
-# 实测：给了习惯卡，模型每段都写 “This means… This shows… However… Therefore…”，连接词密度是本人的 1.5–2 倍
+# ---------------------------------------------------------------- added after testing: habits must not turn into a formula
+# In testing, with the habits card the model wrote "This means... This shows... However... Therefore..." in every paragraph, 1.5–2 times the writer's connective density
 FORMULAIC = ("The report says delivery times went down. This means the team improved. This shows the process works. "
              "However, some sites were slow. Therefore, the process matters. This means effort pays off. "
              "This shows planning helps. However, data was late. Therefore, checks matter.")
@@ -224,8 +224,8 @@ def test_overused_habits_are_penalized_and_reported():
     assert formula["feature_gap"]["marker_rate"] > near["feature_gap"]["marker_rate"]
     assert formula["score"] < near["score"]
     problems = style_problems(FORMULAIC, habits())
-    assert any("句首重复" in p and "This means" in p for p in problems)
-    assert any("连接词" in p for p in problems)
+    assert any("Repeated opener" in p and "This means" in p for p in problems)
+    assert any("onnectives" in p for p in problems)
     assert not style_problems(SIMILAR, habits())
 
 
@@ -273,8 +273,8 @@ def test_expansion_removes_topic_and_unsupported_outcome():
     text = DRAFT + " The libraries are open. This reduced operating costs by 35%. Quality matters."
     out = expand_text(DRAFT, facts=BULLETS, llm=llm_returning(text), habits=habits(), n=1)
     assert out.text == DRAFT + " Quality matters."
-    assert any("混入" in p for p in out.check.problems)
-    assert any("空泛句" in p for p in out.check.problems)
+    assert any("leaked in" in p for p in out.check.problems)
+    assert any("Vague sentence" in p for p in out.check.problems)
     assert any("35%" in p for p in out.check.problems)
 
 
@@ -382,13 +382,13 @@ def test_structured_letter_anchors_and_approved_opening(tmp_path):
     assert result.text.index("applying") < result.text.index(opening["answer"]) < result.text.index("I wrote")
     assert "I presented" in result.text and "I led" not in result.text
     assert result.text.endswith("Best regards,\nSam Example")
-    assert "贴近你的写法" in _check_line(result)
+    assert "Close to your writing" in _check_line(result)
     assert all(call.args[0] == "voice_letter" for call in llm.complete.call_args_list)
 
 
-# ---------------------------------------------------------------- 第二轮验收（2026-12-17，真实样本实测后）
-# 实测：真实论文的话题词里混进了 they / she / themselves / itself 和 role。
-# role 几乎每封信都要用（I’m applying for the … role），被当成“样本话题词”报泄漏。
+# ---------------------------------------------------------------- round 2 (2026-12-17, after testing with a real sample)
+# In testing, topic words of a real paper included they / she / themselves / itself and role.
+# Almost every letter needs role (I’m applying for the … role), yet it was reported as a leaked sample topic word.
 PRONOUN_HEAVY = (SAMPLE + "\nThey said the role of the library changed. She argued they saw it themselves. "
                  "They knew the role itself was public. She wrote that they trusted the role.\n")
 POSTINGS = ["We are hiring a Data Analyst. In this role you will build dashboards and work with stakeholders.",
@@ -401,17 +401,17 @@ def test_topic_terms_exclude_pronouns_and_job_posting_words():
     h = learn_habits(prepare_sample(PRONOUN_HEAVY)["text"], background=POSTINGS)
     topics = set(h["topic_terms"])
     assert not topics & {"they", "she", "themselves", "itself", "it", "he", "them", "her", "his", "their"}
-    assert "role" not in topics                                  # 招聘文本里常见，不是样本独有话题
-    assert {"library", "libraries"} & topics                     # 真正的话题仍然在
+    assert "role" not in topics                                  # common in postings, not a topic unique to the sample
+    assert {"library", "libraries"} & topics                     # real topics are still there
     assert topic_leaks("I’m applying for the Data Analyst role at Acme.", h, allowed="") == []
 
 
-# ---------------------------------------------------------------- 第三轮验收（2026-12-17，4 个真实职位读信后）
-# 实测三封信 100% 有出处、151–183 词，但读起来是机器拼的：
-# 1) 代码插入的第一人称 bullet 后，模型又用无主语碎片复述一遍（“I wrote … Wrote …”）；
-# 2) 解释句变成对招聘方下指令（“Review the data sources… Check that…”）；
-# 3) 被动句 / 名词主语编出成果（“… was reduced through automation”），没有 I，溯源没当成陈述；
-# 4) 代码插入的资料原句仍被模型核查报“无依据”；5) “Acme Inc..” 双句点。
+# ---------------------------------------------------------------- round 3 (2026-12-17, after reading letters for 4 real jobs)
+# Three tested letters were 100% sourced and 151–183 words, but read as machine-assembled:
+# 1) after an inserted first-person bullet the model repeated it as a fragment without a subject ("I wrote … Wrote …");
+# 2) comments became instructions to the employer ("Review the data sources… Check that…");
+# 3) passive sentences / noun subjects invented results ("… was reduced through automation"); without "I" they weren't treated as claims;
+# 4) source sentences inserted by code were still reported as unsupported by the model check; 5) the double period in "Acme Inc..".
 COMMENTARY = ("Wrote Snowflake SQL to join 800K+ sensor readings with weather tables. Review the data sources for "
               "consistency before analysis. Weekly report preparation was reduced through automation.\n\n"
               "Presented churn findings to the product team. Check that every chart uses the same definitions. "
@@ -436,14 +436,14 @@ def test_assembled_letter_reads_like_a_letter(tmp_path):
     anchor = "I wrote Snowflake SQL to join 800K+ sensor readings with weather tables for weekly KPI reports."
     out = structured_letter(tmp_path, COMMENTARY, {"unsupported": [anchor]})
     t = out.text
-    assert t.count("Snowflake SQL") == 1 and t.count("hurn findings to the product team") == 1   # W2 不复述
-    assert "Review the data sources" not in t and "Check that every chart" not in t              # W3 不下指令
-    assert any("指令" in p and "Review the data sources" in p for p in out.check.problems)
-    assert "reduced through automation" not in t                                                 # W4 被动编造
-    assert any("已删除无出处的句子" in p and "reduced through automation" in p for p in out.check.problems)
-    assert "How does the team decide which churn signals to act on?" in t                        # 提问保留
-    assert "Acme Inc.." not in t and "at Acme Inc." in t                                          # W5 双句点
-    assert not any(("无依据" in p) and "Snowflake" in p for p in out.check.problems)              # 代码插入的原句不再交给模型核查
+    assert t.count("Snowflake SQL") == 1 and t.count("hurn findings to the product team") == 1   # W2 no restating
+    assert "Review the data sources" not in t and "Check that every chart" not in t              # W3 no instructions
+    assert any("nstruction" in p and "Review the data sources" in p for p in out.check.problems)
+    assert "reduced through automation" not in t                                                 # W4 passive inventions
+    assert any("Removed an unsourced sentence" in p and "reduced through automation" in p for p in out.check.problems)
+    assert "How does the team decide which churn signals to act on?" in t                        # questions are kept
+    assert "Acme Inc.." not in t and "at Acme Inc." in t                                          # W5 double period
+    assert not any(("unsupported" in p) and "Snowflake" in p for p in out.check.problems)              # sentences inserted by code no longer go to the model check
 
 
 def test_passive_or_noun_subject_outcomes_are_claims():
@@ -452,17 +452,17 @@ def test_passive_or_noun_subject_outcomes_are_claims():
                             "Dashboard updates improved stakeholder access to real-time insights. "
                             "Clean data reduces errors in weekly reports.", BULLETS)
     assert [r["kind"] for r in rows[:2]] == ["claim", "claim"] and not rows[0]["supported"] and not rows[1]["supported"]
-    assert rows[2]["kind"] != "claim"                     # 现在时的一般道理不是个人陈述
+    assert rows[2]["kind"] != "claim"                     # general present-tense truths aren't personal claims
 
 
 def test_plan_sentences_are_allowed_but_cannot_smuggle_experience():
-    """W3：“我会先看什么”是信里本人的声音；但不能带出资料里没有的工具、数字或过去经历。"""
+    """W3: "what I would look at first" is your own voice in the letter, but it must not bring in tools, numbers or past experience missing from the profile."""
     from accuratejob.checks.grounding import ground_sentences
     cases = {"I would first look at how the weekly KPI reports define an active user.": ("plan", True),
              "I’m curious how the team handles late data.": ("plan", True),
-             "I’d start with the weather tables in Tableau.": ("plan", False),       # 资料里没有 Tableau
-             "I would rebuild the 40 reports in a week.": ("plan", False),             # 资料里没有 40
-             "I would again lead the reporting work.": ("claim", False),               # again = 过去经历
+             "I’d start with the weather tables in Tableau.": ("plan", False),       # Tableau isn't in the profile
+             "I would rebuild the 40 reports in a week.": ("plan", False),             # 40 isn't in the profile
+             "I would again lead the reporting work.": ("claim", False),               # again = past experience
              "I would use my experience leading teams.": ("claim", False)}
     for sentence, (kind, ok) in cases.items():
         row, = ground_sentences(sentence, BULLETS)
@@ -476,12 +476,12 @@ def test_expand_drops_commands_and_restatements():
              "Churn findings are only useful when the team can act on them.")
     out = expand_text(draft, facts=BULLETS, llm=llm_returning(added), habits=habits(), target=(5, 60), n=1)
     assert out.text == draft + " Churn findings are only useful when the team can act on them."
-    assert any("指令" in p for p in out.check.problems) and any("复述" in p for p in out.check.problems)
+    assert any("nstruction" in p for p in out.check.problems) and any("repetition" in p for p in out.check.problems)
 
 
-# ---------------------------------------------------------------- 第四轮（2026-12-17，第三轮实测读信后）
-# 1) 没有 I 的句子把简历里的工具/领域说成岗位要求（JD 里没有）；2) 空话；3) AI 式 This 开头；
-# 4) 每段同一个模板开头（The task involves…）。
+# ---------------------------------------------------------------- round 4 (2026-12-17, after reading the round 3 letters)
+# 1) sentences without "I" turn resume tools / fields into job requirements (not in the JD); 2) filler; 3) AI-style "This" openings;
+# 4) the same template opening in each paragraph (The task involves…).
 COMMENTARY4 = ("I would first look at how weekly KPI reports are defined, because every later chart depends on it. "
                "The task requires joining sensor readings in Snowflake. "
                "Therefore, ensuring data quality is key to driving business strategy. "
@@ -498,24 +498,24 @@ def test_letter_keeps_job_talk_and_drops_projection_filler_and_this_openers(tmp_
     for kept in ("I would first look at how weekly KPI reports are defined",
                  "I’m curious how the product team uses churn findings today.",
                  "Acme reviews KPI reports with product teams every week.",
-                 "This means each review starts from the same definitions.",        # 本人也偶尔用，留一句
+                 "This means each review starts from the same definitions.",        # people use it now and then too; keep one
                  "How does the team decide which churn signals to act on?"):
         assert kept in t, kept
-    assert "Snowflake" not in t.split("\n\n", 2)[2].split(".", 1)[1]                 # 锚句之外不再出现
-    assert any("岗位要求" in p and "joining sensor readings in Snowflake" in p for p in problems)
-    assert "key to driving business strategy" not in t and any("空话" in p for p in problems)
+    assert "Snowflake" not in t.split("\n\n", 2)[2].split(".", 1)[1]                 # doesn't appear outside the anchor sentence
+    assert any("job requirement" in p and "joining sensor readings in Snowflake" in p for p in problems)
+    assert "key to driving business strategy" not in t and any("filler" in p for p in problems)
     assert "This ensures" not in t and "This implies" not in t
-    assert any("This 开头" in p for p in problems)
+    assert any("“This…” explanation" in p for p in problems)
 
 
 def test_projection_rule_ignores_terms_the_job_itself_uses():
     from accuratejob.tailoring.letters import projects
     job = "Analyst at Acme. Weekly KPI reports in Snowflake and churn findings for product teams."
     assert projects("The work depends on clean Snowflake tables for weekly KPI reports.", BULLETS, job, ["snowflake"]) == ""
-    assert "岗位要求" in projects("The task requires joining sensor readings in weather tables.", BULLETS, job, [])
+    assert "job requirement" in projects("The task requires joining sensor readings in weather tables.", BULLETS, job, [])
 
 
-# 第四轮实测补充：提示词标签泄漏、把 JD 念回给招聘方、问团队“你自己做过的事”。
+# Added after round 4 testing: leaked prompt labels, reading the JD back to the employer, asking the team about your own past work.
 COMMENTARY4B = ("I would first look at how weekly KPI reports are defined. The job line asks for weekly KPI reports. "
                 "The role requires someone who can support product teams.\n\n"
                 "I’m curious how the churn findings helped the product team. "
@@ -526,10 +526,10 @@ COMMENTARY4B = ("I would first look at how weekly KPI reports are defined. The j
 def test_letter_drops_prompt_labels_posting_echo_and_questions_about_own_past(tmp_path):
     out = structured_letter(tmp_path, COMMENTARY4B, {"unsupported": []})
     t, problems = out.text, out.check.problems
-    assert "job line" not in t.lower() and any("标签" in p for p in problems)
-    assert "The role requires" not in t and any("招聘启事" in p for p in problems)
-    assert "helped the product team" not in t                     # 打算句里讲过去 = 经历陈述，要溯源
-    assert "How did the churn findings" not in t and any("你自己的经历" in p for p in problems)
+    assert "job line" not in t.lower() and any("prompt labels" in p for p in problems)
+    assert "The role requires" not in t and any("restating the posting" in p for p in problems)
+    assert "helped the product team" not in t                     # past tense inside a plan sentence = a claim about experience, needs a source
+    assert "How did the churn findings" not in t and any("your own past" in p for p in problems)
     assert "Acme shares churn findings with product teams every week." in t
     assert "I would first look at how weekly KPI reports are defined." in t
 
@@ -573,7 +573,7 @@ def test_posting_guesses_are_caught_behind_a_transition():
 
 
 def test_short_letter_is_not_expanded(tmp_path):
-    """本人要求：求职信 110–130 词，太短也不为凑字数扩写，只在报告里提示。"""
+    """Requirement: letters are 110–130 words; a short one isn't padded, only noted in the report."""
     from accuratejob.tailoring import AnswerBank, cover_letter_from_facts
     profile = {"basics": {"first_name": "Sam", "last_name": "Example"}, "experience": [
         {"title": "Analyst", "company": "Northwind", "bullets": BULLETS}]}
@@ -600,7 +600,7 @@ LONG = ("I would start with how weekly KPI reports are defined, because every la
 
 
 def test_long_letter_is_trimmed_by_code_with_one_question(tmp_path):
-    """改短：超长时由代码删模型写的句子（从后往前），资料原句不删；只留最后一个提问；猜测启事的句子删除。"""
+    """Shortening: when too long, code deletes model sentences from the end and never source sentences; only the last question stays; guesses about the posting are deleted."""
     from accuratejob.tailoring import AnswerBank, cover_letter_from_facts
     from accuratejob.checks.style_metrics import words
     profile = {"basics": {"first_name": "Sam", "last_name": "Example"}, "experience": [
@@ -617,12 +617,12 @@ def test_long_letter_is_trimmed_by_code_with_one_question(tmp_path):
     assert "I wrote Snowflake SQL" in t and "I presented churn findings" in t
     assert "suggests" not in t
     assert "I would start with how weekly KPI reports are defined" in t
-    assert any("字数" in p for p in out.check.problems)
+    assert any("for length" in p for p in out.check.problems)
 
 
 def test_third_person_narration_and_abstract_evaluations_are_dropped():
-    """模型当旁白（The candidate's experience…）或空评价（The use of X highlights the need for Y）都删掉；
-    你自己的第一人称句和打算句不受影响。"""
+    """The model narrating (The candidate's experience…) or judging emptily (The use of X highlights the need for Y) is deleted;
+    your own first-person and plan sentences aren't affected."""
     from accuratejob.tailoring.voice import tone_problem
     bad = ["The candidate’s experience with Excel and SQL shows a strong foundation in data handling.",
            "The applicant brings hands-on SQL work.",
@@ -631,7 +631,7 @@ def test_third_person_narration_and_abstract_evaluations_are_dropped():
            "Reconciliation work underscores the importance of clean data."]
     for s in bad:
         assert tone_problem(s, False), s
-    assert "第三人称" in tone_problem(bad[0], False)
+    assert "third person" in tone_problem(bad[0], False)
     good = ["I used SQL to reconcile study data before each review.",
             "I would start by learning how the team tracks purchase orders today.",
             "How does the team handle reconciliation at month end?"]

@@ -1,4 +1,4 @@
-"""KNN 检索：从预回答库里找和新问题最相近的你的原话，从故事库里找相关故事。"""
+"""KNN retrieval: find your own text closest to a new question in the answer bank, and related stories in the story bank."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ class Retrieved:
 
 
 def is_placeholder(text: str | None) -> bool:
-    """example 文件里的 "(用你自己的话写…)" / "..." 占位符不算有效回答。"""
+    """Placeholders from the example files ("(write it in your own words...)" / "...") don't count as answers."""
     t = (text or "").strip()
     return not t or t.startswith(("(", "...", "（"))
 
@@ -51,7 +51,7 @@ class AnswerBank:
         return [a for a in self.answers if a.get("question_type") == question_type]
 
     def stories_for(self, answer: dict[str, Any] | None, job_text: str, k: int = 2) -> list[dict[str, Any]]:
-        """基础回答绑定的故事 + 与 JD 最相关的故事。"""
+        """Stories linked to the base answer + the stories most relevant to the JD."""
         chosen: list[dict[str, Any]] = []
         ids = set((answer or {}).get("story_ids", []) or [])
         chosen += [s for s in self.stories if s.get("id") in ids]

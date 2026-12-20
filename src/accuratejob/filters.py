@@ -1,4 +1,4 @@
-"""② 硬条件过滤：纯规则，零成本，先砍掉明显不合适的职位。"""
+"""2. Hard filters: rules only, no cost; removes clearly unsuitable jobs first."""
 
 from __future__ import annotations
 
@@ -23,14 +23,14 @@ US_ONLY = re.compile(
     rf"\b(?:must be|only) (?:legally )?authorized to work in (?:the )?{US}|"
     rf"\b(?:remote|residents?|candidates?) (?:in|within) (?:the )?{US}\s+only", re.I)
 BLOCKERS = [
-    (re.compile(r"security clearance|secret clearance|top secret", re.I), "需要安全许可（security clearance）"),
-    (re.compile(r"must be a (?:u\.?s\.?|us) citizen", re.I), "要求美国公民"),
-    (re.compile(r"(?:phd|ph\.d\.?)\s+(?:is\s+)?required", re.I), "要求博士学位"),
+    (re.compile(r"security clearance|secret clearance|top secret", re.I), "Needs security clearance"),
+    (re.compile(r"must be a (?:u\.?s\.?|us) citizen", re.I), "Requires US citizenship"),
+    (re.compile(r"(?:phd|ph\.d\.?)\s+(?:is\s+)?required", re.I), "Requires a PhD"),
 ]
 
 
 def required_years(text: str) -> int | None:
-    """取明确年限要求的最大下限；忽略明确标为偏好的条件。"""
+    """The largest minimum among explicit year requirements; conditions marked as preferred are ignored."""
     vals = []
     from .matching import COMMON_SKILLS, _mentions
     preferred = False
@@ -59,8 +59,8 @@ def required_years(text: str) -> int | None:
     return max(vals) if vals else None
 
 
-# 仅限在读学生的职位（co-op / 实习 / 夏季学生岗）。只认明确的在读要求；
-# 同一句里如果也接受已毕业（completed、recent graduate、or equivalent…），就不算。
+# Jobs only for current students (co-op / internship / summer student). Only explicit enrolment requirements count;
+# a sentence that also accepts graduates (completed, recent graduate, or equivalent...) does not.
 STUDENT_ONLY = re.compile(
     r"currently (?:enrolled|registered|attending|studying|pursuing)\b|"
     r"\b(?:must|need to|required to|should) be (?:a |an )?(?:current(?:ly)?|full[- ]time|part[- ]time|registered|enrolled)\b"
@@ -76,14 +76,14 @@ GRADS_OK = re.compile(r"\b(?:completed|recent(?:ly)? graduat|new grad|graduated|
                       r"have (?:a|an) (?:bachelor|degree))", re.I)
 
 
-# Internship / Co-op 岗位：标题里写明，或 JD 写明只招学生（Student/Coop、在读要求）。
+# Internship / co-op jobs: stated in the title, or the JD only takes students (Student/Coop, enrolment required).
 INTERN_TITLE = re.compile(r"\b(?:intern|interns|internship|co-?op|coop|summer students?|student|work term|placement)\b", re.I)
 
 
 def internship(job: Job) -> str:
-    """是 Internship / Co-op 岗位就返回依据，否则返回空串。"""
+    """Returns the evidence if it is an internship / co-op job, otherwise an empty string."""
     if m := INTERN_TITLE.search(job.title or ""):
-        return f"标题含 {m.group(0)}"
+        return f"title contains {m.group(0)}"
     if only := student_only(job.description):
         return only
     return ""
@@ -95,8 +95,8 @@ def _yyyymm(value: Any) -> str | None:
 
 
 def enrolled(profile: dict[str, Any], today: date | None = None) -> tuple[bool | None, str]:
-    """你现在是否在读。target.currently_student 明确写了就用它；否则看教育经历的毕业 / 预计毕业时间。
-    返回 (True / False / None, 依据)；None = 资料里没有日期，判断不了。"""
+    """Whether you are currently a student. Uses target.currently_student if set, otherwise the (expected) graduation date under education.
+    Returns (True / False / None, evidence); None = no date in the profile, can't tell."""
     explicit = (profile.get("target") or {}).get("currently_student")
     if isinstance(explicit, bool):
         return explicit, "target.currently_student"
@@ -110,7 +110,7 @@ def enrolled(profile: dict[str, Any], today: date | None = None) -> tuple[bool |
 
 
 def student_only(description: str) -> str:
-    """JD 里明确只招在读学生时，返回那句原文；否则返回空串。"""
+    """Returns the sentence if the JD explicitly takes only current students, otherwise an empty string."""
     for sentence in re.split(r"(?<=[.!?])\s+|\n+", description or ""):
         if STUDENT_ONLY.search(sentence) and not GRADS_OK.search(sentence):
             return sentence.strip(" *-•\t")[:160]
@@ -118,7 +118,7 @@ def student_only(description: str) -> str:
 
 
 def title_has(title: str, word: str) -> bool:
-    """整词匹配；末尾的点可省略（"sr." 也拦 "Sr Analyst"、"Sr. Analyst"）。"""
+    """Whole-word match; a trailing dot is optional ("sr." also catches "Sr Analyst" and "Sr. Analyst")."""
     w = word.lower().strip()
     core = re.escape(w.rstrip(".")) + (r"\.?" if w.endswith(".") else "")
     return re.search(rf"(?<!\w){core}(?!\w)", title.lower()) is not None
@@ -131,13 +131,13 @@ def apply_filters(job: Job, settings: Settings, profile: dict[str, Any]) -> Filt
 
     for bad in cfg.get("title_exclude", []):
         if title_has(title, bad):
-            reasons.append(f"标题含排除词：{bad}")
+            reasons.append(f"Title has an excluded word: {bad}")
             break
     inc = cfg.get("title_include_any") or []
     if inc and not any(w.lower() in title for w in inc):
-        reasons.append("标题不含任何目标关键词")
+        reasons.append("Title has none of the target keywords")
     if job.company.lower() in {c.lower() for c in cfg.get("company_blocklist", [])}:
-        reasons.append("公司在黑名单")
+        reasons.append("Company is blocklisted")
 
     stale_days = settings.get("filters.stale_posting_days", 45)
     try:
@@ -145,13 +145,13 @@ def apply_filters(job: Job, settings: Settings, profile: dict[str, Any]) -> Filt
     except ValueError:
         posted = None
     if posted and (date.today() - posted).days > stale_days:
-        notes.append(f"发布已超过 {stale_days} 天，可能已招满")
+        notes.append(f"Posted over {stale_days} days ago; may be filled")
     yrs = required_years(job.description)
     max_yrs = cfg.get("max_years_required", 3)
     if yrs is not None and yrs > max_yrs:
-        reasons.append(f"要求 {yrs}+ 年经验（上限 {max_yrs}）")
-    elif yrs is not None:
-        notes.append(f"JD 要求约 {yrs} 年经验")
+        reasons.append(f"Requires {yrs}+ years (limit {max_yrs})")
+    elif yrs:
+        notes.append(f"JD asks for about {yrs} years")
 
     requirements = re.sub(
         r"\b(?:no (?:active )?(?:security clearance|secret clearance|top secret clearance) (?:is )?(?:required|needed)|"
@@ -169,27 +169,27 @@ def apply_filters(job: Job, settings: Settings, profile: dict[str, Any]) -> Filt
         from .profile_rules import detect_province
         us_location = re.search(rf"\b{US}|,\s*(?:WA|CA|TX|NY|FL|MA|IL|NJ|PA)\b",job.location,re.I)
         if remote and (profile.get("relocation") or {}).get("remote_ok") is False:
-            reasons.append("个人设置不接受远程职位")
+            reasons.append("Your settings don't accept remote jobs")
         elif country in {"canada","ca"} and (restricted or (us_location and not is_canada(job.location))):
-            reasons.append("远程职位限制在美国境内")
+            reasons.append("Remote role limited to the US")
         rule = profile.get("relocation") or {}
         province = detect_province(job.location)
         if remote and rule.get("rule") == "provinces" and province and province not in rule.get("provinces", []):
-            reasons.append("远程职位超出指定省份")
+            reasons.append("Remote role outside your chosen provinces")
     intern = "" if cfg.get("include_internships", False) else internship(job)
     if intern:
-        reasons.append(f"未开启 Internship / Co-op 岗位：{intern}")
+        reasons.append(f"Internship / co-op jobs are off: {intern}")
     only = "" if intern else student_only(job.description)
     if only:
         is_student, when = enrolled(profile)
         if is_student is False:
-            reasons.append(f"仅限在读学生，你已于 {when} 毕业：{only}")
+            reasons.append(f"Students only; you graduated in {when}: {only}")
         elif is_student is None:
-            notes.append(f"仅限在读学生，资料里没有毕业时间，需确认：{only}")
+            notes.append(f"Students only; no graduation date in your profile, please confirm: {only}")
     reloc = can_relocate_to(profile, job.location, remote)
     if reloc is False:
-        reasons.append(f"地点不在可搬迁范围：{job.location}")
+        reasons.append(f"Location outside your relocation range: {job.location}")
     elif reloc is None:
-        notes.append(f"地点 {job.location!r} 规则无法判断，需人工确认")
+        notes.append(f"Rules can't judge location {job.location!r}; please confirm")
 
     return FilterResult(passed=not reasons, reasons=reasons, notes=notes)

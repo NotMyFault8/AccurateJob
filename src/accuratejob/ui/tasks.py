@@ -1,8 +1,8 @@
-"""后台任务：流水线、抓取、实验、简历解析等耗时操作在线程里跑，界面轮询进度和日志。
+"""Background tasks: slow work such as the pipeline, fetches, experiments and resume parsing runs in threads; the interface polls progress and logs.
 
-- 每个任务有自己的日志缓冲（只收本线程产生的 logging 记录），界面按偏移量增量读取
-- 写数据库 / 抓取类任务互斥（kind 属于 EXCLUSIVE 时同一时间只允许一个），避免两个流水线同时写 SQLite
-- 任务结果保存在内存里；重启服务后只保留在 output/ui_tasks.jsonl 的摘要
+- Each task has its own log buffer (only logging records from its own thread), read in steps by offset
+- Tasks that write the database / fetch are mutually exclusive (one at a time when kind is in EXCLUSIVE), so two pipelines never write SQLite together
+- Results are kept in memory; after a restart only the summaries in output/ui_tasks.jsonl remain
 """
 
 from __future__ import annotations
@@ -82,7 +82,7 @@ class TaskManager:
     def submit(self, kind: str, title: str, fn: Callable[[Task], Any], params: dict | None = None) -> Task:
         with self.lock:
             if kind in EXCLUSIVE and (b := self.busy()):
-                raise RuntimeError(f"已有任务在运行：{b.title}（{b.id}）。等它结束再启动。")
+                raise RuntimeError(f"A task is already running: {b.title} ({b.id}). Start this after it finishes.")
             t = Task(id=uuid.uuid4().hex[:10], kind=kind, title=title, params=params or {})
             self.tasks[t.id] = t
         th = threading.Thread(target=self._run, args=(t, fn), daemon=True, name=f"task-{t.id}")
@@ -99,9 +99,9 @@ class TaskManager:
             t.status = "done"
         except cancel.Cancelled:
             t.status = "cancelled"
-            t.error = "已按要求停止：已写入的结果保留，正在进行的那一步没有完成"
+            t.error = "Stopped on request: results already written are kept; the step in progress did not finish"
             t.logs.append(t.error)
-        except BaseException as exc:          # SystemExit 也要显示给界面
+        except BaseException as exc:          # show SystemExit in the interface too
             t.status = "failed"
             t.error = f"{type(exc).__name__}: {exc}"
             t.logs.append(traceback.format_exc(limit=6))
@@ -123,12 +123,12 @@ class TaskManager:
             pass
 
     def cancel(self, task_id: str) -> Task | None:
-        """请求停止。任务在下一个检查点退出（每次搜索、每个职位、每次请求或节流等待）。"""
+        """Request a stop. The task exits at the next checkpoint (each search, job, request or throttle wait)."""
         t = self.tasks.get(task_id)
         if t is not None and t.status in ("queued", "running"):
             if not t.stop.is_set():
                 t.stop.set()
-                t.logs.append(time.strftime("%H:%M:%S") + " 收到停止请求：会在下一个检查点停下（当前这次请求或模型调用会先完成）")
+                t.logs.append(time.strftime("%H:%M:%S") + " Stop requested: will stop at the next checkpoint (the current request or model call finishes first)")
         return t
 
     def get(self, task_id: str) -> Task | None:

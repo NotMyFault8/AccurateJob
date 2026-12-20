@@ -1,14 +1,14 @@
-"""打分校准：用真实结果（interview / offer vs rejected）回看哪些分数段真正拿到面试。
+"""Score calibration: use real outcomes (interview / offer vs rejected) to see which scores actually led to interviews.
 
-数据：jobs 表里投递过的职位（applied / interview / offer / rejected）。
-  正例 = interview 或 offer；反例 = rejected；
-  applied 超过 ghost_days 天没有回音 → 视为反例（--ghost-days 0 表示不计入）。
+Data: jobs in the jobs table that were applied to (applied / interview / offer / rejected).
+  Positive = interview or offer; negative = rejected;
+  applied with no reply after ghost_days counts as negative (--ghost-days 0 leaves these out).
 
-输出 output/calibration/<日期>/
-  report.md         人看：分数段命中率（Wilson 95% 区间）、各组成分 AUC、建议
-  calibration.json  机器读：同样的数字 + 建议权重 / 阈值，Codex / Claude Code 可直接读取
+Output goes to output/calibration/<date>/
+  report.md         for people: hit rate by score (Wilson 95% interval), AUC per component, suggestions
+  calibration.json  for machines: the same numbers + suggested weights / cutoff, readable by Codex / Claude Code
 
-建议只写进报告，不会自动改 settings.yaml；样本太少时明确写"数据不足"，不给出权重建议。
+Suggestions only go into the report; settings.yaml is never changed. With too few samples it says so and suggests nothing.
 """
 
 from __future__ import annotations
@@ -61,7 +61,7 @@ def load_outcomes(db_path: Path, ghost_days: int = 30, today: datetime | None = 
         elif r["status"] in NEGATIVE:
             label, why = 0, "rejected"
         elif ghost_days > 0 and r["updated_at"] and datetime.fromisoformat(r["updated_at"]) < cutoff:
-            label, why = 0, f"applied >{ghost_days}d 无回音"
+            label, why = 0, f"applied >{ghost_days}d, no reply"
         else:
             continue
         comps = json.loads(r["components"]) if r["components"] else {}
@@ -91,7 +91,7 @@ def calibrate(outcomes: list[dict[str, Any]], current_weights: dict[str, float],
                                   "need": {k: max(0, v - got) for (k, v), got in
                                            zip(MIN_FOR_WEIGHTS.items(), (n, pos, n - pos))}}
     if enough:
-        # 每个组成分的区分度：AUC-0.5（低于 0.5 记 0）作为相对权重；与当前权重做 50/50 收缩，避免小样本过拟合
+        # Discrimination per component: AUC-0.5 (below 0.5 counts as 0) as a relative weight, shrunk 50/50 towards the current weights to avoid overfitting small samples
         usable = {c: max(0.0, (aucs[c] or 0.5) - 0.5) for c in COMPONENTS if c in current_weights}
         total = sum(usable.values())
         if total > 0:
@@ -99,7 +99,7 @@ def calibrate(outcomes: list[dict[str, Any]], current_weights: dict[str, float],
             cur_total = sum(current_weights.get(c, 0) for c in usable) or 1
             suggestion["weights"] = {c: round(0.5 * learned[c] + 0.5 * current_weights.get(c, 0) / cur_total, 2)
                                      for c in usable}
-        # 阈值：命中率区间下界 ≥ 整体命中率一半的最低分数段
+        # Cutoff: the lowest score whose interval lower bound is at least half the overall hit rate
         ok = [b["score"] for b in buckets if b["n"] >= 3 and b["ci95"][0] >= overall / 2]
         if ok:
             suggestion["min_score_to_tailor"] = min(ok)
@@ -113,25 +113,24 @@ def write_report(out_dir: Path, result: dict[str, Any], outcomes: list[dict[str,
     (out_dir / "calibration.json").write_text(json.dumps({**result, "outcomes": outcomes}, ensure_ascii=False, indent=2),
                                               encoding="utf-8")
     s = result["suggestion"]
-    L = [f"# 打分校准 · {out_dir.name}", "",
-         f"样本 {result['n']} 条：面试/offer {result['positives']}，拒绝/无回音 {result['negatives']}，整体面试率 "
-         f"{result['overall_rate']:.0%}", "",
-         "## 各分数段的面试率", "", "| 分数 | 投递 | 面试 | 面试率 | 95% 区间 |", "|---|---|---|---|---|"]
+    L = [f"# Score calibration · {out_dir.name}", "",
+         f"{result['n']} samples: interview/offer {result['positives']}, rejected/no reply {result['negatives']}, overall interview rate {result['overall_rate']:.0%}", "",
+         "## Interview rate by score", "", "| Score | Applied | Interview | Interview rate | 95% interval |", "|---|---|---|---|---|"]
     for b in result["buckets"]:
         rate = "—" if b["rate"] is None else f"{b['rate']:.0%}"
         L.append(f"| {b['score']} | {b['n']} | {b['interviews']} | {rate} | {b['ci95'][0]:.0%}–{b['ci95'][1]:.0%} |")
-    L += ["", "## 区分度（AUC：0.5 = 随机，1.0 = 完全分开）", "",
+    L += ["", "## Discrimination (AUC: 0.5 = random, 1.0 = perfect)", "",
           *[f"- {k}: {'—' if v is None else v}" for k, v in result["auc"].items()], "",
-          "## 建议", ""]
+          "## Suggestions", ""]
     if not s["enough_data"]:
-        need = ", ".join(f"{k} 还差 {v}" for k, v in s["need"].items() if v)
-        L.append(f"**数据不足，暂不建议调整权重**（{need}）。继续用 `accuratejob mark <id> interview|rejected` 记录结果。")
+        need = ", ".join(f"{k} needs {v} more" for k, v in s["need"].items() if v)
+        L.append(f"**Not enough data to suggest new weights** ({need}). Keep recording outcomes with `accuratejob mark <id> interview|rejected`.")
     else:
         if "weights" in s:
-            L.append(f"- 权重：当前 {result['current']['weights']} → 建议 {s['weights']}（已与当前权重 50/50 收缩）")
+            L.append(f"- Weights: current {result['current']['weights']} → suggested {s['weights']} (shrunk 50/50 towards the current weights)")
         if "min_score_to_tailor" in s:
-            L.append(f"- 阈值：当前 {result['current']['min_score_to_tailor']} → 建议 {s['min_score_to_tailor']}")
-        L.append("- 建议不会自动生效；确认后手动改 config/settings.yaml 的 matching 段。")
+            L.append(f"- Cutoff: current {result['current']['min_score_to_tailor']} → suggested {s['min_score_to_tailor']}")
+        L.append("- Suggestions are not applied automatically; once you agree, edit the matching section of config/settings.yaml.")
     (out_dir / "report.md").write_text("\n".join(L) + "\n", encoding="utf-8")
     return out_dir / "report.md"
 
@@ -145,7 +144,7 @@ def run_calibration(settings, ghost_days: int = 30) -> tuple[Path, dict[str, Any
 
 
 def calibrate_semantic(conn, output_dir: Path) -> None:
-    """每个职位只计一次，同一批打分结束后更新下一批使用的分位数。"""
+    """Count each job once; quantiles for the next batch are updated after this batch is scored."""
     from collections import defaultdict
     from tempfile import NamedTemporaryFile
     import numpy as np

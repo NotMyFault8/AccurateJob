@@ -1,12 +1,12 @@
-"""风格指标（纯 Python，无需模型）。
+"""Style metrics (pure Python, no model).
 
-用于三件事：
-1. 构建风格档案时统计你的写作习惯（句长、标点、功能词分布……）
-2. 自检：生成文本像不像你、保留了多少原句、有没有 AI 套话
-3. 评估：同一道题在不同公司的回答是否过于雷同
+Used for three things:
+1. measuring your writing habits when building the style profile (sentence length, punctuation, function words...)
+2. checks: does the text sound like you, how much of your wording is kept, any AI clichés
+3. evaluation: are answers to the same question too alike across companies
 
-功能词（the, of, and, I, but…）的使用频率是文体学里识别作者最稳定的特征之一：
-它们几乎不受话题影响，主要反映个人习惯。
+How often someone uses function words (the, of, and, I, but...) is one of the most stable authorship signals in stylometry:
+it hardly depends on the topic and mostly reflects personal habit.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ FUNCTION_WORDS = (
     "might must have has had do does did is was are were be been being am"
 ).split()
 
-# 常见 AI 腔 / 套话。构建风格档案时会与你自定义的列表合并。
+# Common AI phrases / clichés. Merged with your own list when the style profile is built.
 DEFAULT_BANNED = [
     "passionate about", "i am thrilled", "i'm thrilled", "excited to apply", "leverage", "leveraging",
     "delve", "fast-paced environment", "dynamic team", "synergy", "cutting-edge", "spearheaded",
@@ -87,7 +87,7 @@ def _cos(a: list[float], b: list[float]) -> float:
 
 
 def style_similarity(text: str, corpus: list[str]) -> float:
-    """0–1。功能词分布余弦（主）+ 句长 z 分数惩罚（辅）。"""
+    """0–1. Cosine of function word distributions (main) + sentence length z-score penalty (minor)."""
     if not corpus or not text.strip():
         return 0.0
     joined = "\n".join(corpus)
@@ -99,7 +99,7 @@ def style_similarity(text: str, corpus: list[str]) -> float:
 
 
 def retention(base: str, new: str) -> float:
-    """基础回答的词序列有多少比例原样出现在新文本里（最小改写的度量）。"""
+    """Share of the base answer's word sequence that appears unchanged in the new text (the measure of minimal editing)."""
     a, b = words(base), words(new)
     if not a:
         return 0.0
@@ -114,7 +114,7 @@ def banned_hits(text: str, banned: list[str]) -> list[str]:
 
 
 def homogeneity(texts: list[str]) -> float:
-    """多份回答之间最大的两两相似度。越高说明"定制"越少。"""
+    """Highest pairwise similarity among several answers. Higher means less tailoring."""
     if len(texts) < 2:
         return 0.0
     return round(max(SequenceMatcher(a=words(x), b=words(y), autojunk=False).ratio()
@@ -122,7 +122,7 @@ def homogeneity(texts: list[str]) -> float:
 
 
 def signature_ngrams(corpus: list[str], n_range=(2, 4), min_count=2, top=25) -> list[str]:
-    """你反复使用的短语（"签名短语"），帮助生成时保留口头习惯。"""
+    """Phrases you use again and again ("signature phrases"), to help keep your habits when generating."""
     stop = set(FUNCTION_WORDS)
     c: Counter[str] = Counter()
     for doc in corpus:

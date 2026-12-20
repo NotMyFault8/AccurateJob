@@ -1,4 +1,4 @@
-"""流水线里流转的数据结构。"""
+"""Data structures that flow through the pipeline."""
 
 from __future__ import annotations
 
@@ -32,19 +32,19 @@ class Job:
 @dataclass
 class FilterResult:
     passed: bool
-    reasons: list[str] = field(default_factory=list)   # 被过滤的原因
-    notes: list[str] = field(default_factory=list)     # 通过但需要注意的点
+    reasons: list[str] = field(default_factory=list)   # why it was filtered out
+    notes: list[str] = field(default_factory=list)     # passed, but worth noting
 
 
 @dataclass
 class MatchReport:
     score: int                                  # 1–5
-    raw: float                                  # 0–1 综合分
+    raw: float                                  # overall score 0–1
     components: dict[str, float]                # skills / semantic / llm
     matched_skills: list[str]
     missing_skills: list[str]
     rationale: str = ""
-    highlights: list[str] = field(default_factory=list)   # 建议突出的经历
+    highlights: list[str] = field(default_factory=list)   # experience suggested for emphasis
     requirements: list[dict[str, str]] = field(default_factory=list)
 
 
@@ -62,7 +62,7 @@ class TailoredAnswer:
     question_type: str
     text: str
     base_answer_id: str | None
-    hook: str = ""                              # 公司/职位相关的具体细节
+    hook: str = ""                              # specific detail about the company / job
     check: CheckResult | None = None
     attempts: int = 1
     model: str = ""
@@ -78,7 +78,7 @@ class ApplicationPackage:
     match: MatchReport
     answers: list[TailoredAnswer] = field(default_factory=list)
     cover_letter: TailoredAnswer | None = None
-    derived_fields: dict[str, Any] = field(default_factory=dict)   # 规则推导出的表单答案
-    resume: dict[str, Any] = field(default_factory=dict)           # 按职位排序的简历 bullet（resume.py）
+    derived_fields: dict[str, Any] = field(default_factory=dict)   # form answers derived by rules
+    resume: dict[str, Any] = field(default_factory=dict)           # resume bullets ordered for the job (resume.py)
     warnings: list[str] = field(default_factory=list)
     route: dict[str, Any] = field(default_factory=dict)

@@ -1,48 +1,24 @@
 built_on: '2026-12-19'
 corpus_docs: 6
-corpus_sha256: e6c82d2a38a9ae483d18745bec5129c3603591af0e8de8b672ab1bcb7c840807
-corpus_words: 802
-description: (无 LLM：未生成风格描述。连接 Ollama 后重新运行 `accuratejob style build`)
+corpus_sha256: 066cadb0619dd8fbb3fd9fc4bb84801189e201571ba2248f69eaca3438be5b0d
+corpus_words: 765
+description: '(No LLM: no style description generated. Start Ollama and run `accuratejob
+  style build` again)'
 description_model: none
 stats:
-  words: 802.0
-  sent_len_mean: 16.71
-  sent_len_std: 8.46
-  word_len_mean: 4.18
-  type_token_ratio: 0.406
-  first_person_rate: 5.99
-  contraction_rate: 3.62
-  comma_per100: 3.74
+  words: 765.0
+  sent_len_mean: 17.0
+  sent_len_std: 7.52
+  word_len_mean: 4.145
+  type_token_ratio: 0.408
+  first_person_rate: 6.14
+  contraction_rate: 3.4
+  comma_per100: 3.53
   dash_per100: 0.0
   semicolon_per100: 0.0
   paren_per100: 0.0
   question_per100: 0.0
-signature_phrases:
-- i want
-- the model
-- a model
-- want to
-- i want to
-- model i
-- bike rental
-- rental model
-- a time-ordered
-- time-ordered split
-- about 14.6
-- bike rental model
-- a time-ordered split
-- the problem
-- xgboost and
-- the score
-- the split
-- most useful
-- useful thing
-- this year
-- the boring
-- the data
-- the real
-- and i'd
-- thing i
+signature_phrases: []
 banned_phrases_custom: []
 banned_phrases:
 - a strong fit
@@ -73,5 +49,7 @@ banned_phrases:
 - synergy
 - tapestry
 - testament to
+- this aligns with
+- this mirrors
 - unwavering
-warning: 语料只有 802 词，建议 1500+ 词，风格统计会更稳定。
+warning: Only 765 words of samples; 1,500+ words give more stable style statistics.

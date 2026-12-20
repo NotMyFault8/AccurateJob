@@ -1,7 +1,7 @@
-"""预判表单里可能出现的开放题。
+"""Predict open questions that may appear on the form.
 
-先放几道几乎必问的，再让本地模型根据 JD 补充 1–2 道针对性问题，
-每道题归到一个 question_type，方便去预回答库里检索同类原话。
+Start with a few that are almost always asked, then let the local model add 1–2 based on the JD.
+Each question gets a question_type, so similar answers of yours can be found in the answer bank.
 """
 
 from __future__ import annotations

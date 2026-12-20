@@ -1,4 +1,4 @@
-"""只归档数据库已有更新版本、并且文件哈希完全一致的旧稿。"""
+"""Archive only old drafts whose job has a newer version in the database and whose file hashes match exactly."""
 from contextlib import closing
 from datetime import datetime
 import json
@@ -14,7 +14,7 @@ def prune(settings, *, apply=False):
         return
     archive = settings.output_dir / ".backups" / "queue" / datetime.now().strftime("%Y%m%dT%H%M%S%f")
     if not archive.resolve().is_relative_to(settings.output_dir.resolve()):
-        raise ValueError("备份路径越界")
+        raise ValueError("Backup path is outside the allowed folder")
     uri = settings.db_path.resolve().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as db:
         for meta in sorted(root.glob("*/*/package.json")):
@@ -37,15 +37,15 @@ def prune(settings, *, apply=False):
                     continue
                 state = _version_state(d, old)
                 if state == "legacy":
-                    yield "保留（旧版无校验记录）", d
+                    yield "kept (old version without checksums)", d
                 elif state == "edited" or any(p.name not in MATERIALS | {"package.json"} for p in d.iterdir()):
-                    yield "保留（有手改或额外文件）", d
+                    yield "kept (edited by hand or has extra files)", d
                 elif not apply:
-                    yield "可归档", d
+                    yield "can be archived", d
                 else:
                     dest = archive / d.relative_to(root)
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     d.rename(dest)
-                    yield "已归档", dest
+                    yield "archived", dest
             except (OSError, ValueError, KeyError, TypeError) as exc:
-                yield f"跳过（{exc}）", d
+                yield f"skipped ({exc})", d

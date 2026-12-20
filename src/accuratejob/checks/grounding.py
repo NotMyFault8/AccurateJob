@@ -1,4 +1,4 @@
-"""核对求职信里的个人陈述。每条陈述必须由同一条资料原文支撑。"""
+"""Check personal statements in a cover letter. Each one must be backed by a single source text."""
 from __future__ import annotations
 
 import re
@@ -9,11 +9,11 @@ from .facts import NUM_RE, STOP, _norm_num, _stem, tokens
 _BOUNDARY = re.compile(r"\n+|(?<=[.!?])\s+(?=\S)")
 _FIRST = re.compile(r"\b(?:i|my|me|we|our|mine)\b", re.I)
 _CLOSING = re.compile(r"^(?:best(?: regards)?|sincerely|kind regards|regards|thanks|thank you)[,.! ]*$", re.I)
-# W4：没有 I 的过去成果句（主动或被动）也是在讲经历。现在时的一般道理不算。
+# W4: sentences about past results without "I" (active or passive) also describe experience. General present-tense truths don't.
 _OUTCOME = re.compile(r"\b(?:reduced|improved|increased|helped|enabled|saved|drove|delivered|resulted in|led to|"
                       r"boosted|lowered|decreased|doubled|halved|accelerated|streamlined|eliminated|achieved|"
                       r"grew|raised|automated|optimized|optimised)\b", re.I)
-# W3：“我在这个岗位会怎么做”。不讲过去，但不能借机带出经历。
+# W3: "what I would do in this job". It isn't about the past, but must not smuggle in experience.
 _PLAN = re.compile(r"^(?:I would|I[’']d|I want to|I[’']m curious|I am curious|I[’']ll|I will|I plan to|I hope to)\b", re.I)
 _PLAN_PAST = re.compile(r"\b(?:my|again|previously|already|before|as I (?:did|have)|have|had|used to|years?|"
                         r"did|was|were|helped)\b", re.I)
@@ -30,7 +30,7 @@ def _kind(sentence, employer, signed):
     if re.match(r"^I(?:['’]m| am)? (?:applying|writing to apply) for\b", sentence, re.I) and not re.search(
             r"\b(?:and I|because|where I|having|my|with my)\b", sentence, re.I):
         return "intent"
-    # 面向团队的前瞻提问可以用 we。含个人经历或过去行为的反问仍需溯源。
+    # Forward-looking questions to the team may use "we". Questions containing personal experience or past actions still need a source.
     if (sentence.endswith("?") and re.match(r"^(?:(?:how|when|where|why|what|which)\b.{0,55} )?"
             r"(?:can|could|should|would|will|do)\s+we\b", sentence, re.I)
             and not re.search(r"\b(?:i|my|me|our|did|had|have|previously|already|before|used to|"
@@ -66,7 +66,7 @@ def _features(text, skills):
 
 
 def ground_sentences(text, facts, employer="", *, skills=(), units=()) -> list[dict]:
-    """保留原句和最佳单条出处；不能跨行凑齐技能、数字或否定条件。"""
+    """Keep the sentence and its single best source; skills, numbers and negations can't be pieced together across lines."""
     vocabulary = set(COMMON_SKILLS).union(skills)
     owners = {}
     names = {}
@@ -80,7 +80,7 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=()) -> list[d
 
     def support(sentence):
         words, nums, tools, neg = _features(sentence, vocabulary)
-        # 多数词相同也不能把参与改写成带队、独立完成或获奖。
+        # Sharing most words doesn't allow turning "took part" into leading, doing it alone or winning an award.
         responsibilities = words & {"led", "manag", "own", "direct", "independently", "solely", "won", "supervis"}
         best, score = None, 0.0
         for fact, (known, values, known_tools, negative) in sources:
@@ -104,19 +104,19 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=()) -> list[d
         source = None
         if kind == "claim":
             source = support(sentence)
-            # 不能用前半句的高重合度掩盖后面另起的个人断言。
+            # High overlap in the first half can't cover up a new personal claim in the second.
             clauses = re.split(r"(?:[,;]\s*|\s+(?:and|but)\s+)(?=I\s|we\s)", sentence, flags=re.I)
             if len(clauses) > 1 and any(not support(c) for c in clauses if _FIRST.search(c)):
                 source = None
         problem = ""
         if kind == "plan":
-            # 打算句里的工具和数字也必须出自资料，否则就是借“我会”带出没做过的事。
+            # Tools and numbers in a plan sentence must come from your materials too, or "I would" would introduce things you never did.
             _, nums, tools, _ = _features(sentence, vocabulary)
             known_nums = set().union(*(v for _, (_, v, _, _) in sources)) if sources else set()
             known_tools = set().union(*(t for _, (_, _, t, _) in sources)) if sources else set()
             if not (nums <= known_nums and tools <= known_tools):
                 rows.append(dict(sentence=sentence, kind=kind, supported=False, source=None,
-                                 problem="打算句里的工具或数字资料里没有：" + sentence))
+                                 problem="Tool or number in a plan sentence isn't in your materials: " + sentence))
                 continue
         if source in owners:
             for owner, name in names.items():
@@ -124,7 +124,7 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=()) -> list[d
                     continue
                 pattern = r"(?<!\w)" + re.escape(name) + r"(?!\w)"
                 if re.search(pattern, sentence, re.I) and not re.search(pattern, source, re.I):
-                    problem = f"归属错误：这件事出自『{sorted(owners[source])[0]}』，信里写成了『{name}』：{sentence}"
+                    problem = f"Wrong attribution: this comes from “{sorted(owners[source])[0]}”, but the letter says “{name}”: {sentence}"
                     source = None
                     break
         rows.append(dict(sentence=sentence, problem=problem, kind=kind, supported=kind != "claim" or source is not None,
@@ -133,7 +133,7 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=()) -> list[d
 
 
 def remove_unsupported(text, rows):
-    """按原始偏移删除整句，不重新拼写相邻句子或段落。"""
+    """Delete whole sentences by their original offsets; neighbouring sentences and paragraphs aren't rebuilt."""
     out, pos = [], 0
     for row in rows:
         start = text.index(row["sentence"], pos)

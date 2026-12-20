@@ -1,4 +1,4 @@
-"""界面后端 + 简历解析：全部离线（不连 Ollama、不联网）。"""
+"""Interface backend + resume parsing: all offline (no Ollama, no network)."""
 
 from __future__ import annotations
 
@@ -27,11 +27,12 @@ RESUME = ROOT / "samples/demo_data/resume/alex_demo_resume.txt"
 
 @pytest.fixture
 def root(tmp_path: Path) -> Path:
-    """临时项目根：正式工作区 = 演示数据的副本；演示工作区 = samples/ 下的副本。"""
+    """Temporary project root: main workspace = a copy of the demo data; demo workspace = a copy under samples/."""
     raw = yaml.safe_load((ROOT / "samples/demo_settings.yaml").read_text(encoding="utf-8"))
-    raw["routing"]["focus_min_score"] = 3  # 离线样例也要覆盖回答编辑与学习
-    shutil.copytree(ROOT / "samples/demo_data", tmp_path / "data")
-    shutil.copytree(ROOT / "samples/demo_data", tmp_path / "samples/demo_data")
+    raw["routing"]["focus_min_score"] = 3  # lower the cutoff so answer editing and learning are covered too
+    unparsed = shutil.ignore_patterns(".parsed")        # these tests start without parsed resumes
+    shutil.copytree(ROOT / "samples/demo_data", tmp_path / "data", ignore=unparsed)
+    shutil.copytree(ROOT / "samples/demo_data", tmp_path / "samples/demo_data", ignore=unparsed)
     shutil.copy(ROOT / "samples/jobs.json", tmp_path / "samples/jobs.json")
     (tmp_path / "samples/demo_settings.yaml").write_text(yaml.safe_dump(raw), encoding="utf-8")
     main = dict(raw, paths={"data_dir": "data", "output_dir": "output", "db_path": "output/jobs.sqlite"})
@@ -47,7 +48,7 @@ def app(root: Path):
     a.tasks.close()
 
 
-# ---------------------------------------------------------------- 简历解析
+# ---------------------------------------------------------------- resume parsing
 def _docx(paragraphs: list[tuple[str, bool]]) -> bytes:
     body = "".join(
         f'<w:p>{"<w:pPr><w:numPr><w:ilvl w:val=\"0\"/></w:numPr></w:pPr>" if bullet else ""}<w:r><w:t>{t}</w:t></w:r></w:p>'
@@ -61,7 +62,7 @@ def _docx(paragraphs: list[tuple[str, bool]]) -> bytes:
 
 
 def _pdf(lines: list[str]) -> bytes:
-    """最小的单页文本 PDF（不依赖任何生成库）。"""
+    """A minimal one-page text PDF (no generator library needed)."""
     esc = [l.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)") for l in lines]
     ops = "BT /F1 9 Tf 20 770 Td 11 TL " + " ".join(f"({l}) Tj T*" for l in esc) + " ET"
     objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -85,7 +86,7 @@ def test_rule_parse_demo_resume_is_fully_verbatim():
     d = res["draft"]
     assert d["basics"]["email"] == "alex.demo@example.com" and d["basics"]["city"] == "Toronto"
     assert d["experience"][0]["start"] == "2025-05" and d["experience"][0]["end"] == "2025-08"
-    # 跨行的 bullet 被拼回一行，且每条 bullet 都能在原文里逐字找到
+    # bullets broken over lines are rejoined, and every bullet is found word for word in the source
     assert "Walked operations managers through delay trends in a weekly review meeting" in d["experience"][0]["bullets"]
     assert all(c["status"] == "verbatim" for c in res["checks"])
     assert "XGBoost" in d["skills"] and len(text) > 200
@@ -96,8 +97,8 @@ def test_verify_snaps_reworded_bullets_and_flags_invented_ones():
     draft = {"basics": {"first_name": "Alex"}, "education": [{"school": "Demo University", "graduated": "Jun 2026"}],
              "experience": [{"title": "Data Analyst Intern", "company": "Demo Logistics Co.", "start": "May 2025",
                              "end": "Aug 2025", "bullets": [
-                                 "Built weekly SQL reports about shipment delays for the operations team",   # 改了一个词
-                                 "Led a team of 5 engineers to migrate the warehouse"]}],                 # 编的
+                                 "Built weekly SQL reports about shipment delays for the operations team",   # one word changed
+                                 "Led a team of 5 engineers to migrate the warehouse"]}],                 # invented
              "projects": [], "skills": ["Languages: Python, SQL", "Kubernetes"]}
     d, checks = verify(draft, text)
     by = {c["path"]: c for c in checks}
@@ -119,7 +120,7 @@ def test_model_output_with_wrong_shapes_falls_back_to_rules():
                     "skills": ["Python"]}
     res = parse_resume(RESUME.read_bytes(), "r.txt", FakeLLM())
     assert res["method"] == "local_model" and res["summary"]["missing"] == 0
-    assert res["draft"]["basics"]["first_name"] == "Alex"            # 模型漏了，规则补上
+    assert res["draft"]["basics"]["first_name"] == "Alex"            # the model missed it, the rules filled it in
     assert res["draft"]["education"][0]["school"] == "Demo University"
     assert res["draft"]["experience"][0]["bullets"] == ["Cleaned GPS trip data in pandas and flagged bad records"]
 
@@ -143,14 +144,14 @@ def test_merge_keeps_rule_fields_and_existing_basics():
                "work_authorization": {"canada": "pgwp"}, "skills": [["sql", "postgresql"]]}
     draft = rule_parse(RESUME.read_text(encoding="utf-8"))
     out = merge_into_profile(profile, draft)
-    assert out["basics"]["first_name"] == "Existing"                 # 不覆盖已填写的
-    assert out["basics"]["email"] == "alex.demo@example.com"         # 占位值被替换
+    assert out["basics"]["first_name"] == "Existing"                 # filled-in values aren't overwritten
+    assert out["basics"]["email"] == "alex.demo@example.com"         # placeholder values are replaced
     assert out["work_authorization"] == {"canada": "pgwp"}
     assert ["sql", "postgresql"] in out["skills"] and ["python"] in out["skills"]
-    assert sum("sql" in g for g in out["skills"]) == 1               # 已有别名组不重复
+    assert sum("sql" in g for g in out["skills"]) == 1               # existing alias groups aren't repeated
 
 
-# ---------------------------------------------------------------- 后台任务
+# ---------------------------------------------------------------- background tasks
 def test_task_manager_logs_per_thread_and_exclusive():
     import logging
     tm = TaskManager()
@@ -163,7 +164,7 @@ def test_task_manager_logs_per_thread_and_exclusive():
     t = tm.submit("run", "slow", slow)
     with pytest.raises(RuntimeError):
         tm.submit("discover", "second", lambda task: 1)
-    other = tm.submit("resume", "not exclusive", lambda task: "ok")    # 非互斥任务可以并行
+    other = tm.submit("resume", "not exclusive", lambda task: "ok")    # non-exclusive tasks may run in parallel
     assert tm.wait(other.id, 5).result == "ok"
     gate.set()
     done = tm.wait(t.id, 5)
@@ -187,7 +188,7 @@ def test_answers_roundtrip_validation_and_backup(app: App, root: Path):
     assert again["coverage"]["why_company"] >= 1
     assert any(a["id"] == "why_company_new" and a["approved"] for a in again["answers"])
     with pytest.raises(ApiError):
-        app.save_answers({"answers": items + [dict(items[0])]})                       # id 重复
+        app.save_answers({"answers": items + [dict(items[0])]})                       # duplicate id
     with pytest.raises(ApiError):
         app.save_answers({"answers": [{"id": "x y!", "question_type": "why_role", "answer": "a"}]})
     with pytest.raises(ApiError):
@@ -198,7 +199,7 @@ def test_analyze_answer_flags_unsupported_numbers_and_cliches(app: App):
     r = app.analyze_answer({"text": "I am passionate about data. I improved revenue by 47% at my last job.",
                             "question_type": "why_role"})
     msgs = " ".join(h["msg"] for h in r["hints"])
-    assert "47%" in msgs and "passionate about" in msgs and "偏短" in msgs
+    assert "47%" in msgs and "passionate about" in msgs and "Short" in msgs
     assert sum("passionate about" in h["msg"] for h in r["hints"]) == 1
     ok = app.analyze_answer({"text": "Trained an XGBoost rental model on about 2 million bike rentals.",
                              "question_type": "project"})
@@ -214,7 +215,7 @@ def test_demo_workspace_is_read_only(root: Path):
             call()
         assert e.value.status == 403
     assert (root / "samples/demo_data/answer_bank.yaml").read_text(encoding="utf-8") == before
-    r = a.parse_resume(RESUME.read_bytes(), "alex.txt", mode="rules")              # 解析可以，但不保存文件
+    r = a.parse_resume(RESUME.read_bytes(), "alex.txt", mode="rules")              # parsing is allowed, but the file isn't saved
     t = a.tasks.wait(r["task"], 10)
     assert t.status == "done" and not (root / "samples/demo_data/resume/alex.txt").exists()
     a.tasks.close()
@@ -227,7 +228,7 @@ def test_resume_upload_task_saves_file_and_merged_draft(app: App, root: Path):
     assert (root / "data/resume/evil name.txt").exists() and not (root / "evil name.txt").exists()
     merged = t.result["merged"]
     assert merged["experience"][0]["company"] == "Demo Logistics Co."
-    assert "work_authorization" in merged                                     # 规则字段保留
+    assert "work_authorization" in merged                                     # rule fields are kept
     saved = app.save_profile({"profile": merged})
     assert saved["backup"] and app.profile()["profile"]["experience"][0]["start"] == "2025-05"
     with pytest.raises(ApiError):
@@ -258,7 +259,7 @@ def test_pipeline_task_feeds_every_page(app: App, root: Path):
     r = app.run_pipeline({"mode": "sample", "sample": "samples/jobs.json", "offline": True})
     t = app.tasks.wait(r["task"], 120)
     assert t.status == "done", t.error + "\n".join(t.logs[-5:])
-    assert t.result["tailored"] >= 1 and any("模型" in l for l in t.logs)
+    assert t.result["tailored"] >= 1 and any("Model" in l for l in t.logs)
     with pytest.raises(ApiError):
         app.run_pipeline({"mode": "sample", "sample": "../config/settings.yaml"})
     ov = app.overview()
@@ -276,7 +277,7 @@ def test_pipeline_task_feeds_every_page(app: App, root: Path):
     assert detail["package"]["meta"]["answers"][0]["metrics"]
     runs = app.bronze_runs()
     assert runs and app.bronze_run(runs[0]["run_id"])["jobs"]
-    # answers.md：改正文可以，改坏题目结构会被拒绝
+    # answers.md: editing the text is fine, breaking the question structure is rejected
     text = detail["package"]["files"]["answers.md"]
     app.save_package_file(q[0]["id"], "answers.md", text.replace("I ", "I really ", 1))
     with pytest.raises(ApiError):
@@ -287,7 +288,7 @@ def test_pipeline_task_feeds_every_page(app: App, root: Path):
     assert app.status_counts(app.settings())["applied"] == 1
 
 
-# ---------------------------------------------------------------- HTTP 层
+# ---------------------------------------------------------------- HTTP layer
 def _http(port, path, token=None, body=None, raw=None, host=None, method=None):
     data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
     req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=data, method=method)
@@ -311,7 +312,7 @@ def test_http_server_token_host_and_static(app: App):
         assert st == 200 and token.encode() in body and "frame-ancestors 'none'" in headers["Content-Security-Policy"]
         assert _http(port, "/app.js")[0] == 200
         assert _http(port, "/../api.py")[0] == 404
-        assert _http(port, "/api/overview")[0] == 403                               # 没令牌
+        assert _http(port, "/api/overview")[0] == 403                               # no token
         assert _http(port, "/api/overview", token="wrong")[0] == 403
         assert _http(port, "/api/overview", token=token, host=f"evil.test:{port}")[0] == 421
         st, _, body = _http(port, "/api/overview", token=token)
@@ -323,7 +324,7 @@ def test_http_server_token_host_and_static(app: App):
         st, _, body = _http(port, f"/api/tasks/{task}?since=0", token=token)
         assert json.loads(body)["result"]["summary"]["missing"] == 0
         st, _, body = _http(port, "/api/answers", token=token, body={"answers": "nope"})
-        assert st == 400 and "列表" in json.loads(body)["error"]
+        assert st == 400 and "list" in json.loads(body)["error"]
     finally:
         server.shutdown()
         server.server_close()

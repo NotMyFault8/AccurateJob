@@ -1,15 +1,15 @@
-"""按职位调整简历 bullet 顺序（只排序，不改一个字）。
+"""Reorder resume bullets for each job (order only, never a changed word).
 
-每条 bullet 的相关度 = w_sem · 语义相似度（bullet vs JD）+ w_skill · 技能命中（bullet 里出现、JD 也要求的技能）
-                    + w_hl · 是否属于打分阶段"建议突出"的经历
-- 经历之间保持时间顺序（招聘方默认按时间读），只在每段经历内部重排 bullet
-- 项目（profile.projects）可整体按相关度排序，因为项目没有时间顺序的约定：
-  相关度 = 项目内最高的语义相似度 ×（1 + 0.1 × 技术栈命中 JD 的个数，最多算 3 个）
-- 技能列表：JD 命中的技能按 JD 中出现顺序排在前面，其余保持原顺序
-- 条数：资料里可能合并了好几个简历版本，同一段经历有 5–10 条 bullet。每段经历 / 每个项目只选最相关的
-  几条（resume.max_bullets_per_role / max_bullets_per_project），项目只选前 max_projects 个；
-  同一件事的不同写法（实词重合多、数字相同）只选一条。没选上的标为备选，仍留在计划里，不会丢
-- 文本逐字保留：事实只来自 profile.yaml，排序不会引入任何新内容
+Relevance of a bullet = w_sem · semantic similarity (bullet vs JD) + w_skill · skill matches (skills in the bullet that the JD asks for)
+                    + w_hl · whether it belongs to a role highlighted by scoring
+- Roles stay in date order (recruiters read them that way); bullets are reordered only within a role
+- Projects (profile.projects) can be sorted by relevance, since no date order is expected:
+  relevance = highest semantic similarity in the project × (1 + 0.1 × tech stack matches with the JD, max 3)
+- Skills: those in the JD come first, in JD order; the rest keep their order
+- Count: the profile may merge several resume versions, with 5–10 bullets per role. Each role / project keeps only its most relevant
+  ones (resume.max_bullets_per_role / max_bullets_per_project), and only the top max_projects projects are used;
+  different wordings of one achievement (many shared content words, same numbers) count once. The rest are kept in the plan as alternates
+- Text stays verbatim: facts come only from profile.yaml, and ordering adds nothing new
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from .matching import _mentions, skill_groups
 from .models import Job
 
 WEIGHTS = {"semantic": 0.6, "skills": 0.3, "highlight": 0.1}
-TECH_BONUS, TECH_CAP = 0.1, 3          # 项目相关度的技术栈加成：每命中一个 JD 技能 +10%，最多 3 个
+TECH_BONUS, TECH_CAP = 0.1, 3          # tech stack bonus for project relevance: +10% per JD skill matched, max 3
 LIMITS = {"max_bullets_per_role": 3, "max_projects": 3, "max_bullets_per_project": 3}
 
 _STOP = set("the and with for from into over across using used use a an of to in on by as at was were that this "
@@ -38,8 +38,8 @@ def _numbers(s: str) -> set[str]:
 
 
 def same_fact(a: str, b: str) -> bool:
-    """两条 bullet 是不是同一件事的不同写法（来自不同简历版本）：实词重合 ≥ 60%，
-    或者重合 ≥ 40% 且数字基本相同（'800K+ sensor readings' 两种写法）。"""
+    """Are two bullets different wordings of the same achievement (from different resume versions)? Content word overlap ≥ 60%,
+    or ≥ 40% with basically the same numbers (two wordings of '800K+ sensor readings')."""
     wa, wb = _words(a), _words(b)
     if not wa or not wb:
         return False
@@ -71,16 +71,16 @@ def duplicate_groups(profile: dict) -> list[dict]:
 
 
 def _select(ranked: list[dict[str, Any]], k: int) -> list[dict[str, Any]]:
-    """按相关度依次选，跳过与已选句子重复的写法；返回 已选 + 备选（顺序不变），每条带 keep。"""
+    """Pick by relevance, skipping wordings that repeat a chosen one; returns chosen + alternates (order kept), each with keep."""
     kept: list[dict[str, Any]] = []
     for r in ranked:
         dup = next((x for x in kept if same_fact(r["text"], x["text"])), None)
         if dup is not None:
             if other_version(r["text"], dup["text"]):
                 r["variant_of"] = dup["original_index"]
-            r["keep"], r["why_not"] = False, f"与原第 {dup['original_index'] + 1} 条是同一件事"
+            r["keep"], r["why_not"] = False, f"Same achievement as original #{dup['original_index'] + 1}"
         elif len(kept) >= k:
-            r["keep"], r["why_not"] = False, "超出条数上限"
+            r["keep"], r["why_not"] = False, "Over the bullet limit"
         else:
             r["keep"] = True
             kept.append(r)
@@ -103,7 +103,7 @@ def _rank(items: list[str], jd: str, emb: Embedder, groups: list[list[str]], boo
     out = []
     for i, (text, sim) in enumerate(zip(items, sims)):
         hits = _skill_hits(text, jd, groups)
-        sem = (float(sim) - lo) / (hi - lo) if hi > lo else 0.5     # 段内相对值：只决定顺序
+        sem = (float(sim) - lo) / (hi - lo) if hi > lo else 0.5     # relative within the role: only decides the order
         score = WEIGHTS["semantic"] * sem + WEIGHTS["skills"] * min(1.0, len(hits) / 2) + WEIGHTS["highlight"] * boost
         out.append({"text": text, "original_index": i, "score": round(score, 3), "similarity": round(float(sim), 3),
                     "skills": hits})
@@ -114,7 +114,7 @@ def tailor_resume(job: Job, profile: dict[str, Any], emb: Embedder, highlights: 
                   limits: dict[str, Any] | None = None) -> dict[str, Any]:
     lim = {**LIMITS, **{k: int(v) for k, v in (limits or {}).items() if k in LIMITS and v}}
     jd = f"{job.title}\n{job.description}"
-    groups = skill_groups(profile)          # bullet 命中：技能节 + 项目技术栈
+    groups = skill_groups(profile)          # bullet matches: skills section + project tech
     hl = " ".join(highlights or []).casefold()
     sections = []
     for e in profile.get("experience", []) or []:
@@ -139,7 +139,7 @@ def tailor_resume(job: Job, profile: dict[str, Any], emb: Embedder, highlights: 
     for i, p in enumerate(projects):
         p["selected"] = i < lim["max_projects"]
     jd_l = jd.casefold()
-    groups = _aliases(profile)              # 技能行只排技能节自己的词：不往简历的技能行里加字
+    groups = _aliases(profile)              # the skills line only sorts the skills section's own words: nothing is added to the resume
     hit = [(min((m.start() for a in g if (m := re.search(rf"(?<![\w+]){re.escape(a.casefold())}(?![\w+])", jd_l))), default=len(jd_l)), g[0])
            for g in groups if any(_mentions(jd, a) for a in g)]
     skills = [s for _, s in sorted(hit)] + [g[0] for g in groups if g[0] not in {s for _, s in hit}]
@@ -149,11 +149,10 @@ def tailor_resume(job: Job, profile: dict[str, Any], emb: Embedder, highlights: 
 
 def resume_markdown(job: Job, plan: dict[str, Any]) -> str:
     lim = plan.get("limits") or LIMITS
-    lines = [f"# 简历 bullet 顺序 · {job.title} — {job.company}", "",
-             "> 只调整顺序和取舍，文字与 profile.yaml 逐字一致。经历之间保持时间顺序，只在每段内部重排。",
-             f"> 每段经历最多 {lim['max_bullets_per_role']} 条、项目最多 {lim['max_projects']} 个（各 "
-             f"{lim['max_bullets_per_project']} 条）；同一件事的不同写法只选一条，其余列在“备选”里。",
-             "> 括号里是排序依据：相关度 · 与 JD 的语义相似度 · 命中的 JD 技能。", ""]
+    lines = [f"# Resume bullet order · {job.title} — {job.company}", "",
+             "> Only order and selection change; wording matches profile.yaml exactly. Roles stay in date order; bullets are reordered within each role.",
+             f"> At most {lim['max_bullets_per_role']} bullets per role and {lim['max_projects']} projects ({lim['max_bullets_per_project']} bullets each); only one wording per achievement is used, the rest are listed as alternates.",
+             "> Ranking basis is in brackets: relevance · semantic similarity to the JD · JD skills matched.", ""]
 
     def why(b):
         return f"{b['score']:.2f} · sim {b['similarity']:.2f}" + (f" · {', '.join(b['skills'])}" if b["skills"] else "")
@@ -163,40 +162,40 @@ def resume_markdown(job: Job, plan: dict[str, Any]) -> str:
         for chosen in bullets:
             versions = [b for b in bullets if b.get("variant_of") == chosen["original_index"]]
             if versions:
-                out += [f"<details><summary>同一句的其他版本（{len(versions)}） · 原第 {chosen['original_index'] + 1} 条</summary>", ""]
+                out += [f"<details><summary>Other wordings of this bullet ({len(versions)}) · originally #{chosen['original_index'] + 1}</summary>", ""]
                 out += [f"- {b['text']}" for b in versions] + ["", "</details>", ""]
         rest = [b for b in bullets if not b.get("keep", True) and "variant_of" not in b]
         if rest:
-            out += [f"<details><summary>备选 {len(rest)} 条</summary>", ""]
+            out += [f"<details><summary>{len(rest)} alternate(s)</summary>", ""]
             out += [f"- {b['text']}  <!-- {b.get('why_not', '')} · {why(b)} -->" for b in rest] + ["", "</details>", ""]
         return out
 
     for s in plan["sections"]:
-        lines += [f"## {s['title']} — {s['company']}  {s['dates']}" + ("  （顺序已调整）" if s["moved"] else ""), ""]
+        lines += [f"## {s['title']} — {s['company']}  {s['dates']}" + ("  (reordered)" if s["moved"] else ""), ""]
         for b in s["bullets"]:
             if b.get("keep", True):
-                lines.append(f"- {b['text']}  <!-- 原第 {b['original_index'] + 1} 条 · {why(b)} -->")
+                lines.append(f"- {b['text']}  <!-- originally #{b['original_index'] + 1} · {why(b)} -->")
         lines.append("")
         lines += spare(s["bullets"])
     if plan["projects"]:
-        lines += ["## 项目（按相关度排序）", "",
-                  "> 相关度 = 最高语义相似度 ×（1 + 0.1 × 技术栈命中 JD 的个数，最多 3 个）", ""]
+        lines += ["## Projects (by relevance)", "",
+                  "> Relevance = highest semantic similarity × (1 + 0.1 × number of tech-stack matches with the JD, max 3)", ""]
         for p in plan["projects"]:
             if not p.get("selected", True):
                 continue
-            lines.append(f"### {p['title']}  （相关度 {p['relevance']:.2f}）")
+            lines.append(f"### {p['title']}  (relevance {p['relevance']:.2f})")
             if p.get("tech"):
                 hits = p.get("tech_hits") or []
-                lines.append(f"*{', '.join(p['tech'])}*" + (f"  <!-- JD 命中：{', '.join(hits)} -->" if hits else ""))
+                lines.append(f"*{', '.join(p['tech'])}*" + (f"  <!-- JD matches: {', '.join(hits)} -->" if hits else ""))
             lines += [f"- {b['text']}" for b in p["bullets"] if b.get("keep", True)]
             lines.append("")
             lines += spare(p["bullets"])
         rest = [p for p in plan["projects"] if not p.get("selected", True)]
         if rest:
-            lines += ["未选的项目：" + "；".join(f"{p['title']}（相关度 {p['relevance']:.2f}）" for p in rest), ""]
+            lines += ["Projects not selected: " + "; ".join(f"{p['title']} (relevance {p['relevance']:.2f})" for p in rest), ""]
     hits = plan.get("jd_skills") or []
     others = [x for x in plan["skills_order"] if x not in set(hits)]
-    lines += ["## 技能（JD 命中的排前面）", "", ", ".join(plan["skills_order"]) or "—", ""]
+    lines += ["## Skills (JD matches first)", "", ", ".join(plan["skills_order"]) or "—", ""]
     if hits:
-        lines += [f"> JD 命中 {len(hits)} 个：{', '.join(hits)}；其余 {len(others)} 个按资料顺序。", ""]
+        lines += [f"> {len(hits)} JD matches: {', '.join(hits)}; the other {len(others)} follow profile order.", ""]
     return "\n".join(lines)

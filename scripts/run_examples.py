@@ -1,10 +1,10 @@
-"""跑一组例子职位，生成给人和给 Codex / Claude Code 读的报告。
+"""Run a set of example jobs and write a report for people and for Codex / Claude Code.
 
   .venv/bin/python scripts/run_examples.py --jobs samples/jobs.json --profile local
 
-- 个人资料：虚构演示人物 Alex Demo（samples/demo_data）。填好 data/*.yaml 后加 --config config/settings.yaml 换成你自己
-- 每次运行写到独立目录 output/examples/<时间>/（数据库、Bronze、队列都在里面，不碰正式库）
-- 汇总固定写到 reports/examples/REPORT.md 和 report.json（覆盖上一次），方便 agent 直接读
+- Profile: the fictional Alex Demo (samples/demo_data). After filling in data/*.yaml, add --config config/settings.yaml to use your own
+- Each run writes to its own folder output/examples/<time>/ (database, Bronze and queue included), never the main database
+- The summary always goes to reports/examples/REPORT.md and report.json (overwriting the last one), where agents can read it
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ def main() -> None:
     base = load_settings(ROOT / args.config)
     ready = availability(base, args.profile)
     if not ready["ready"]:
-        sys.exit(f"profile {args.profile} 不可用：{ready}")
+        sys.exit(f"profile {args.profile} unavailable: {ready}")
     settings = with_overrides(apply_profile(base, args.profile), {
         "paths.output_dir": str(run_dir), "paths.db_path": str(run_dir / "jobs.sqlite"),
         "tailoring.max_jobs_per_night": 5})
@@ -62,7 +62,7 @@ def main() -> None:
     (out / "REPORT.md").write_text(render(report).replace(f"{ROOT}/", ""), encoding="utf-8")
     shutil.copy(out / "REPORT.md", run_dir / "REPORT.md")
     shutil.copy(out / "report.json", run_dir / "report.json")
-    print(f"\n报告：{out / 'REPORT.md'}\n机器可读：{out / 'report.json'}\n运行目录：{run_dir}")
+    print(f"\nReport: {out / 'REPORT.md'}\nMachine-readable: {out / 'report.json'}\nRun folder: {run_dir}")
 
 
 def collect(settings, summary, args, seconds, stamp) -> dict:
@@ -100,54 +100,53 @@ def collect(settings, summary, args, seconds, stamp) -> dict:
     keep = {k: v for k, v in summary.items() if k not in ("merged", "possible_duplicates", "stale")}
     return {"generated": datetime.now().isoformat(timespec="seconds"), "run_id": stamp, "profile": args.profile,
             "config": args.config, "jobs_file": args.jobs, "seconds": seconds, "summary": keep,
-            "persona": "Alex Demo（虚构演示人物，不代表用户）" if "demo" in args.config else "data/*.yaml",
+            "persona": "Alex Demo (fictional demo persona, not the user)" if "demo" in args.config else "data/*.yaml",
             "jobs": jobs}
 
 
 def render(r: dict) -> str:
     s = r["summary"]
-    L = [f"# 例子运行报告 · {r['run_id']}", "",
-         f"<!-- 机器可读版本：report.json（同目录）。字段说明见文末。 -->", "",
-         f"- 模型 profile：**{r['profile']}** · 调用 {s.get('llm_usage')} · embedding {s.get('embedding_backend')}",
-         f"- 输入：`{r['jobs_file']}`（{s.get('scraped')} 个职位）",
-         f"- 人物：{r['persona']}",
-         f"- 漏斗：{s.get('scraped')} → 通过过滤 {s.get('passed_filter')} → 达到分数线 {s.get('above_threshold')} → 已定制 {s.get('tailored')}",
-         f"- 总耗时 {r['seconds']} 秒", "",
-         "| # | 公司 · 职位 | 地点 | 状态 | 分数 | skills / semantic / llm | 需人工 |", "|---|---|---|---|---|---|---|"]
+    L = [f"# Example run report · {r['run_id']}", "",
+         f"<!-- Machine-readable version: report.json (same folder). Field notes are at the end. -->", "",
+         f"- Model profile: **{r['profile']}** · Calls {s.get('llm_usage')} · embedding {s.get('embedding_backend')}",
+         f"- Input: `{r['jobs_file']}` ({s.get('scraped')} jobs)",
+         f"- Persona: {r['persona']}",
+         f"- Funnel: {s.get('scraped')} → passed filters {s.get('passed_filter')} → above cutoff {s.get('above_threshold')} → tailored {s.get('tailored')}",
+         f"- Total time {r['seconds']} s", "",
+         "| # | Company · Job | Location | Status | Score | skills / semantic / llm | Needs review |", "|---|---|---|---|---|---|---|"]
     for i, j in enumerate(r["jobs"], 1):
         c = j["components"] or {}
         comp = " / ".join(f"{c[k]:.2f}" if k in c else "—" for k in ("skills", "semantic", "llm")) if c else "—"
         nr = sum(a["needs_review"] for a in j.get("answers", [])) if j.get("answers") else "—"
         L.append(f"| {i} | {j['company']} · {j['title']} | {j['location']} | {j['status']} | {j['score'] or '—'} | {comp} | {nr} |")
     for i, j in enumerate(r["jobs"], 1):
-        L += ["", f"## {i}. {j['company']} · {j['title']}", "", f"- 链接：{j['url']}", f"- 状态：`{j['status']}`"]
+        L += ["", f"## {i}. {j['company']} · {j['title']}", "", f"- Link: {j['url']}", f"- Status: `{j['status']}`"]
         if j["filter_reasons"]:
-            L.append(f"- 过滤原因：{'; '.join(j['filter_reasons'])}")
+            L.append(f"- Filtered because: {'; '.join(j['filter_reasons'])}")
             continue
         if j.get("match"):
             m = j["match"]
-            L += [f"- 打分理由：{m['rationale']}", f"- 命中技能：{', '.join(m['matched_skills']) or '—'}；缺失：{', '.join(m['missing_skills']) or '—'}",
-                  f"- 简历：调整顺序的经历 {j['resume']['moved'] or '无'}；项目顺序 {j['resume']['projects']}；技能前列 {', '.join(j['resume']['skills_order'][:6])}",
-                  f"- 材料：`{j['package_dir']}`（{', '.join(j['files'])}）"]
+            L += [f"- Scoring reasons: {m['rationale']}", f"- Matched skills: {', '.join(m['matched_skills']) or '—'}; Missing: {', '.join(m['missing_skills']) or '—'}",
+                  f"- Resume: reordered roles {j['resume']['moved'] or "None"}; Project order {j['resume']['projects']}; Top skills {', '.join(j['resume']['skills_order'][:6])}",
+                  f"- Materials: `{j['package_dir']}` ({', '.join(j['files'])})"]
         for a in j.get("answers", []):
             mt = a["metrics"] or {}
-            flag = "⚠️ 需人工" if a["needs_review"] else "✅"
+            flag = "⚠️ Needs review" if a["needs_review"] else "✅"
             L += ["", f"### {a['question']}  {flag}",
-                  f"保留率 {mt.get('retention', 0):.0%} · 风格相似度 {mt.get('style_similarity', 0):.2f} · {int(mt.get('words', 0))} 词 · "
-                  f"模型 {a['model']} · 尝试 {a['attempts']} 次 · 基于 `{a['base_answer_id']}`"]
+                  f"Retention {mt.get('retention', 0):.0%} · Style similarity {mt.get('style_similarity', 0):.2f} · {int(mt.get('words', 0))} words · Model {a['model']} · Attempts {a['attempts']} · Based on `{a['base_answer_id']}`"]
             if a["problems"]:
-                L += [f"- 问题：{p}" for p in a["problems"]]
+                L += [f"- Issue: {p}" for p in a["problems"]]
             if a["text"]:
                 L += ["", "> " + a["text"].replace("\n", "\n> ")]
         if j.get("warnings"):
-            L += ["", "注意：", *[f"- {w}" for w in j["warnings"]]]
-    L += ["", "---", "", "## 给 agent 的字段说明（report.json）", "",
-          "- `jobs[].status`：filtered_out（过滤掉，见 filter_reasons）/ scored（低于分数线）/ tailored（已生成材料）",
-          "- `jobs[].components`：打分三项，0–1；`raw_score` 为加权综合，`score` = 1 + round(raw×4)",
-          "- `jobs[].answers[].metrics`：retention（保留原话比例）、style_similarity（与本人风格相似度）、words",
-          "- `jobs[].answers[].needs_review`：true 表示自检未通过或无模型，必须人工改",
-          "- `jobs[].resume.order`：按职位排好的 bullet（逐字来自 profile.yaml）",
-          "- 演示人物的经历是虚构的，不能用作真实申请材料。", ""]
+            L += ["", "Notes:", *[f"- {w}" for w in j["warnings"]]]
+    L += ["", "---", "", "## Field notes for agents (report.json)", "",
+          "- `jobs[].status`: filtered_out (see filter_reasons) / scored (below cutoff) / tailored (materials generated)",
+          "- `jobs[].components`: the three score components, 0–1;`raw_score` is the weighted total,`score` = 1 + round(raw×4)",
+          "- `jobs[].answers[].metrics`: retention (share of original wording kept), style_similarity (to your own style), words",
+          "- `jobs[].answers[].needs_review`: true means checks failed or no model was used; must be edited by hand",
+          "- `jobs[].resume.order`: bullets ordered for the job (verbatim from profile.yaml)",
+          "- The demo persona's experience is fictional and must not be used in real applications.", ""]
     return "\n".join(L)
 
 

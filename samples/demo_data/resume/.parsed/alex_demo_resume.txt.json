@@ -1,0 +1,236 @@
+{
+ "method": "rules",
+ "summary": {
+  "verbatim": 33,
+  "snapped": 0,
+  "missing": 0
+ },
+ "warnings": [],
+ "checks": [
+  {
+   "path": "basics.first_name",
+   "value": "Alex",
+   "status": "verbatim"
+  },
+  {
+   "path": "basics.last_name",
+   "value": "Demo",
+   "status": "verbatim"
+  },
+  {
+   "path": "basics.email",
+   "value": "alex.demo@example.com",
+   "status": "verbatim"
+  },
+  {
+   "path": "basics.phone",
+   "value": "+1-416-555-0100",
+   "status": "verbatim"
+  },
+  {
+   "path": "basics.city",
+   "value": "Toronto",
+   "status": "verbatim"
+  },
+  {
+   "path": "basics.province",
+   "value": "ON",
+   "status": "verbatim"
+  },
+  {
+   "path": "basics.linkedin",
+   "value": "https://linkedin.com/in/alex-demo",
+   "status": "verbatim"
+  },
+  {
+   "path": "basics.github",
+   "value": "https://github.com/alexdemo",
+   "status": "verbatim"
+  },
+  {
+   "path": "education[0].school",
+   "value": "Demo University",
+   "status": "verbatim"
+  },
+  {
+   "path": "education[0].degree",
+   "value": "BSc",
+   "status": "verbatim"
+  },
+  {
+   "path": "education[0].major",
+   "value": "Statistics",
+   "status": "verbatim"
+  },
+  {
+   "path": "education[0].graduated",
+   "value": "2026-06",
+   "status": "verbatim"
+  },
+  {
+   "path": "experience[0].title",
+   "value": "Data Analyst Intern",
+   "status": "verbatim"
+  },
+  {
+   "path": "experience[0].company",
+   "value": "Demo Logistics Co.",
+   "status": "verbatim"
+  },
+  {
+   "path": "experience[0].location",
+   "value": "Toronto, ON",
+   "status": "verbatim"
+  },
+  {
+   "path": "experience[0].start",
+   "value": "2025-05",
+   "status": "verbatim"
+  },
+  {
+   "path": "experience[0].end",
+   "value": "2025-08",
+   "status": "verbatim"
+  },
+  {
+   "path": "experience[0].bullets[0]",
+   "value": "Built weekly SQL reports on shipment delays for the operations team",
+   "status": "verbatim"
+  },
+  {
+   "path": "experience[0].bullets[1]",
+   "value": "Cleaned GPS trip data in pandas and flagged bad records",
+   "status": "verbatim"
+  },
+  {
+   "path": "experience[0].bullets[2]",
+   "value": "Walked operations managers through delay trends in a weekly review meeting",
+   "status": "verbatim"
+  },
+  {
+   "path": "experience[0].bullets[3]",
+   "value": "Scheduled the report refresh with an Airflow job instead of a manual export",
+   "status": "verbatim"
+  },
+  {
+   "path": "projects[0].name",
+   "value": "Bike rental model (course project)",
+   "status": "verbatim"
+  },
+  {
+   "path": "projects[0].bullets[0]",
+   "value": "Trained an XGBoost rental model on about 2 million bike rentals",
+   "status": "verbatim"
+  },
+  {
+   "path": "projects[0].bullets[1]",
+   "value": "Found time leakage from a random split and switched to a time-ordered split; RMSE about 14.6",
+   "status": "verbatim"
+  },
+  {
+   "path": "projects[0].bullets[2]",
+   "value": "Packaged the training script in Docker so teammates could rerun it",
+   "status": "verbatim"
+  },
+  {
+   "path": "skills.Python",
+   "value": "Python",
+   "status": "verbatim"
+  },
+  {
+   "path": "skills.SQL",
+   "value": "SQL",
+   "status": "verbatim"
+  },
+  {
+   "path": "skills.pandas",
+   "value": "pandas",
+   "status": "verbatim"
+  },
+  {
+   "path": "skills.scikit-learn",
+   "value": "scikit-learn",
+   "status": "verbatim"
+  },
+  {
+   "path": "skills.XGBoost",
+   "value": "XGBoost",
+   "status": "verbatim"
+  },
+  {
+   "path": "skills.Airflow",
+   "value": "Airflow",
+   "status": "verbatim"
+  },
+  {
+   "path": "skills.Snowflake",
+   "value": "Snowflake",
+   "status": "verbatim"
+  },
+  {
+   "path": "skills.Docker",
+   "value": "Docker",
+   "status": "verbatim"
+  }
+ ],
+ "text": "Alex Demo\nToronto, ON | alex.demo@example.com | +1-416-555-0100 | linkedin.com/in/alex-demo | github.com/alexdemo\n\nEDUCATION\nDemo University | BSc, Statistics | Sep 2022 – Jun 2026\n\nEXPERIENCE\nData Analyst Intern | Demo Logistics Co. | Toronto, ON | May 2025 – Aug 2025\n- Built weekly SQL reports on shipment delays for the operations team\n- Cleaned GPS trip data in pandas and flagged bad records\n- Walked operations managers through delay trends in a weekly review meeting\n- Scheduled the report refresh with an Airflow job instead of a manual export\n\nPROJECTS\nBike rental model (course project)\n- Trained an XGBoost rental model on about 2 million bike rentals\n- Found time leakage from a random split and switched to a time-ordered split; RMSE about 14.6\n- Packaged the training script in Docker so teammates could rerun it\n\nSKILLS\nLanguages: Python, SQL\nTools: pandas, scikit-learn, XGBoost, Airflow, Snowflake, Docker",
+ "filename": "alex_demo_resume.txt",
+ "parsed_at": "2026-12-19T00:00:00",
+ "sha256": "0e791081f75f9b9d00f9cac2de8549b6cf4cb659057313fe9c504ffe534b0e80",
+ "draft": {
+  "basics": {
+   "first_name": "Alex",
+   "last_name": "Demo",
+   "email": "alex.demo@example.com",
+   "phone": "+1-416-555-0100",
+   "linkedin": "https://linkedin.com/in/alex-demo",
+   "github": "https://github.com/alexdemo",
+   "city": "Toronto",
+   "province": "ON"
+  },
+  "education": [
+   {
+    "school": "Demo University",
+    "degree": "BSc",
+    "major": "Statistics",
+    "graduated": "2026-06"
+   }
+  ],
+  "experience": [
+   {
+    "title": "Data Analyst Intern",
+    "company": "Demo Logistics Co.",
+    "location": "Toronto, ON",
+    "start": "2025-05",
+    "end": "2025-08",
+    "bullets": [
+     "Built weekly SQL reports on shipment delays for the operations team",
+     "Cleaned GPS trip data in pandas and flagged bad records",
+     "Walked operations managers through delay trends in a weekly review meeting",
+     "Scheduled the report refresh with an Airflow job instead of a manual export"
+    ]
+   }
+  ],
+  "projects": [
+   {
+    "name": "Bike rental model (course project)",
+    "tech": [],
+    "bullets": [
+     "Trained an XGBoost rental model on about 2 million bike rentals",
+     "Found time leakage from a random split and switched to a time-ordered split; RMSE about 14.6",
+     "Packaged the training script in Docker so teammates could rerun it"
+    ]
+   }
+  ],
+  "skills": [
+   "Python",
+   "SQL",
+   "pandas",
+   "scikit-learn",
+   "XGBoost",
+   "Airflow",
+   "Snowflake",
+   "Docker"
+  ]
+ }
+}
