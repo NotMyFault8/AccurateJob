@@ -109,6 +109,7 @@ def write_package(pkg: ApplicationPackage, qdir: Path) -> Path:
         f"📍 {j.location}{' · Remote' if j.is_remote else ''} · Source {j.site} · Posted {j.date_posted}",
         f"🔗 {j.url}",
         "",
+        *([f"> ⚠️ {pkg.model_notice}", ""] if pkg.model_notice else []),
         *route_markdown(pkg.route), "",
         f"## Match {m.score}/5 (overall {m.raw:.2f})",
         "| Component | Score |", "|---|---|",
@@ -242,6 +243,8 @@ def render_index(qdir: Path, rows: list[dict[str, Any]], summary: dict[str, Any]
         lines = [lines[0], ""]
     if summary.get("discovery_error"):
         lines.insert(2, "⚠️ This fetch returned no usable records; only the backlog was processed.")
+    if (summary.get("models") or {}).get("notice"):
+        lines.insert(2, f"> ⚠️ {summary['models']['notice']}\n")
     for tier, title in (("focus", "Focus (review each one)"), ("quick", "Quick (confirm, then submit)"), (None, "Untiered or older materials")):
         group = [r for r in rows if r.get("tier") == tier]
         if tier is None and not group:

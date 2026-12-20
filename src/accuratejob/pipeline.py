@@ -19,6 +19,7 @@ from .embeddings import Embedder
 from .filters import apply_filters
 from .llm import LLMRouter
 from .matching import score_job, semantic_key
+from .model_profiles import model_mode
 from .models import ApplicationPackage, Job
 from .profile_rules import derive_fields, stale_fields
 from .report import queue_dir, write_index, write_package
@@ -46,6 +47,9 @@ def run(settings: Settings, *, sample: Path | None = None, offline: bool = False
     llm = LLMRouter(settings, force_offline=offline, require_local=require_ollama)
     emb = Embedder(settings, force_offline=offline, require_local=require_ollama)
     log.info("Model: %s · embedding: %s", llm.describe(), emb.backend)
+    models = model_mode(llm, emb, chose_offline=offline or settings.get("active_model_profile") == "offline")
+    if models.get("notice"):
+        log.warning(models["notice"])
     if limit is not None and limit < 0:
         raise ValueError("limit must be nonnegative")
     resolver = None
@@ -53,10 +57,12 @@ def run(settings: Settings, *, sample: Path | None = None, offline: bool = False
         from .identity import WebResolver
         resolver = WebResolver(max_fetches=int(settings.get("dedupe.max_web_fetches", 40)))
     with JobDB(settings.db_path) as db:
-        return _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore or refresh_llm, bronze_run, resolver, refresh_llm)
+        return _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore or refresh_llm, bronze_run, resolver, refresh_llm,
+                    models)
 
 
-def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run, resolver=None, refresh_llm=False):
+def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run, resolver=None, refresh_llm=False, models=None):
+    models = models or {}
 
     # 1. Discover
     focus_min = settings.get("routing.focus_min_score", settings.get("matching.min_score_to_tailor", 4))
@@ -87,7 +93,7 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
                 pending[jid] = db.refresh_pending(jid, job)
     summary: dict[str, Any] = {"scraped": len(jobs), "new": len(fresh), "pending": len(pending), "bronze_run": str(bronze_path),
                                "merged": db.merges, "possible_duplicates": db.possible_dups,
-                               "web_fetches": resolver.fetched if resolver else 0}
+                               "web_fetches": resolver.fetched if resolver else 0, "models": models}
     if not jobs and not sample:
         summary["discovery_error"] = discovery_error or "No usable new listings"
     log.info("Fetched %d, new %d, to process %d", len(jobs), len(fresh), len(pending))
@@ -140,7 +146,7 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
         if count:
             plan["reminders"] = [x for x in plan["reminders"] if not x.startswith("Already queued or applied at this company")]
             plan["reminders"].append(f"{count} other job(s) at this company were queued, applied to or in interviews in the last 30 days; check this isn't a duplicate")
-        pkg = ApplicationPackage(job=job, filter=f, match=m, route=plan,
+        pkg = ApplicationPackage(job=job, filter=f, match=m, route=plan, model_notice=models.get("notice", ""),
                                  derived_fields=derive_fields(pd.profile, job.title, job.location, job.is_remote))
         pkg.resume = tailor_resume(job, pd.profile, emb, m.highlights, settings.get("resume", {}) or {})
         if not tailor:
@@ -165,8 +171,10 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
                 "Your general letter, ready to adapt" if letter and letter.text else "To be written by hand")
             if drafted and letter.model == "extractive":
                 plan["letter_state"] = "Draft made of excerpts; needs editing"
-            if not drafted:
-                plan["reminders"].append("Cover letter is unfinished; complete and check it first")
+            if not drafted and letter and letter.text:
+                plan["reminders"].append("No model drafted this letter: adapt your general letter to this job before submitting")
+            elif not drafted:
+                plan["reminders"].append("Cover letter is unfinished; write it by hand")
             elif letter.needs_review:
                 plan["reminders"].append("Check the cover letter's facts, opening and motivation yourself")
         else:

@@ -192,6 +192,15 @@ function hbars(obj, { max = 1, fmtv = v => fmt.n(v, 2) } = {}) {
 function progress(frac, good = false) { return h("div", { class: `progress ${good ? "good" : ""}` }, h("i", { style: { width: `${Math.round(Math.max(0, Math.min(1, frac)) * 100)}%` } })); }
 
 // ------------------------------------------------------------------ task console
+// What a pipeline run did, in one card under its log; a fallback to rules is shown first
+function runSummary(r) {
+  const n = k => r[k] ?? 0;
+  return h("div", { class: "card tight", style: { marginTop: "10px" } },
+    r.models?.notice ? h("div", { class: "hint-row warn" }, r.models.notice) : null,
+    r.discovery_error ? h("div", { class: "hint-row warn" }, r.discovery_error) : null,
+    h("div", {}, `Fetched ${n("scraped")} → new ${n("new")} → passed filters ${n("passed_filter")} → above cutoff ${n("above_threshold")} → tailored ${n("tailored")}`),
+    h("div", { class: "btns", style: { marginTop: "6px" } }, h("span", { class: "muted small" }, `Review queue: ${n("queue_size")} job(s)`), h("a", { href: "#/queue" }, "Open review queue →")));
+}
 function taskConsole(taskId, { onDone, title } = {}) {
   const logEl = h("div", { class: "console" }, "");
   const stopBtn = h("button", { class: "ghost danger", onclick: async () => {
@@ -364,7 +373,9 @@ PAGES.pipeline = async () => {
 
   // run panel
   const out = h("div", {});
-  const f = { mode: "sample", sample: samples.samples[0] || "samples/jobs.json", bronze_run: bronze.runs[0]?.path || "", profile: "offline", limit: "", no_tailor: false, rescore: false, refresh_llm: false, urls: "" };
+  const PROFILES = ["auto", "local", "hybrid", "cloud", "offline"].filter(p => arch.profile_chips?.[p]);
+  const f = { mode: "sample", sample: samples.samples[0] || "samples/jobs.json", bronze_run: bronze.runs[0]?.path || "",
+    profile: PROFILES.includes(arch.active_profile) ? arch.active_profile : "auto", limit: "", no_tailor: false, rescore: false, refresh_llm: false, urls: "" };
   const modeSel = h("select", { onchange: e => { f.mode = e.target.value; sync(); } },
     h("option", { value: "sample" }, "Sample / imported jobs (offline)"), h("option", { value: "bronze" }, "Replay a collected batch (offline)"),
     h("option", { value: "urls" }, "Import by link (visits only these job pages)"), h("option", { value: "live" }, "Live fetch: career pages and job sites in your settings"));
@@ -373,21 +384,41 @@ PAGES.pipeline = async () => {
   const urlsField = h("label", { class: "field span2" }, "Job links", urlsBox, h("span", { class: "hint" }, "Reads the structured data on each job page, saves it to output/imports/, then scores and tailors; tracking parameters are stripped"));
   const sampleSel = h("select", { onchange: e => f.sample = e.target.value }, samples.samples.map(x => h("option", { value: x }, x)));
   const bronzeSel = h("select", { onchange: e => f.bronze_run = e.target.value }, bronze.runs.map(r => h("option", { value: r.path }, `${r.run_id} · ${r.mode} · ${r.clean_count} rows`)));
-  const profSel = h("select", { onchange: e => f.profile = e.target.value }, ["offline", "local", "hybrid", "cloud"].map(p => h("option", { value: p }, p)));
+  // model chips and a warning follow the profile picked here, so what you see is what this run will use
+  const chipBox = h("div", { class: "chips" }), modelWarn = h("div", { class: "hint-row warn hidden" });
+  const showModels = () => {
+    const c = arch.profile_chips?.[f.profile] || {};
+    chipBox.innerHTML = "";
+    add(chipBox, [badge(`Scoring/checks: ${c.local || "None"}`, "info"), badge(`Writing: ${c.writing || "—"}`, "info"), badge(`Embeddings: ${c.embeddings || "—"}`, "info")]);
+    const off = f.profile === "offline" || (c.needs_local && !c.local_ok && c.writing === c.local);
+    modelWarn.classList.toggle("hidden", !off && c.local_ok !== false);
+    modelWarn.textContent = f.profile === "offline" ? "Offline is only a fallback: no model is used, so scores come from rules and the materials are your own text, unchanged."
+      : off ? "The local model isn't running, so this run would fall back to rule scores and your own text. Set it up under System → Local model."
+      : "The local model isn't running: scoring and fact checks would use rules. Set it up under System → Local model.";
+  };
+  const profSel = h("select", { onchange: e => { f.profile = e.target.value; showModels(); } },
+    PROFILES.map(p => h("option", { value: p, selected: p === f.profile }, p === "auto" ? "auto (recommended)" : p)));
+  showModels();
   const sampleField = h("label", { class: "field" }, "Sample file", sampleSel), bronzeField = h("label", { class: "field" }, "Bronze batch", bronzeSel);
   const sync = () => { sampleField.classList.toggle("hidden", f.mode !== "sample"); bronzeField.classList.toggle("hidden", f.mode !== "bronze");
     urlsField.classList.toggle("hidden", f.mode !== "urls"); };
   sync();
   const runBtn = h("button", { class: "primary", onclick: async () => {
     if (f.mode === "live" && !confirm("A live fetch visits company career pages and the job sites enabled in your settings (throttled) and writes to the main database. Continue?")) return;
-    await startTask(api("/api/run", { body: f }), out, { title: "Pipeline", onDone: () => toast("Done: see the results in “Review queue”", "good") });
+    await startTask(api("/api/run", { body: f }), out, { title: "Pipeline", onDone: t => {
+      if (t.status !== "done") return toast(t.status === "failed" ? "The run failed; the reason is in the log above" : "Stopped; results already written are kept", t.status === "failed" ? "bad" : "warn");
+      const r = t.result || {}, notice = r.models?.notice;
+      out.append(runSummary(r));
+      refreshStages();
+      toast(notice ? "Done without a model; see the notice under the log" : "Done: see the results in “Review queue”", notice ? "warn" : "good");
+    } });
   } }, "▶ Run pipeline");
   const runCard = card("Run", h("div", { class: "btns" }, h("button", { onclick: async () => {
     if (!confirm("Fetch only: visits company career pages and the job sites enabled in your settings and writes a new Bronze batch. Continue?")) return;
     await startTask(api("/api/discover", { body: {} }), out, { title: "Fetch only" });
   } }, "Fetch only"), runBtn),
     h("div", { class: "form-grid" }, h("label", { class: "field" }, "Job source", modeSel), sampleField, bronzeField, urlsField,
-      h("label", { class: "field" }, "Model profile", profSel, h("span", { class: "hint" }, "offline finishes in seconds; local uses the local qwen3:8b")),
+      h("label", { class: "field" }, "Model profile", profSel, h("span", { class: "hint" }, "auto uses every model you have: the local model, and Claude for writing if an API key is set. offline is only a fallback")),
       h("label", { class: "field" }, "Max jobs to tailor", h("input", { type: "number", min: 0, placeholder: "Config default", oninput: e => f.limit = e.target.value }))),
     h("div", { class: "btns", style: { marginTop: "10px" } },
       h("label", { class: "inline" }, h("input", { type: "checkbox", onchange: e => f.no_tailor = e.target.checked }), "Score only, no tailoring"),
@@ -401,12 +432,18 @@ PAGES.pipeline = async () => {
           catch { e.target.checked = !on; }
         } }), "Include internship / co-op jobs"),
       h("span", { class: "hint" }, "Changes the config file and applies from the next run; jobs already queued are re-filtered only when you tick “Reprocess unfinished jobs” or rerun")),
-    out);
-  const m = arch.models;
-  return h("div", {}, pageHead("Pipeline & runs", "Each box is a backend stage; the numbers are live data for this workspace. Click a box to see its code module and settings.",
-    h("div", { class: "chips" }, badge(`Scoring/checks: ${m.local}`, "info"), badge(`Writing: ${arch.writing_model}`, "info"), badge(`Embeddings: ${m.embeddings}`, "info"))),
+    modelWarn, out);
+  // after a run: new counts in the boxes without re-rendering the page (which would wipe the log)
+  const refreshStages = async () => {
+    const fresh = await api("/api/architecture").catch(() => null);
+    for (const st of fresh?.stages || []) {
+      const el = stageEls[st.id], old = arch.stages.find(x => x.id === st.id);
+      if (el) el.querySelector(".v").textContent = st.metric;
+      if (old) Object.assign(old, st);
+    }
+  };
+  return h("div", {}, pageHead("Pipeline & runs", "Each box is a backend stage; the numbers are live data for this workspace. Click a box to see its code module and settings.", chipBox),
     card(null, null, wrap, h("div", { class: "loops" }, h("b", {}, "Feedback loops"), arch.loops.map(l => h("span", { class: "loop", onclick: () => stageEls[l.from].click() }, "↺ ", l.label)))),
-    arch.writing_note ? h("div", { class: "hint-row warn" }, arch.writing_note) : null,
     detail, h("div", { style: { marginTop: "16px" } }, runCard));
 };
 
@@ -962,7 +999,7 @@ PAGES.job = async (id) => {
   const show = i => { [...tabs.children].forEach((b, k) => b.classList.toggle("on", k === i)); pane.innerHTML = ""; pane.append(T[i][1]()); };
   T.forEach(([label], i) => tabs.append(h("button", { onclick: () => show(i) }, label)));
   show(pkg.dir ? 0 : 4);
-  const notices = [...new Set([...(match?.notes || []), ...(meta.warnings || [])])];
+  const notices = [...new Set([...(meta.model_notice ? [meta.model_notice] : []), ...(match?.notes || []), ...(meta.warnings || [])])];
   const scoreParts = { "Skill coverage": comp.skills, "Semantic similarity": comp.semantic, ...(comp.title != null ? { "Job title match": comp.title } : {}), ...(comp.llm != null ? { "LLM rating": comp.llm } : {}) };
   return h("div", {}, pageHead(raw(`${j.company} · ${j.title}`), [raw(j.location), j.location ? " · " : "", `${j.site || "—"} · first seen ${(j.first_seen || "").slice(0, 10)}`],
     h("div", { class: "btns" }, j.url ? ext(j.url, "Open original posting ↗") : null, h("label", { class: "ws" }, "Status", statusSel))),

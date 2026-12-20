@@ -115,7 +115,7 @@ NOT_SHOWN = (
     "Add or adapt", "Answer directly", "Avoid unrelated", "Continue after", "Expand this", "For this passage", "From the job", "Give one",
     "Give up", "Include one short", "It failed", "Keep length", "Lead with", "Move from", "Never invent", "Return only", "Shorten to",
     "Treat the", "Use an observed", "Use neutral", "Use one", "You verify", "Paraphrase the posting in", "Please accept this",
-    "Your mission truly", "Aim for",
+    "Your mission truly", "Aim for", "Shown by evidence",
     # application questions and answers stay in English, the language of the application
     "Describe ", "Tell us", "What ", "Why ", "Is there anything",
     # the queue's README.md, which is only a file on disk

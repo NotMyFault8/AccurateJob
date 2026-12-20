@@ -84,3 +84,4 @@ class ApplicationPackage:
     resume: dict[str, Any] = field(default_factory=dict)           # resume bullets ordered for the job (resume.py)
     warnings: list[str] = field(default_factory=list)
     route: dict[str, Any] = field(default_factory=dict)
+    model_notice: str = ""              # set when the run fell back to rules (model_profiles.model_mode): shown at the top of the report

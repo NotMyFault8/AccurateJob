@@ -92,6 +92,9 @@ def cmd_run(args, settings) -> None:
     shown["merged"] = len(s.get("merged") or [])
     shown["possible_duplicates"] = len(s.get("possible_duplicates") or [])
     print(json.dumps(shown, ensure_ascii=False, indent=2))
+    notice = (s.get("models") or {}).get("notice")
+    if notice:
+        print(f"\n⚠️  {notice}")
     print(f"\nStart here in the morning: {s['index']}")
 
 
@@ -270,6 +273,12 @@ def cmd_models(args, settings) -> None:
     from .model_profiles import availability, profiles
 
     active = settings.get("active_model_profile") or "(not set: uses the llm / embeddings sections of settings.yaml)"
+    if active == "auto":
+        from .embeddings import Embedder
+        from .llm import LLMRouter
+        from .model_profiles import model_mode
+        mode = model_mode(LLMRouter(settings), Embedder(settings))
+        active += f" → now {mode['mode']}" + (f": {mode['notice']}" if mode.get("notice") else "")
     print("Current:", active)
     for name, p in profiles(settings).items():
         st = availability(settings, name) if args.check else {}
@@ -417,7 +426,7 @@ def main(argv: list[str] | None = None) -> None:
     inputs.add_argument("--bronze-run", help="Replay verified Bronze Clean run without scraping again")
     inputs.add_argument("--sample", help="use jobs from a local JSON file instead of fetching, e.g. samples/jobs.json")
     r.add_argument("--require-ollama", action="store_true", help="Require real local chat and embedding; forbid fallback")
-    r.add_argument("--offline", action="store_true", help="call no models (rules + TF-IDF)")
+    r.add_argument("--offline", action="store_true", help="call no models (rule scores + TF-IDF, your text unchanged); only a fallback")
     r.add_argument("--no-tailor", action="store_true", help="Score only, no tailoring")
     r.add_argument("--limit", type=int)
     r.add_argument("--refresh-llm", action="store_true", help="re-extract requirements, refresh the cache and rescore unfinished jobs")

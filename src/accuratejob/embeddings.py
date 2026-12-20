@@ -23,6 +23,7 @@ class Embedder:
         self.require_local = require_local
         self.calls = 0
         self.backend = "tfidf" if force_offline else settings.get("embeddings.backend", "tfidf")
+        self.wanted = self.backend          # what settings asked for; backend is what is really used after a fallback
         self.model = settings.get("embeddings.model", "nomic-embed-text")
         self.host = settings.get("llm.local.host", "http://localhost:11434")
         self.api = OllamaAPI(self.host) if self.backend == "ollama" else None

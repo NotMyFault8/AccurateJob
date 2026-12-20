@@ -2,7 +2,9 @@
 
 A profile only overrides the llm and embeddings sections of settings; everything else stays:
 
-  offline   no model: rules + TF-IDF. Scores use skill coverage and semantics; writing returns your own text, marked for review
+  auto      the default: every model you have. Local Ollama scores, checks and writes; Claude writes if ANTHROPIC_API_KEY is set.
+            Whatever is missing falls back (no local model → rules + TF-IDF), and every run says so (model_mode)
+  offline   no model: rules + TF-IDF. Only a fallback, or for a fast, reproducible test run; writing returns your own text, marked for review
   local     local Ollama: qwen3:8b for scoring / writing / fact checks, nomic-embed-text for embeddings. No cloud requests
   hybrid    scoring, extraction and checks are local; writing (open questions, cover letters) uses Claude Haiku, then Sonnet on failure
   cloud     like hybrid, but writing always uses Sonnet (quality ceiling baseline)
@@ -24,7 +26,12 @@ _LOCAL = {"backend": "ollama", "model": "qwen3:8b", "host": "http://localhost:11
 _EMB_LOCAL = {"backend": "ollama", "model": "nomic-embed-text"}
 
 BUILTIN: dict[str, dict[str, Any]] = {
-    "offline": {"description": "No model: rules + TF-IDF (free, fully offline, reproducible)",
+    "auto": {"description": "Every model you have: local Ollama for scoring, checks and writing; Claude writes if an API key is set. "
+                            "Rules only as a fallback, with a notice",
+             "llm": {"local": _LOCAL, "cloud": {"backend": "anthropic", "model": "claude-haiku-5-5",
+                                                "escalate_model": "claude-sonnet-5-5"}, "writing_tier": "cloud"},
+             "embeddings": _EMB_LOCAL},
+    "offline": {"description": "No model, only a fallback: rule scores + TF-IDF, and your own text unchanged",
                 "llm": {"local": {"backend": "none"}, "cloud": {"backend": "none"}, "writing_tier": "local"},
                 "embeddings": {"backend": "tfidf"}},
     "local": {"description": "Local Ollama: qwen3:8b + nomic-embed-text (no cloud requests)",
@@ -98,3 +105,36 @@ def availability(settings: Settings, name: str) -> dict[str, Any]:
               "embeddings": emb.backend == want_emb}
     status["ready"] = all(v is not False for v in status.values())
     return status
+
+
+OFFLINE_NOTICE = "No model was used: scores come from rules and the materials are your own text, unchanged."
+
+
+def model_mode(llm, emb, chose_offline: bool = False) -> dict[str, Any]:
+    """What a run really used, so a silent fallback to rules never looks like a model result.
+    mode: model (everything it asked for answered) | partial (some fell back) | offline (no model at all)."""
+    local = llm.local.available() if getattr(llm.local, "name", "none") != "none" else None
+    cloud = llm.cloud.available() if getattr(llm.cloud, "name", "none") != "none" else None
+    semantic = getattr(emb, "backend", "tfidf")
+    want_emb = getattr(emb, "wanted", semantic) != "tfidf"
+    out: dict[str, Any] = {"local": local, "cloud": cloud, "embeddings": semantic,
+                           "local_model": getattr(llm.local, "model", ""), "cloud_model": getattr(llm.cloud, "model", "")}
+    if not local and not cloud:
+        out["mode"] = "offline"
+        how = ("You chose the offline profile." if chose_offline else
+               f"The local model {getattr(llm.local, 'model', '') or ''} isn't reachable"
+               + (" and there is no ANTHROPIC_API_KEY." if cloud is False else "."))
+        fix = "" if chose_offline else " Set up a local model under System → Local model, or run accuratejob setup-model, then run again."
+        out["notice"] = f"{OFFLINE_NOTICE} {how}{fix}".replace("  ", " ").strip()
+        return out
+    gaps = []
+    if local is False:
+        gaps.append("the local model isn't reachable, so scoring and fact checks used rules")
+    if cloud is False and getattr(llm, "writing_tier", "") == "cloud":
+        gaps.append("no ANTHROPIC_API_KEY, so the local model wrote the drafts")
+    if semantic == "tfidf" and want_emb:
+        gaps.append("the embedding model is missing, so semantic match used TF-IDF")
+    out["mode"] = "partial" if any(not g.startswith("no ANTHROPIC") for g in gaps) else "model"
+    out["notice"] = ("Partly without a model: " + "; ".join(gaps) + ".") if out["mode"] == "partial" else ""
+    out["info"] = "; ".join(g for g in gaps if g.startswith("no ANTHROPIC"))
+    return out

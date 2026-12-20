@@ -342,7 +342,20 @@ class App:
                  {"from": "learn", "to": "tailor", "label": "Your edited finals → back into the answer bank as the base for next time"},
                  {"from": "calibrate", "to": "score", "label": "Interview / rejection outcomes → suggested scoring weights and cutoff"}]
         edges = [e for e in edges if e not in (["checks", "tailor"], ["learn", "tailor"], ["calibrate", "score"])]
+        ost = self.ollama_status(s)
+
+        def chips(p: dict[str, Any]) -> dict[str, Any]:
+            lc = p.get("llm") or {}
+            loc, cl, em = lc.get("local") or {}, lc.get("cloud") or {}, p.get("embeddings") or {}
+            local = loc.get("model", "") if loc.get("backend") not in (None, "none") else ""
+            cloud = cl.get("model", "") if cl.get("backend") not in (None, "none") and os.environ.get("ANTHROPIC_API_KEY") else ""
+            return {"local": local or "None", "writing": (cloud if lc.get("writing_tier") == "cloud" and cloud else local) or "Your own text",
+                    "embeddings": em.get("model", "") if em.get("backend") == "ollama" else "TF-IDF", "needs_local": bool(local),
+                    "local_ok": bool(local) and ost["running"] and local not in ost.get("missing", [])}
         return {"stages": stages, "edges": edges, "loops": loops, "counts": c, "writing_model": writing,
+                "profile_chips": {name: chips(p) for name, p in profiles(s).items()},
+                "active_profile": s.get("active_model_profile") or "",
+                "local_state": {k: ost.get(k) for k in ("running", "missing", "error", "host")},
                 "writing_note": "" if writing != local_model or llm.get("writing_tier") != "cloud" else "writing_tier=cloud but no ANTHROPIC_API_KEY; writing falls back to the local model",
                 "models": {"local": (llm.get("local") or {}).get("model", "—") if (llm.get("local") or {}).get("backend") != "none" else "None",
                            "cloud": (llm.get("cloud") or {}).get("model", "—") if (llm.get("cloud") or {}).get("backend") != "none" else "None",
@@ -867,6 +880,7 @@ class App:
             if metadata.exists():
                 full = json.loads(metadata.read_text(encoding="utf-8"))
                 meta = {"route": full.get("route"), "match": full.get("match"), "derived_fields": full.get("derived_fields"),
+                        "model_notice": full.get("model_notice") or "",
                         "warnings": full.get("warnings"), "resume": full.get("resume"),
                         "answers": [{k: a.get(k) for k in ("question", "question_type", "needs_review", "attempts", "model",
                                                            "base_answer_id", "hook", "source_ids", "story_ids")}
