@@ -1,4 +1,4 @@
-"""核心逻辑测试（全部离线，不需要任何模型）。运行：pytest"""
+"""Core logic tests (all offline, no model needed). Run: pytest"""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ DEMO = ROOT / "samples" / "demo_settings.yaml"
 @pytest.fixture
 def demo(tmp_path) -> Settings:
     s = load_settings(DEMO)
-    # 离线样例最高 3 分，核心回归需覆盖精投的开放题与学习流程。
+    # Lower the focus cutoff so this regression covers every job's open questions and the learning flow.
     s.raw["routing"]["focus_min_score"] = 3
     s.raw["paths"] = {"data_dir": "samples/demo_data", "output_dir": str(tmp_path / "out"),
                       "db_path": str(tmp_path / "out" / "jobs.sqlite")}
@@ -34,11 +34,11 @@ def _job(**kw) -> Job:
     return Job(**base)
 
 
-# ---------- 推导规则 ----------
+# ---------- derived rules ----------
 def test_relocation_all_canada():
     p = {"relocation": {"rule": "all_canada"}, "basics": {"city": "Toronto"}}
     assert can_relocate_to(p, "Vancouver, BC") is True
-    assert can_relocate_to(p, "Seattle, WA") is None          # 规则覆盖不到 → 需人工
+    assert can_relocate_to(p, "Seattle, WA") is None          # not covered by the rules → needs a person
     p2 = {"relocation": {"rule": "provinces", "provinces": ["ON"]}, "basics": {}}
     assert can_relocate_to(p2, "Ottawa, ON") is True
     assert can_relocate_to(p2, "Calgary, AB") is False
@@ -57,10 +57,10 @@ def test_derive_fields_flags_unknowns():
     p = {"relocation": {"rule": "all_canada", "last_verified": date.today().isoformat()}, "work_authorization": {"canada": "FILL_IN"}}
     d = derive_fields(p, "Data Analyst", "Halifax, NS", False)
     assert d["willing_to_relocate"] == "Yes"
-    assert d["work_authorization"] == "需人工确认"
+    assert d["work_authorization"] == "Needs your confirmation"
 
 
-# ---------- 过滤 ----------
+# ---------- filters ----------
 @pytest.mark.parametrize("text,yrs", [
     ("Minimum of 7 years of experience with Spark", 7),
     ("3+ years of relevant experience", 3),
@@ -80,7 +80,7 @@ def test_filters(demo):
     assert apply_filters(_job(location="Vancouver, BC"), demo, prof).passed
 
 
-# ---------- 风格指标 ----------
+# ---------- style metrics ----------
 def test_retention_and_banned():
     base = "I like finding out why a model is wrong. That is the fun part."
     assert style_metrics.retention(base, base) == 1.0
@@ -98,7 +98,7 @@ def test_style_similarity_prefers_own_voice(demo):
     assert style_metrics.style_similarity(own, corpus) > style_metrics.style_similarity(corporate, corpus)
 
 
-# ---------- 事实核查 ----------
+# ---------- fact check ----------
 def test_fact_check_catches_invented_numbers_and_skills(demo):
     pd = load_personal(demo)
     allowed = facts.allowed_text(pd.profile, pd.stories)
@@ -115,27 +115,58 @@ def test_run_checks_flags_overwrite(demo):
     r = run_checks("Completely new generic text about synergy.", base=base, corpus=[base],
                    profile=pd.profile, stories=pd.stories, jd="", banned=style_metrics.DEFAULT_BANNED,
                    min_retention=0.7)
-    assert not r.passed and any("保留率" in p for p in r.problems)
+    assert not r.passed and any("Retention" in p for p in r.problems)
 
 
-# ---------- 端到端（离线）----------
+# ---------- end to end (offline) ----------
 def test_pipeline_offline_end_to_end(demo):
     from accuratejob.pipeline import run
 
     s = run(demo, sample=ROOT / "samples" / "jobs.json", offline=True)
-    assert s["scraped"] == 5 and s["new"] == 5
-    assert s["passed_filter"] == 3                      # senior + 美国公民/安全许可 被过滤
+    assert s["scraped"] == 6 and s["new"] == 6
+    assert s["passed_filter"] == 4                      # senior + US citizen / clearance are filtered out
     idx = Path(s["index"])
     assert idx.exists()
     pkgs = list(idx.parent.glob("*/package.json"))
     assert len(pkgs) == s["tailored"] >= 1
     pkg = json.loads(pkgs[0].read_text())
-    assert pkg["answers"] and pkg["answers"][0]["text"]  # 离线时 = 你的原话
+    assert pkg["answers"] and pkg["answers"][0]["text"]  # offline = your own text
     assert pkg["derived_fields"]["willing_to_relocate"] == "Yes"
 
-    # 第二次运行：全部是见过的职位 → 去重
+    # second run: every job has been seen → deduplicated
     s2 = run(demo, sample=ROOT / "samples" / "jobs.json", offline=True)
     assert s2["new"] == 0
+
+
+
+def test_demo_shows_a_focus_job_with_letter_and_answers():
+    """The demo's point: with its real settings and no model, one job earns a 4 and gets answers and a letter in Alex's own words."""
+    import tempfile
+    from accuratejob.config import load_settings
+    from accuratejob.model_profiles import with_overrides
+    from accuratejob.pipeline import run
+
+    with tempfile.TemporaryDirectory() as out:
+        s = with_overrides(load_settings(ROOT / "samples/demo_settings.yaml"),
+                           {"paths.output_dir": out, "paths.db_path": f"{out}/jobs.sqlite"})
+        summary = run(s, sample=ROOT / "samples/jobs.json", offline=True)
+        assert summary["routes"] == {"focus": 1, "quick": 2, "skip": 1}
+        folder = next(Path(summary["index"]).parent.glob("*kingfisher*"))
+        letter = (folder / "cover_letter.md").read_text()
+        pkg = json.loads((folder / "package.json").read_text())
+    assert "the Data Analyst, Demand Forecasting role at Kingfisher Bikeshare" in letter and "[" not in letter
+    assert "I'm still early in my career, so I want a team where I can learn fast" in letter          # base text, unchanged
+    assert pkg["match"]["score"] == 4 and len(pkg["answers"]) == 3 and all(a["text"] for a in pkg["answers"])
+    assert pkg["cover_letter"]["needs_review"] and not any("words" in p for p in pkg["cover_letter"]["check"]["problems"])
+
+
+def test_fill_job_only_replaces_known_names():
+    from accuratejob.models import Job
+    from accuratejob.tailoring.rewriter import fill_job
+    job = Job(id="1", title="Data Analyst", company=r"A\1 & Co", location="", url="", description="")
+    base = {"id": "x", "answer": "The [role] role at [Company], [name] [something]."}
+    assert fill_job(base, job)["answer"] == r"The Data Analyst role at A\1 & Co, [name] [something]."
+    assert "[role]" in base["answer"]
 
 
 def test_learn_roundtrip(demo, tmp_path):

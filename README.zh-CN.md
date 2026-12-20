@@ -12,7 +12,13 @@ AccurateJob 不是海投机器人。它只关心两件事：哪些职位值得�
 - **本地优先**：可以完全离线，可以用 Ollama 本地模型，也可以填入 API key 让 Claude 负责写作。
 - **由你提交**：AccurateJob 从不代你提交申请。
 
-界面支持中文和英文，在顶栏切换。
+界面默认英文，点顶栏的“中文”按钮切换成中文。
+
+![职位页：分数、命中技能和投递方案](docs/images/job.zh.jpg)
+
+| 用你自己的话写的材料 | 待投递队列 |
+|---|---|
+| ![一个职位的回答和求职信](docs/images/materials.zh.jpg) | ![按分数排序的待投递队列](docs/images/queue.zh.jpg) |
 
 ## 快速开始
 
@@ -28,16 +34,53 @@ python3.12 -m venv .venv
 
 浏览器会打开 http://127.0.0.1:8765，使用虚构人物 Alex Demo 的数据，不需要模型或账号。进入“流水线与运行”，保持样例职位和 `offline`，点运行即可。
 
+六个样例职位展示各种结果：一个高匹配职位会生成回答和求职信，两个走快投，一个分数不够，两个被过滤。在待投递队列里打开 **Kingfisher Bikeshare** 就能看到材料。不用模型时，材料是 Alex 的原文加上公司名和职位名，并标记需人工；接入模型后还会按职位描述改写。
+
+## macOS App
+
+App 里已经装好 Python 和所有依赖，使用时不需要终端。在 macOS 14 或更高版本上构建：
+
+```bash
+.venv/bin/pip install -e ".[app]"
+.venv/bin/python scripts/build_app.py
+```
+
+会生成 `dist/AccurateJob.app` 和一个可以分享的 `.zip`。构建请用 [python.org](https://www.python.org/downloads/) 或 conda-forge 的 Python。在 Apple 芯片上构建的 App 只能在 Apple 芯片上运行；Intel 版要在 Intel Mac 上构建。
+
+- **第一次打开**：App 没有经过 Apple 公证，macOS 会拦截。确认来源可信后，到“系统设置 → 隐私与安全性”点“仍要打开”。
+- **你的数据**在 `~/Library/Application Support/AccurateJob`，不在 App 里。换新版 App 不会丢数据。
+- **本地模型**不包含在内，需要时另外安装 Ollama（见[模型](#模型)）。
+- 本文其他地方的命令和路径针对源码版。在 App 里，`data/`、`config/` 和 `.env` 都在上面的数据文件夹中。
+
 ## 用于自己的求职
 
 1. 运行 `.venv/bin/accuratejob init` 生成个人文件，再用 `.venv/bin/accuratejob ui` 打开界面。
 2. 在“简历与资料”上传一份或多份简历。每个字段都会回到原文核对，确认后再保存。工作许可、搬迁和薪资由你填写，系统不猜。
-3. 在“答案库”用平时的语气写常见问题的回答和一封通用求职信，系统会在这些文字上改写。
+3. 在“答案库”用平时的语气写常见问题的回答和一封通用求职信，系统会在这些文字上改写。求职信里，在公司名和职位名的位置写 `[company]` 和 `[role]`。
+
+   如果你已经把回答整理成文档，可以点“从文件导入”，支持 DOCX、TXT 和 Markdown。它只把文字拆成问题和回答，不改一个字，由你逐条核对、勾选后保存。每个问题设成标题，或以 `Q:` 开头，识别最准。PDF 请先另存为 DOCX。
 4. 在“故事库”写下真实经历，以及可以引用的事实和数字。
 5. 在“写作样本与风格”加入自己写的英文，构建风格档案。
-6. 在 `config/settings.yaml` 设置搜索词、地点和过滤条件，然后运行流水线。
+6. 在 `config/settings.yaml` 设置搜索词、地点、过滤条件和要关注的公司，然后运行流水线。
 
 `accuratejob doctor` 会列出还缺什么。
+
+## 职位来源
+
+**公司招聘页**是主要来源。在 `config/settings.yaml` 的 `ats.boards` 里添加公司，AccurateJob 会读取它们在 Greenhouse、Lever、Ashby、Workday 等系统上的公开页面：
+
+```yaml
+ats:
+  boards:
+    - {ats: greenhouse, board: stripe}
+    - {ats: ashby, board: ramp}
+```
+
+**招聘网站**通过 JobSpy 搜索，默认只开 Indeed。只想用公司招聘页时，设 `discovery.sites: []`。
+
+**LinkedIn 默认关闭。** 它的用户协议禁止自动抓取，你的 IP 可能被封。你可以自己把 `linkedin` 加进 `discovery.sites`，风险自负。
+
+包括 Indeed 在内，其他网站对自动访问也有自己的规定，抓取前请先看条款。默认设置的请求频率较低，但如何使用由你负责。
 
 ## 模型
 
@@ -54,12 +97,12 @@ python3.12 -m venv .venv
 
 ## 隐私
 
+- **不收集任何使用数据。** 没有遥测、统计、崩溃上报或更新检查，维护者看不到谁在用、怎么用，只能看到 GitHub 自带的仓库访问和克隆数。
+- 只会连接你搜索的招聘网站和公司招聘页、GitHub（仅在你导入项目时），以及你选择的模型服务。
 - 资料、回答、简历、写作样本、数据库和生成的材料都在 `data/` 和 `output/`。除模板外，Git 会忽略这两个目录。
 - 界面只监听 `127.0.0.1`，每次启动都会生成新令牌。
 - 使用 `hybrid` 或 `cloud` 时，写作所需的文字会发给 Anthropic API；`offline` 和 `local` 不会。
 - `samples/` 和 `reports/` 里的内容都属于虚构人物 Alex Demo，不能用于真实申请。
-
-抓取前请查看各招聘网站的条款。默认设置的请求频率较低，但如何使用由你负责。
 
 ## 开发
 
@@ -67,4 +110,4 @@ python3.12 -m venv .venv
 .venv/bin/python -m pytest -q
 ```
 
-测试不联网，也不调用模型。代码地图和约定见 [AGENTS.md](AGENTS.md)。
+测试不联网，也不调用模型。代码地图和约定见 [AGENTS.zh-CN.md](AGENTS.zh-CN.md)。

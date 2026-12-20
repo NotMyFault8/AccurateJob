@@ -1,38 +1,39 @@
-# 对比实验 · 20261219T000843923716
+# Experiment · 20261219T163155880975
 
-职位 5 条，通过过滤 3 条。
+6 jobs, 4 passed filters.
 
-被过滤：
-- Northwind Ledger · Senior Data Engineer：标题含排除词：senior; 要求 7+ 年经验（上限 3）
-- Harbor Defense Systems · Machine Learning Engineer：需要安全许可（security clearance）; 要求美国公民
+Filtered out: 
+- Northwind Ledger · Senior Data Engineer: Title has an excluded word: senior; Requires 7+ years (limit 3)
+- Harbor Defense Systems · Machine Learning Engineer: Needs security clearance; Requires US citizenship
 
-## 模型 profile
+## Model profile
 
-| profile | 可用 | 打分耗时 | 与 offline 排序一致性 | 分数 |
+| profile | Available | Scoring time | Rank agreement with offline | Score |
 |---|---|---|---|---|
-| offline | 是 | 0.4s | — | Maple Freight =3, Cedar Lane Hea=3, Lumen Transit =2 |
+| offline | Yes | 0.4s | — | Maple Freight =3, Cedar Lane Hea=3, Lumen Transit =2, Kingfisher Bik=4 |
 
-## 逐岗打分
+## Scores per job
 
-| 职位 | 模式 | 技能 | 语义 | 模型 | 满足 / 部分 / 未满足 | 年限缺口 | 加权分 | 最终分 |
+| Job | Mode | Skills | Semantic | Model | Met / partly / not met | Years short | Weighted | Final |
 |---|---|---:|---:|---:|---|---:|---:|---:|
 | Maple Freight Analytics · Data Analyst | **offline** | 0.875 | 0.141 | — | — | 0 | 0.569 | 3 |
 | Cedar Lane Health Data · Analytics Engineer | **offline** | 0.800 | 0.047 | — | — | 0 | 0.486 | 3 |
 | Lumen Transit Labs · Junior Data Engineer | **offline** | 0.500 | 0.027 | — | — | 0 | 0.303 | 2 |
+| Kingfisher Bikeshare · Data Analyst, Demand Forecasting | **offline** | 1.000 | 0.196 | — | — | 0 | 0.665 | 4 |
 
-分项与加权分为 0–1，最终分为 1–5。必要条件和年限缺口可能限制最终分。破折号表示没有可用数据。逐条要求与证据见 results.json。
+Component and weighted scores are 0–1; final scores are 1–5. Required items and missing years can cap the final score. A dash means no data. Each requirement and its evidence is in results.json.
 
-## 写作：profile × min_retention
+## Writing: profile × min_retention
 
-| profile | min_retention | 回答数 | 自检通过 | 需人工 | 平均保留率 | 风格相似度 | 平均尝试 | 平均字数 | 耗时 |
+| profile | min_retention | Answers | Checks passed | Needs review | Avg retention | Style similarity | Avg attempts | Avg words | Time |
 |---|---|---|---|---|---|---|---|---|---|
-| offline | 0.60 | 8 | 0% | 100% | 1.000 | 0.879 | 1.000 | 121.250 | 0.0s |
-| offline | 0.70 | 8 | 0% | 100% | 1.000 | 0.879 | 1.000 | 121.250 | 0.0s |
-| offline | 0.80 | 8 | 0% | 100% | 1.000 | 0.879 | 1.000 | 121.250 | 0.0s |
+| offline | 0.60 | 12 | 0% | 100% | 1.000 | 0.875 | 1.000 | 109.167 | 0.0s |
+| offline | 0.70 | 12 | 0% | 100% | 1.000 | 0.875 | 1.000 | 109.167 | 0.0s |
+| offline | 0.80 | 12 | 0% | 100% | 1.000 | 0.875 | 1.000 | 109.167 | 0.0s |
 
-## 怎么读
+## How to read this
 
-- offline 直接使用底稿，作为对照。不同模式可能有不同数量的职位进入写作环节。
-- min_retention 是最低保留率要求。比较实际保留率和自检通过率时，也要看回答数与人工复核结果。
-- 同质化指同类题在不同公司之间的最大相似度。样本少时不能据此判断写作质量。
-- 原始运行目录的 drafts/ 保存草稿。发布的汇总文件为 results.json 和 results.csv。
+- offline uses the base text as is, as the baseline. Different modes may send different numbers of jobs to the writing stage.
+- min_retention is the minimum retention required. When comparing actual retention and pass rates, also look at the number of answers and the manual review.
+- Homogeneity is the highest similarity between answers to the same question type at different companies. With few samples it says little about writing quality.
+- Drafts are kept in drafts/ in the original run folder. The published summaries are results.json and results.csv.

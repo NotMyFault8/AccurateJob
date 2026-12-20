@@ -23,6 +23,7 @@ optimize = ["dspy>=2.6"]
 dev = ["pytest>=8"]
 ui = ["pypdf>=4"]
 native = ["pypdf>=4", "pywebview>=5"]
+app = ["python-jobspy>=1.2,<2", "ollama>=0.4", "anthropic>=0.40", "pypdf>=4", "pywebview>=5", "certifi", "pyinstaller>=6.10"]
 all = ["python-jobspy>=1.2,<2", "ollama>=0.4", "anthropic>=0.40", "pytest>=8", "pypdf>=4"]
 
 [project.scripts]

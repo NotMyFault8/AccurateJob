@@ -1,4 +1,4 @@
-"""投递分档（routing.py）。只用虚构人物 Sam Example 和假模型，不联网。
+"""Routing (routing.py). Uses only the fictional Sam Example and fake models; no network.
 
 """
 import hashlib
@@ -40,7 +40,7 @@ def settings(tmp_path):
     return Settings({"paths": {"data_dir": str(tmp_path / "data"), "output_dir": str(tmp_path / "out")}}, root=tmp_path)
 
 
-# ---------- 框架：应当通过 ----------
+# ---------- framework: should pass ----------
 
 def test_cover_letter_slot_sources():
     assert cover_letter_slot(job(application={"cover_letter": "required", "source": "greenhouse"}))["slot"] == "required"
@@ -54,8 +54,8 @@ def test_no_channel_is_auto_submitted():
     for site, kind in [("workday", "login"), ("successfactors", "login"), ("greenhouse", "captcha"), ("jsonld", "unknown")]:
         ch = submission_channel(job(site=site))
         assert ch["auto_submit"] is False and ch["human_check"] == kind
-    ch = submission_channel(job(site="greenhouse", application={"human_check": "captcha", "human_check_detail": "表单有 reCAPTCHA"}))
-    assert ch["why"] == "表单有 reCAPTCHA"
+    ch = submission_channel(job(site="greenhouse", application={"human_check": "captcha", "human_check_detail": "The form has reCAPTCHA"}))
+    assert ch["why"] == "The form has reCAPTCHA"
 
 
 def test_overqualified_signals():
@@ -64,10 +64,10 @@ def test_overqualified_signals():
 
 
 @pytest.mark.parametrize("score,desc,tier,letter", [
-    (5, "SQL. 1+ years of experience.", "focus", True),                       # 不确定有没有求职信栏：精投照写
-    (4, "SQL. No cover letter needed.", "focus", False),                      # 明确没有：不写，其余照做
-    (3, "SQL. Please include a cover letter.", "quick", True),                # 快投 + 有求职信栏：拟一封
-    (3, "SQL and Python.", "quick", False),                                   # 快投 + 不确定：不写
+    (5, "SQL. 1+ years of experience.", "focus", True),                       # unsure about a cover letter field: focus still writes one
+    (4, "SQL. No cover letter needed.", "focus", False),                      # clearly none: no letter, everything else is done
+    (3, "SQL. Please include a cover letter.", "quick", True),                # quick + cover letter field: draft one
+    (3, "SQL and Python.", "quick", False),                                   # quick + unsure: no letter
     (2, "SQL and Python.", "skip", None),
 ])
 def test_route_tiers(tmp_path, score, desc, tier, letter):
@@ -75,8 +75,8 @@ def test_route_tiers(tmp_path, score, desc, tier, letter):
     assert r["tier"] == tier
     if letter is not None:
         assert r["write_letter"] is letter and r["channel"]["auto_submit"] is False
-        assert any("由你提交" in x or "提交" in x for x in r["reminders"])
-        assert "由你提交" in "\n".join(route_markdown(r))
+        assert any("you submit" in x or "submit" in x for x in r["reminders"])
+        assert "you submit" in "\n".join(route_markdown(r))
 
 
 def test_overqualified_goes_to_quick(tmp_path):
@@ -86,7 +86,7 @@ def test_overqualified_goes_to_quick(tmp_path):
 
 def test_same_company_reminder(tmp_path):
     r = route(job(), match(4), settings(tmp_path), person(), Emb(), same_company=2)
-    assert any("同一家公司" in x for x in r["reminders"])
+    assert any("at this company" in x for x in r["reminders"])
 
 
 def test_pick_resume_file_prefers_skill_hits(tmp_path):
@@ -101,14 +101,14 @@ def test_pick_resume_file_prefers_skill_hits(tmp_path):
     assert best["file"] == "analyst.pdf" and best["coverage"] == 1.0 and not best["stale"]
     s.raw["matching"] = {"extra_skills": [["data visualization", "dashboards"]]}
     best = pick_resume_file(job("SQL, Kafka and data visualization."), s, person(), Emb())
-    assert best["file"] == "analyst.pdf" and "data visualization" in best["skill_hits"]   # 简历写的是 dashboards
-    assert best["addable"] == [] and best["gaps"] == ["kafka"]                           # 资料里没有 Kafka：是差距
+    assert best["file"] == "analyst.pdf" and "data visualization" in best["skill_hits"]   # the resume says dashboards
+    assert best["addable"] == [] and best["gaps"] == ["kafka"]                           # Kafka isn't in the profile: a gap
     assert best["others"][0]["file"] == "engineer.pdf"
     (folder / "analyst.pdf").write_bytes(b"changed")
     assert pick_resume_file(job("SQL, Tableau and Python."), s, person(), Emb())["stale"] is True
 
 
-# ---------- 验收：集成验证----------
+# ---------- acceptance: integration ----------
 
 GH_PAGE = """<html><head><script type="application/ld+json">{"@type":"JobPosting","title":"Data Analyst",
 "description":"<p>SQL and Python.</p>","hiringOrganization":{"name":"Northwind"},"datePosted":"2026-12-01",
@@ -175,11 +175,11 @@ def test_cover_letter_from_facts_when_answer_bank_empty(tmp_path):
                                      highlights=["Data Analyst Intern at Northwind"])
     assert letter.base_answer_id == "facts" and letter.needs_review is True
     assert "I wrote SQL for weekly KPI reports" in letter.text and letter.check is not None
-    assert letter.model == "fake" and any("核查不可用" in p for p in letter.check.problems)
+    assert letter.model == "fake" and any("fact check unavailable" in p for p in letter.check.problems)
 
 
 def test_pipeline_routes_jobs(demo):
-    """演示工作区离线跑：通过过滤的 3 个职位按分数分档，每份材料都有投递方案，没有任何职位被自动提交。"""
+    """Demo workspace offline: the jobs that pass the filters are tiered by score, every package has a plan and no job is submitted automatically."""
     from accuratejob.pipeline import run
     from test_core import ROOT
     demo.raw.setdefault("routing", {}).update({"focus_min_score": 4, "quick_min_score": 2})
@@ -189,9 +189,9 @@ def test_pipeline_routes_jobs(demo):
     assert pkgs and all(p["route"]["tier"] in {"focus", "quick"} for p in pkgs)
     assert not any(p["route"]["channel"]["auto_submit"] for p in pkgs)
     dirs = [p.parent for p in Path(summary["index"]).parent.glob("*/package.json")]
-    assert all("投递方案" in (d / "report.md").read_text() for d in dirs)
+    assert all("Plan" in (d / "report.md").read_text() for d in dirs)
     readme = Path(summary["index"]).read_text()
-    assert "精投" in readme or "快投" in readme
+    assert "Focus" in readme or "Quick" in readme
 
 
 def test_cache_rechecks_current_evidence_and_can_refresh(tmp_path):
@@ -225,7 +225,7 @@ def test_greenhouse_partial_failure_and_disclosure(tmp_path):
     app = fetch_job_url(url, FakeHttp({url: GH_PAGE}, {endpoint: data}))["application"]
     assert app["human_check"] == "unknown" and app["cover_letter"] == "none" and not app["required_questions"]
     r = route(job(application=app), match(5), settings(tmp_path), person(), Emb())
-    assert "AI 使用声明" in "\n".join(route_markdown(r))
+    assert "AI-use statement" in "\n".join(route_markdown(r))
     failed = fetch_job_url(url, FakeHttp({url: GH_PAGE}, {}))["application"]
     assert failed["human_check"] == failed["cover_letter"] == "unknown"
 
@@ -256,7 +256,7 @@ def test_generated_files_reused_and_edits_preserved(tmp_path):
         db.insert_new([j])
         db.update(j.id, status="tailored", package_dir=str(new))
         readme = render_index(q, pending_rows(db, q), {"homogeneity": {"cover_letter": .93}})
-        assert "旧版有手改" in readme and "求职信相似度" in readme
+        assert "old version edited by hand" in readme and "Cover letter similarity" in readme
 
 
 def test_separate_quotas_and_rescore(demo, monkeypatch):
@@ -329,7 +329,7 @@ def test_real_profile_can_prepare_without_answer_or_story_bank(tmp_path, monkeyp
     pkg = json.loads(p.read_text())
     assert pkg["cover_letter"]["base_answer_id"] == "facts"
     assert pkg["answers"] and all(a["needs_review"] and not a["text"] for a in pkg["answers"])
-    assert pkg["cover_letter"]["model"] == "extractive" and "摘录" in pkg["route"]["letter_state"]
+    assert pkg["cover_letter"]["model"] == "extractive" and "excerpts" in pkg["route"]["letter_state"]
 
 
 def test_skill_quote_cannot_prove_a_degree():

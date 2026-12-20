@@ -1,4 +1,4 @@
-"""前端静态约束。检查源码，无需运行界面或联网。"""
+"""Static constraints on the frontend. Checks the source; needs no running interface or network."""
 import re
 import shutil
 import subprocess
@@ -9,7 +9,7 @@ from accuratejob.ui.server import RESUME_UPLOAD, STATIC, routes
 JS = STATIC / "app.js"
 
 
-@pytest.mark.skipif(not shutil.which("node"), reason="未安装 Node")
+@pytest.mark.skipif(not shutil.which("node"), reason="Node is not installed")
 def test_js_syntax():
     subprocess.run(["node", "--check", str(JS)], check=True)
 

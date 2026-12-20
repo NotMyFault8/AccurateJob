@@ -1,4 +1,4 @@
-"""夜间流水线：① 发现 → ② 过滤+打分 → ③ 定制 → ④ 自检 → 早上的队列。"""
+"""Nightly pipeline: 1. discover → 2. filter + score → 3. tailor → 4. self-check → the morning queue."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ def run(settings: Settings, *, sample: Path | None = None, offline: bool = False
         bronze_run: Path | None = None, require_ollama: bool = False, refresh_llm: bool = False) -> dict[str, Any]:
     pd = load_personal(settings)
     if pd.using_examples:
-        log.warning("以下个人数据还在用 example 文件：%s（复制为 .yaml 并填写）", ", ".join(pd.using_examples))
+        log.warning("Still using example files for: %s (copy to .yaml and fill in)", ", ".join(pd.using_examples))
     if sample is not None and bronze_run is not None:
         raise ValueError("Choose sample or bronze_run, not both")
     if require_ollama and offline:
@@ -42,10 +42,10 @@ def run(settings: Settings, *, sample: Path | None = None, offline: bool = False
     if sample is None:
         basics = pd.profile.get("basics", {}) or {}
         if "profile" in pd.using_examples or not basics.get("first_name") or basics["first_name"] == "YOUR_FIRST_NAME":
-            raise ValueError("真实职位运行前必须填写个人资料（accuratejob init），不能使用 example 身份")
+            raise ValueError("Fill in your own profile (accuratejob init) before running on real jobs; the example identity can't be used")
     llm = LLMRouter(settings, force_offline=offline, require_local=require_ollama)
     emb = Embedder(settings, force_offline=offline, require_local=require_ollama)
-    log.info("模型：%s · embedding：%s", llm.describe(), emb.backend)
+    log.info("Model: %s · embedding: %s", llm.describe(), emb.backend)
     if limit is not None and limit < 0:
         raise ValueError("limit must be nonnegative")
     resolver = None
@@ -58,7 +58,7 @@ def run(settings: Settings, *, sample: Path | None = None, offline: bool = False
 
 def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run, resolver=None, refresh_llm=False):
 
-    # ① 发现
+    # 1. Discover
     focus_min = settings.get("routing.focus_min_score", settings.get("matching.min_score_to_tailor", 4))
     threshold = min(focus_min, settings.get("routing.quick_min_score", 3))
     discovery_error = None
@@ -90,9 +90,9 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
                                "web_fetches": resolver.fetched if resolver else 0}
     if not jobs and not sample:
         summary["discovery_error"] = discovery_error or "No usable new listings"
-    log.info("抓取 %d 条，新职位 %d 条，待处理 %d 条", len(jobs), len(fresh), len(pending))
+    log.info("Fetched %d, new %d, to process %d", len(jobs), len(fresh), len(pending))
 
-    # ② 过滤 + 打分
+    # 2. Filter + score
     score_options = {"refresh_llm": True} if refresh_llm else {}
     scored = []
     summary["routes"] = dict(focus=0, quick=0, skip=0)
@@ -127,7 +127,7 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
     selected = selected[:limit]
     summary["above_threshold"] = len(scored) - summary["routes"]["skip"]
 
-    # ③④ 定制 + 自检 → 报告
+    # 3–4. Tailor + self-check → report
     qdir = queue_dir(settings.output_dir)
     bank = AnswerBank(pd.answers, pd.stories, emb)
     stale = stale_fields(pd.profile)
@@ -138,20 +138,20 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
         quick = plan["tier"] == "quick"
         count = db.recent_company_count(job.id)
         if count:
-            plan["reminders"] = [x for x in plan["reminders"] if not x.startswith("这家公司已经有")]
-            plan["reminders"].append(f"同一家公司近 30 天已有 {count} 个其他职位在队列、已投递或面试，请确认是否重复")
+            plan["reminders"] = [x for x in plan["reminders"] if not x.startswith("Already queued or applied at this company")]
+            plan["reminders"].append(f"{count} other job(s) at this company were queued, applied to or in interviews in the last 30 days; check this isn't a duplicate")
         pkg = ApplicationPackage(job=job, filter=f, match=m, route=plan,
                                  derived_fields=derive_fields(pd.profile, job.title, job.location, job.is_remote))
         pkg.resume = tailor_resume(job, pd.profile, emb, m.highlights, settings.get("resume", {}) or {})
         if not tailor:
-            pkg.warnings.append("仅打分；尚未生成申请材料")
+            pkg.warnings.append("Scored only; no materials generated yet")
         else:
             hook = None
             if not quick:
                 use_base = plan["write_letter"] and bool(bank.by_type("cover_letter"))
                 pkg.answers, pkg.cover_letter, hook = tailor_job(job, settings, pd, llm, bank, write_letter=use_base)
                 if not bank.answers:
-                    pkg.warnings.append("预回答库为空，请手写开放题回答")
+                    pkg.warnings.append("Answer bank is empty; write the open questions by hand")
             if plan["write_letter"] and not pkg.cover_letter:
                 pkg.cover_letter = cover_letter_from_facts(job, settings, pd, llm, bank, m.highlights,
                     short=quick, requirements=m.requirements, plan=pkg.resume, hook=hook)
@@ -161,16 +161,17 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
         if plan["write_letter"]:
             letter = pkg.cover_letter
             drafted = bool(letter and letter.text and letter.model != "none")
-            plan["letter_state"] = "已拟稿，见 cover_letter.md" if drafted else "待手写或完善底稿"
+            plan["letter_state"] = "Drafted, see cover_letter.md" if drafted else (
+                "Your general letter, ready to adapt" if letter and letter.text else "To be written by hand")
             if drafted and letter.model == "extractive":
-                plan["letter_state"] = "摘录式草稿，需人工修改"
+                plan["letter_state"] = "Draft made of excerpts; needs editing"
             if not drafted:
-                plan["reminders"].append("求职信尚未完成，请先补写并核实")
+                plan["reminders"].append("Cover letter is unfinished; complete and check it first")
             elif letter.needs_review:
-                plan["reminders"].append("求职信需人工核实事实、开头和动机句")
+                plan["reminders"].append("Check the cover letter's facts, opening and motivation yourself")
         else:
-            plan["letter_state"] = "不写"
-        pkg.warnings += [f"资料过期 · {s}" for s in stale]
+            plan["letter_state"] = "None"
+        pkg.warnings += [f"Outdated profile info · {s}" for s in stale]
         d = write_package(pkg, qdir)
         if db.update(job.id, pending_only=True, status="tailored" if tailor else "deferred", package_dir=str(d)):
             generated += int(tailor)

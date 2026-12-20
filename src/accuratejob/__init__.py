@@ -1,3 +1,3 @@
-"""AccurateJob：个人求职 Agent（夜间职位匹配 + 专属风格定制）。"""
+"""AccurateJob: personal job search agent (overnight job matching + applications in your own style)."""
 
 __version__ = "0.1.0"

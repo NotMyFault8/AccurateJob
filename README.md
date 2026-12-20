@@ -12,7 +12,13 @@ AccurateJob is not a mass-apply bot. It concentrates on two questions: which job
 - **Local first.** It runs fully offline, with a local model through Ollama, or with Claude for the writing step if you add an API key.
 - **You submit.** AccurateJob never submits an application for you.
 
-The interface is available in English and Chinese; switch with the button in the top bar. Command-line output and code comments are mostly in Chinese.
+The interface is in English by default; a button in the top bar switches it to Chinese.
+
+![A job page: score, matched skills and the plan for this application](docs/images/job.en.jpg)
+
+| Materials in your own words | Review queue |
+|---|---|
+| ![Answers and cover letter for one job](docs/images/materials.en.jpg) | ![Review queue sorted by score](docs/images/queue.en.jpg) |
 
 ## Quick start
 
@@ -28,11 +34,29 @@ python3.12 -m venv .venv
 
 This opens http://127.0.0.1:8765 with a fictional person, Alex Demo. No model or account is needed: go to **Pipeline & runs**, keep the sample jobs and the `offline` profile, and run it.
 
+The six sample jobs show each outcome: one strong match gets answers and a cover letter, two get a quick-apply plan, one scores too low and two are filtered out. Open **Kingfisher Bikeshare** in the review queue to see the materials. Without a model they are Alex's own texts with the company and role filled in, marked for review; a model also adapts them to the posting.
+
 The same run from the command line:
 
 ```bash
 .venv/bin/accuratejob --config samples/demo_settings.yaml run --sample samples/jobs.json --offline
 ```
+
+## macOS app
+
+The app needs no Python or terminal: Python and all dependencies are inside. Build it on a Mac with macOS 14 or later:
+
+```bash
+.venv/bin/pip install -e ".[app]"
+.venv/bin/python scripts/build_app.py
+```
+
+This creates `dist/AccurateJob.app` and a `.zip` you can share. Use Python from [python.org](https://www.python.org/downloads/) or conda-forge for the build. An app built on Apple silicon runs on Apple silicon only; build on an Intel Mac for Intel.
+
+- **First start.** The app is not notarized by Apple, so macOS blocks it the first time. If you trust where you got it, open **System Settings → Privacy & Security** and choose **Open Anyway**.
+- **Your data** is in `~/Library/Application Support/AccurateJob`, not inside the app. Replacing the app with a newer version keeps it.
+- **Local models** are not included. Install Ollama separately if you want them (see [Models](#models)).
+- **Commands and paths** elsewhere in this README are for the source version. In the app, `data/`, `config/` and `.env` are in the data folder above.
 
 ## Use it for your own search
 
@@ -44,12 +68,31 @@ The same run from the command line:
    ```
 
 2. In **Resume & profile**, upload one or more resumes (PDF, DOCX, TXT or Markdown). Each extracted field is checked against the original text before you save. Fill in work permit, relocation and salary yourself; the system does not guess them.
-3. In **Answer bank**, write answers to common questions and one general cover letter. Use your normal voice, because these are the texts that get edited.
+3. In **Answer bank**, write answers to common questions and one general cover letter. Use your normal voice, because these are the texts that get edited. In the letter, write `[company]` and `[role]` where the names belong.
+
+   Already have your answers in a document? **Import from file** reads DOCX, TXT and Markdown. It splits the text into questions and answers without changing a word, and you check and tick each one before saving. It works best when each question is a heading or starts with `Q:`. Save a PDF as DOCX first.
 4. In **Story bank**, add real experiences with the facts and numbers that drafts may cite.
 5. In **Writing samples & style**, add some of your own English writing and build the style profile.
-6. Edit `config/settings.yaml` to set your search terms, locations and filters, then run the pipeline.
+6. Edit `config/settings.yaml` to set your search terms, locations, filters and the companies to follow, then run the pipeline.
 
 `accuratejob doctor` shows what is still missing.
+
+## Where jobs come from
+
+**Company career pages** are the main source. Add companies under `ats.boards` in `config/settings.yaml`; AccurateJob reads their public pages on Greenhouse, Lever, Ashby, Workday and other applicant tracking systems:
+
+```yaml
+ats:
+  boards:
+    - {ats: greenhouse, board: stripe}
+    - {ats: ashby, board: ramp}
+```
+
+**Job sites** are searched through JobSpy. Only Indeed is on by default. To use career pages only, set `discovery.sites: []`.
+
+**LinkedIn is off by default.** Its user agreement forbids automated scraping, and your IP address could be blocked. You can add `linkedin` to `discovery.sites`, at your own risk.
+
+Other sites, Indeed included, have their own rules on automated access. Read the terms before you fetch from a site. The default settings use low request rates, but you are responsible for how you use the tool.
 
 ## Models
 
@@ -80,7 +123,7 @@ discover ─► dedupe ─► filter ─► score ─► tailor ─► check ─
 
 | Stage | What it does |
 |---|---|
-| Discover | Searches LinkedIn and Indeed through JobSpy with throttling and cooldowns, and reads public company career pages on common applicant tracking systems. You can also import single job links |
+| Discover | Reads public company career pages on common applicant tracking systems, and searches the job sites you enable with throttling and cooldowns. You can also import single job links |
 | Dedupe | Merges the same job across sites. Uncertain cases stay separate and are listed for you |
 | Filter | Experience, title, location and work permit rules |
 | Score | Skills, semantic similarity and an optional requirement check by a model |
@@ -104,21 +147,14 @@ discover ─► dedupe ─► filter ─► score ─► tailor ─► check ─
 | `accuratejob calibrate` | Compare scores with interview outcomes |
 | `accuratejob models --check` | Check which model profiles work |
 
-On macOS, you can also build a desktop app that opens in its own window:
-
-```bash
-.venv/bin/pip install -e ".[native]"
-.venv/bin/python scripts/build_app.py --install
-```
-
 ## Privacy
 
+- **No usage data is collected.** There is no telemetry, analytics, crash reporting or update check, and the maintainers cannot see who uses AccurateJob or how. GitHub shows them only its standard visit and clone counts for this repository.
+- It connects only to the job sites and career pages you search, GitHub if you import projects from it, and the model service you choose.
 - Your profile, answers, resumes, writing samples, database and generated materials stay in `data/` and `output/`. Git ignores both, apart from the templates.
 - The interface listens only on `127.0.0.1` and needs a token created at each start.
 - With `hybrid` or `cloud`, the text needed for writing is sent to the Anthropic API. With `offline` or `local`, it is not.
 - Everything in `samples/` and `reports/` is about Alex Demo, who is fictional. Do not use it in a real application.
-
-Check the terms of each job site before you fetch from it. The default settings use low request rates, but you are responsible for how you use the tool.
 
 ## Development
 
@@ -126,13 +162,14 @@ Check the terms of each job site before you fetch from it. The default settings 
 .venv/bin/python -m pytest -q
 ```
 
-The tests run without network access or models. [AGENTS.md](AGENTS.md) has a code map and the project's conventions, in Chinese.
+The tests run without network access or models. [AGENTS.md](AGENTS.md) has a code map and the project's conventions.
 
 ```
 config/             settings
 data/               your files (only templates are in Git)
 samples/            demo person and fictional jobs
 src/accuratejob/    pipeline, matching, tailoring, checks and interface
+docs/images/        screenshots
 scripts/            example run, macOS app, nightly schedule
 reports/            example output from the demo data
 tests/              offline test suite

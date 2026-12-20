@@ -1,4 +1,7 @@
-"""界面中英切换（ui/static/i18n.js）：每条界面中文文案都有英文；翻译逻辑用 macOS 自带的 JXA 跑（没有就跳过）。"""
+"""Interface language (ui/static/i18n.js + i18n.zh.js): English is the source and the default, Chinese is a table.
+
+The translation logic runs in JXA, the JavaScript that ships with macOS (skipped where it is missing).
+"""
 import ast
 import json
 import re
@@ -8,56 +11,86 @@ from pathlib import Path
 
 import pytest
 
-STATIC = Path(__file__).resolve().parents[1] / "src/accuratejob/ui/static"
+ROOT = Path(__file__).resolve().parents[1]
+STATIC = ROOT / "src/accuratejob/ui/static"
 HAN = re.compile(r"[\u4e00-\u9fff]")
-# 只在代码里拼接、不会单独显示的片段（拼好后的整句在对照表里）
-FRAGMENTS = {"移除抬头", "行、引语", "段、引文", "处", "（演示）", "中文 / English"}
-NESTED = ("数据不足：",)   # 模板里套模板，整句按 “数据不足：{}” + “{} 还差 {}” 翻译
 
 
-def _keys() -> set[str]:
-    src = (STATIC / "i18n.js").read_text(encoding="utf-8")
-    return {json.loads(f'"{k}"') for k in re.findall(r'^\s+"((?:[^"\\]|\\.)*)":', src, re.M)}
+def _table() -> dict[str, str]:
+    src = (STATIC / "i18n.zh.js").read_text(encoding="utf-8")
+    return {json.loads(f'"{k}"'): json.loads(f'"{v}"')
+            for k, v in re.findall(r'^\s+"((?:[^"\\]|\\.)*)":\s*"((?:[^"\\]|\\.)*)",?\s*$', src, re.M)}
+
+
+def test_table_is_complete_and_consistent():
+    src, table = (STATIC / "i18n.zh.js").read_text(encoding="utf-8"), _table()
+    rows = [x for x in src.splitlines() if re.match(r'\s+"', x)]
+    assert len(rows) == len(table) > 1000, "duplicate key, or a row the parser can't read"
+    bad = [k for k, v in table.items() if HAN.search(k) or k.count("{}") != v.count("{}")]
+    assert not bad, bad
+
+
+def test_source_is_in_english():
+    """Chinese stays only where the program has to recognize Chinese text, and in the translation table."""
+    allowed = {"src/accuratejob/resume_parse.py", "src/accuratejob/learn.py", "src/accuratejob/qa_import.py",
+               "src/accuratejob/ui/static/i18n.zh.js", "src/accuratejob/ui/static/i18n.js",
+               "src/accuratejob/ui/static/index.html"}
+    files = [p for d in ("src", "scripts", "optimize", "config") for p in (ROOT / d).rglob("*")
+             if p.suffix in {".py", ".js", ".css", ".html", ".yaml", ".sh", ".command"} and "egg-info" not in str(p)]
+    assert len(files) > 40
+    found = [str(p.relative_to(ROOT)) for p in files if HAN.search(p.read_text(encoding="utf-8"))]
+    assert set(found) <= allowed, sorted(set(found) - allowed)
+
+
+# ---------------------------------------------------------------- running i18n.js
+def _run(tmp_path, texts: list[str], lang: str | None) -> dict:
+    script = tmp_path / "t.js"
+    script.write_text("""
+ObjC.import('Foundation');
+const read = (p) => $.NSString.stringWithContentsOfFileEncodingError(p, $.NSUTF8StringEncoding, null).js;
+var window = {}; var localStorage = { getItem: () => %s, setItem: () => {} };
+var document = { documentElement: {}, getElementById: () => null, body: null, title: "", addEventListener: () => {} };
+var NodeFilter = {}; function MutationObserver() { this.observe = () => {}; this.disconnect = () => {}; }
+window.confirm = () => true; window.alert = () => {}; window.prompt = () => "";
+eval(read('%s')); eval(read('%s'));
+JSON.stringify({ lang: document.documentElement.lang, out: %s.map(window.tr) });
+""" % (json.dumps(lang), STATIC / "i18n.zh.js", STATIC / "i18n.js", json.dumps(texts, ensure_ascii=False)), encoding="utf-8")
+    out = subprocess.run(["osascript", "-l", "JavaScript", str(script)], capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+needs_jxa = pytest.mark.skipif(not shutil.which("osascript"), reason="needs macOS JXA to run JavaScript")
 
 
 def _ui_strings() -> set[str]:
-    src = (STATIC / "app.js").read_text(encoding="utf-8") + (STATIC / "index.html").read_text(encoding="utf-8")
-    src = re.sub(r"^\s*//.*$", "", src, flags=re.M)
+    """Texts in app.js that reach the page: string arguments with a capital letter and a space, outside of code."""
+    src = re.sub(r"^\s*//.*$", "", (STATIC / "app.js").read_text(encoding="utf-8"), flags=re.M)
     found = set()
-    for a, b, c in re.findall(r'"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`|>([^<>{}\n]*[\u4e00-\u9fff][^<>{}\n]*)<', src):
-        x = (a or b or c).strip()
-        if not HAN.search(x) or "${" in x and "`" in x:
-            continue
-        x = re.sub(r"\$\{(?:[^{}]|\{[^{}]*\})*\}", "{}", x).replace("\\n", "\n")
-        found.add(x.strip())
-    # 不带引号的对象键也会显示出来：kv({ 分档原因: … })
-    found |= set(re.findall(r"[{,]\s*([\u4e00-\u9fff][\w\u4e00-\u9fff]*)\s*:", src))
+    for a, b in re.findall(r'"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`', src):
+        x = re.sub(r"\$\{(?:[^{}]|\{[^{}]*\})*\}", "{}", a or b).replace("\\n", "\n").replace('\\"', '"').strip()
+        if (re.match(r"[A-Z][a-z]+ [a-z]+", x) or re.fullmatch(r"[A-Z][a-z]+(?: \{\})?", x)) and not re.search(r"[<>]", x):
+            found.add(x)
     return found
 
 
-# 后端文案：只在命令行、模型提示词或解析规则里出现，界面看不到的文件 / 片段
-NOT_IN_UI = {"cli.py", "voice_experiment.py", "evaluation.py", "queue_prune.py", "catalog.py"}
-NOT_SHOWN = (
-    "education|", "(?:work |", "(?:selected |", "(?:technical )", "(?P<", "universit|", "至今", "\\b(?:present", "^## Q: ",   # 解析用的正则
-    "<!-- 直接修改",                                                    # 整行注释，渲染时去掉
-    "界面：", "端口 ", "独立窗口需要", "AccurateJob 界面", "AccurateJob 界面", "有任务正在运行", "“{}”还没结束",   # 终端 / 双语的系统对话框
-    "这家公司已经有", "(预回答库", "快投：核实简历版本", "和短求职信", "，无需准备求职信", "，确认无误后由你提交",   # 拼接片段，整句在表里
-    "（可以从资料里", "（是差距", "JD 提到", "；加分项满足", " · 已上传", " · 缺通用求职信", "，缺 ", " ⚠️需人工",
-    "  （顺序已调整）", "  <!-- JD 命中", "（访问申请链接后确认）", " 个人资料使用 example",
-    "# 待投递队列", "抓取 {} → ", "模型调用：", "去重：合并", "⚠️ 本次采集", "精投（", "快投（", "待分档或历史", "| 分数 | id", "| {} | `{}` |",  # 队列 README，只在磁盘上看
-    "尚未生成材料", " · 旧版", "## 疑似重复", "规则无法确定", "| 新职位", "## 已处理过", "- {} · {}（{}）→", "## 同质化", "数值越接近 1",
-    "## ⚠️ 需要更新", "⚠️ 求职信相似度", "投递方式 · ",
-    "打开投递链接 → ", "(无 LLM：未生成风格描述",     # 含反引号但不经 Markdown 渲染，整句在表里
-)
+@needs_jxa
+def test_every_ui_text_has_a_chinese_version(tmp_path):
+    texts = sorted(_ui_strings())
+    assert len(texts) > 200
+    got = _run(tmp_path, [t.replace("{}", "7") for t in texts], "zh")["out"]
+    missing = [t for t, g in zip(texts, got) if not HAN.search(g)]
+    assert not missing, "\n".join(missing)
 
 
-def _backend_strings() -> set[str]:
-    """src/accuratejob 里所有含中文的字符串模板，按 Markdown 渲染后的文字段切开。"""
+def _backend_messages() -> set[str]:
+    """Messages the interface shows: errors, warnings, problems, plan lines and report text."""
     out = set()
-    for path in STATIC.parents[1].rglob("*.py"):
-        if path.name in NOT_IN_UI:
-            continue
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+    shown = ["ui/api.py", "ui/tasks.py", "ui/server.py", "ui/catalog.py", "routing.py", "filters.py", "report.py", "resume.py",
+             "qa_import.py", "docx_read.py", "resume_parse.py", "github_import.py", "pipeline.py", "learn.py", "ats.py", "matching.py",
+             "profile_rules.py", "checks/__init__.py", "checks/grounding.py", "tailoring/__init__.py", "checks/facts.py", "tailoring/rewriter.py", "tailoring/letters.py", "tailoring/voice.py"]
+    for name in shown:
+        tree = ast.parse((STATIC.parents[1] / name).read_text(encoding="utf-8"))
         skip = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant)}
         skip |= {id(v) for n in ast.walk(tree) if isinstance(n, ast.JoinedStr) for v in n.values}
         for n in ast.walk(tree):
@@ -66,81 +99,102 @@ def _backend_strings() -> set[str]:
             if isinstance(n, ast.JoinedStr):
                 text = "".join(v.value if isinstance(v, ast.Constant) else "{}" for v in n.values)
             elif isinstance(n, ast.Constant) and isinstance(n.value, str):
-                text = re.sub(r"%[-.\d]*[sdf]", "{}", n.value)
+                text = n.value
             else:
                 continue
-            if not HAN.search(text) or text.startswith(NOT_SHOWN) or len(text) > 600:     # 很长的是模型提示词
-                continue
-            text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", re.sub(r"</?(?:details|summary)>", "", text))
-            for part in re.split(r"\n|\*\*|`|\|", text):
-                part = re.sub(r"^\s*(?:#+ |> |- |· )", "", part).strip()
-                if HAN.search(part):
+            for part in re.split(r"\n|\*\*|`|\|", text) if len(text) < 400 else []:
+                part = re.sub(r"^\s*(?:#+ |> |- (?:\[ \] )?)", "", part).strip()
+                if re.match(r"[A-Z][a-z]+ [a-z]+ [a-z]", part):
                     out.add(part)
     return out
 
 
-def test_every_ui_string_has_an_english_entry():
-    keys = _keys()
-    missing = sorted(x for x in _ui_strings() if x not in keys and x not in FRAGMENTS and not x.startswith(NESTED))
-    assert not missing, "i18n.js 缺少英文：\n" + "\n".join(missing)
-
-
-def _run_tr(tmp_path, texts: list[str]) -> list[str]:
-    script = tmp_path / "t.js"
-    script.write_text("""
-ObjC.import('Foundation');
-const src = $.NSString.stringWithContentsOfFileEncodingError('%s', $.NSUTF8StringEncoding, null).js;
-var window = {}; var localStorage = { getItem: () => "en", setItem: () => {} };
-var document = { documentElement: {}, getElementById: () => null, body: null, title: "", addEventListener: () => {} };
-var NodeFilter = {}; function MutationObserver() { this.observe = () => {}; this.disconnect = () => {}; }
-window.confirm = () => true; window.alert = () => {}; window.prompt = () => "";
-eval(src);
-JSON.stringify(%s.map(window.tr));
-""" % (STATIC / "i18n.js", json.dumps(texts, ensure_ascii=False)), encoding="utf-8")
-    out = subprocess.run(["osascript", "-l", "JavaScript", str(script)], capture_output=True, text=True, timeout=60)
-    assert out.returncode == 0, out.stderr
-    return json.loads(out.stdout)
-
-
-needs_jxa = pytest.mark.skipif(not shutil.which("osascript"), reason="需要 macOS 的 JXA 来运行 JS")
+# Text that never appears in the interface in the current language: model prompts, terminal output, files on disk
+NOT_SHOWN = (
+    # model prompts
+    "Add or adapt", "Answer directly", "Avoid unrelated", "Continue after", "Expand this", "For this passage", "From the job", "Give one",
+    "Give up", "Include one short", "It failed", "Keep length", "Lead with", "Move from", "Never invent", "Return only", "Shorten to",
+    "Treat the", "Use an observed", "Use neutral", "Use one", "You verify", "Paraphrase the posting in", "Please accept this",
+    "Your mission truly", "Aim for",
+    # application questions and answers stay in English, the language of the application
+    "Describe ", "Tell us", "What ", "Why ", "Is there anything",
+    # the queue's README.md, which is only a file on disk
+    "Full version in [resume.md]", "How to apply ·", "Jobs already handled", "No materials yet", "Possible earlier duplicate",
+    "The closer to 1", "The rules can't tell", "Untiered or older", "Open the apply link",
+)
 
 
 @needs_jxa
-def test_every_backend_message_translates(tmp_path):
-    texts = sorted(_backend_strings())
-    assert len(texts) > 300
-    got = _run_tr(tmp_path, [t.replace("{}", "X1") for t in texts])
-    missing = [t for t, g in zip(texts, got) if HAN.search(g)]
-    assert not missing, "界面切到英文后仍是中文：\n" + "\n".join(missing)
+def test_backend_messages_have_a_chinese_version(tmp_path):
+    texts = sorted(x for x in _backend_messages() if not x.startswith(NOT_SHOWN))
+    assert len(texts) > 120
+    # "Label:" is shown alone before bold text, or has a value joined on
+    got = _run(tmp_path, [t.replace("{}", "7") + end for t in texts for end in ("", " y")], "zh")["out"]
+    missing = [t for i, t in enumerate(texts) if not HAN.search(got[2 * i] + (got[2 * i + 1] if t.endswith(":") else ""))]
+    assert not missing, "\n".join(missing)
 
 
 @needs_jxa
-def test_joined_and_markdown_text(tmp_path):
+def test_english_is_the_default(tmp_path):
+    assert _run(tmp_path, ["Stop"], None) == {"lang": "en", "out": ["Stop"]}
+    assert _run(tmp_path, ["Stop"], "zh") == {"lang": "zh-CN", "out": ["停止"]}
+
+
+@needs_jxa
+def test_chinese_rules(tmp_path):
     cases = {
-        "扩写结果改动了你的原句，已保留原文；目标 120–220 词，当前 96 词":
-            "The expansion changed your sentences; kept the original; Target 120–220 words; now 96",
-        "：sql, python": ": sql, python",
-        "[ ] 没确认投递页有没有求职信栏：有就附上，没有就不用":
-            "[ ] Not sure the page has a cover letter field: attach one if it does",
-        "⚠️ 需人工 · 保留率 94% · 风格相似度 0.89 · 106 词 · 模型 none · 尝试 2 次":
-            "⚠️ Needs review · Retention 94% · Style similarity 0.89 · 106 words · Model none · Attempts 2",
-        "调整：Acme（第 2, 1 条）; Beta（第 3 条）": "Reordered: Acme (bullets 2, 1); Beta (bullets 3)",
-        "Built A; shipped B  <!-- 原第 5 条 · 0.75 · sim 0.03 -->": "Built A; shipped B  <!-- originally #5 · 0.75 · sim 0.03 -->",
-        "04:26:01 INFO    accuratejob.pipeline · 抓取 4 条，新职位 3 条，待处理 2 条":
-            "04:26:01 INFO    accuratejob.pipeline · Fetched 4, new 3, to process 2",
+        "  Stop  ": "  停止  ",                                          # surrounding spaces stay
+        "Filtered: 4": "已过滤: 4",
+        "Title has an excluded word: senior; Requires 7+ years (limit 3)": "标题含排除词：senior；要求 7+ 年经验（上限 3）",
+        "Can't be submitted automatically: Application page not read; can't tell whether sign-in or a CAPTCHA is needed":
+            "不能自动提交：" + _table()["Application page not read; can't tell whether sign-in or a CAPTCHA is needed"],
+        # two table texts that each contain "; ", joined with "; "
+        "LLM fact check unavailable; please confirm by hand; No job-specific detail beyond the base answer; please check by hand":
+            "LLM 事实核查不可用，需人工确认；未找到区别于底稿的岗位细节，请人工核对",
+        "Skill order: pandas, sql, machine learning, scikit-learn": "技能排序：pandas, sql, machine learning, scikit-learn",
+        "Ran the old export by hand every Monday  <!-- Over the bullet limit · 0.15 -->": "Ran the old export by hand every Monday  <!-- 超出条数上限 · 0.15 -->",
+        "I wrote weekly SQL reports.": "I wrote weekly SQL reports.",     # your text isn't in the table, so it stays as written
+        "x" * 500: "x" * 500,
     }
-    assert dict(zip(cases, _run_tr(tmp_path, list(cases)))) == cases
+    assert dict(zip(cases, _run(tmp_path, list(cases), "zh")["out"])) == cases
 
 
 @needs_jxa
-def test_translation_rules(tmp_path):
-    got = _run_tr(tmp_path, [
-        "3 分钟前", "✓ 为什么想做这个岗位 1", "已过滤: 4", "标题含排除词：senior；要求 7+ 年经验（上限 3）",
-        "20261218T0426-ab · 同一条记录再次出现", "已删除空话：I am excited.", "Alex Demo 写的原话", "  停止  ", "x" * 500 + "中",
-    ])
-    assert got[:6] == ["3 min ago", "✓ Why this role 1", "Filtered: 4",
-                       "Title has an excluded word: senior; Requires 7+ years (limit 3)",
-                       "20261218T0426-ab · Same record seen again", "Removed filler: I am excited."]
-    assert got[6] == "Alex Demo 写的原话"          # 不在表里的内容（你的资料、原文）保持原样
-    assert got[7] == "  Stop  "                    # 保留前后空白
-    assert got[8] == "x" * 500 + "中"              # 长文本不做模式匹配
+def test_your_own_text_is_not_translated(tmp_path):
+    same = ["Run monthly reports", "Score tracking for a league", "Save time on weekly audits", "Model rental demand by hour", "Posted rates to the ledger",
+            "Built a dashboard for 3 teams"]
+    assert _run(tmp_path, same, "zh")["out"] == same
+    cases = {"Role “Run {} jobs” has no dates": "经历「Run {} jobs」没有日期", "Merge into “Run monthly reports”": "并进“Run monthly reports”",
+             "Run weekly ETL jobs  <!-- originally #2 · 0.75 -->": "Run weekly ETL jobs  <!-- 原第 2 条 · 0.75 -->",
+             "Tips for “Stop”": "写“停止”的提示", "Run accuratejob": "运行 accuratejob"}
+    assert dict(zip(cases, _run(tmp_path, list(cases), "zh")["out"])) == cases
+
+
+def test_user_and_job_text_is_kept_out_of_the_translation():
+    """Every place that shows a name, title or sentence from you or a posting is marked no-i18n."""
+    app = (STATIC / "app.js").read_text(encoding="utf-8")
+    for field in ("x.title || x.id", "a.question || a.id", "st.description", "c.value", "c.model_text", "r.requirement", "item.bullets[i]",
+                  "`${j.company} · ${j.title}`", "f.preview", "r.description", "plan.highlights", "x.label"):
+        uses = [m.start() for m in re.finditer(re.escape(field), app)]
+        assert any(re.search(r"raw\(|RAW|no-i18n", app[max(0, i - 60):i + 60]) for i in uses), field
+
+
+def test_joined_text_has_its_spaces():
+    """"Label:" + value and "text" + "(note)" need the space written out."""
+    app = (STATIC / "app.js").read_text(encoding="utf-8")
+    assert not re.findall(r"""[A-Za-z][:,;](?:\$\{|["`] \+)[^\n]{0,40}""", re.sub(r"https?:\S+", "", app))
+    assert not re.findall(r"""\+ \(?[^"`\n]{0,40}["`]\([a-z][^\n]{0,40}""", app)
+
+
+@needs_jxa
+def test_records_from_chinese_versions_show_in_english(tmp_path):
+    cases = {
+        "需人工确认": "Needs your confirmation",                           # package.json: derived_fields
+        "不写": "None",                                                    # package.json: letter_state
+        "没有 Cover Letter 栏": "No cover letter field",
+        "3 分钟前": "3 min ago",
+        "标题含排除词：senior；要求 7+ 年经验（上限 3）": "Title has an excluded word: senior; Requires 7+ years (limit 3)",
+        "Alex Demo 写的原话": "Alex Demo 写的原话",
+        "x" * 500 + "中": "x" * 500 + "中",
+    }
+    assert dict(zip(cases, _run(tmp_path, list(cases), None)["out"])) == cases

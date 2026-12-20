@@ -1,12 +1,12 @@
-# 演示配置：用虚构人物 "Alex Demo" 的资料 + samples/jobs.json 跑通整条流水线。
+# Demo settings: run the whole pipeline with the fictional "Alex Demo" profile and samples/jobs.json.
 # accuratejob --config samples/demo_settings.yaml run --sample samples/jobs.json
-# 想完全离线（不调用任何模型）再加 --offline。
+# Add --offline to call no models at all.
 
 discovery: {}
 
 filters:
   max_years_required: 3
-  include_internships: true          # 演示数据里有实习岗，保留以便展示
+  include_internships: true          # the demo data has internships; keep them so they can be shown
   title_exclude: [senior, sr., staff, principal, lead, manager, director]
 
 matching:
@@ -21,7 +21,7 @@ routing:
   quick_letter_words: [90, 120]
 
 voice:
-  letter_exemplars: false  # 仅在有本人同文体求职信时启用
+  letter_exemplars: false  # turn on only if you have cover letters you wrote yourself
 
 tailoring:
   max_jobs_per_night: 5

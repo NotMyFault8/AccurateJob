@@ -1,14 +1,14 @@
-"""专属定制 · 最小改写引擎。
+"""Tailoring: the minimal-edit engine.
 
-流程（每道开放题 / 求职信）：
-  1. KNN 检索：最相近的你的原话 = 基础回答；再取 k 条作为 few-shot 风格示例
-  2. 选故事：基础回答绑定的故事 + 与 JD 最相关的故事（事实来源，锁定）
-  3. 抽"钩子"：从 JD 里找一个具体、真实的公司/职位细节（定制感的主要来源）
-  4. 改写：在基础回答上做最小修改，只改与公司/职位相关的部分，加入钩子
-  5. 自检：事实 / 保留率 / 风格相似度 / 套话 / 长度
-  6. 不通过 → 带着具体问题重写；仍不通过 → 升级模型；再不通过 → 标记"需人工"
+Steps (for each open question / cover letter):
+  1. KNN retrieval: your closest text = base answer; k more as few-shot style examples
+  2. Choose stories: those linked to the base answer + those most relevant to the JD (locked source of facts)
+  3. Find a hook: one specific, real detail about the company / job in the JD (what makes the text feel specific)
+  4. Rewrite: minimal edits to the base answer, only where the company / job matters, adding the hook
+  5. Self-check: facts / retention / style similarity / clichés / length
+  6. Fails → rewrite with the specific problems; still fails → stronger model; still fails → marked "Needs review"
 
-没有任何 LLM 时：直接给出基础回答（你的原话）+ 钩子建议，并标记需人工。
+Without any LLM: returns the base answer (your own text) + a suggested hook, marked for review.
 """
 
 from __future__ import annotations
@@ -79,11 +79,19 @@ def find_hook(job: Job, llm: LLMRouter) -> str:
         evidence = res["evidence"].strip()
         if evidence.casefold() in job.description.casefold():
             return evidence
-    # 规则兜底：取 JD 中提到公司名或 "we/our" 且足够具体的一句
+    # rule fallback: a specific enough JD sentence that mentions the company or "we/our"
     sents = re.split(r"(?<=[.!?])\s+", job.description or "")
     cands = [s for s in sents if 8 <= len(s.split()) <= 35 and
              (job.company and job.company.lower() in s.lower() or re.search(r"\b(our|we)\b", s, re.I))]
     return cands[0].strip() if cands else ""
+
+
+def fill_job(base: dict[str, Any], job: Job) -> dict[str, Any]:
+    """Fill [company] and [role] in your own text with this job's names. Plain replacement, no model."""
+    names = {"company": job.company, "role": job.title, "job title": job.title}
+    answer = re.sub(r"\[(company|role|job title)\]", lambda m: names[m[1].lower()] or m[0], base["answer"], flags=re.I)
+    # "own" keeps the text as you wrote it: a job title like "Spark Developer" must not become a source for "I used Spark"
+    return base if answer == base["answer"] else {**base, "answer": answer, "own": base["answer"]}
 
 
 def letter_problems(text, job, shots):
@@ -93,13 +101,13 @@ def letter_problems(text, job, shots):
         for sentence in sentences(line):
             if re.search(r"^(?:this aligns with|this mirrors|this matches|this resonates with)\b|the posting['’]s focus on",
                          sentence, re.I):
-                issues.append(f"模板句：{sentence}，换成具体说明哪段经历对应岗位的哪件事")
+                issues.append(f"Template sentence: {sentence}; say which experience matches which part of the job")
     normalized = [" ".join(words(x)) for line in text.splitlines() for x in sentences(line) if len(words(x)) >= 8]
     from difflib import SequenceMatcher
     from itertools import combinations
     if any(SequenceMatcher(None, a.split(), b.split(), autojunk=False).ratio() >= 0.8
            for a,b in combinations(normalized,2)):
-        issues.append("删除重复句，避免重复表达同一个动机")
+        issues.append("Removed a repeated sentence (same motive twice)")
     if re.search(r"\[[^\]]+\]",text):
         issues.append("Remove placeholder text")
     if job.title.casefold() not in text.casefold():
@@ -145,6 +153,7 @@ class Rewriter:
         if base is None:
             return TailoredAnswer(question, question_type, "", None, hook=hook, needs_review=True,
                                   model="none")
+        base = fill_job(base, job)
         sources = [base, *shots]
         bound = {"story_ids": [sid for a in (sources if letter else [base]) for sid in a.get("story_ids", [])]}
         stories = [] if base["question_type"] == "facts" else self.bank.stories_for(bound, job.description)
@@ -166,15 +175,15 @@ class Rewriter:
                 from ..checks.style_metrics import words
                 details = {w for w in words(hook) if len(w) >= 5} - set(words(base["answer"]))
                 if not details.intersection(words(text)):
-                    result.problems.append("未找到区别于底稿的岗位细节，请人工核对")
+                    result.problems.append("No job-specific detail beyond the base answer; please check by hand")
                 if letter:
                     result.problems.extend(letter_problems(text, job, shots))
                     if not low <= len(words(text)) <= high:
-                        result.problems.append(f"求职信应为 {low}–{high} 词")
+                        result.problems.append(f"Cover letter should be {low}–{high} words")
                     if len(words(hook)) >= 10 and " ".join(words(hook)) in " ".join(words(text)):
                         result.problems.append("Paraphrase the posting. Do not paste the full job requirement.")
                 if letter and job.company.casefold() not in text.casefold():
-                    result.problems.append("求职信缺少公司名称")
+                    result.problems.append("Cover letter is missing the company name")
                 result.passed = not result.problems
             return result
         habits = self.pd.style.get("habits")
@@ -183,7 +192,7 @@ class Rewriter:
             from ..ui.catalog import QUESTION_TYPES
             from .voice import expand_text
             units = [u for u in evidence_units(self.pd) if u[0] in {"experience", "project", "story"}]
-            result = expand_text(base["answer"], facts=[u[2] for u in units], units=units,
+            result = expand_text(base["answer"], own_text=base.get("own"), facts=[u[2] for u in units], units=units,
                                  llm=self.llm, habits=habits, employer=job.company,
                                  exemplars=[a["answer"] for a in shots if a["question_type"] == question_type][:2],
                                  allowed=f"{question}\n{hook}\n{job.description}",
@@ -237,7 +246,7 @@ Do not invent a signature, a personal attachment to the employer or a new achiev
             task = "voice_letter"
         text, model = self.llm.complete(task, system, prompt, temperature=0.2 if letter else 0.4)
         text = sign(text)
-        if not text or not text.strip():   # 无 LLM：返回你的原话
+        if not text or not text.strip():   # no LLM: return your own text
             ans = TailoredAnswer(question, question_type, base["answer"].strip(), base.get("id"),
                                  hook=hook, model="none", needs_review=True, **trace)
             ans.check = check_draft(ans.text)
@@ -246,7 +255,7 @@ Do not invent a signature, a personal attachment to the employer or a new achiev
         attempts = 1
         check = check_draft(text)
         while not check.passed and attempts <= self.max_retries:
-            escalate = attempts == self.max_retries and self.llm.writing_tier == "cloud"         # 最后一次升级到更强的模型
+            escalate = attempts == self.max_retries and self.llm.writing_tier == "cloud"         # the last attempt uses the stronger model
             feedback = "\n".join(f"- {p}" for p in check.problems)
             retry_prompt = (prompt + f"\n\nYOUR PREVIOUS DRAFT:\n{text}\n\nIt failed these checks:\n"
                             f"{feedback}\nFix ONLY these problems and output the corrected answer.")
@@ -261,7 +270,7 @@ Do not invent a signature, a personal attachment to the employer or a new achiev
                               check=check, attempts=attempts, model=model,
                               needs_review=not check.passed, **trace)
 
-    # ---------- 内部 ----------
+    # ---------- internal ----------
     def _prompt(self, question: str, job: Job, base: dict[str, Any], shots: list[dict[str, Any]],
                 stories: list[dict[str, Any]], hook: str) -> str:
         shot_txt = "\n\n".join(f"Q: {s['question']}\nA (applicant's own words): {s['answer'].strip()}"
@@ -285,7 +294,7 @@ Do not invent a signature, a personal attachment to the employer or a new achiev
             number_text = "\n".join(r["sentence"] for r in ground_sentences(text, [], job.company)
                                     if r["kind"] == "claim")
         return run_checks(
-            text, base=base["answer"], corpus=self.corpus, profile=self.pd.profile, stories=stories,
+            text, base=base["answer"], own_text=base.get("own"), corpus=self.corpus, profile=self.pd.profile, stories=stories,
             employer=f"{job.title} at {job.company}\n{hook_context}",
             jd=job.description, banned=self.banned, min_retention=self.min_ret, llm=use_llm, expand=expand, number_text=number_text,
         )

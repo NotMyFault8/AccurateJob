@@ -1,7 +1,7 @@
-"""① 职位发现：JobSpy 抓取（带节流，见 throttle.py）+ ATS 直连（见 ats.py）+ 标准化 + 去重。
+"""1. Job discovery: JobSpy fetch (throttled, see throttle.py) + ATS direct (see ats.py) + normalizing + dedupe.
 
-JobSpy (pip install python-jobspy) 一次调用抓 LinkedIn / Indeed / Glassdoor 等。
---sample 模式从 samples/jobs.json 读取，离线测试用。
+JobSpy (pip install python-jobspy) fetches Indeed, Glassdoor and others in one call. LinkedIn is off by default: its terms forbid scraping.
+--sample reads samples/jobs.json instead, for offline tests.
 """
 
 from __future__ import annotations
@@ -66,7 +66,7 @@ def collect(settings: Settings, *, sample: Path | None = None, sleep=None):
 
     cfg = settings.get("discovery", {}) or {}
     searches = cfg.get("searches", []) or []
-    sites = list(dict.fromkeys(cfg.get("sites", ["linkedin", "indeed"]) or []))
+    sites = list(dict.fromkeys(cfg.get("sites", ["indeed"]) or []))
     ats_cfg = settings.get("ats", {}) or {}
     ats_on = bool(ats_cfg.get("enabled", False))
     if not (searches and sites) and not ats_on:
@@ -82,7 +82,7 @@ def collect(settings: Settings, *, sample: Path | None = None, sleep=None):
 
 
 def rotate_searches(searches: list[dict], path: Path) -> list[dict]:
-    """每次运行从上次停下的搜索词开始。搜索上限小于关键词数时，几次运行轮流覆盖全部关键词。"""
+    """Start each run at the search term where the last one stopped. When the cap is below the number of terms, several runs cover them all."""
     if not searches:
         return searches
     try:
@@ -93,7 +93,7 @@ def rotate_searches(searches: list[dict], path: Path) -> list[dict]:
 
 
 def advance_searches(path: Path, done: int, total: int, searches: list[dict]) -> None:
-    """按最受限站点实际完成的搜索数前移；被限流、一次没做成就不前移，下次重试同样的词。"""
+    """Advance by the searches actually completed on the most limited site; if rate-limited before any finished, stay put and retry the same term."""
     if not total:
         return
     try:
@@ -115,7 +115,7 @@ def _collect_jobspy(settings: Settings, cfg: dict, searches: list[dict], sites: 
 
     rl = dict(cfg.get("rate_limit", {}) or {})
     state = settings.root / rl.pop("state_file", "output/state/rate_limit.json")
-    if cfg.get("results_per_search"):      # 旧配置项：作为未单独配置站点的默认值
+    if cfg.get("results_per_search"):      # old setting: the default for sites not configured separately
         rl["default"] = {"results_per_search": int(cfg["results_per_search"]), **(rl.get("default") or {})}
     pacer = Pacer(rl, state, **({"sleep": sleep} if sleep else {}))
     rotation = state.parent / "search_rotation.json"
@@ -123,7 +123,7 @@ def _collect_jobspy(settings: Settings, cfg: dict, searches: list[dict], sites: 
     searches = rotate_searches(searches, rotation)
     proxies = [p.strip() for p in os.environ.get(cfg.get("proxies_env", "JOBSPY_PROXIES"), "").split(",") if p.strip()]
     all_rows: list[dict] = []
-    # search 外层、site 内层：两个站点交替请求，同一站点的间隔自然拉长
+    # searches outside, sites inside: the sites alternate, which spaces out requests to each one
     for search in searches:
         for site in sites:
             cancel.check()
@@ -141,7 +141,7 @@ def _collect_jobspy(settings: Settings, cfg: dict, searches: list[dict], sites: 
             reason = pacer.skip_reason(site)
             shown = {k: v for k, v in params.items() if k != "proxies"}
             if reason:
-                log.warning("跳过 %s/%s：%s", site, search["term"], reason)
+                log.warning("Skipped %s/%s: %s", site, search["term"], reason)
                 run.capture(site, shown, [], status="skipped", warnings={"throttle": reason})
                 continue
 
@@ -164,7 +164,7 @@ def _collect_jobspy(settings: Settings, cfg: dict, searches: list[dict], sites: 
             all_rows += rows
     done = min((pacer.searches.get(site, 0) for site in sites), default=0)
     advance_searches(rotation, done, total, searches)
-    log.info("JobSpy 节流：共等待 %.0f 秒；熔断 %s；本次搜索 %s", pacer.slept, pacer.tripped or "无", pacer.searches)
+    log.info("JobSpy throttling: waited %.0f s in total; tripped %s; searches %s", pacer.slept, pacer.tripped or "None", pacer.searches)
     return all_rows
 
 
@@ -182,7 +182,7 @@ def _collect_ats(settings: Settings, ats_cfg: dict, jobspy_rows: list[dict], run
                       search_terms=kw, max_pages=int(ats_cfg.get("max_pages", 3)))
     counts = crawl(reg, fetcher, ats_cfg.get("locations_any", []) or [], run.capture)
     reg.save()
-    log.info("ATS 直连：%d 个 board（新发现 %d），%d 次请求，结果 %s", len(reg.boards), len(reg.added), http.requests, counts)
+    log.info("ATS direct: %d boards (%d newly found), %d requests, results %s", len(reg.boards), len(reg.added), http.requests, counts)
 
 
 def scrape(settings: Settings) -> list[Job]:
@@ -198,7 +198,7 @@ def load_sample(path: Path) -> list[Job]:
 
 
 def dedupe(jobs: list[Job]) -> list[Job]:
-    """同一职位常在多个网站重复出现：按职位 ID 去重；不同 URL 的同名岗位可能是不同招聘需求。"""
+    """The same job often appears on several sites: dedupe by job ID. Same title at different URLs may be separate openings."""
     seen_id, out = set(), []
     for j in jobs:
         url = urlsplit(j.url)

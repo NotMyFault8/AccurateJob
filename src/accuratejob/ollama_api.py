@@ -18,8 +18,8 @@ REPLY_TOKENS = 2048
 
 
 def context_size(system: str, prompt: str) -> int:
-    """按提示长度选上下文：保守按 3 字符 / token 估算，再留出回复空间。
-    只用几档固定值，避免每次请求都让 Ollama 重新加载模型。"""
+    """Choose the context size from the prompt length: a cautious 3 characters per token, plus room for the reply.
+    Only a few fixed sizes, so Ollama doesn't reload the model for every request."""
     need = (len(system) + len(prompt)) // 3 + REPLY_TOKENS
     return next((n for n in CONTEXT_SIZES if n >= need), CONTEXT_SIZES[-1])
 
@@ -67,7 +67,7 @@ class OllamaAPI:
             raise OllamaError("Ollama chat returned incomplete/empty text")
         used = int(data.get("prompt_eval_count") or 0) + int(data.get("eval_count") or 0)
         if used >= num_ctx:
-            # Ollama 默认 4096 上下文，超出后会悄悄丢掉前半段（含系统提示）继续生成，输出不可信
+            # Ollama defaults to a 4096-token context and silently drops the first part (system prompt included) when exceeded, so the output can't be trusted
             raise OllamaError(f"Ollama chat overflowed its context ({used} ≥ {num_ctx} tokens)")
         return content.strip()
 

@@ -1,4 +1,4 @@
-"""GitHub 项目导入：全部离线，用假 http。"""
+"""GitHub project import: all offline, with a fake http."""
 import urllib.error
 
 import pytest
@@ -67,7 +67,7 @@ def test_candidates_are_verbatim_and_skip_setup_code_badges_and_license():
     assert not any(" · " in t for t in texts)
     assert not any("pip install" in t or "train.py" in t or "MIT" in t or "Short" == t or "badge" in t for t in texts)
     flat = strip_md(README)
-    assert all(t in flat for t in texts)                             # 逐字来自 README（只去掉 Markdown 符号）
+    assert all(t in flat for t in texts)                             # verbatim from the README (only Markdown marks removed)
     assert {"python", "sql"} <= set(rows[0]["tools"])
 
 
@@ -136,7 +136,7 @@ def test_ui_fetch_saves_record_and_merge_only_fills_the_form(tmp_path, monkeypat
         out = app.github_merge({"picks": [{"repo": "churn-forecast", "items": [0], "project": ""}]})
         assert out["added"] == 1 and any(p.get("url", "").endswith("/churn-forecast") for p in out["merged"]["projects"])
         after = (tmp_path / "data/profile.yaml").read_bytes() if (tmp_path / "data/profile.yaml").exists() else None
-        assert before == after                                   # 只填表单，不写资料
+        assert before == after                                   # fills the form only, doesn't write the profile
         with pytest.raises(ApiError):
             app.github_merge({"picks": [{"repo": "churn-forecast", "items": []}]})
     finally:

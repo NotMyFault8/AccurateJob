@@ -1,7 +1,7 @@
-"""求职信质量与投递表单识别：2026-12-17 用 4 个真实职位实测后发现的问题。
+"""Cover letter quality and form detection: problems found by testing 4 real jobs on 2026-12-17.
 
-求职信溯源与表单识别的离线验收测试。
-只用虚构人物 Sam Example 和假模型，不联网。
+Offline acceptance tests for tracing letters to sources and detecting forms.
+Uses only the fictional Sam Example and fake models; no network.
 """
 from unittest.mock import Mock
 
@@ -34,7 +34,7 @@ class Emb:
 
 
 def writer(reply):
-    """假模型：写信返回 reply；事实核查什么都不拦（实测 Deloitte 那封信就是这样漏过去的）。"""
+    """Fake model: writing returns reply; the fact check blocks nothing (which is how the tested Deloitte letter slipped through)."""
     llm = Mock()
     llm.writing_tier = "local"
     llm.complete.return_value = (reply, "fake")
@@ -56,7 +56,7 @@ def letter_for(reply, tmp_path):
 GROUNDED = ("Dear Hiring Team,\n\nI’m applying for the Data Analyst role at Acme. At Northwind I wrote Snowflake SQL "
             "to join 800K+ sensor readings with weather tables for weekly KPI reports, and I presented churn findings "
             "to the product team.\n\nBest regards,\nSam Example")
-# 实测 Deloitte 那封信的同类问题：技能确实在资料里（Python），但“做过一条自动化流水线”是编的
+# The same kind of problem as in the tested Deloitte letter: the skill is in the profile (Python), but "built an automated pipeline" is invented
 INVENTED = ("Dear Hiring Team,\n\nI’m applying for the Data Analyst role at Acme. I developed a Python-based pipeline "
             "to automate the extraction and analysis of user behavior data.\n\nBest regards,\nSam Example")
 
@@ -77,7 +77,7 @@ def test_sentence_grounding_separates_claims_from_inventions():
 def test_facts_letter_has_no_retention_noise(tmp_path):
     letter = letter_for(GROUNDED, tmp_path)
     assert letter.model == "fake" and letter.needs_review is True
-    assert not any("保留率" in p or "偏离基础回答" in p for p in letter.check.problems)
+    assert not any("Retention" in p or "too far from the base answer" in p for p in letter.check.problems)
     assert letter.check.metrics.get("grounded_claims") == 1.0
 
 
@@ -85,10 +85,10 @@ def test_invented_claim_falls_back_to_extractive_letter(tmp_path):
     letter = letter_for(INVENTED, tmp_path)
     assert "Python-based pipeline" not in letter.text
     assert letter.model == "extractive" and letter.needs_review is True
-    assert letter.text.startswith("Dear Hiring Team")                      # 是一封信，不是 bullet 清单
-    assert "I wrote Snowflake SQL to join 800K+ sensor readings" in letter.text  # bullet 改成第一人称，其余逐字
+    assert letter.text.startswith("Dear Hiring Team")                      # a letter, not a list of bullets
+    assert "I wrote Snowflake SQL to join 800K+ sensor readings" in letter.text  # bullets turned into first person, otherwise word for word
     assert letter.text.rstrip().endswith("Sam Example")
-    assert any("无出处" in p and "Python-based pipeline" in p for p in letter.check.problems)
+    assert any("unsourced" in p and "Python-based pipeline" in p for p in letter.check.problems)
 
 
 MIXED = GROUNDED.replace("product team.", "product team. I also developed a Python-based pipeline to automate "
@@ -98,8 +98,8 @@ MIXED = GROUNDED.replace("product team.", "product team. I also developed a Pyth
 def test_invented_sentence_is_dropped_and_reported(tmp_path):
     letter = letter_for(MIXED, tmp_path)
     assert letter.model == "fake" and "Python-based pipeline" not in letter.text
-    assert "At Northwind I wrote Snowflake SQL to join 800K+ sensor readings" in letter.text      # 有出处的句子原样保留
-    assert any("已删除" in p and "Python-based pipeline" in p for p in letter.check.problems)
+    assert "At Northwind I wrote Snowflake SQL to join 800K+ sensor readings" in letter.text      # sentences with a source are kept as they are
+    assert any("Removed" in p and "Python-based pipeline" in p for p in letter.check.problems)
 
 
 INLINE_PAGE = """<html><head><script type="application/ld+json">{"@type":"JobPosting","title":"Data Analyst",
@@ -135,7 +135,7 @@ def test_company_hosted_greenhouse_page_inline_questions():
     assert app["human_check"] == "unknown"
     ch = submission_channel(Job("j", "Data Analyst", "Northwind", "Toronto", url, "SQL", site="greenhouse",
                                 extra={"application": app}))
-    assert ch["auto_submit"] is False and "公司自建" in ch["why"] and "Greenhouse 托管" not in ch["why"]
+    assert ch["auto_submit"] is False and "Company-built" in ch["why"] and "Greenhouse-hosted" not in ch["why"]
 
 
 def test_requirements_cache_misses_when_profile_changes(tmp_path):
@@ -149,10 +149,10 @@ def test_requirements_cache_misses_when_profile_changes(tmp_path):
              evidence="Presented churn findings to the product team.", status="met")]}
     score_job(posting(), pd, s, llm, Emb())
     score_job(posting(), pd, s, llm, Emb())
-    assert llm.complete_json.call_count == 1                 # 资料没变：走缓存，分数稳定
+    assert llm.complete_json.call_count == 1                 # profile unchanged: cached, stable score
     pd.profile["experience"][0]["bullets"].append("Built a churn dashboard in Tableau.")
     score_job(posting(), pd, s, llm, Emb())
-    assert llm.complete_json.call_count == 2                 # 资料变了：模型要重新看到新证据
+    assert llm.complete_json.call_count == 2                 # profile changed: the model must see the new evidence
 
 
 def test_template_bridge_sentences_are_flagged():
@@ -162,9 +162,9 @@ def test_template_bridge_sentences_are_flagged():
         return f"Dear Hiring Team,\n\nI’m applying for the Data Analyst role at Acme. {middle}\n\nBest regards,\nSam Example"
     for s in ["This aligns with the Data team’s focus on developing data-driven solutions.",
               "This mirrors the posting’s focus on using analytics to improve business processes."]:
-        assert any("模板句" in p for p in letter_problems(letter(s), posting(), []))
+        assert any("Template sentence" in p for p in letter_problems(letter(s), posting(), []))
     plain = "The weekly KPI reports in this role are close to what I built at Northwind."
-    assert not any("模板句" in p for p in letter_problems(letter(plain), posting(), []))
+    assert not any("Template sentence" in p for p in letter_problems(letter(plain), posting(), []))
 
 
 @pytest.mark.parametrize("change", [
@@ -186,10 +186,10 @@ def test_advisory_model_and_draft_metrics(tmp_path):
     llm = writer(GROUNDED)
     llm.complete_json.side_effect = lambda *args: {"unsupported": ["I wrote Snowflake SQL to join 800K+ sensor readings"]}
     letter = cover_letter_from_facts(posting(), cfg(tmp_path), sam(), llm, AnswerBank([], [], Emb()), [], hook="KPI")
-    assert letter.text == GROUNDED and letter.attempts == 1          # 短信不再为凑字数重试或扩写
-    assert any("模型认为无依据，但找到出处" in p and BULLETS[0] in p for p in letter.check.problems)
+    assert letter.text == GROUNDED and letter.attempts == 1          # short letters are no longer retried or expanded to reach a word count
+    assert any("Model said unsupported, but a source was found" in p and BULLETS[0] in p for p in letter.check.problems)
     assert any("110–130" in p for p in letter.check.problems)
-    assert "保留率" not in _check_line(letter) and "资料出处" in _check_line(letter)
+    assert "Retention" not in _check_line(letter) and "Source in profile" in _check_line(letter)
     assert "retention" not in letter.check.metrics
     assert "110-130 words" in llm.complete.call_args.args[1]
 
@@ -218,7 +218,7 @@ def test_inline_json_api_precedence_and_hosted_check():
     http = FakeHttp({})
     app = greenhouse_application(url, page, "", http)
     assert app["cover_letter"] == "optional" and app["human_check"] == "unknown"
-    http.text = Mock(side_effect=AssertionError("自建页面不检查托管表单"))
+    http.text = Mock(side_effect=AssertionError("hosted forms are not checked for company-built pages"))
     http.json = Mock(return_value={"questions": [{"label": "Another question?", "required": True,
                                                    "fields": [{"name": "question_2"}]}]})
     app = greenhouse_application(url, page, "", http)
@@ -244,20 +244,20 @@ def test_prune_is_preview_first_and_preserves_unverified_versions(tmp_path):
         db.insert_new([pkg.job])
         db.update(pkg.job.id, status="tailored", package_dir=str(current))
     preview = dict(prune(s))
-    assert preview["可归档"] == old and old.exists() and not (tmp_path / ".backups").exists()
-    assert preview["保留（旧版无校验记录）"] == legacy
-    archived = dict(prune(s, apply=True))["已归档"]
+    assert preview["can be archived"] == old and old.exists() and not (tmp_path / ".backups").exists()
+    assert preview["kept (old version without checksums)"] == legacy
+    archived = dict(prune(s, apply=True))["archived"]
     assert not old.exists() and (archived / "package.json").is_file()
     assert current.exists() and legacy.exists() and (edited / "answers.md").read_text() == "manual"
 
 
-# ================================================================ 第二轮（2026-12-17 实测后，任务 M1–M3）
+# ================================================================ round 2 (after testing on 2026-12-17, tasks M1–M3)
 PROJECT_BULLET = "Built a churn forecast in Python with weekly retraining and drift checks."
 
 
 def sam_with_project():
     pd = sam()
-    # 经历条数够多，项目 bullet 排不进信件选的前 3 条（实测 49 条资料里只选 3 条）
+    # enough role bullets that project bullets don't make the first 3 for the letter (in testing only 3 of 49 were chosen)
     pd.profile["experience"][0]["bullets"] += ["Cleaned weekly campaign data in SQL before each KPI review.",
                                                "Documented KPI definitions for the product team."]
     pd.profile["projects"] = [{"name": "Churn Forecast", "tech": ["Python"], "bullets": [PROJECT_BULLET]}]
@@ -274,14 +274,14 @@ def test_true_fact_outside_selected_bullets_is_kept(tmp_path):
     claim = "In my Churn Forecast project, I built a churn forecast in Python with weekly retraining and drift checks."
     letter = letter_from(GROUNDED.replace("\n\nBest regards", " " + claim + "\n\nBest regards"), tmp_path, sam_with_project())
     assert claim in letter.text
-    assert not any("已删除" in p and "churn forecast" in p for p in letter.check.problems)
+    assert not any("Removed" in p and "churn forecast" in p for p in letter.check.problems)
 
 
 def test_project_work_claimed_at_employer_is_rejected(tmp_path):
     wrong = "At Northwind, I built a churn forecast in Python with weekly retraining and drift checks."
     letter = letter_from(GROUNDED.replace("\n\nBest regards", " " + wrong + "\n\nBest regards"), tmp_path, sam_with_project())
     assert wrong not in letter.text
-    assert any("归属" in p and "Churn Forecast" in p and "Northwind" in p for p in letter.check.problems)
+    assert any("Wrong attribution" in p and "Churn Forecast" in p and "Northwind" in p for p in letter.check.problems)
 
 
 @pytest.mark.parametrize("ending", ["\n\nBest regards,\nSam Example\nWhat tools does the team use for KPI reports?",
@@ -304,7 +304,7 @@ def test_question_numbers_and_batch_diversity(tmp_path):
     assert first.text != second.text
     result = letter_for(GROUNDED.replace("Best regards,", "How are 120 reports checked?\n\nBest regards,"), tmp_path)
     assert "120 reports" in result.text
-    assert not any("数字无出处" in p for p in result.check.problems)
+    assert not any("Number without a source" in p for p in result.check.problems)
 
 
 def test_team_question_is_not_a_claim_but_past_achievement_is():

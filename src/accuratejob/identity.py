@@ -1,32 +1,32 @@
-"""职位身份判定：同一个招聘需求（requisition）在不同平台、不同夜晚出现时，认出它是同一个。
+"""Job identity: recognize the same requisition when it appears on different sites or nights.
 
-原则：合并错了会让一个真实职位从队列里消失；漏合并只是多看一次。所以宁可不合并。
+Principle: a wrong merge makes a real job vanish from the queue, a missed merge only shows it twice. So prefer not merging.
 
-判定按证据强弱依次进行，前一层有结论就不再看后面：
+Evidence is checked from strongest to weakest; the first layer with an answer decides:
 
-1. 强标识（任意一个相同 → 同一个职位）
-   ats   申请链接里的 ATS 职位编号：Greenhouse gh_jid、Lever / Ashby UUID、Workday 需求号、
-         iCIMS / SmartRecruiters / Taleo / SuccessFactors / BambooHR / Workable / Jobvite 编号
-   req   JD 正文里写明的岗位编号（Job ID / Requisition ID / Req # / JR-12345），限同一家公司
-   plat  平台自己的帖子 id（同一条 LinkedIn / Indeed 帖子再次出现）
-   url   规范化后的申请链接（去掉 utm 等追踪参数）
+1. Strong IDs (any one in common → same job)
+   ats   ATS job ID in the apply link: Greenhouse gh_jid, Lever / Ashby UUID, Workday requisition number,
+         iCIMS / SmartRecruiters / Taleo / SuccessFactors / BambooHR / Workable / Jobvite ID
+   req   requisition number in the JD (Job ID / Requisition ID / Req # / JR-12345), within the same company
+   plat  the site's own post ID (the same LinkedIn / Indeed post seen again)
+   url   normalized apply link (utm and other tracking parameters removed)
 
-2. 冲突证据（任意一条成立 → 一定不是同一个，哪怕 JD 一字不差）
-   - 同一 ATS 上两个不同的职位编号
-   - 同一家公司，两边都写了岗位编号，且没有交集
-   - 级别不同（Senior / II / Intern …），雇佣类型不同（contract / full-time …）
-   - 两边都写了具体城市，且城市不同（多地点招聘通常是多个 requisition）
+2. Conflicting evidence (any one → definitely different, even if the JDs are identical)
+   - two different job IDs on the same ATS
+   - same company, both state requisition numbers, none in common
+   - different level (Senior / II / Intern ...) or employment type (contract / full-time ...)
+   - both name a specific city and the cities differ (multi-location hiring is usually several requisitions)
 
-3. 内容相似（只在没有强标识、也没有冲突时）
-   同一家公司 + 标题核心相同 + 去掉模板段落后的 JD 重合度（5 词 shingle 包含率）
-     ≥ 0.70 → 同一个（可能是同一帖子在不同平台，或换了链接重发）
-     0.40–0.70 → 不确定
-   标题不同但用词高度重合（≥ 0.6）且 JD 重合 ≥ 0.90 → 同一个（改标题重发）
-   JD 太短（< 40 个 shingle）无法比较 → 不确定
+3. Similar content (only without strong IDs and without conflicts)
+   same company + same core title + JD overlap after removing boilerplate paragraphs (containment of 5-word shingles)
+     ≥ 0.70 → same (probably the same post on another site, or reposted with a new link)
+     0.40–0.70 → unsure
+   different title but high word overlap (≥ 0.6) and JD overlap ≥ 0.90 → same (reposted with a new title)
+   JD too short (< 40 shingles) to compare → unsure
 
-4. 不确定时访问申请链接（"进到网页里看"）
-   跟随跳转拿到真实 ATS 链接，并从页面里读出岗位编号，然后从第 1 层重新判定。
-   仍不确定 → 不合并，报告里列为"疑似重复"，由你决定。
+4. When unsure, visit the apply link
+   Follow redirects to the real ATS link, read the job ID from the page, and start again from layer 1.
+   Still unsure → not merged; listed as a "possible duplicate" in the report for you to decide.
 """
 
 from __future__ import annotations
@@ -48,7 +48,7 @@ RETITLE_SAME = 0.90
 TITLE_TOKEN_SIM = 0.60
 MIN_SHINGLES = 40
 
-# ---------------------------------------------------------------- 规范化
+# ---------------------------------------------------------------- normalizing
 COMPANY_SUFFIX = re.compile(
     r"\b(inc|incorporated|ltd|limited|llc|llp|lp|corp|corporation|co|company|plc|gmbh|sa|ulc|"
     r"holdings|group|canada|technologies|technology)\b\.?")
@@ -102,7 +102,7 @@ def norm_city(location: str) -> str:
 
 
 def _title_parts(title: str, city: str) -> tuple[str, frozenset[str], str]:
-    """→ (标题核心, 级别集合, 标题里的雇佣类型)"""
+    """→ (core title, set of levels, employment type in the title)"""
     t = _fold(title)
     levels, emp = set(), ""
     for phrase, code in sorted(EMP_WORDS.items(), key=lambda kv: -len(kv[0])):
@@ -120,7 +120,7 @@ def _title_parts(title: str, city: str) -> tuple[str, frozenset[str], str]:
     if m:
         levels.add("L" + ROMAN.get(m.group(1), m.group(1)))
     t = re.sub(r"\b(level\s*)?(i{1,3}|iv|[1-5])\b(?=\s*(?:$|[-–|,(]))", " ", t)
-    # 去掉 "(Remote)"、"- Toronto"、"| Hybrid" 这类括号/分隔段里的地点和工作方式
+    # drop locations and work modes in brackets or after separators, such as "(Remote)", "- Toronto", "| Hybrid"
     def placey(seg: str) -> bool:
         seg = " ".join(re.sub(r"[^\w\s-]", " ", seg).split())
         return (not seg or seg in WORK_MODE or norm_city(seg) == "" or (city and norm_city(seg) == city)
@@ -133,7 +133,7 @@ def _title_parts(title: str, city: str) -> tuple[str, frozenset[str], str]:
     return " ".join(core.split()), frozenset(levels), emp
 
 
-# ---------------------------------------------------------------- URL / ATS 编号
+# ---------------------------------------------------------------- URLs / ATS IDs
 TRACKING = re.compile(r"^(utm_.*|gh_src|source|src|ref|refid|trk|trackingid|from|lever-.*|"
                       r"ccuid|codes|iis|iisn|p_uid|jobsource|_ga|fbclid|gclid|advn|campaign|mode)$", re.I)
 
@@ -152,7 +152,7 @@ def canonical_url(url: str) -> str:
 
 
 def specific_url(c: str) -> bool:
-    """通用的招聘首页（/careers、搜索页）会被同一家公司的很多职位共用，不能当身份证据。"""
+    """General career pages (/careers, search pages) are shared by many jobs at a company and can't prove identity."""
     if not c:
         return False
     p = urlsplit(c)
@@ -161,7 +161,7 @@ def specific_url(c: str) -> bool:
     return bool(re.search(r"\d{4,}|[0-9a-f]{8}-[0-9a-f]{4}-", p.path + "?" + p.query, re.I))
 
 
-# (系统, 正则, scope 组号或 None, id 组号)。scope=None 表示编号全局唯一。
+# (system, regex, scope group or None, id group). scope=None means the ID is globally unique.
 ATS_PATTERNS: list[tuple[str, re.Pattern, int | None, int]] = [
     ("greenhouse", re.compile(r"greenhouse\.io/(?:[\w-]+/)?(?:embed/job_app\?(?:[^#\s\"']*?&)?token=|[\w.-]+/jobs/)(\d+)", re.I), None, 1),
     ("greenhouse", re.compile(r"[?&]gh_jid=(\d+)", re.I), None, 1),
@@ -176,7 +176,7 @@ ATS_PATTERNS: list[tuple[str, re.Pattern, int | None, int]] = [
     ("workable", re.compile(r"apply\.workable\.com/([\w-]+)/j/([0-9a-z]+)", re.I), 1, 2),
     ("jobvite", re.compile(r"jobs\.jobvite\.com/([\w-]+)/job/([0-9a-z]+)", re.I), 1, 2),
 ]
-# 这些 ATS 的编号就是公司内部的 requisition 号，JD 里常会再写一遍 → 同时记为 req 键
+# on these ATSs the ID is the company's own requisition number, often repeated in the JD → also recorded as a req key
 REQ_LIKE_ATS = {"workday", "icims", "taleo", "successfactors"}
 AGGREGATORS = ("linkedin.com", "indeed.com", "indeed.ca", "glassdoor.com", "glassdoor.ca",
                "ziprecruiter.com", "ziprecruiter.ca", "simplyhired.com", "simplyhired.ca", "talent.com",
@@ -198,7 +198,7 @@ def ats_ids(text: str) -> set[tuple[str, str, str]]:
     return out
 
 
-# ---------------------------------------------------------------- JD 里的岗位编号
+# ---------------------------------------------------------------- requisition numbers in the JD
 _LABEL = r"(?:job|req|requisition|posting|position|vacancy|reference|ref|competition|opening)"
 _SEP = r"(?:\s*(?:id|no|number|num|code)\.?\s*[:#]?|\s*#\s*:?|\s*:)"
 _ID = r"((?:[a-z]{1,5}[-_]?)?\d[\da-z-]{2,19})"
@@ -211,7 +211,7 @@ def norm_req(raw: str) -> str:
 
 
 def req_variants(raw: str) -> set[str]:
-    """R-0012345 / R0012345 / 0012345 / 12345 视为同一个编号。"""
+    """R-0012345 / R0012345 / 0012345 / 12345 count as the same number."""
     n = norm_req(raw)
     if not n or not re.search(r"\d", n):
         return set()
@@ -234,7 +234,7 @@ def req_ids(text: str) -> set[str]:
     return out
 
 
-# ---------------------------------------------------------------- JD 内容相似度
+# ---------------------------------------------------------------- JD content similarity
 def strip_markup(text: str) -> str:
     t = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", text or "")
     t = re.sub(r"(?i)<br\s*/?>|</(p|div|li|h\d|tr)>", "\n", t)
@@ -259,7 +259,7 @@ def _jaccard(a: frozenset[str], b: frozenset[str]) -> float:
     return len(a & b) / len(a | b) if a and b else 0.0
 
 
-# ---------------------------------------------------------------- 一个职位的全部身份证据
+# ---------------------------------------------------------------- all identity evidence of one job
 @dataclass
 class Identity:
     company: str
@@ -272,7 +272,7 @@ class Identity:
     reqs: set[str] = field(default_factory=set)
     plats: set[str] = field(default_factory=set)
     urls: set[str] = field(default_factory=set)
-    fetch_urls: list[str] = field(default_factory=list)   # 可访问的原始链接（申请链接优先）
+    fetch_urls: list[str] = field(default_factory=list)   # original links that can be visited (apply links first)
     shingles: frozenset[str] = frozenset()
     resolved: bool = False
 
@@ -284,7 +284,7 @@ class Identity:
         return keys
 
     def absorb_keys(self, keys: list[str]) -> None:
-        """把数据库里存的强标识（含之前合并进来的其他来源的）并回来。"""
+        """Add back the strong IDs stored in the database (including those of sources merged earlier)."""
         for k in keys:
             kind, _, rest = k.partition(":")
             if kind == "ats":
@@ -332,7 +332,7 @@ def identity_of(job: Job) -> Identity:
     return ident
 
 
-# ---------------------------------------------------------------- 判定
+# ---------------------------------------------------------------- decision
 @dataclass
 class Decision:
     verdict: str
@@ -344,46 +344,46 @@ def conflict(a: Identity, b: Identity) -> str:
     for s1, sc1, i1 in a.ats:
         for s2, sc2, i2 in b.ats:
             if s1 == s2 and sc1 == sc2 and i1 != i2 and (sc1 or a.company == b.company):
-                return f"同一 {s1} 上职位编号不同（{i1} ≠ {i2}）"
+                return f"Different job IDs on the same {s1} ({i1} ≠ {i2})"
     if a.company == b.company and a.reqs and b.reqs and not (a.reqs & b.reqs):
-        return f"岗位编号不同（{min(a.reqs)} ≠ {min(b.reqs)}）"
+        return f"Different requisition numbers ({min(a.reqs)} ≠ {min(b.reqs)})"
     if a.levels != b.levels:
-        return f"级别不同（{'/'.join(sorted(a.levels)) or '无'} ≠ {'/'.join(sorted(b.levels)) or '无'}）"
+        return f"Different levels ({'/'.join(sorted(a.levels)) or "None"} ≠ {'/'.join(sorted(b.levels)) or "None"})"
     if a.emp_type and b.emp_type and a.emp_type != b.emp_type:
-        return f"雇佣类型不同（{a.emp_type} ≠ {b.emp_type}）"
+        return f"Different employment types ({a.emp_type} ≠ {b.emp_type})"
     if a.city and b.city and a.city != b.city:
-        return f"城市不同（{a.city} ≠ {b.city}）"
+        return f"Different cities ({a.city} ≠ {b.city})"
     return ""
 
 
 def compare(a: Identity, b: Identity) -> Decision:
     shared = a.strong_keys() & b.strong_keys()
     if shared:
-        return Decision(SAME, f"相同标识 {sorted(shared)[0]}", 1.0)
+        return Decision(SAME, f"Same identifier {sorted(shared)[0]}", 1.0)
     why = conflict(a, b)
     if why:
         return Decision(DIFFERENT, why, 1.0)
     if not a.company or a.company != b.company:
-        return Decision(DIFFERENT, "公司不同", 1.0)
+        return Decision(DIFFERENT, "Different company", 1.0)
     c = containment(a.shingles, b.shingles)
     enough = min(len(a.shingles), len(b.shingles)) >= MIN_SHINGLES
     if a.title_core == b.title_core:
         if not enough:
-            return Decision(MAYBE, "标题相同，但 JD 太短无法比较", c)
+            return Decision(MAYBE, "Same title, but the JD is too short to compare", c)
         if c >= FUZZY_SAME:
-            return Decision(SAME, f"标题相同，JD 重合 {c:.2f}", c)
+            return Decision(SAME, f"Same title, JD overlap {c:.2f}", c)
         if c >= FUZZY_MAYBE:
-            return Decision(MAYBE, f"标题相同，JD 重合 {c:.2f}（介于 {FUZZY_MAYBE}–{FUZZY_SAME}）", c)
-        return Decision(DIFFERENT, f"标题相同但 JD 重合只有 {c:.2f}", c)
+            return Decision(MAYBE, f"Same title, JD overlap {c:.2f} (between {FUZZY_MAYBE}–{FUZZY_SAME})", c)
+        return Decision(DIFFERENT, f"Same title but JD overlap only {c:.2f}", c)
     if _jaccard(a.title_tokens, b.title_tokens) >= TITLE_TOKEN_SIM and enough:
         if c >= RETITLE_SAME:
-            return Decision(SAME, f"标题相近且 JD 重合 {c:.2f}（改标题重发）", c)
+            return Decision(SAME, f"Similar title and JD overlap {c:.2f} (reposted with a new title)", c)
         if c >= FUZZY_SAME:
-            return Decision(MAYBE, f"标题相近，JD 重合 {c:.2f}", c)
-    return Decision(DIFFERENT, "标题不同", c)
+            return Decision(MAYBE, f"Similar title, JD overlap {c:.2f}", c)
+    return Decision(DIFFERENT, "Different title", c)
 
 
-# ---------------------------------------------------------------- "进到网页里看"
+# ---------------------------------------------------------------- visiting the page
 Fetcher = Callable[[str], "tuple[str, str] | None"]
 
 
@@ -456,7 +456,7 @@ def page_evidence(page: str, final: str):
 
 
 class WebResolver:
-    """只对"不确定"的配对访问申请链接，每次运行有上限，结果按 URL 缓存。"""
+    """Visit apply links only for unsure pairs, with a cap per run and results cached by URL."""
 
     def __init__(self, max_fetches: int = 40, fetch: Fetcher | None = None):
         self.left = max_fetches
@@ -465,7 +465,7 @@ class WebResolver:
         self.fetched = 0
 
     def enrich(self, ident: Identity) -> bool:
-        """返回是否拿到了新的强标识。"""
+        """Returns whether a new strong ID was found."""
         if ident.resolved:
             return False
         ident.resolved = True
@@ -509,6 +509,6 @@ def decide(a: Identity, b: Identity, resolver: WebResolver | None = None) -> Dec
         if changed:
             d2 = compare(a, b)
             if d2.verdict != MAYBE:
-                d2.reason += "（访问申请链接后确认）"
+                d2.reason += "(confirmed by visiting the apply link)"
             return d2
     return d

@@ -1,6 +1,6 @@
-/* AccurateJob · 液态玻璃（Liquid Glass）主题
-   半透明毛玻璃面板 + 高光描边 + 胶囊控件 + 缓慢流动的彩色背景。
-   只用 CSS（CSP 只允许同源样式表）；不支持 backdrop-filter、或系统开了“降低透明度”时自动换成不透明面板。 */
+/* AccurateJob · Liquid Glass theme
+   Translucent frosted panels + highlighted edges + capsule controls + a slowly moving coloured background.
+   CSS only (the CSP allows same-origin style sheets only); switches to opaque panels without backdrop-filter support or with "Reduce transparency" on. */
 :root {
   --accent: #0a84ff; --accent-2: #5e5ce6; --accent-soft: rgba(10, 132, 255, .13);
   --good: #1f9d48; --good-soft: rgba(52, 199, 89, .17);
@@ -22,7 +22,7 @@
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   color-scheme: light;
 }
-/* 外观：html[data-theme] 为 light / dark 时手动指定；没有这个属性时跟随系统（static/theme.js） */
+/* Appearance: html[data-theme] is light / dark when chosen by hand; without it, follow the system (static/theme.js) */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --accent: #3d9bff; --accent-2: #7d7aff; --accent-soft: rgba(61, 155, 255, .2);
@@ -55,7 +55,7 @@
     --blob1: #17305f; --blob2: #3b1a4d; --blob3: #0f3b39; --blob4: #26205a; --blob5: #3a2a12;
     color-scheme: dark;
 }
-/* 不支持毛玻璃 / 用户要求降低透明度：换成几乎不透明的面板，保证可读 */
+/* No frosted glass support / reduced transparency requested: nearly opaque panels that stay readable */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root { --glass: rgba(255, 255, 255, .94); --glass-strong: #fff; --panel2: #f6f7fa; }
 }
@@ -75,7 +75,7 @@ body {
   font: 14px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; overflow: hidden;
 }
-/* 流动的彩色背景：玻璃面板折射的就是它 */
+/* Moving coloured background: what the glass panels refract */
 body::before {
   content: ""; position: fixed; inset: -18%; z-index: -1; pointer-events: none;
   background:
@@ -102,12 +102,12 @@ h3 { font-size: 14.5px; font-weight: 650; margin: 14px 0 8px; }
 .muted { color: var(--muted); } .faint { color: var(--faint); } .small { font-size: 12px; }
 .hidden { display: none !important; }
 
-/* 玻璃材质：所有浮层共用 */
+/* Glass material shared by all floating layers */
 #sidebar, #topbar, .card, .stage, .pill, .toast, .sticky-actions, .tabs, #banner {
   -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
 }
 
-/* ---------- 框架：悬浮的侧栏 + 胶囊顶栏 ---------- */
+/* ---------- Frame: floating sidebar + capsule top bar ---------- */
 #shell { display: grid; grid-template-columns: 244px minmax(0, 1fr); gap: 14px; height: 100vh; padding: 14px; }
 #sidebar {
   background: var(--sheen), var(--glass); color: var(--side-text); display: flex; flex-direction: column; overflow-y: auto;
@@ -168,7 +168,7 @@ button.pill { font: inherit; font-size: 12px; font-weight: 600; min-width: 44px;
 .dot.run { background: var(--accent); animation: pulse 1.2s infinite; }
 @keyframes pulse { 50% { opacity: .35; } }
 
-/* ---------- 版面 ---------- */
+/* ---------- Layout ---------- */
 .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin: 4px 4px 20px; flex-wrap: wrap; }
 .page-head p { margin: 2px 0 0; color: var(--muted); max-width: 860px; }
 .grid { display: grid; gap: 16px; }
@@ -191,7 +191,7 @@ button.pill { font: inherit; font-size: 12px; font-weight: 600; min-width: 44px;
 .stat { font-size: 30px; font-weight: 700; line-height: 1.1; letter-spacing: -.02em; }
 .stat-label { color: var(--muted); font-size: 12.5px; }
 
-/* ---------- 控件：胶囊按钮、玻璃输入框 ---------- */
+/* ---------- Controls: capsule buttons, glass inputs ---------- */
 button, .btn {
   font: inherit; font-weight: 500; border: 1px solid var(--glass-border); background: var(--sheen), var(--glass-strong); color: var(--text);
   border-radius: 999px; padding: 6px 15px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
@@ -228,7 +228,7 @@ label.field > span.hint { color: var(--faint); font-size: 11.5px; }
 .form-grid > .span2 { grid-column: span 2; }
 .inline { display: inline-flex; gap: 6px; align-items: center; color: var(--text); font-size: 13px; }
 
-/* ---------- 表格 ---------- */
+/* ---------- Tables ---------- */
 table { width: 100%; border-collapse: separate; border-spacing: 0; }
 th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line2); vertical-align: top; }
 th {
@@ -240,7 +240,7 @@ tr.click { cursor: pointer; } tr.click td { transition: background .15s; }
 tr.click:hover td { background: var(--accent-soft); }
 .table-wrap { overflow: auto; max-height: 620px; border: 1px solid var(--line2); border-radius: 16px; background: var(--glass-soft); }
 
-/* ---------- 标记 ---------- */
+/* ---------- Badges ---------- */
 .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: var(--fill); color: var(--muted); white-space: nowrap; }
 .badge.good { background: var(--good-soft); color: var(--good); } .badge.warn { background: var(--warn-soft); color: var(--warn); }
 .badge.bad { background: var(--bad-soft); color: var(--bad); } .badge.info { background: var(--accent-soft); color: var(--accent); }
@@ -288,7 +288,7 @@ tr.click:hover td { background: var(--accent-soft); }
 .callout { border: 1px solid rgba(10, 132, 255, .22); background: var(--accent-soft); padding: 11px 14px; border-radius: 14px; font-size: 13px; box-shadow: var(--hl); }
 .callout.warn { border-color: rgba(255, 159, 10, .3); background: var(--warn-soft); }
 
-/* 标签页 = 分段控件 */
+/* Tabs = segmented control */
 .tabs {
   display: flex; width: fit-content; max-width: 100%; gap: 2px; padding: 3px; margin-bottom: 16px; flex-wrap: wrap;
   background: var(--fill); border: 1px solid var(--glass-border); border-radius: 999px; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .05);
@@ -310,7 +310,7 @@ tr.click:hover td { background: var(--accent-soft); }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 5px 14px; font-size: 13px; }
 .kv dt { color: var(--muted); } .kv dd { margin: 0; word-break: break-word; }
 
-/* 架构图 */
+/* Architecture map */
 .arch { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(138px, 1fr); gap: 22px; overflow-x: auto; padding: 8px 4px 16px; }
 .arch-col { display: flex; flex-direction: column; gap: 14px; position: relative; z-index: 1; }
 .arch-col h4 { margin: 0; font-size: 12px; color: var(--muted); text-align: center; }
@@ -375,7 +375,7 @@ svg.arch-lines { position: absolute; inset: 0; pointer-events: none; z-index: 0;
 .ws { white-space: nowrap; }
 .ws select { width: auto; }
 
-/* 滚动条：细、圆、半透明 */
+/* Scrollbar: thin, round, translucent */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: rgba(120, 120, 128, .35); border: 3px solid transparent; border-radius: 99px; background-clip: padding-box; }
@@ -390,3 +390,7 @@ svg.arch-lines { position: absolute; inset: 0; pointer-events: none; z-index: 0;
 .requirements :is(th, td):nth-child(n+2):nth-child(-n+4) {
   white-space: nowrap;
 }
+
+/* Answer bank: entries read from a file */
+.qa-import { display: grid; align-items: start; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.qa-import textarea { width: 100%; margin-top: 8px; }

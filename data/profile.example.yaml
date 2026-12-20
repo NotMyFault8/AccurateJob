@@ -1,6 +1,6 @@
-# 复制为 data/profile.yaml 后填写。
-# 原则：这里只放"事实"。模型只能引用，不能改写、不能编造。
-# 推导类事实（搬迁、工作许可）用规则表达，由 src/accuratejob/profile_rules.py 计算。
+# Copy to data/profile.yaml and fill in.
+# Rule: facts only. The model may cite them, never change or invent them.
+# Derived facts (relocation, work permit) are written as rules and computed by src/accuratejob/profile_rules.py.
 
 basics:
   first_name: "YOUR_FIRST_NAME"
@@ -20,7 +20,7 @@ education:
     minors: ["Economics"]
     graduated: "2025-06"
 
-experience:                          # 与简历一致；bullets 用于"简历侧重点"排序
+experience:                          # same as on your resume; bullets are used to order what the resume emphasizes
   - title: "Data Analyst Intern"
     company: "COMPANY"
     location: "Remote (Toronto)"
@@ -29,13 +29,13 @@ experience:                          # 与简历一致；bullets 用于"简历�
     bullets:
       - "..."
 
-projects:                            # 课程 / 个人项目；项目之间按与职位的相关度排序
+projects:                            # course / personal projects, ordered by relevance to each job
   - name: "PROJECT NAME"
-    tech: [Python, SQL]              # 项目名下面那行技术栈；和 skills 一样参与 JD 技能匹配
+    tech: [Python, SQL]              # the tech stack line under the project name; counts toward JD skill matching, like skills
     bullets:
       - "..."
 
-skills:                              # 用于 JD 技能匹配；别名写在一起
+skills:                              # for JD skill matching; put aliases together
   - [python]
   - [sql, postgresql, mysql]
   - [pandas]
@@ -50,25 +50,25 @@ skills:                              # 用于 JD 技能匹配；别名写在一�
   - [statistics, statistical modeling]
 
 target:
-  years_of_experience: 1             # 你认为自己能对上的年限（含实习折算）
+  years_of_experience: 1             # years of experience you can claim (including internships)
   roles: [data analyst, data engineer, analytics engineer, machine learning engineer]
 
-# ---------- 推导规则（人工维护，带 last_verified） ----------
+# ---------- Rule fields (maintained by you, with last_verified) ----------
 work_authorization:
-  canada: "FILL_IN"                  # 例：citizen / permanent_resident / open_work_permit / ...
+  canada: "FILL_IN"                  # e.g. citizen / permanent_resident / open_work_permit / ...
   canada_requires_sponsorship: false
   us: "FILL_IN"
   us_requires_sponsorship: true
-  last_verified: "2026-12-15"        # 超过 stale_after_days 会在报告里提醒你更新
+  last_verified: "2026-12-15"        # after stale_after_days the report reminds you to update
 
 relocation:
   rule: all_canada                   # all_canada | provinces | cities | none
-  provinces: []                      # rule=provinces 时生效，例 [ON, BC]
-  cities: []                         # rule=cities 时生效
+  provinces: []                      # used when rule=provinces, e.g. [ON, BC]
+  cities: []                         # used when rule=cities
   remote_ok: true
   last_verified: "2026-12-15"
 
-salary_expectation:                  # 按职位类型给默认值；不确定就留空 → 报告里标记"需人工"
+salary_expectation:                  # defaults by job type; leave empty if unsure and the report marks it for your confirmation
   default: ""
   by_role:
     data_analyst: ""

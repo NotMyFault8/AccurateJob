@@ -1,11 +1,11 @@
-"""本机界面服务：标准库 HTTP 服务器 + 单页前端（src/accuratejob/ui/static）。
+"""Local interface server: standard library HTTP server + single-page frontend (src/accuratejob/ui/static).
 
-安全边界（它能读写你的个人资料、启动流水线）：
-  - 只监听 127.0.0.1
-  - 每次启动生成随机令牌，只写进返回给浏览器的 index.html；所有 /api 请求必须带 X-AccurateJob-Token
-    （别的网站发起的跨站请求拿不到这个令牌）
-  - 校验 Host（防 DNS rebinding）和 Origin
-  - 请求体上限 15 MB
+Security boundary (it can read and write your personal data and start the pipeline):
+  - listens on 127.0.0.1 only
+  - creates a random token at each start and writes it only into the index.html sent to the browser; every /api request must carry X-AccurateJob-Token
+    (cross-site requests from other websites can't get this token)
+  - checks Host (against DNS rebinding) and Origin
+  - request bodies are limited to 15 MB
 """
 
 from __future__ import annotations
@@ -30,6 +30,7 @@ from .api import ApiError, App
 
 STATIC = Path(__file__).parent / "static"
 RESUME_UPLOAD = "/api/resume/parse"
+RAW_UPLOADS = {"/api/writing/upload", "/api/answers/import"}      # request body = the file itself
 MAX_BODY = 15 * 1024 * 1024
 log = logging.getLogger("accuratejob.ui")
 
@@ -64,6 +65,7 @@ def routes(app: App) -> list[Route]:
     add("POST", "/api/github/merge", lambda m, q, b: app.github_merge(b))
     add("GET", "/api/answers", lambda m, q, b: app.answers())
     add("POST", "/api/answers", lambda m, q, b: app.save_answers(b))
+    add("POST", "/api/answers/import", lambda m, q, b: app.import_answers(b, q1(q, "filename")))
     add("POST", "/api/answers/analyze", lambda m, q, b: app.analyze_answer(b))
     add("GET", "/api/stories", lambda m, q, b: app.stories())
     add("POST", "/api/stories", lambda m, q, b: app.save_stories(b))
@@ -105,14 +107,14 @@ def routes(app: App) -> list[Route]:
 def _cancel(app: App, task_id: str) -> dict:
     t = app.tasks.cancel(task_id)
     if not t:
-        raise ApiError("找不到任务", 404)
+        raise ApiError("Task not found", 404)
     return t.view(len(t.logs), with_result=False)
 
 
 def _task(app: App, task_id: str, since: int) -> dict:
     t = app.tasks.get(task_id)
     if not t:
-        raise ApiError("找不到任务", 404)
+        raise ApiError("Task not found", 404)
     return t.view(since)
 
 
@@ -123,10 +125,10 @@ class Handler(BaseHTTPRequestHandler):
     port: int
     table: list[Route]
 
-    def log_message(self, fmt: str, *args: Any) -> None:  # 安静一点：只记录错误
+    def log_message(self, fmt: str, *args: Any) -> None:  # stay quiet: log errors only
         pass
 
-    # ------------------------------------------------------------------ 安全检查
+    # ------------------------------------------------------------------ security checks
     def _host_ok(self) -> bool:
         host = (self.headers.get("Host") or "").lower()
         return host in {f"127.0.0.1:{self.port}", f"localhost:{self.port}"}
@@ -151,7 +153,7 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, status: int, data: Any) -> None:
         self._send(status, json.dumps(data, ensure_ascii=False, default=str).encode(), "application/json; charset=utf-8")
 
-    # ------------------------------------------------------------------ 分发
+    # ------------------------------------------------------------------ dispatch
     def do_GET(self) -> None:
         self._dispatch("GET")
 
@@ -168,32 +170,32 @@ class Handler(BaseHTTPRequestHandler):
         if not url.path.startswith("/api/"):
             return self._static(url.path) if method == "GET" else self._send(405, b"", "text/plain")
         if not self._origin_ok() or not hmac.compare_digest(self.headers.get("X-AccurateJob-Token", ""), self.token):
-            return self._json(403, {"error": "令牌无效：请从 accuratejob ui 打开的页面访问"})
+            return self._json(403, {"error": "Invalid token: use the page opened by accuratejob ui"})
         try:
             length = int(self.headers.get("Content-Length") or 0)
             if length < 0:
                 raise ValueError
         except ValueError:
-            return self._json(400, {"error": "请求体长度无效"})
+            return self._json(400, {"error": "Invalid request body length"})
         if length > MAX_BODY:
-            return self._json(413, {"error": "请求体太大（上限 15 MB）"})
+            return self._json(413, {"error": "Request body too large (limit 15 MB)"})
         raw = self.rfile.read(length) if length else b""
         query = parse_qs(url.query)
         try:
             if url.path == RESUME_UPLOAD and method == "POST":
                 result = self.app.parse_resume(raw, (query.get("filename") or ["resume"])[0], (query.get("mode") or ["local"])[0])
                 return self._json(200, result)
-            upload = method == "POST" and url.path == "/api/writing/upload"
+            upload = method == "POST" and url.path in RAW_UPLOADS
             body = raw if upload else (json.loads(raw.decode("utf-8")) if raw else {})
             if not upload and not isinstance(body, dict):
-                raise ApiError("请求体必须是 JSON 对象")
+                raise ApiError("Request body must be a JSON object")
             for m, pat, fn in self.table:
                 if m == method and (match := pat.match(url.path)):
                     return self._json(200, fn(match.groupdict(), query, body))
-            return self._json(404, {"error": f"没有这个接口：{method} {url.path}"})
+            return self._json(404, {"error": f"No such endpoint: {method} {url.path}"})
         except ApiError as exc:
             return self._json(exc.status, {"error": str(exc)})
-        except RuntimeError as exc:           # 任务互斥等
+        except RuntimeError as exc:           # e.g. mutually exclusive tasks
             return self._json(409, {"error": str(exc)})
         except (ValueError, KeyError, TypeError) as exc:
             log.exception("bad request")
@@ -228,7 +230,7 @@ def make_server(app: App, port: int = 8765) -> tuple[ThreadingHTTPServer, str]:
 
 
 def _mac_app_identity(root: Path) -> None:
-    """从 AccurateJob.app 启动时，进程其实是 venv 里的 python：把 Dock 上的名字和图标换成 AccurateJob。"""
+    """When started from AccurateJob.app the process is really the venv's python: set the Dock name and icon to AccurateJob."""
     if sys.platform != "darwin":
         return
     try:
@@ -239,7 +241,7 @@ def _mac_app_identity(root: Path) -> None:
         icon = root / "scripts" / "app" / "AccurateJob.png"
         if icon.exists():
             NSApplication.sharedApplication().setApplicationIconImage_(NSImage.alloc().initWithContentsOfFile_(str(icon)))
-    except Exception:                    # 没有 pyobjc 或接口变化：只影响外观，不影响使用
+    except Exception:                    # no pyobjc or a changed API: only affects the look, not the function
         pass
 
 
@@ -251,34 +253,34 @@ def serve(port: int = 8765, workspace: str = "main", open_browser: bool = True, 
         server, _ = make_server(app, port)
     except OSError as exc:
         if not native:
-            raise SystemExit(f"端口 {port} 被占用（{exc}）。换一个：accuratejob ui --port 8766")
-        server, _ = make_server(app, 0)     # 独立窗口：端口被占用就换一个空闲端口，不用用户操心
+            raise SystemExit(f"Port {port} is in use ({exc}). Try another: accuratejob ui --port 8766")
+        server, _ = make_server(app, 0)     # own window: if the port is taken, use a free one so the user needn't care
     url = f"http://127.0.0.1:{server.server_address[1]}/"
-    print(f"AccurateJob 界面：{url}  （Ctrl+C 退出）")
+    print(f"AccurateJob UI: {url}  (Ctrl+C to quit)")
 
-    def _term(*_):                      # 被 kill 时也走 finally：停掉界面启动的 Ollama
+    def _term(*_):                      # also go through finally when killed: stops the Ollama started by the interface
         raise KeyboardInterrupt
     if threading.current_thread() is threading.main_thread():
         signal.signal(signal.SIGTERM, _term)
     try:
         if native:
             try:
-                import webview  # pywebview：可选依赖
+                import webview  # pywebview: optional dependency
             except ImportError:
-                raise SystemExit("独立窗口需要 pywebview：.venv/bin/pip install pywebview；或去掉 --native 用浏览器打开")
+                raise SystemExit("A separate window needs pywebview: .venv/bin/pip install pywebview; or drop --native to use the browser")
             threading.Thread(target=server.serve_forever, daemon=True).start()
             window = webview.create_window("AccurateJob", url, width=1380, height=900, min_size=(1000, 680))
 
-            def _closing():              # 有任务在跑时关窗口：先确认（关掉会中断任务）
+            def _closing():              # closing the window while a task runs: confirm first (closing interrupts it)
                 busy = app.tasks.busy()
                 if busy and not window.create_confirmation_dialog(
-                        "有任务正在运行 / Task running",
-                        f"“{busy.title}”还没结束，退出会中断它。确定退出？\nA task is still running and will be interrupted. Quit anyway?"):
+                        "Task running",
+                        f"“{busy.title}” is still running and will be interrupted. Quit anyway?"):
                     return False
                 return True
             window.events.closing += _closing
             _mac_app_identity(app.root)
-            # private_mode=False：语言选择等界面设置在重启后保留
+            # private_mode=False: interface settings such as the language survive a restart
             webview.start(private_mode=False, storage_path=str(app.root / "output" / "webview"))
         else:
             if open_browser:

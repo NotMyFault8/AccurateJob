@@ -1,7 +1,7 @@
-"""反馈闭环：把你早上改过的最终回答收回预回答库。
+"""Feedback loop: bring the final answers you edited back into the answer bank.
 
-- 改过的最终版 → data/answer_bank.yaml（默认不作为亲笔原文检索）
-- (草稿, 最终版) 对 → output/feedback.jsonl（DSPy 调优 / 将来 LoRA 微调的训练数据）
+- edited finals → data/answer_bank.yaml (by default not retrieved as your own original text)
+- (draft, final) pairs → output/feedback.jsonl (training data for DSPy tuning / a future LoRA)
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from pathlib import Path
 from .checks.style_metrics import retention
 from .config import Settings, _load_yaml, save_yaml
 
-SECTION = re.compile(r"^## Q: (?P<q>[^\n]+?)(?: ⚠️需人工)?\s*\n<!-- type: (?P<t>\S+) \| base: (?P<b>\S+) -->\s*\n"
+SECTION = re.compile(r"^## Q: (?P<q>[^\n]+?)(?: ⚠️(?: Needs review|需人工))?\s*\n<!-- type: (?P<t>\S+) \| base: (?P<b>\S+) -->\s*\n"
                      r"(?P<body>.*?)(?=^## Q: |\Z)", re.S | re.M)
 
 
@@ -40,7 +40,7 @@ def learn(settings: Settings, package_dir: Path) -> dict[str, int]:
 def _learn(settings, package_dir):
     bank_path = settings.data_dir / "answer_bank.yaml"
     if not bank_path.exists():
-        raise SystemExit("找不到 data/answer_bank.yaml：先把 answer_bank.example.yaml 复制过去并填写。")
+        raise SystemExit("data/answer_bank.yaml not found: copy answer_bank.example.yaml there and fill it in.")
     pkg = json.loads((package_dir / "package.json").read_text(encoding="utf-8"))
     drafts = {a["question"]: a for a in pkg.get("answers", [])}
     cover = pkg.get("cover_letter")
@@ -71,7 +71,7 @@ def _learn(settings, package_dir):
             continue
         item["question_type"] = original["question_type"]
         final, draft = item["text"], original["text"]
-        if not final or final.startswith("(预回答库"):
+        if not final or final.startswith(("(No matching answer in the answer bank", "(预回答库")):
             continue
         edited = final.strip() != draft.strip()
         # Unchanged failed/offline drafts are not approved training data.

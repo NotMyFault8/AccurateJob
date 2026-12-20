@@ -48,5 +48,22 @@
     "date_posted": "2026-12-15",
     "is_remote": true,
     "description": "Lumen Transit Labs analyzes delay data for Canadian transit agencies. We need a Junior Data Engineer to maintain our Python and SQL ETL pipelines, move batch jobs to Databricks and PySpark, and containerize services with Docker. 0-2 years of experience. You will work with real-time vehicle location feeds and help us figure out which routes are most at risk of delays each morning."
+  },
+  {
+    "site": "demo",
+    "job_url": "https://example.com/jobs/kingfisher-data-analyst",
+    "title": "Data Analyst, Demand Forecasting",
+    "company": "Kingfisher Bikeshare",
+    "location": "Toronto, ON",
+    "date_posted": "2026-12-16",
+    "is_remote": false,
+    "description": "Kingfisher Bikeshare runs a public bike rental network in Toronto. Our operations team moves bikes between stations every morning, and a bad demand forecast means empty stations. We are looking for a Data Analyst to own the rental forecast. You will clean trip and GPS data in pandas, write SQL reports for the operations managers, and improve an XGBoost rental model that has to hold up on months it has never seen. Requirements: 0-2 years of experience with Python and SQL; experience training and validating a machine learning model with scikit-learn or XGBoost; care about data quality. You should be able to explain why a forecast was wrong to people who do not write code. Nice to have: Airflow, Docker.",
+    "application": {
+      "cover_letter": "optional",
+      "required_questions": [
+        "Why are you interested in this role?",
+        "Tell us about a project you are proud of."
+      ]
+    }
   }
 ]

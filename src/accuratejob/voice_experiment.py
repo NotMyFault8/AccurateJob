@@ -1,4 +1,4 @@
-"""对相同职位、资料和生成预算做配对实验，只发布汇总指标。"""
+"""Paired experiment with the same jobs, facts and generation budget; publishes summary metrics only."""
 import json
 from collections import defaultdict
 from datetime import datetime
@@ -43,7 +43,7 @@ def _rank(query, items):
 
 def run_voice(settings, limit=None, *, include_unwritten=False, sample_file=None):
     if limit is not None and limit <= 0:
-        raise SystemExit("--limit 必须为正整数")
+        raise SystemExit("--limit must be a positive integer")
     pd = load_personal(settings)
     cleaning = {}
     if sample_file:
@@ -57,7 +57,7 @@ def run_voice(settings, limit=None, *, include_unwritten=False, sample_file=None
     jobs = list(_queue(settings.output_dir / "queue", include_unwritten))[:limit]
     units = [u for u in evidence_units(pd) if u[0] in {"experience", "project", "story"}]
     if not jobs or len(sm.words(corpus.replace("[quote]", ""))) < 20 or not units:
-        raise SystemExit("需要 facts 求职信、写作样本及资料事实")
+        raise SystemExit("Needs facts-based letters, writing samples and profile facts")
     llm = LLMRouter(settings, require_local=True)
     h = learn_habits(corpus)
     stats = sm.features(corpus.replace("[quote]", ""))
@@ -69,7 +69,7 @@ def run_voice(settings, limit=None, *, include_unwritten=False, sample_file=None
         variants["D"] = variants["C"]
     raw = settings.output_dir / "voice_experiment" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     if not raw.resolve().is_relative_to(settings.output_dir.resolve()):
-        raise ValueError("实验正文必须保存在输出目录内")
+        raise ValueError("Experiment texts must be saved inside the output folder")
     raw.mkdir(parents=True, exist_ok=False)
     results = defaultdict(list)
     drafts = defaultdict(list)
@@ -80,7 +80,7 @@ def run_voice(settings, limit=None, *, include_unwritten=False, sample_file=None
         ranked = _rank(jd, list(dict.fromkeys(line for kind, _, line in units if kind != "story")))
         selected = select_bullets(ranked, used_leads)[:2]
         if not selected:
-            raise SystemExit("需要至少一条工作或项目事实")
+            raise SystemExit("At least one work or project fact is needed")
         used_leads.add(selected[0])
         for key, style in variants.items():
             opening = _rank(jd, openings)[0] if key == "D" else ""
@@ -93,7 +93,7 @@ def run_voice(settings, limit=None, *, include_unwritten=False, sample_file=None
                 body, _ = llm.complete("voice_letter", system, prompt + "\nStop after the final question.",
                                        temperature=.35)
             if not body or not body.strip():
-                raise RuntimeError("本地模型未返回正文")
+                raise RuntimeError("The local model returned no text")
             body = assemble_body(anchors, body.strip().removeprefix(opening).strip())
             text = (opening + "\n" + body).strip()
             (raw / f"{i+1}-{key}.txt").write_text(text)
@@ -121,21 +121,20 @@ def run_voice(settings, limit=None, *, include_unwritten=False, sample_file=None
                         no_first_person=int("first_person" in h["cannot_learn"]))
     data = dict(jobs=len(jobs), sample_marker_rate=round(h["marker_rate"], 4), sample=sample_stats, groups=summary)
     (out / "results.json").write_text(json.dumps(data, indent=2) + "\n")
-    lines = ["# 写作习惯对比", "", f"每组 {len(jobs)} 个职位。样本每百词连接词 {h['marker_rate']:.2f} 个。",
-             "A 统计档案，B 习惯卡，C 习惯卡加示例，D 另加本人开头（如有）。",
-             "homogeneity 为组内最相似两封信的词序相似度。",
-             "同一职位各组用相同的资料原句，跨职位降低已用开头的优先级。模型补写岗位分析。所有陈述都参与核验。",
-             "每组每岗取第一份完整生成结果，按删句前正文逐岗取均值。落款和问候不计。本人开头不计入待核实陈述。无陈述按零分。",
-             "length_ok、density_ok、opener_ok 分别为字数、连接词密度和重复句首达标比例。", "",
-             "|指标|" + "|".join(summary) + "|", "|---|" + "---:|" * len(summary)]
+    lines = ["# Writing habits comparison", "", f"{len(jobs)} jobs per group. The sample has {h['marker_rate']:.2f} connectives per 100 words.",
+             "A: statistics profile. B: habits card. C: habits card plus examples. D: also your own opening, if there is one.",
+             "homogeneity is the word-order similarity of the two most similar letters in a group.",
+             "Every group uses the same source sentences for a job; openings already used for other jobs get lower priority. The model adds the job analysis. All claims are checked.",
+             "The first complete result per group and job is used, averaged over jobs on the body text before sentences are removed. Greetings and sign-offs are excluded. Your own opening is not counted as a claim to verify. No claims scores zero.",
+             "length_ok, density_ok and opener_ok are the shares that meet the limits for word count, connective density and repeated openers.", "",
+             "|Metric|" + "|".join(summary) + "|", "|---|" + "---:|" * len(summary)]
     lines.insert(2, "")
     if include_unwritten:
-        lines.insert(2, "范围含已分档但未生成求职信的职位，仅在实验中生成正文。")
+        lines.insert(2, "Includes tiered jobs without a cover letter; their letters are generated only for this experiment.")
     if cleaning:
-        references = "已去除参考文献" if cleaning["references"] else "未发现参考文献标题"
-        missing = "样本缺少第一人称，无法判断你如何介绍自己。" if sample_stats["no_first_person"] else ""
-        lines.insert(2, f"清洗后 {sample_stats['words']} 词，移除 {cleaning['header']} 行抬头、{cleaning['quotes']} 处引语、"
-                     f"{cleaning['citations']} 处引文，{references}，话题词与签名短语重合 {sample_stats['overlap']}。{missing}")
+        references = "references removed" if cleaning["references"] else "no references heading found"
+        missing = "Sample has no first person, so how you introduce yourself can't be learned." if sample_stats["no_first_person"] else ""
+        lines.insert(2, f"{sample_stats['words']} words after cleaning; removed {cleaning['header']} header lines, {cleaning['quotes']} quotes and {cleaning['citations']} citations; {references}; topic words overlapping signature phrases: {sample_stats['overlap']}. {missing}")
     for metric in summary["A"]:
         lines.append("|" + metric + "|" + "|".join(str(v[metric]) for v in summary.values()) + "|")
     (out / "REPORT.md").write_text("\n".join(lines) + "\n")

@@ -1,5 +1,5 @@
-// 外观：跟随系统 / 浅色 / 深色。在 <head> 里同步加载，页面画出来之前就定好颜色，不会闪一下。
-// 选择记在 localStorage；“跟随系统”时不设 data-theme，由 CSS 的 prefers-color-scheme 决定。
+// Appearance: System / Light / Dark. Loaded synchronously in <head> so colours are set before the first paint and nothing flashes.
+// The choice is kept in localStorage; with "System" no data-theme is set and CSS prefers-color-scheme decides.
 (function () {
   const KEY = "accuratejob.theme";
   const root = document.documentElement;

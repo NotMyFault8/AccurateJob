@@ -54,3 +54,57 @@ def test_projects_use_absolute_similarity():
                             {'name': 'strong', 'bullets': ['strong']}]}
     result = tailor_resume(Job('x', 'Analyst', 'Acme', '', '', 'Analysis'), profile, Emb())
     assert [p['title'] for p in result['projects']] == ['strong', 'weak']
+
+
+def _rewriter(tmp_path, answer, reply):
+    """A Rewriter whose fake model returns reply; the profile has no Spark."""
+    from types import SimpleNamespace
+
+    from accuratejob.config import ROOT, load_settings
+    from accuratejob.model_profiles import with_overrides
+    from accuratejob.tailoring.rewriter import Rewriter
+
+    class LLM:
+        writing_tier = "local"
+
+        def complete(self, task, system, prompt, **kw):
+            return reply, "fake"
+
+    class Bank:
+        answers = []
+
+        def corpus(self):
+            return []
+
+        def stories_for(self, *a):
+            return []
+
+    s = with_overrides(load_settings(ROOT / "samples/demo_settings.yaml"),
+                       {"paths.output_dir": str(tmp_path), "tailoring.llm_fact_check": False})
+    pd = SimpleNamespace(profile={"skills": [["python"]], "experience": [], "projects": []}, stories=[], style={})
+    base = {"id": "b", "question": "Why?", "question_type": "other", "answer": answer}
+    job = Job("1", "Spark Developer", "Northwind", "", "", "We run Spark.")
+    return Rewriter(s, pd, LLM(), Bank()).tailor("Why?", "other", job, "", base=base)
+
+
+OWN = ("I am applying for the [role] position at [company]. I like careful work and I check every number twice before "
+       "I share it with anyone else on the team.")
+FILLED = OWN.replace("[role]", "Spark Developer").replace("[company]", "Northwind")
+
+
+def test_a_job_title_filled_into_your_text_is_not_a_source_of_facts(tmp_path):
+    bad = _rewriter(tmp_path, OWN, FILLED + " I used Spark to monitor reliability.")
+    assert bad.needs_review and any("Skill without a source" in p and "spark" in p for p in bad.check.problems)
+    good = _rewriter(tmp_path, OWN, FILLED)                    # the filled-in sentence itself is fine
+    assert good.check.passed and not good.needs_review and good.check.metrics["retention"] == 1
+
+
+def test_expanding_does_not_take_tools_from_the_filled_in_job_title():
+    from accuratejob.tailoring.voice import expand_text, learn_habits
+
+    class LLM:
+        def complete(self, *a, **kw):
+            return FILLED + " I would use Spark to compare daily files first.", "fake"
+    sample = "I wrote the report. It took two days, and I learned a lot. Then I checked the totals again. " * 20
+    r = expand_text(FILLED, own_text=OWN, facts=[], llm=LLM(), habits=learn_habits(sample), n=1)
+    assert r.text == FILLED

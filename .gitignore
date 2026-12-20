@@ -1,4 +1,4 @@
-# 个人数据：只提交 example
+# Personal data: only the examples are committed
 data/*.yaml
 !data/*.example.yaml
 data/writing_samples/*
@@ -6,7 +6,7 @@ data/writing_samples/*
 data/resume/
 .backups/
 
-# 运行产物
+# Run output
 output/
 output_demo/
 .env
@@ -19,17 +19,17 @@ __pycache__/
 .DS_Store
 .runtime/
 
-# 例子输入：第三方公开职位原文，只留本地
+# Example input: original public postings from third parties, kept local only
 samples/ats_examples/
 
-# GitHub README 抓取结果、本机会话设置（个人数据 / 本机配置）
+# Fetched GitHub READMEs, local session settings (personal data / machine config)
 data/github/
 .claude/settings.local.json
 dist/
 
-# 本机生成的定时任务文件（含本机路径）
+# Schedule files generated on this machine (contain local paths)
 scripts/*.plist
 
-# 简历文件（演示人物除外）
+# Resume files (except the demo persona's)
 *.pdf
 *.docx

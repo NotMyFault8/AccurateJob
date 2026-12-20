@@ -96,4 +96,4 @@ def test_job_title_near_duplicate():
     from accuratejob.tailoring.rewriter import letter_problems
     body = ("Dear Hiring Team,\nMarketing Database Analyst — that’s the role I’m applying for. "
             "Marketing Database Analyst at Michael Page — that’s the role I’m applying for.\nBest regards,")
-    assert any("重复" in issue for issue in letter_problems(body, SimpleNamespace(title="Marketing Database Analyst"), []))
+    assert any("repeated" in issue for issue in letter_problems(body, SimpleNamespace(title="Marketing Database Analyst"), []))

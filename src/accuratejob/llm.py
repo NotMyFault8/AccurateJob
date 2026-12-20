@@ -1,10 +1,10 @@
-"""LLM 分层调用。
+"""Tiered LLM calls.
 
-- local : Ollama 本地模型（打分、抽取、预判问题）—— 免费
-- cloud : Anthropic API（写作：开放题、求职信）—— 按量付费，没有 key 自动回落 local
-- none  : 无模型。所有调用返回 None，上层走规则/模板兜底（离线测试用）
+- local : a local Ollama model (scoring, extraction, question prediction); free
+- cloud : Anthropic API (writing: open questions, cover letters); pay per use, falls back to local without a key
+- none  : no model. Every call returns None and the caller uses rules / templates (for offline tests)
 
-上层只调用 LLMRouter.complete(task, ...) / complete_json(...)，不关心后端。
+Callers only use LLMRouter.complete(task, ...) / complete_json(...) and never deal with the backend.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from .ollama_api import OllamaAPI, OllamaError
 
 log = logging.getLogger(__name__)
 
-# 哪些任务属于"写作"（走 writing_tier），其余走 local
+# tasks that count as writing (use writing_tier); everything else uses local
 WRITING_TASKS = {"rewrite", "cover_letter"}
 
 
@@ -181,7 +181,7 @@ class LLMRouter:
             self._success(task, label)
             return out, label
         except Exception as e:
-            log.warning("LLM 调用失败 (%s/%s)：%s", be.name, task, e)
+            log.warning("LLM call failed (%s/%s): %s", be.name, task, e)
             if self.require_local:
                 raise OllamaError(f"Required local inference failed for {task}: {e}") from e
             return None, "error"
@@ -200,7 +200,7 @@ class LLMRouter:
             self._success(task, f"{be.name}:{getattr(be, 'model', '')}")
             return value
         except Exception as e:
-            log.warning("LLM JSON 调用失败 (%s/%s)：%s", be.name, task, e)
+            log.warning("LLM JSON call failed (%s/%s): %s", be.name, task, e)
             if self.require_local:
                 raise OllamaError(f"Required local JSON inference failed for {task}: {e}") from e
             return None

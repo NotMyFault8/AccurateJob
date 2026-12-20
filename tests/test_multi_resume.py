@@ -1,10 +1,10 @@
-"""多份简历版本 + 按链接导入职位：全部离线（虚构人物 Sam Example，假 HTTP）。
+"""Several resume versions + importing jobs by link: all offline (fictional Sam Example, fake HTTP).
 
-- 没有 bullet 符号的 PDF 排版（圆点是图形、抽不出文字）、夹在正文里的页码、折行的标题和技能行
-- 多个版本合并：同一段经历 / 改了名字的同一个项目合成一条，几乎相同的句子只留一句
-- 生成简历时每段只选最相关的几条，同一件事的不同写法只选一条，其余作为备选
-- 单个职位链接：Workday（JSON-LD + 路径里的城市）、SuccessFactors（microdata）、跟踪参数清理
-- 界面后端：简历库保存每份解析结果、合并全部、演示工作区只读、路径限制
+- PDF layouts without bullet symbols (dots drawn as graphics), page numbers inside the text, wrapped headings and skill lines
+- merging versions: the same role / a renamed project becomes one entry, one of any near-identical sentences is kept
+- the generated resume picks only the most relevant bullets per role, one wording per achievement, the rest as alternates
+- single job links: Workday (JSON-LD + city in the path), SuccessFactors (microdata), removing tracking parameters
+- interface backend: the resume library keeps every parse, merges all, the demo workspace is read-only, paths are restricted
 """
 
 from __future__ import annotations
@@ -55,7 +55,7 @@ Plotted LightGBM forecasts beside a seasonal average for branch managers.
 
 def test_rules_parse_resume_without_bullet_glyphs():
     text = normalize(PLAIN, wrapped=True)
-    assert "1 / 2" not in text and "2 / 2" not in text                    # 页码行去掉
+    assert "1 / 2" not in text and "2 / 2" not in text                    # page number lines removed
     d = rule_parse(text)
     exp = {e["company"]: e for e in d["experience"]}
     assert set(exp) == {"Northwind Analytics", "Example Health"}
@@ -63,13 +63,13 @@ def test_rules_parse_resume_without_bullet_glyphs():
     assert n["title"] == "Data Analyst Intern" and n["location"] == "Ottawa, ON" and (n["start"], n["end"]) == ("2025-05", "2025-12")
     assert n["bullets"] == ["Wrote Snowflake SQL joining 700K+ readings across 4 station tables to build weekly energy-use datasets.",
                             "Drew Tableau maps on parking demand for Planning; cut report printing by roughly 3 days each quarter."]
-    h = exp["Example Health"]                                               # 标题行以 | 结尾、日期折到下一行
+    h = exp["Example Health"]                                               # heading ends with | and the date wraps to the next line
     assert h["title"] == "Research Assistant" and h["location"] == "Remote (Ottawa, ON)" and h["start"] == "2024-01"
     p = d["projects"][0]
     assert p["name"] == "Library Loan Forecaster"
-    assert p["tech"] == ["Python", "LightGBM", "PostgreSQL", "Airflow"]      # 技术栈折行接回
+    assert p["tech"] == ["Python", "LightGBM", "PostgreSQL", "Airflow"]      # wrapped tech stack rejoined
     assert len(p["bullets"]) == 2 and p["bullets"][0].endswith("90K cleaned records.")
-    assert len(d["education"]) == 1                                         # 折行的课程不会变成第二所学校
+    assert len(d["education"]) == 1                                         # wrapped coursework doesn't become a second school
     assert d["education"][0]["school"] == "Example University" and d["education"][0]["major"] == "Geography"
     assert {"Snowflake", "PostgreSQL", "R", "survey weight calibration"} <= set(d["skills"])
 
@@ -92,10 +92,10 @@ V1 = {"basics": {"first_name": "Sam"},
 V2 = {"basics": {"first_name": "Sam", "email": "sam.example@example.com"},
       "experience": [{"company": "Northwind Analytics", "title": "Data Analyst Intern", "start": "2025-05", "end": "2025-12",
                       "location": "Ottawa, ON",
-                      "bullets": ["Wrote Snowflake SQL to join 700K+ readings across 4 station tables to build weekly datasets.",   # 几乎相同
-                                  "Prepared Snowflake energy datasets by joining about 700K+ readings from 4 station tables.",     # 另一种写法
+                      "bullets": ["Wrote Snowflake SQL to join 700K+ readings across 4 station tables to build weekly datasets.",   # nearly identical
+                                  "Prepared Snowflake energy datasets by joining about 700K+ readings from 4 station tables.",     # another wording
                                   "Presented parking findings to the planning team every week."]}],
-      "projects": [{"name": "Library Loan Risk System", "tech": ["Python", "Airflow"],                              # 同一项目换了名字
+      "projects": [{"name": "Library Loan Risk System", "tech": ["Python", "Airflow"],                              # same project with a new name
                     "bullets": ["Scheduled Airflow loads of 90K library loan records."]},
                    {"name": "Survey Quality Checker", "bullets": ["Flagged duplicate survey responses."]}],
       "education": [{"school": "Example University", "major": "Statistics"}], "skills": ["Python", "Tableau"]}
@@ -105,17 +105,17 @@ def test_union_merge_of_resume_versions():
     assert same_project("Churn Alert Scoring Model", "Churn Scoring and Alert Monitoring Platform")
     assert same_project("Library Loan Forecaster", "Library Loan Risk System")
     assert not same_project("Library Loan Forecaster", "Survey Quality Checker")
-    assert not same_project("Bike Rental Prediction", "Library Loan Prediction")            # 只有一个实词相同
+    assert not same_project("Bike Rental Prediction", "Library Loan Prediction")            # only one content word in common
     m = merge_into_profile(merge_into_profile({}, V1), V2, union=True)
     (e,) = m["experience"]
-    assert e["end"] == "present" and e["location"] == "Ottawa, ON"                          # 先出现的为准，空字段补齐
-    assert len(e["bullets"]) == 4                                                           # 几乎相同的那句不重复
+    assert e["end"] == "present" and e["location"] == "Ottawa, ON"                          # the first one wins, empty fields are filled
+    assert len(e["bullets"]) == 4                                                           # the nearly identical sentence isn't repeated
     assert [p["name"] for p in m["projects"]] == ["Library Loan Forecaster", "Survey Quality Checker"]
     assert m["projects"][0]["tech"] == ["Python", "LightGBM", "Airflow"] and len(m["projects"][0]["bullets"]) == 2
     assert m["education"] == [{"school": "Example University", "degree": "BSc", "major": "Statistics"}]
     assert m["basics"]["email"] == "sam.example@example.com"
     assert ["tableau"] in m["skills"] and sum(g == ["python"] for g in m["skills"]) == 1
-    # 默认（union=False）仍是整段替换：资料还是模板时用
+    # the default (union=False) still replaces whole sections: used while the profile is the template
     assert merge_into_profile(V1, V2)["projects"] == V2["projects"]
 
 
@@ -126,21 +126,21 @@ def test_model_dates_and_split_minor_are_corrected_by_rules():
         def complete_json(self, task, system, user, schema):
             return {"basics": {"first_name": "Sam", "last_name": "Example", "email": "sam.example@example.com"},
                     "education": [{"school": "Example University", "degree": "Bachelor of Arts", "graduated": "2018-09"},
-                                  {"school": "Example University", "degree": "Minors", "major": "Economics"}],   # 辅修被拆成一条
+                                  {"school": "Example University", "degree": "Minors", "major": "Economics"}],   # the minor was split into its own entry
                     "experience": [{"company": "Northwind Analytics", "title": "Data Analyst Intern", "start": "2025-12",
-                                    "end": "2025-05", "bullets": []}],                                         # 起止颠倒
+                                    "end": "2025-05", "bullets": []}],                                         # start and end swapped
                     "projects": [{"name": "Library Loan Forecaster", "tech": ["Airflow", "Apache Airflow"], "bullets": []}],
                     "skills": ["Python"]}
 
     res = parse_resume(PLAIN.encode(), "sam.txt", FakeLLM())
     assert all(ed["graduated"] == "2022-06" and ed["degree"] == "Bachelor of Arts" for ed in res["draft"]["education"])
-    (edu,) = merge_into_profile({}, res["draft"])["education"]                               # 拆出来的那条并回去
+    (edu,) = merge_into_profile({}, res["draft"])["education"]                               # the split-off entry is folded back
     assert edu["major"] == "Geography"
     e = res["draft"]["experience"][0]
     assert (e["start"], e["end"]) == ("2025-05", "2025-12")
     assert structure_warnings({"education": [{"school": "X University", "degree": "Minors", "graduated": "2025"}]})
     m = merge_into_profile({}, {"projects": [{"name": "P one two", "tech": ["Airflow", "Apache Airflow", "SQL", "PostgreSQL"]}]})
-    assert m["projects"][0]["tech"] == ["Airflow", "Apache Airflow", "SQL", "PostgreSQL"]    # 单个草稿内不改
+    assert m["projects"][0]["tech"] == ["Airflow", "Apache Airflow", "SQL", "PostgreSQL"]    # unchanged inside a single draft
     m = merge_into_profile(m, {"projects": [{"name": "P one two", "tech": ["apache airflow", "Docker"]}]}, union=True)
     assert m["projects"][0]["tech"] == ["Airflow", "Apache Airflow", "SQL", "PostgreSQL", "Docker"]
 
@@ -163,16 +163,16 @@ def test_resume_plan_picks_top_bullets_and_one_wording_per_fact():
     plan = tailor_resume(job, profile, Emb(), limits={"max_bullets_per_role": 2})
     (sec,) = plan["sections"]
     kept = [b for b in sec["bullets"] if b["keep"]]
-    assert len(kept) == 2 and len(sec["bullets"]) == 4                                      # 文本集合不变，只是标记
+    assert len(kept) == 2 and len(sec["bullets"]) == 4                                      # the set of texts is unchanged, only marked
     assert not any(same_fact(a["text"], b["text"]) for a in kept for b in kept if a is not b)
-    assert any("同一件事" in b.get("why_not", "") for b in sec["bullets"])
+    assert any("achievement" in b.get("why_not", "") for b in sec["bullets"])
     assert sum(p["selected"] for p in plan["projects"]) == 3 and plan["limits"]["max_projects"] == 3
     md = resume_markdown(job, plan)
-    assert "备选" in md and "未选的项目" in md
-    assert sum(md.count(b["text"]) for b in sec["bullets"]) == 4                            # 备选也写出来，可人工换回
+    assert "alternate" in md and "Projects not selected" in md
+    assert sum(md.count(b["text"]) for b in sec["bullets"]) == 4                            # alternates are written out too, so you can swap them back
 
 
-# ---------------------------------------------------------------- 按链接导入
+# ---------------------------------------------------------------- importing by link
 WORKDAY_PAGE = """<html><head><script type="application/ld+json">{"@context":"http://schema.org","@type":"JobPosting",
 "title":"Data Analyst","hiringOrganization":{"name":"Example Bank Inc."},"identifier":{"value":"JR42"},
 "datePosted":"2026-11-02","employmentType":"FULL_TIME",
@@ -213,18 +213,18 @@ def test_fetch_job_url_workday_jsonld_and_successfactors_microdata():
     r = fetch_job_url(wd + "/apply?source=LinkedIn", http)
     assert http.seen == [wd]
     assert (r["site"], r["company"], r["title"], r["ats_job_id"]) == ("workday", "Example Bank Inc.", "Data Analyst", "JR42")
-    assert r["location"] == "Toronto, ON (HQ - 1 Example St, Canada)"                       # 城市来自路径
+    assert r["location"] == "Toronto, ON (HQ - 1 Example St, Canada)"                       # the city comes from the path
     assert r["job_url"] == wd and r["description"] == "Build SQL reports."
     s = fetch_job_url(sf + "?src=JB-1", http)
     assert (s["site"], s["company"], s["title"], s["location"], s["date_posted"], s["ats_job_id"]) == \
         ("successfactors", "Example Consulting", "Analyst, Insights", "Toronto, ON", "2026-12-14", "9876")
     assert "Power BI" in s["description"] and "- Python" in s["description"]
-    rows, errors = fetch_job_urls([wd, "https://nowhere.example/job/1", wd], http)          # 重复链接只抓一次
+    rows, errors = fetch_job_urls([wd, "https://nowhere.example/job/1", wd], http)          # a repeated link is fetched once
     assert len(rows) == 1 and len(errors) == 1 and "OSError" in errors[0]["error"]
     assert microdata_posting("<html><body>no job here</body></html>") is None
 
 
-# ---------------------------------------------------------------- 界面后端：简历库
+# ---------------------------------------------------------------- interface backend: resume library
 def _resume(company: str, bullet: str) -> bytes:
     return (f"Sam Example\nsam.example@example.com\nEXPERIENCE\n{company} | Data Analyst Intern  May 2025 - Dec 2025\n"
             f"- {bullet}\nSKILLS\nPython, SQL\n").encode()
@@ -238,20 +238,20 @@ def test_resume_library_keeps_each_parse_and_merges_all(app, root):
     rec = json.loads((root / "data/resume/.parsed/v2.txt.json").read_text(encoding="utf-8"))
     assert rec["method"] == "rules" and rec["summary"]["missing"] == 0 and rec["sha256"]
     lib = app.resume_library()["resumes"]
-    assert [r["name"] for r in lib] == ["v2.txt", "v1.txt", "alex_demo_resume.txt"]         # 新的在前
-    assert all(r["parsed"] and not r["parsed"]["stale"] for r in lib[:2]) and lib[2]["parsed"] is None   # 旧文件没解析过
+    assert [r["name"] for r in lib] == ["v2.txt", "v1.txt", "alex_demo_resume.txt"]         # newest first
+    assert all(r["parsed"] and not r["parsed"]["stale"] for r in lib[:2]) and lib[2]["parsed"] is None   # the old file was never parsed
     m = app.merge_resume_library()
     north = [e for e in m["merged"]["experience"] if e["company"] == "Northwind Analytics"]
     assert len(north) == 1 and len(north[0]["bullets"]) == 2 and m["sources"] == ["v2.txt", "v1.txt"]
     assert app.merge_resume_library(["v1.txt"])["sources"] == ["v1.txt"]
     step = next(c for c in app.checklist(app.settings()) if c["id"] == "resume")
-    assert "已上传 3 份" in step["detail"]                                                   # 不数 .parsed / .backups
+    assert "3 uploaded" in step["detail"]                                                   # leave out .parsed / .backups
     (root / "data/resume/v1.txt").write_bytes(b"changed")
     assert next(r for r in app.resume_library()["resumes"] if r["name"] == "v1.txt")["parsed"]["stale"]
     with pytest.raises(ApiError):
         app.resume_record("../../config/settings.yaml")
     with pytest.raises(ApiError):
-        app.merge_resume_library("v1.txt")                                                  # 必须是列表
+        app.merge_resume_library("v1.txt")                                                  # must be a list
 
 
 def test_demo_workspace_does_not_store_parse_results_or_import_urls(app, root):
@@ -289,7 +289,7 @@ def test_location_country_code_and_sparse_skill_evidence():
     assert detect_province("Toronto, ON, CA") == "ON" and is_canada("Toronto, ON, CA")
     assert detect_province("San Jose, CA") is None
     cov, matched, _ = skill_coverage("Forecasting role. Advanced Excel required.", [["excel"], ["python"]])
-    assert matched == ["excel"] and cov < 0.7                    # 只认出 1 个技能词，不算满分
+    assert matched == ["excel"] and cov < 0.7                    # only 1 skill word found: not full marks
     assert skill_coverage("Python, SQL and Excel", [["python"], ["sql"], ["excel"]])[0] == 1.0
     job = Job(id="j1", site="t", url="u", title="Forecasting Analyst", company="Northwind",
               location="Toronto, ON", description="Experience with JDA Software and Excel. SQL a plus.")

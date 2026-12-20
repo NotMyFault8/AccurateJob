@@ -1,4 +1,4 @@
-"""节流、ATS 直连、简历排序、打分校准、模型 profile、对比实验。全部离线（网络用假实现）。"""
+"""Throttling, ATS direct, resume ordering, score calibration, model profiles, experiments. All offline (fake network)."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from accuratejob.throttle import Pacer, is_rate_limited
 ROOT = Path(__file__).resolve().parents[1]
 
 
-# ---------------------------------------------------------------- 节流
+# ---------------------------------------------------------------- throttling
 class Clock:
     def __init__(self):
         self.t = 1000.0
@@ -52,8 +52,8 @@ def test_pacer_spacing_and_search_cap(tmp_path):
     ok = lambda: ([{"x": 1}], {}, {})
     assert p.call("indeed", ok)[3] == "ok"
     assert p.call("indeed", ok)[3] == "ok"
-    assert clock.slept == [10]                       # 第二次搜索前等满最小间隔
-    assert "上限" in p.skip_reason("indeed")
+    assert clock.slept == [10]                       # waits the full minimum interval before the second search
+    assert "cap" in p.skip_reason("indeed")
 
 
 def test_pacer_backoff_trip_and_cooldown(tmp_path):
@@ -65,16 +65,16 @@ def test_pacer_backoff_trip_and_cooldown(tmp_path):
         return [], {"linkedin": "response status code 429"}, {}
     rows, errors, _, status, attempts = p.call("linkedin", limited)
     assert status == "rate_limited" and attempts == 2 and len(calls) == 2
-    assert 100 <= clock.slept[0] <= 130               # 指数退避 + 抖动
-    assert "熔断" in p.skip_reason("linkedin")
+    assert 100 <= clock.slept[0] <= 130               # exponential backoff + jitter
+    assert "ripped" in p.skip_reason("linkedin")
     state = json.loads((tmp_path / "rl.json").read_text())
     assert state["linkedin"]["cooldown_until"] == pytest.approx(clock.t + 12 * 3600, abs=1)
-    p2, _ = pacer(tmp_path, clock=clock)              # 下一次运行：冷却期内直接跳过
-    assert "冷却" in p2.skip_reason("linkedin")
+    p2, _ = pacer(tmp_path, clock=clock)              # next run: skipped during the cooldown
+    assert "Cooling down" in p2.skip_reason("linkedin")
     clock.t += 13 * 3600
     assert p2.skip_reason("linkedin") is None
     p2.call("linkedin", lambda: ([{"x": 1}], {}, {}))
-    assert "linkedin" not in json.loads((tmp_path / "rl.json").read_text())   # 成功后清除冷却
+    assert "linkedin" not in json.loads((tmp_path / "rl.json").read_text())   # the cooldown is cleared after a success
 
 
 def test_collect_records_throttle_skips(tmp_path, monkeypatch):
@@ -195,7 +195,7 @@ def test_smartrecruiters_workday_bamboohr_personio_connectors():
                                          "hiringOrganization": {"name": "1000 Acme Corp"}} for i in range(21)})
     rows, http = fetch("workday", routes, {"url": "https://acme.wd3.myworkdayjobs.com/en-US/External"}, max_jobs=3, search_terms=["data"])
     assert len(rows) == 3 and rows[0]["company"] == "Acme Corp" and rows[0]["requisition_id"] == "R0"
-    assert [c[1]["searchText"] for c in http.calls if c[1]] == ["data", "data"]        # 两页后 total 用尽
+    assert [c[1]["searchText"] for c in http.calls if c[1]] == ["data", "data"]        # total is used up after two pages
     bb = "https://acme.bamboohr.com/careers"
     rows, _ = fetch("bamboohr", {f"{bb}/list": {"result": [{"id": "5", "jobOpeningName": "Data Analyst",
                                                            "location": {"city": "Toronto", "state": "Ontario"}}]},
@@ -272,7 +272,7 @@ def test_crawl_filters_location_and_records_errors():
     assert captured[1][1]["status"] == "error"
 
 
-# ---------------------------------------------------------------- 简历排序
+# ---------------------------------------------------------------- resume ordering
 def test_resume_reorders_within_section_without_changing_text():
     s = load_settings(ROOT / "samples/demo_settings.yaml")
     pd = load_personal(s)
@@ -282,14 +282,14 @@ def test_resume_reorders_within_section_without_changing_text():
     plan = tailor_resume(job, pd.profile, emb)
     exp = plan["sections"][0]
     original = pd.profile["experience"][0]["bullets"]
-    assert sorted(b["text"] for b in exp["bullets"]) == sorted(original)        # 逐字保留
+    assert sorted(b["text"] for b in exp["bullets"]) == sorted(original)        # kept word for word
     assert "Airflow" in exp["bullets"][0]["text"] and exp["moved"]
     assert plan["skills_order"][:2] == ["airflow", "docker"]
     md = resume_markdown(job, plan)
-    assert "只调整顺序" in md and "原第 4 条" in md
+    assert "Only order and selection change" in md and "originally #4" in md
 
 
-# ---------------------------------------------------------------- 校准
+# ---------------------------------------------------------------- calibration
 def test_wilson_and_auc():
     lo, hi = wilson(3, 10)
     assert 0.10 < lo < 0.12 and 0.60 < hi < 0.62
@@ -300,7 +300,7 @@ def _outcomes(n_per=6):
     out = []
     for score in range(1, 6):
         for i in range(n_per):
-            label = int(i < score - 1)                # 分数越高面试越多
+            label = int(i < score - 1)                # higher scores get more interviews
             out.append({"score": score, "raw": score / 5 + i / 100, "label": label,
                         "components": {"skills": score / 5, "semantic": 0.5, "llm": (score - 1) / 4}})
     return out
@@ -335,14 +335,14 @@ def test_load_outcomes_from_db(tmp_path):
     assert len(load_outcomes(db_path, ghost_days=0)) == 2
 
 
-# ---------------------------------------------------------------- 模型 profile + 实验
+# ---------------------------------------------------------------- model profiles + experiments
 def test_model_profiles_apply_and_override():
     s = Settings(raw={"llm": {"writing_tier": "cloud"}, "model_profiles": {"local": {"llm": {"local": {"model": "qwen3:14b"}}},
                                                                           "tiny": {"description": "x", "llm": {"local": {"backend": "none"}}}}})
     assert {"offline", "local", "hybrid", "cloud", "tiny"} <= set(profiles(s))
     loc = apply_profile(s, "local")
     assert loc.get("llm.local.model") == "qwen3:14b" and loc.get("llm.local.backend") == "ollama"
-    assert loc.get("llm.writing_tier") == "local" and s.get("llm.writing_tier") == "cloud"     # 原对象不变
+    assert loc.get("llm.writing_tier") == "local" and s.get("llm.writing_tier") == "cloud"     # the original object is unchanged
     assert apply_profile(s, None) is s
     with pytest.raises(ValueError):
         apply_profile(s, "nope")
@@ -356,12 +356,12 @@ def test_offline_experiment_grid(tmp_path):
     res = json.loads((out / "results.json").read_text())
     assert [r["min_retention"] for r in res["runs"]] == [0.6, 0.8]
     assert all(r["mean_retention"] == 1.0 and r["needs_review_rate"] == 1.0 for r in res["runs"])
-    assert res["jobs_passed_filter"] == 3 and len(res["filtered"]) == 2
+    assert res["jobs_passed_filter"] == 4 and len(res["filtered"]) == 2
     assert (out / "report.md").read_text().count("| offline | 0.") == 2 and (out / "results.csv").exists()
     assert list((out / "drafts").glob("*.json"))
 
 
-# ---------------------------------------------------------------- 事实核查误报复核
+# ---------------------------------------------------------------- false alarms in the fact check
 def test_literal_support_filters_checker_false_positives_only():
     from accuratejob.checks.facts import literally_supported
     allowed = ("stories: built a bike rental model on about 2 million rows; switched to a time-ordered split; "
@@ -369,12 +369,12 @@ def test_literal_support_filters_checker_false_positives_only():
     assert literally_supported("built a bike rental model on about 2 million rows", allowed)
     assert not literally_supported("The RMSE on unseen months was about 14.6", allowed)  # ambiguous paraphrase remains flagged
     assert not literally_supported("I managed their datasets for seven years at Stripe", allowed)
-    assert not literally_supported("trained on about 9 million rows", allowed)          # 新数字
-    assert not literally_supported("I built Spark streaming pipelines", allowed)       # 新技能
+    assert not literally_supported("trained on about 9 million rows", allowed)          # new number
+    assert not literally_supported("I built Spark streaming pipelines", allowed)       # new skill
 
 
 def test_search_terms_rotate_across_runs_and_hold_when_rate_limited(tmp_path):
-    """每次运行 LinkedIn 只做 2 次搜索：下次从没做到的词开始；一次都没做成（被限流）就不前移。"""
+    """Each run makes only 2 LinkedIn searches: the next starts at the first term not done; if none finished (rate-limited), it doesn't advance."""
     from accuratejob.discovery import advance_searches, rotate_searches
     terms = [{"term": t} for t in ("a", "b", "c", "d")]
     path = tmp_path / "rot.json"
@@ -383,7 +383,7 @@ def test_search_terms_rotate_across_runs_and_hold_when_rate_limited(tmp_path):
     advance_searches(path, 2, 4, run1)
     run2 = rotate_searches(terms, path)
     assert [s["term"] for s in run2][:2] == ["c", "d"]
-    advance_searches(path, 0, 4, run2)                      # 被限流：下次还从 c 开始
+    advance_searches(path, 0, 4, run2)                      # rate-limited: next time starts at c again
     assert [s["term"] for s in rotate_searches(terms, path)][:2] == ["c", "d"]
     advance_searches(path, 2, 4, run2)
     assert [s["term"] for s in rotate_searches(terms, path)][:2] == ["a", "b"]

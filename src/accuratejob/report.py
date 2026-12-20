@@ -1,12 +1,12 @@
-"""早上看的东西：每个职位一个文件夹 + 当晚的队列总览。
+"""What you read in the morning: one folder per job + an overview of the night's queue.
 
 output/queue/2026-12-16/
-  README.md                       ← 总览：按分数排序，一行一个职位
+  README.md                       ← overview: sorted by score, one line per job
   04_acme_data-analyst_ab12cd/
-    report.md                     ← 匹配报告 + 推导字段 + 自检结果
-    answers.md                    ← 开放题回答（直接在这里改，改完运行 accuratejob learn）
+    report.md                     ← match report + derived fields + check results
+    answers.md                    ← open question answers (edit here, then run accuratejob learn)
     cover_letter.md
-    package.json                  ← 机器可读的完整记录（含生成草稿，用于 learn / 评估）
+    package.json                  ← complete machine-readable record (with generated drafts, for learn / evaluation)
 """
 
 from __future__ import annotations
@@ -36,20 +36,19 @@ def queue_dir(output_dir: Path, day: date | None = None) -> Path:
 
 def _check_line(a: TailoredAnswer) -> str:
     if not a.check:
-        return "⚠️ 需人工" if a.needs_review else ""
+        return "⚠️ Needs review" if a.needs_review else ""
     m = a.check.metrics
-    status = "✅ 通过" if a.check.passed and not a.needs_review else "⚠️ 需人工"
-    metric = (f"原稿陈述有出处 {m['grounded_claims']:.0%}" if "grounded_claims" in m else
-              f"保留率 {m['retention']:.0%}" if "retention" in m else "待核对")
-    line = (f"{status} · {metric} · 风格相似度 {m.get('style_similarity', 0):.2f}"
-            f" · {int(m.get('words', 0))} 词 · 模型 {a.model} · 尝试 {a.attempts} 次")
+    status = "✅ Pass" if a.check.passed and not a.needs_review else "⚠️ Needs review"
+    metric = (f"Claims sourced {m['grounded_claims']:.0%}" if "grounded_claims" in m else
+              f"Retention {m['retention']:.0%}" if "retention" in m else "To check")
+    line = (f"{status} · {metric} · Style similarity {m.get('style_similarity', 0):.2f} · {int(m.get('words', 0))} words · Model {a.model} · Attempts {a.attempts}")
     if "voice_score" in m:
-        line += f" · 贴近你的写法 {m['voice_score']:.2f}"
+        line += f" · Close to your writing {m['voice_score']:.2f}"
     if m.get("habit_gaps"):
-        line += f"\n  - 写法对比 · {m['habit_gaps']}"
+        line += f"\n  - Style comparison · {m['habit_gaps']}"
     for row in a.check.grounding:
         if row["supported"]:
-            line += f"\n  - 原稿陈述 · {row['sentence']}\n    - 资料出处 · {row['source']}"
+            line += f"\n  - Claim in draft · {row['sentence']}\n    - Source in profile · {row['source']}"
     if a.check.problems:
         line += "\n" + "\n".join(f"  - {p}" for p in a.check.problems)
     return line
@@ -107,62 +106,62 @@ def write_package(pkg: ApplicationPackage, qdir: Path) -> Path:
     j, m = pkg.job, pkg.match
     rep = [
         f"# {j.title} — {j.company}",
-        f"📍 {j.location}{' · Remote' if j.is_remote else ''} · 来源 {j.site} · 发布 {j.date_posted}",
+        f"📍 {j.location}{' · Remote' if j.is_remote else ''} · Source {j.site} · Posted {j.date_posted}",
         f"🔗 {j.url}",
         "",
         *route_markdown(pkg.route), "",
-        f"## 匹配度 {m.score}/5（综合 {m.raw:.2f}）",
-        "| 组成 | 分数 |", "|---|---|",
+        f"## Match {m.score}/5 (overall {m.raw:.2f})",
+        "| Component | Score |", "|---|---|",
         *[f"| {k} | {v:.2f} |" for k, v in m.components.items()],
         "",
-        f"**理由**：{m.rationale}",
-        f"**命中技能**：{', '.join(m.matched_skills) or '—'}",
-        f"**缺失技能**：{', '.join(m.missing_skills) or '—'}",
-        f"**简历建议突出**：{', '.join(m.highlights) or '—'}",
+        f"**Reasons**: {m.rationale}",
+        f"**Matched skills**: {', '.join(m.matched_skills) or '—'}",
+        f"**Missing skills**: {', '.join(m.missing_skills) or '—'}",
+        f"**Highlight on resume**: {', '.join(m.highlights) or '—'}",
         "",
-        "## 数据溯源",
+        "## Data provenance",
         f"- Bronze run: {j.extra.get('bronze_run_id', '—')}",
         f"- Raw record: {j.extra.get('primary_raw_record_id', '—')}",
         f"- Listing URL: {j.extra.get('listing_url', j.url)}",
         f"- Apply URL: {j.extra.get('apply_url') or '—'}",
         f"- Bronze path: {j.extra.get('bronze_run_path', '—')}",
         "",
-        "## 推导字段（确认后填写）",
+        "## Derived fields (confirm before using)",
         *[f"- {k}: **{v}**" for k, v in pkg.derived_fields.items()],
     ]
     if m.requirements:
-        kinds = {"years": "年限（按资料判断，不计入核对分）", "degree": "学历", "tool": "技能", "domain": "经验",
-                 "soft": "软技能（不计分）"}
-        rep += ["", "## 岗位要求核对表", "| 要求 | 优先级 | 类型 | 核对结果 | 资料原文 |", "|---|---|---|---|---|"]
+        kinds = {"years": "Years (from profile, not scored)", "degree": "Education", "tool": "Skills", "domain": "Experience",
+                 "soft": "Soft skills (not scored)"}
+        rep += ["", "## Requirements checklist", "| Requirement | Priority | Type | Result | Profile source |", "|---|---|---|---|---|"]
         for row in m.requirements:
             cells = [" ".join(str(row.get(key, "")).split()).replace("|", r"\|") or "—"
                      for key in ("requirement", "priority", "kind", "status", "evidence")]
             cells[2] = kinds.get(cells[2], cells[2])
             rep.append("| " + " | ".join(cells) + " |")
     if pkg.resume:
-        moved = [f"{s['company']}（第 {', '.join(str(b['original_index'] + 1) for b in s['bullets'])} 条）"
+        moved = [f"{s['company']} (bullets {', '.join(str(b['original_index'] + 1) for b in s['bullets'])})"
                  for s in pkg.resume.get("sections", []) if s.get("moved")]
-        rep += ["", "## 简历 bullet 顺序", f"- 调整：{'; '.join(moved) or '无需调整'}",
-                f"- 技能排序：{', '.join(pkg.resume.get('skills_order', [])[:12]) or '—'}",
-                "- 完整版见 [resume.md](resume.md)（只排序，不改字）"]
+        rep += ["", "## Resume bullet order", f"- Reordered: {'; '.join(moved) or "No change needed"}",
+                f"- Skill order: {', '.join(pkg.resume.get('skills_order', [])[:12]) or '—'}",
+                "- Full version in [resume.md](resume.md) (reordered only, no wording changes)"]
     notes = pkg.filter.notes + pkg.warnings
     if notes:
-        rep += ["", "## 注意", *[f"- {n}" for n in notes]]
-    rep += ["", "## 定制结果自检"]
+        rep += ["", "## Notes", *[f"- {n}" for n in notes]]
+    rep += ["", "## Checks on tailored materials"]
     for a in pkg.answers + ([pkg.cover_letter] if pkg.cover_letter else []):
-        rep += [f"**{a.question}**（基于 `{a.base_answer_id}`）", _check_line(a) or "—",
-                "参考原文 " + ", ".join(a.source_ids) + " · 故事 " + ", ".join(a.story_ids), ""]
+        rep += [f"**{a.question}** (based on `{a.base_answer_id}`)", _check_line(a) or "—",
+                "Source texts " + ", ".join(a.source_ids) + " · Stories " + ", ".join(a.story_ids), ""]
         if a.hook:
-            rep += [f"岗位依据 · {a.hook}", ""]
+            rep += [f"From the job post · {a.hook}", ""]
     files = {"report.md": "\n".join(rep)}
 
     ans_md = [f"# {j.title} — {j.company}",
-              "<!-- 直接修改下面的回答。改完后运行：accuratejob learn <这个文件夹> -->", ""]
+              "<!-- Edit the answers below directly. When done, run: accuratejob learn <this folder> -->", ""]
     for a in pkg.answers:
-        flag = " ⚠️需人工" if a.needs_review else ""
+        flag = " ⚠️ Needs review" if a.needs_review else ""
         ans_md += [f"## Q: {a.question}{flag}",
                    f"<!-- type: {a.question_type} | base: {a.base_answer_id} -->",
-                   a.text or "(预回答库里没有可用的同类回答，请手写)", ""]
+                   a.text or "(No matching answer in the answer bank; please write this one)", ""]
     if pkg.route.get("tier") != "quick":
         files["answers.md"] = "\n".join(ans_md)
     if pkg.resume:
@@ -220,56 +219,52 @@ def render_index(qdir: Path, rows: list[dict[str, Any]], summary: dict[str, Any]
     def cell(v):
         return str(v).replace("|", r"\|").replace("\n", " ").replace("\r", " ")
     lines = [
-        f"# 待投递队列 · {qdir.name}",
+        f"# Review queue · {qdir.name}",
         "",
-        f"抓取 {summary.get('scraped', 0)} → 新职位 {summary.get('new', 0)} → 通过过滤 "
-        f"{summary.get('passed_filter', 0)} → 达到分数线 {summary.get('above_threshold', 0)} → "
-        f"已定制 {summary.get('tailored', 0)}",
-        f"模型调用：{summary.get('llm_usage', {})}",
-        f"去重：合并 {len(summary.get('merged') or [])} 条重复来源 · 疑似重复 {len(summary.get('possible_duplicates') or [])} 条"
-        f" · 访问申请链接 {summary.get('web_fetches', 0)} 次",
+        f"Fetched {summary.get('scraped', 0)} → new {summary.get('new', 0)} → passed filters {summary.get('passed_filter', 0)} → above cutoff {summary.get('above_threshold', 0)} → tailored {summary.get('tailored', 0)}",
+        f"Model calls: {summary.get('llm_usage', {})}",
+        f"Dedupe: merged {len(summary.get('merged') or [])} duplicate sources · {len(summary.get('possible_duplicates') or [])} possible duplicates · visited {summary.get('web_fetches', 0)} apply links",
         "",
     ]
     if not summary:
         lines = [lines[0], ""]
     if summary.get("discovery_error"):
-        lines.insert(2, "⚠️ 本次采集未取得可用记录，仅处理积压职位。")
-    for tier, title in (("focus", "精投（逐份审查）"), ("quick", "快投（确认后提交）"), (None, "待分档或历史材料")):
+        lines.insert(2, "⚠️ This fetch returned no usable records; only the backlog was processed.")
+    for tier, title in (("focus", "Focus (review each one)"), ("quick", "Quick (confirm, then submit)"), (None, "Untiered or older materials")):
         group = [r for r in rows if r.get("tier") == tier]
         if tier is None and not group:
             continue
-        lines += ["", "## " + title, "", "| 分数 | id | 公司 | 职位 | 地点 | 投哪份简历 | 需人工 | 材料 | 链接 |",
+        lines += ["", "## " + title, "", "| Score | id | Company | Job | Location | Resume to send | Needs review | Materials | Link |",
                   "|---|---|---|---|---|---|---|---|---|"]
         for r in group:
-            material = f"[{r['dir']}]({r['dir']}/report.md)" if r["dir"] else "尚未生成材料"
+            material = f"[{r['dir']}]({r['dir']}/report.md)" if r["dir"] else "No materials yet"
             if r.get("legacy_versions"):
-                material += " · 旧版无校验记录，已保留 " + cell("、".join(r["legacy_versions"]))
+                material += " · old version without checksums, kept at " + cell(", ".join(r["legacy_versions"]))
             if r.get("edited_versions"):
-                material += " · 旧版有手改，已保留 " + cell("、".join(r["edited_versions"]))
-            lines.append(f"| {r['score']} | `{r['id']}` | {cell(r['company'])} | {cell(r['title'])} | {cell(r['location'])} | "
-                         f"{cell(r.get('resume_file') or '待选择')} | {r['needs_review']} | {material} | [打开]({r['url']}) |")
+                material += " · old version edited by hand, kept at " + cell(", ".join(r["edited_versions"]))
+            lines.append(f"| {r['score']} | `{r['id']}` | {cell(r['company'])} | {cell(r['title'])} | {cell(r['location'])} | {cell(r.get('resume_file') or "To choose")} | {r['needs_review']} | {material} | [Open]({r['url']}) |")
     if summary.get("possible_duplicates"):
-        lines += ["", "## 疑似重复（没有合并，请人工确认）",
-                  "规则无法确定是不是同一个招聘需求，所以两条都保留。确认是同一个的话，跳过其中一条即可：`accuratejob mark <id> skipped`",
-                  "", "| 新职位 | 可能重复的旧职位 | 旧职位状态 | 原因 |", "|---|---|---|---|"]
+        lines += ["", "## Possible duplicates (not merged, please check)",
+                  "The rules can't tell whether these are the same opening, so both are kept. If they are, skip one of them: `accuratejob mark <id> skipped`",
+                  "", "| New job | Possible earlier duplicate | Earlier job's status | Reason |", "|---|---|---|---|"]
         for d in summary["possible_duplicates"]:
             lines.append(f"| `{d['job_id']}` {cell(d['company'])} · {cell(d['title'])} · {cell(d['location'])} "
                          f"| `{d['other_id']}` {cell(d['other_title'])} · {cell(d['other_location'])} "
                          f"| {d['other_status']} | {cell(d['reason'])} |")
     merged_into_done = [m for m in summary.get("merged") or [] if m.get("into_status") in {"applied", "interview", "offer", "rejected", "skipped"}]
     if merged_into_done:
-        lines += ["", "## 已处理过的职位再次出现（已合并，不会重复投递）",
-                  *[f"- {cell(m['company'])} · {cell(m['title'])}（{m['site']}）→ `{m['into']}` 状态 {m['into_status']}：{cell(m['reason'])}"
+        lines += ["", "## Jobs already handled that appeared again (merged, not queued twice)",
+                  *[f"- {cell(m['company'])} · {cell(m['title'])} ({m['site']}) → `{m['into']}` status {m['into_status']}: {cell(m['reason'])}"
                     for m in merged_into_done]]
     if summary.get("homogeneity"):
-        lines += ["", "## 同质化检查（同类题在不同公司的回答之间的最大相似度）",
-                  "数值越接近 1，越需要核实内容是否针对具体岗位。",
+        lines += ["", "## Homogeneity check (highest similarity between answers to the same question type at different companies)",
+                  "The closer to 1, the more you should check that the text is specific to each job.",
                   *[f"- {k}: {v:.2f}" for k, v in summary["homogeneity"].items()]]
     if summary.get("stale"):
-        lines += ["", "## ⚠️ 需要更新的资料", *[f"- {s}" for s in summary["stale"]]]
+        lines += ["", "## ⚠️ Profile info to update", *[f"- {s}" for s in summary["stale"]]]
     if summary.get("homogeneity", {}).get("cover_letter", 0) > 0.9:
-        lines.append("⚠️ 求职信相似度超过 0.90，请逐封核实岗位细节和动机。")
-    lines += ["", "投递方式 · " + submission_channel()["how"]]
+        lines.append("⚠️ Cover letter similarity is above 0.90; check the job details and motivation in each letter.")
+    lines += ["", "How to apply · " + submission_channel()["how"]]
     return "\n".join(lines)
 
 

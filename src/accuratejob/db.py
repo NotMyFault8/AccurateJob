@@ -1,7 +1,7 @@
-"""SQLite 申请追踪：去重 + 状态流转。
+"""SQLite application tracking: dedupe + status flow.
 
-状态: new → filtered_out | scored → tailored → applied | skipped
-去重规则见 identity.py：强标识 → 冲突证据 → 内容相似 → 访问申请链接 → 仍不确定则不合并。
+Status: new → filtered_out | scored → tailored → applied | skipped
+Dedupe rules are in identity.py: strong IDs → conflicting evidence → content similarity → visit apply link → if still unsure, don't merge.
 """
 
 from __future__ import annotations
@@ -64,7 +64,7 @@ class JobDB:
               job_id TEXT, other_id TEXT, reason TEXT, score REAL, created TEXT,
               PRIMARY KEY(job_id, other_id));
         """)
-        # 旧数据库：给还没有身份信息的职位补上公司名规范化和强标识（旧的 SHA-256 指纹键保留但不再使用）
+        # Old databases: add normalized company names and strong IDs to jobs without identity data (old SHA-256 fingerprint keys stay but are unused)
         for row in self.conn.execute("SELECT * FROM jobs WHERE company_norm IS NULL").fetchall():
             ident = identity_of(self._row_job(row))
             self.conn.execute("UPDATE jobs SET company_norm=? WHERE id=?", (ident.company, row["id"]))
@@ -89,7 +89,7 @@ class JobDB:
         """, (job_id, job_id, self._now())).fetchone()[0]
 
     def refresh_pending(self, jid, job):
-        """仅刷新未处理记录，保留跨站合并时已经取得的表单信息。"""
+        """Refresh unprocessed records only, keeping form details already gathered by cross-site merging."""
         old = self._row_job(self.get(jid))
         extra = dict(job.extra)
         if "application" not in extra and "application" in old.extra:
@@ -116,7 +116,7 @@ class JobDB:
     def exists(self, job_id: str) -> bool:
         return self.conn.execute("SELECT 1 FROM jobs WHERE id=?", (job_id,)).fetchone() is not None
 
-    # ------------------------------------------------------------ 去重入库
+    # ------------------------------------------------------------ dedupe on insert
     @staticmethod
     def _row_job(r: sqlite3.Row) -> Job:
         return Job(**{k: r[k] or "" for k in ("id", "title", "company", "location", "url", "description",
@@ -124,7 +124,7 @@ class JobDB:
                    is_remote=bool(r["is_remote"]), extra=json.loads(r["extra"] or "{}"))
 
     def _add_keys(self, job_id: str, ident: Identity) -> None:
-        # job_keys.key 是主键：一个标识只属于一个职位，先到先得
+        # job_keys.key is the primary key: an ID belongs to one job only, first come first served
         for k in ident.strong_keys():
             self.conn.execute("INSERT OR IGNORE INTO job_keys VALUES (?,?)", (k, job_id))
 
@@ -147,15 +147,15 @@ class JobDB:
     def _match(self, job: Job, ident: Identity, resolver: WebResolver | None,
                window_days: int) -> tuple[str | None, Decision, list[tuple[str, Decision]]]:
         if self.exists(job.id):
-            return job.id, Decision(SAME, "同一条记录再次出现", 1.0), []
+            return job.id, Decision(SAME, "Same record seen again", 1.0), []
         alias = self.conn.execute("SELECT job_id FROM job_keys WHERE key=?", ("id:" + job.id,)).fetchone()
         if alias:
-            return alias[0], Decision(SAME, "之前已合并过的来源再次出现", 1.0), []
+            return alias[0], Decision(SAME, "Previously merged source seen again", 1.0), []
         hit = self._by_strong_keys(ident)
         if hit:
-            return hit[0], Decision(SAME, f"相同标识 {hit[1]}", 1.0), []
+            return hit[0], Decision(SAME, f"Same identifier {hit[1]}", 1.0), []
         if not ident.company:
-            return None, Decision("different", "缺少公司名，不做模糊合并"), []
+            return None, Decision("different", "No company name; not fuzzy-merged"), []
         since = (datetime.now() - timedelta(days=window_days)).isoformat(timespec="seconds")
         rows = self.conn.execute("SELECT * FROM jobs WHERE company_norm=? AND first_seen>=? "
                                  "ORDER BY first_seen, id", (ident.company, since)).fetchall()
@@ -169,15 +169,15 @@ class JobDB:
                 maybes.append((row["id"], d))
         if best:
             return best[0], best[1], []
-        if ident.resolved:            # 访问网页后拿到了新标识：可能命中公司名写法不同的旧记录
+        if ident.resolved:            # the page visit gave a new ID: it may match an older record with a differently spelled company name
             hit = self._by_strong_keys(ident)
             if hit:
-                return hit[0], Decision(SAME, f"访问申请链接后发现相同标识 {hit[1]}", 1.0), []
-        return None, Decision("different", "没有匹配的已有职位"), maybes
+                return hit[0], Decision(SAME, f"Same identifier found via the apply link: {hit[1]}", 1.0), []
+        return None, Decision("different", "No matching existing job"), maybes
 
     def insert_new(self, jobs: list[Job], resolver: WebResolver | None = None,
                    window_days: int = 120) -> list[Job]:
-        """插入没见过的职位，返回新增的那部分（跨平台 / 跨夜去重，规则见 identity.py）。"""
+        """Insert unseen jobs and return the new ones (dedupes across sites / nights; rules in identity.py)."""
         fresh: list[Job] = []
         self.canonical, self.merges, self.possible_dups = {}, [], []
         self.conn.execute("BEGIN IMMEDIATE")
@@ -190,7 +190,7 @@ class JobDB:
                               (target, j.id, j.extra.get("bronze_run_id", ""), j.site, j.url,
                                json.dumps(j.extra.get("source_refs", [])), decision.reason))
             if jid:
-                self._add_keys(jid, ident)          # 合并：新来源的标识也归到这个职位名下
+                self._add_keys(jid, ident)          # merge: the new source's IDs now belong to this job too
                 if jid != j.id:
                     self.conn.execute("INSERT OR IGNORE INTO job_keys VALUES (?,?)", ("id:" + j.id, jid))
                     kept = self.get(jid)

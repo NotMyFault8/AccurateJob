@@ -21,12 +21,15 @@ def cfg(tmp_path):
     shutil.copytree(ROOT / "samples/demo_data", tmp_path / "data")
     s.raw["paths"] = {"data_dir": str(tmp_path/"data"), "output_dir": str(tmp_path/"out"),
                       "db_path": str(tmp_path/"jobs.sqlite")}
-    s.raw["routing"].pop("focus_min_score", None)  # 旧配置从 matching 继承阈值
+    s.raw["routing"].pop("focus_min_score", None)  # old settings inherit the cutoff from matching
     s.raw["matching"]["min_score_to_tailor"] = 1
     return s
 
 def execute(cfg, **kwargs):
-    return run(cfg, sample=ROOT/"samples/jobs.json", offline=True, **kwargs)
+    """Run on the first five sample jobs: three pass the filters."""
+    sample = cfg.output_dir.parent / "five_jobs.json"
+    sample.write_text(json.dumps(json.loads((ROOT/"samples/jobs.json").read_text())[:5]))
+    return run(cfg, sample=sample, offline=True, **kwargs)
 
 def test_backlog_and_queue_preserved(cfg):
     one = execute(cfg, limit=1)
@@ -98,8 +101,8 @@ def test_empty_vocabulary():
 
 def test_work_authorization_unknowns():
     p = {"work_authorization":{"canada":"FILL_IN","canada_requires_sponsorship":False,"us":"citizen","us_requires_sponsorship":False}}
-    assert derive_fields(p,"Data Analyst","Toronto, ON",False)["requires_sponsorship"] == "需人工确认"
-    assert derive_fields(p,"Data Analyst","London, UK",False)["work_authorization"] == "需人工确认"
+    assert derive_fields(p,"Data Analyst","Toronto, ON",False)["requires_sponsorship"] == "Needs your confirmation"
+    assert derive_fields(p,"Data Analyst","London, UK",False)["work_authorization"] == "Needs your confirmation"
     assert not is_canada("Vancouver, WA")
 
 def test_fact_numbers_preserve_units():
@@ -264,7 +267,7 @@ def test_offline_report_when_rules_pass():
     from accuratejob.models import TailoredAnswer, CheckResult
     from accuratejob.report import _check_line
     a=TailoredAnswer("What?","project","sample","base",needs_review=True,check=CheckResult(True,{}))
-    assert "需人工" in _check_line(a)
+    assert "Needs review" in _check_line(a)
 
 
 def test_production_policy_knn_facts_and_hook(cfg):
@@ -294,7 +297,7 @@ def test_queue_view_preserves_run_summary(cfg, capsys):
     original = index.read_bytes()
     cmd_queue(None, cfg)
     assert index.read_bytes() == original
-    assert "抓取 0" not in capsys.readouterr().out
+    assert "Fetched 0" not in capsys.readouterr().out
 
 
 def test_rescore_clears_stale_filter_and_score(cfg):

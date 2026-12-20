@@ -1,4 +1,4 @@
-"""基于简历原文的求职信，逐句核验后再交给本人审阅。"""
+"""Cover letters built from resume text, checked sentence by sentence before you review them."""
 from __future__ import annotations
 
 import re
@@ -13,47 +13,47 @@ from .voice import (FIRST, GENERIC_WORDS, IMPERATIVE, LIMITS, THIS_OWN, _content
                     habit_gaps, restates, style_problems, tone_problem, topic_leaks, voice_distance)
 
 def projects(sentence, facts_, job_text, skills=()):
-    """没有 I 的句子把简历里的工具或领域说成岗位要求：JD 里没有、资料里有。"""
+    """Sentences without "I" that turn a tool or field from the resume into a job requirement: in the profile but not in the JD."""
     if FIRST.search(sentence) or sentence.endswith("?"):
         return ""
     known = _content(job_text) | GENERIC_WORDS
     only = (_content(sentence) & set().union(*map(_content, facts_))) - known if facts_ else set()
     tools = {s for s in skills if _mentions(sentence, s) and not _mentions(job_text, s)}
     if tools or len(only) >= 2:
-        return "把你的经历说成了岗位要求（JD 里没有）：" + sentence
+        return "Turned your experience into a job requirement (not in the JD): " + sentence
     return ""
 
 
 def asks_about_own_past(sentence, facts_):
-    """收尾提问应该问团队现在怎么做，不是问“你那份 dashboard 当时怎么帮上忙”。"""
+    """The closing question should ask how the team works now, not "how did that dashboard of yours help"."""
     if not sentence.endswith("?") or not re.search(r"\b(?:did|was|were|helped|had)\b", sentence, re.I):
         return ""
     if len(_content(sentence) & set().union(*map(_content, facts_))) >= 2:
-        return "提问对象错了，问的是你自己的经历：" + sentence
+        return "Question aimed at the wrong thing — it asks about your own past: " + sentence
     return ""
 
 
 def trim(rows, anchor_sentences, limit):
-    """改短不靠模型：只留最后一个提问；超出字数时从后往前删模型写的句子。资料原句永远不删。"""
+    """Shortening needs no model: keep only the last question; when over the limit delete model-written sentences from the end. Source sentences are never deleted."""
     notes = []
     written = [r for r in rows if r["supported"] and r["sentence"] not in anchor_sentences]
     questions = [r for r in written if r["sentence"].endswith("?")]
     for r in questions[:-1]:
-        r.update(supported=False, problem="一封信只留一个提问：" + r["sentence"])
+        r.update(supported=False, problem="One question per letter: " + r["sentence"])
         notes.append(r["problem"])
     total = sum(len(words(r["sentence"])) for r in rows if r["supported"])
     for r in reversed(written):
         if total <= limit:
             break
         if r["supported"] and not r["sentence"].endswith("?"):
-            r.update(supported=False, problem="为控制字数删去：" + r["sentence"])
+            r.update(supported=False, problem="Removed for length: " + r["sentence"])
             notes.append(r["problem"])
             total -= len(words(r["sentence"]))
     return notes
 
 
 def job_line(description, topic, hook=""):
-    """JD 里和这条经历最相关的一句，让每段解释对得上它前面的那条事实。"""
+    """The JD sentence most related to this experience, so each comment fits the fact before it."""
     lines = [x.strip() for x in re.split(r"(?<=[.!?;])\s+|\n+", description) if len(x.split()) >= 4]
     want = _content(topic) | _content(hook)
     return max(lines, key=lambda x: len(_content(x) & want), default="")
@@ -64,7 +64,7 @@ def _period(name):
 
 
 def select_bullets(ranked, used_leads):
-    """保持职位内相关度顺序，把同批已用的开头排到后面。"""
+    """Keep the relevance order for the job, moving openings already used in this batch to the end."""
     return sorted(dict.fromkeys(ranked), key=used_leads.__contains__)[:5]
 
 
@@ -77,7 +77,7 @@ def first_person(line):
 
 
 def commentary_prompt(job_text, hook, bullets, style, opening="", target=185, habits=None):
-    """事实由代码插入。模型写“我在这个岗位会先看什么、为什么”，不复述履历，也不对招聘方下指令。"""
+    """Code inserts the facts. The model writes "what I would look at first in this job and why", without retelling the resume or giving the employer instructions."""
     anchors = [first_person(b) for b in bullets[:2]]
     budget = max(35, target - len(words(" ".join([opening, *anchors]))))
     if habits:
@@ -118,7 +118,7 @@ def commentary_prompt(job_text, hook, bullets, style, opening="", target=185, ha
 def assemble_body(anchors, commentary):
     parts = re.split(r"\n\s*\n", commentary.strip(), maxsplit=1) if len(anchors) > 1 else [commentary.strip()]
     if len(anchors) > 1 and len(parts) == 1:
-        # 模型只写了一段：按句子对半分，第二条经历不能被甩到信末尾。
+        # the model wrote a single paragraph: split it in half by sentences so the second experience isn't pushed to the end of the letter.
         sentences = [r["sentence"] for r in ground_sentences(parts[0], [])]
         half = (len(sentences) + 1) // 2
         parts = [" ".join(sentences[:half]), " ".join(sentences[half:])]
@@ -161,7 +161,7 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, sign, tra
         prompt += "\nContinue after this opening. Do not repeat it:\n" + opening
     basics = profile.get("basics") or {}
     signer = " ".join(basics.get(k) or "" for k in ("first_name", "last_name")).strip()
-    # 正文字数上限 = 总上限 − 称呼、意向句、本人开头和落款。
+    # word limit for the body = total limit − greeting, intent sentence, your own opening and sign-off.
     fixed = len(words(f"Dear Hiring Team, I’m applying for the {job.title} role at {_period(job.company)} "
                       f"{opening} Best regards, {signer}"))
     current = prompt
@@ -179,7 +179,7 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, sign, tra
         rows = ground_sentences(text, sources, job.company, skills=skills, units=units)
         claims = [r for r in rows if r["kind"] == "claim"]
         issues = []
-        # 代码插入的锚句只认第一次出现；模型再写一遍同一句也算复述。
+        # an inserted anchor sentence only counts the first time; if the model writes it again, that is repetition.
         own = {r["sentence"] for a in anchors for r in ground_sentences(a, [])}
         this_used = False
         for row in rows:
@@ -194,17 +194,17 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, sign, tra
                 row.update(supported=False, problem=own_past)
             elif habits and (restates(sentence, base["bullets"][:2])
                              or not FIRST.search(sentence) and restates(sentence, sources)):
-                row.update(supported=False, problem="删除重复复述：" + sentence)
+                row.update(supported=False, problem="Removed repetition: " + sentence)
             elif not sentence.endswith("?") and IMPERATIVE.match(sentence):
-                row.update(supported=False, problem="已删除指令式句子：" + sentence)
+                row.update(supported=False, problem="Removed an instruction-style sentence: " + sentence)
             elif tone:
                 row.update(supported=False, problem=tone)
             if not row["supported"]:
-                issues.append(row.get("problem") or "已删除无出处的句子：" + sentence)
+                issues.append(row.get("problem") or "Removed an unsourced sentence: " + sentence)
             if habits and row["kind"] in {"claim", "bridge", "question"}:
                 leaks = topic_leaks(row["sentence"], habits, allowed)
                 if leaks:
-                    issues.append("混入了样本话题词：" + "、".join(leaks))
+                    issues.append("Topic words from your sample leaked in: " + ", ".join(leaks))
                     row["supported"] = False
         if habits:
             issues.extend(trim(rows, {r["sentence"] for a in anchors for r in ground_sentences(a, [])}, high - fixed))
@@ -213,15 +213,15 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, sign, tra
         n = len(words(clean))
         distance = max(low - n, n - high, 0)
         score = voice_distance(clean, habits)["score"] if habits else 0
-        # 有同样可靠的资料时再比较写法，避免优先选择包含大量编造经历的高分候选。
-        repeats = sum(p.startswith("句首重复") for p in style_problems(clean, habits)) if habits else 0
+        # compare style only between drafts with equally reliable facts, so a high-scoring draft full of invented experience isn't preferred.
+        repeats = sum(p.startswith("Repeated opener") for p in style_problems(clean, habits)) if habits else 0
         rank = (bool(kept), len(kept) / max(len(claims), 1) if habits else 0,
                 -repeats, score, -distance, len(kept), -len(claims))
         if best is None or rank > best[0]:
             best = rank, clean, model, claims, kept, issues
         if habits:
             continue
-        # 短信不扩写；只有超长时才要求删短。
+        # short letters aren't expanded; only ask to shorten when too long.
         if n <= high or not kept:
             break
         current = (f"{prompt}\n\nDRAFT:\n{clean}\nShorten to at most {high} words. Keep supported claims. "
@@ -231,7 +231,7 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, sign, tra
     if not kept:
         text = _extract(job, base["bullets"], profile)
         model = "extractive"
-        notes.append("没有可核实的模型陈述，已使用简历原文生成摘录式信件。")
+        notes.append("No verifiable model statements; built an excerpt letter from resume text.")
     basics = profile.get("basics") or {}
     name = " ".join(basics.get(k) or "" for k in ("first_name", "last_name")).strip()
     ending = ("Best regards,\n" + name).strip()
@@ -263,24 +263,24 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, sign, tra
     check.problems.extend(letter_problems(text, job, []))
     count = int(check.metrics["words"])
     if not low <= count <= high:
-        check.problems.append(f"求职信应为 {low}–{high} 词，当前 {count} 词")
+        check.problems.append(f"Cover letter should be {low}–{high} words; now {count}")
     if job.company.casefold() not in text.casefold():
-        check.problems.append("求职信缺少公司名称")
-    # W6：代码原样插入的资料句和本人写的开头不交给模型核查，只核模型写的句子。
+        check.problems.append("Cover letter is missing the company name")
+    # W6: source sentences inserted by code and your own opening aren't sent to the model for checking, only the model's sentences.
     copied = anchors + [opening] * bool(opening)
     written = "\n".join(r["sentence"] for r in ground_sentences(text, [])
                         if r["kind"] in {"claim", "plan"} and not any(r["sentence"] in c for c in copied))
     if kept and written and rw.settings.get("tailoring.llm_fact_check", True):
         warnings = facts.llm_check(written, facts.allowed_text(profile, rw.pd.stories, opening), rw.llm,
                                    f"{job.title} at {job.company}\n{hook}", include_literal=True)
-        warnings = [w for w in warnings if not any(w.partition("：")[2] in c for c in copied)]
+        warnings = [w for w in warnings if not any(w.partition(": ")[2] in c for c in copied)]
         for warning in warnings:
-            if warning.startswith("LLM 判定无依据："):
-                claim = warning.partition("：")[2]
+            if warning.startswith("LLM judged unsupported: "):
+                claim = warning.partition(": ")[2]
                 source = next((r["source"] for r in kept if claim.casefold() in r["sentence"].casefold()
                                or facts.literally_supported(claim, r["source"])), None)
                 if source:
-                    warning = f"模型认为无依据，但找到出处：{source}，请核对"
+                    warning = f"Model said unsupported, but a source was found: {source}; please check"
             check.problems.append(warning)
     check.passed = False
     return TailoredAnswer("Cover letter", "cover_letter", text, base["id"], hook=hook, check=check,

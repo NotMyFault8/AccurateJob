@@ -1,14 +1,14 @@
-"""抓取节流：让 LinkedIn / Indeed 少触发 429。
+"""Fetch throttling: trigger fewer 429s on Indeed and, if you enable it, LinkedIn.
 
-策略（全部可在 settings.yaml 的 discovery.rate_limit 下按站点覆盖）：
-  1. 每站点最小间隔 + 随机抖动：同一站点两次搜索之间至少等 min_interval_s + U(0, jitter_s) 秒
-  2. 每站点每次运行的搜索数上限 max_searches，结果数 results_per_search 单独设（LinkedIn 少要一些）
-  3. LinkedIn 翻页与逐条抓 JD 之间额外停顿（page_delay_s / detail_delay_s），这是 429 的主要来源
-  4. 命中限流（429 / 403 / "blocked"）→ 指数退避重试 retries 次；仍失败 → 本次运行熔断该站点，
-     并写入冷却状态 output/state/rate_limit.json，cooldown_hours 内后续运行直接跳过，不再继续撞墙
-  5. 可选代理：环境变量 JOBSPY_PROXIES（逗号分隔），只在你自己配置时使用
+Strategy (all configurable per site under discovery.rate_limit in settings.yaml):
+  1. Minimum interval + jitter per site: at least min_interval_s + U(0, jitter_s) seconds between two searches on one site
+  2. A search cap per site and run (max_searches), with results_per_search set separately (fewer for LinkedIn)
+  3. Extra pauses between LinkedIn pages and JD requests (page_delay_s / detail_delay_s), the main source of 429s
+  4. Rate limited (429 / 403 / "blocked") → retry with exponential backoff, retries times; if it still fails → trip the site for this run
+     and write a cooldown to output/state/rate_limit.json; runs within cooldown_hours skip the site instead of trying again
+  5. Optional proxies: environment variable JOBSPY_PROXIES (comma-separated), used only if you set it
 
-被跳过的搜索也会写进 Bronze（status=skipped + 原因），早上的 manifest 能看到为什么少了数据。
+Skipped searches are also written to Bronze (status=skipped + reason), so the morning manifest shows why data is missing.
 """
 
 from __future__ import annotations
@@ -38,16 +38,16 @@ class SitePolicy:
     retries: int = 1
     backoff_s: float = 60.0
     cooldown_hours: float = 6.0
-    page_delay_s: tuple[float, float] | None = None     # LinkedIn 翻页间隔（JobSpy 默认 3–7 秒）
-    detail_delay_s: tuple[float, float] | None = None   # LinkedIn 逐条抓 JD 前的停顿
+    page_delay_s: tuple[float, float] | None = None     # delay between LinkedIn pages (JobSpy default: 3–7 s)
+    detail_delay_s: tuple[float, float] | None = None   # pause before each LinkedIn JD request
 
 
 DEFAULT_POLICIES: dict[str, SitePolicy] = {
-    # LinkedIn 的 guest API 对频率最敏感：少要结果、慢翻页、逐条 JD 之间也停顿、撞到 429 冷却半天
-    # 每次运行只做 2 次搜索、每次 8 条；搜索词按运行轮换（discovery.rotate_searches），几天内覆盖全部关键词
+    # LinkedIn's guest API is the most sensitive: few results, slow paging, pauses between JDs, half a day of cooldown after a 429
+    # only 2 searches of 8 results per run; terms rotate between runs (discovery.rotate_searches) and cover all keywords within days
     "linkedin": SitePolicy(results_per_search=8, min_interval_s=45, jitter_s=30, max_searches=2, retries=1,
                            backoff_s=180, cooldown_hours=12, page_delay_s=(8, 15), detail_delay_s=(2.5, 5.0)),
-    # Indeed 走 GraphQL，较宽松；主要问题是空结果，不是限流
+    # Indeed uses GraphQL and is more lenient; its main problem is empty results, not rate limits
     "indeed": SitePolicy(results_per_search=15, min_interval_s=8, jitter_s=6, max_searches=4, retries=2,
                          backoff_s=30, cooldown_hours=2),
 }
@@ -84,7 +84,7 @@ class Pacer:
         self.slept = 0.0
         self.state = self._load()
 
-    # ------------------------------------------------------------------ 状态
+    # ------------------------------------------------------------------ state
     def _load(self) -> dict[str, Any]:
         try:
             return json.loads(self.state_path.read_text(encoding="utf-8"))
@@ -100,16 +100,16 @@ class Pacer:
     def policy(self, site: str) -> SitePolicy:
         return _policy_from(DEFAULT_POLICIES.get(site, self.defaults), self.overrides.get(site, {}))
 
-    # ------------------------------------------------------------------ 判定
+    # ------------------------------------------------------------------ classification
     def skip_reason(self, site: str) -> str | None:
         if site in self.tripped:
-            return f"本次运行已熔断：{self.tripped[site]}"
+            return f"Tripped for this run: {self.tripped[site]}"
         until = (self.state.get(site) or {}).get("cooldown_until", 0)
         if until > self.clock():
             when = datetime.fromtimestamp(until, timezone.utc).isoformat(timespec="minutes")
-            return f"冷却中（上次限流），{when} UTC 之后再试"
+            return f"Cooling down (rate-limited earlier); try again after {when} UTC"
         if self.searches.get(site, 0) >= self.policy(site).max_searches:
-            return f"已达到每次运行搜索上限 {self.policy(site).max_searches}"
+            return f"Reached the per-run search cap of {self.policy(site).max_searches}"
         return None
 
     def _pause(self, seconds: float) -> None:
@@ -124,9 +124,9 @@ class Pacer:
             gap = p.min_interval_s + self.rng.uniform(0, p.jitter_s)
             self._pause(gap - (self.clock() - last))
 
-    # ------------------------------------------------------------------ 调用
+    # ------------------------------------------------------------------ calling
     def call(self, site: str, fn: Callable[[], tuple[list, Any, Any]]) -> tuple[list, Any, Any, str, int]:
-        """fn() -> (rows, errors, warnings)。返回 (rows, errors, warnings, status, attempts)。"""
+        """fn() -> (rows, errors, warnings). Returns (rows, errors, warnings, status, attempts)."""
         p = self.policy(site)
         attempts = 0
         while True:
@@ -134,24 +134,24 @@ class Pacer:
             attempts += 1
             try:
                 rows, errors, warnings = fn()
-            except Exception as exc:          # 连接器异常也按限流/错误分类
+            except Exception as exc:          # connector exceptions are classified as rate limit / error too
                 rows, errors, warnings = [], {"exception": str(exc)}, {}
             self.last_call[site] = self.clock()
             limited = is_rate_limited(errors, warnings) and not rows
             if not limited:
                 break
             if attempts > p.retries:
-                self.trip(site, f"连续 {attempts} 次限流")
+                self.trip(site, f"rate-limited {attempts} times in a row")
                 return rows, errors, warnings, "rate_limited", attempts
             wait = p.backoff_s * (2 ** (attempts - 1)) * self.rng.uniform(1.0, 1.3)
-            log.warning("%s 限流，%.0f 秒后重试（第 %d 次）", site, wait, attempts)
+            log.warning("%s rate-limited; retrying in %.0f s (attempt %d)", site, wait, attempts)
             self._pause(wait)
         self.searches[site] = self.searches.get(site, 0) + 1
         if errors:
             status = "partial" if rows else "error"
         else:
             status = "ok" if rows else "empty"
-        if rows and site in self.state:       # 成功后清掉旧冷却记录
+        if rows and site in self.state:       # clear the old cooldown after a success
             self.state.pop(site, None)
             self._save()
         return rows, errors, warnings, status, attempts
@@ -162,11 +162,11 @@ class Pacer:
         self.state[site] = {"cooldown_until": self.clock() + p.cooldown_hours * 3600, "reason": reason,
                             "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
         self._save()
-        log.warning("%s 熔断：%s；冷却 %.1f 小时", site, reason, p.cooldown_hours)
+        log.warning("%s tripped: %s; cooling down %.1f h", site, reason, p.cooldown_hours)
 
 
 class linkedin_pacing:
-    """临时放慢 JobSpy LinkedIn 抓取器的翻页与逐条 JD 抓取（退出时恢复原值）。"""
+    """Temporarily slow down paging and JD requests in JobSpy's LinkedIn scraper (restored on exit)."""
 
     def __init__(self, policy: SitePolicy, rng: random.Random | None = None,
                  sleep: Callable[[float], None] = cancel.sleep):

@@ -1,6 +1,6 @@
-"""② 匹配打分：规则（技能覆盖）+ 语义（embedding）+ LLM 评分，加权成 1–5 分。
+"""2. Scoring: rules (skill coverage) + semantics (embedding) + LLM rating, weighted into 1–5.
 
-三部分都可解释：报告里会写出命中/缺失的技能、语义分、逐项核实的资料证据。
+All three can be explained: the report lists matched / missing skills, the semantic score and the checked evidence for each requirement.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from .embeddings import Embedder
 from .llm import LLMRouter
 from .models import Job, MatchReport
 
-# 用来发现"JD 要求但你没有"的技能。可以按目标岗位继续补充。
+# Used to find skills the JD asks for and you lack. Extend it for your target roles.
 COMMON_SKILLS = [
     "python", "sql", "r", "java", "scala", "c++", "javascript", "typescript", "bash",
     "pandas", "numpy", "scikit-learn", "pytorch", "tensorflow", "xgboost", "lightgbm",
@@ -65,7 +65,7 @@ SOFT_REQ = re.compile(
     r"adaptab\w*|fast[- ]paced|independently|proactive|motivated|learn\w* quickly|quickly learn\w*|"
     r"relationships?|influenc\w*|work ethic|ownership|growth mindset)\b", re.I)
 PREFERRED = re.compile(r"\b(?:preferred|an asset|considered an asset|nice[- ]to[- ]have|a plus|bonus|desirable|ideally)\b", re.I)
-# 这几类不进 fit 和必要条件上限：年限由程序按资料年限单独封顶；性格和软技能从简历原文核实不了
+# These kinds don't count toward fit or the required-item cap: years are capped separately from the profile; soft skills can't be verified from a resume
 UNSCORED_KINDS = {"years", "soft"}
 
 
@@ -76,7 +76,7 @@ def _mentions(text: str, term: str) -> bool:
 
 
 def project_tech(profile: dict[str, Any]) -> list[str]:
-    """所有项目技术栈里的词（去重，保持顺序）。"""
+    """All words from project tech stacks (deduplicated, in order)."""
     out: list[str] = []
     for p in profile.get("projects", []) or []:
         tech = p.get("tech") if isinstance(p, dict) else None
@@ -88,9 +88,9 @@ def project_tech(profile: dict[str, Any]) -> list[str]:
 
 
 def skill_groups(profile: dict[str, Any]) -> list[list[str]]:
-    """JD 技能匹配用的技能表 = 技能节的别名组 + 项目技术栈里技能节没有的词。
-    项目技术栈也来自简历原文（解析时逐字核对过），所以同样算"你会的"。
-    'Apache Airflow' 这类已被技能节某个别名（airflow）覆盖的词不再单独成组，避免同一技能算两次。"""
+    """Skill table for JD matching = alias groups from the skills section + project tech not already there.
+    Project tech also comes from the resume text (checked word for word at parsing), so it counts as something you know.
+    Terms like 'Apache Airflow' already covered by an alias (airflow) don't form their own group, so no skill counts twice."""
     groups = [([g] if isinstance(g, str) else [str(a) for a in g]) for g in profile.get("skills", []) or [] if g]
     aliases = {a.casefold() for g in groups for a in g}
     for t in project_tech(profile):
@@ -104,8 +104,8 @@ def skill_groups(profile: dict[str, Any]) -> list[list[str]]:
 
 def skill_coverage(jd: str, profile_skills: list[list[str]], extra_skills=(),
                    candidate_text: str = "") -> tuple[float, list[str], list[str]]:
-    """JD 里出现的常见技能，你有几个。“有”= 技能节 / 项目技术栈里有，或者经历、项目 bullet 原文里写过
-    （例：JD 要 data visualization，你的 bullet 写了 dashboards，在 extra_skills 里把两者设为同义即可）。"""
+    """How many of the common skills in the JD you have: in the skills section / project tech, or written in a role or project bullet
+    (e.g. the JD wants data visualization and your bullet says dashboards: make them synonyms in extra_skills)."""
     jd_l = (jd or "").lower()
     profile_skills = [([g] if isinstance(g, str) else g) for g in profile_skills if g]
     groups = [[a.casefold() for a in g if a] for g in profile_skills]
@@ -131,7 +131,7 @@ def skill_coverage(jd: str, profile_skills: list[list[str]], extra_skills=(),
             known.extend(terms)
     matched = list(dict.fromkeys(g[0] for g in groups if any(_mentions(jd_l, a) for a in g)))
     denom = len(set(matched) | set(missing))
-    # JD 里只认出一两个技能词时（例如预测分析岗只出现 Excel），"1/1 = 100%" 不可信：不足 MIN_EVIDENCE 个的部分按 0.5 计
+    # When only one or two skill words are found in the JD (say a forecasting job that only names Excel), "1/1 = 100%" can't be trusted: the part below MIN_EVIDENCE counts as 0.5
     pad = max(0, MIN_EVIDENCE - denom)
     return ((len(matched) + 0.5 * pad) / (denom + pad) if denom else 0.5), matched, missing
 
@@ -141,7 +141,7 @@ def skills_line(profile: dict[str, Any]) -> str:
 
 
 def education_lines(profile: dict[str, Any]) -> list[str]:
-    """学历要求要有可引用的原文：学位、专业、学校、毕业时间都来自简历（解析时逐字核对过）。"""
+    """Degree requirements need text to cite: degree, major, school and graduation date all come from the resume (checked word for word at parsing)."""
     out = []
     for ed in profile.get("education") or []:
         if not isinstance(ed, dict):
@@ -155,7 +155,7 @@ def education_lines(profile: dict[str, Any]) -> list[str]:
 
 
 def profile_text(pd: PersonalData) -> str:
-    """语义相似度和 LLM 打分看到的"候选人"：技能（含项目技术栈）放最前面，避免长资料被截断时丢掉。"""
+    """The candidate text seen by semantic similarity and LLM scoring: skills (with project tech) go first so a long profile isn't cut before them."""
     p = pd.profile
     parts = [skills_line(p), *education_lines(p)]
     for e in p.get("experience", []) or []:
@@ -170,17 +170,17 @@ def profile_text(pd: PersonalData) -> str:
     return "\n".join(parts)
 
 
-PROFILE_BUDGET = 5000          # 字符：nomic-embed-text 上下文 2048 token，LLM 打分提示里也只放这么多
+PROFILE_BUDGET = 5000          # characters: nomic-embed-text has a 2048-token context, and the LLM scoring prompt gets no more than this either
 
 
 def focused_profile_text(job: Job, pd: PersonalData, embedder: Embedder, limits: dict[str, Any] | None = None) -> str:
-    """资料合并了多个简历版本后会很长（例：49 条 bullet、1 万多字符），整段喂给 embedding 会超出上下文、
-    给 LLM 会被截断到只剩经历。短资料原样返回；长资料按这个职位挑每段经历 / 每个项目最相关的几条
-    （与生成简历同一套选择：同一件事的不同写法只留一条），项目只留前几个。"""
+    """A profile merged from several resumes gets long (e.g. 49 bullets, over 10,000 characters). Embedding it whole exceeds the context,
+    and the LLM would see it cut down to just the first roles. Short profiles are returned as is; long ones keep the bullets most relevant to this job
+    (same selection as the generated resume: one wording per achievement) and only the top projects."""
     full = profile_text(pd)
     if len(full) <= PROFILE_BUDGET:
         return full
-    from .resume import tailor_resume          # 避免循环导入：resume 依赖本模块
+    from .resume import tailor_resume          # avoids a circular import: resume depends on this module
     plan = tailor_resume(job, pd.profile, embedder, None, limits)
     parts = [skills_line(pd.profile), *education_lines(pd.profile)]
     for sec in plan["sections"]:
@@ -196,8 +196,8 @@ def focused_profile_text(job: Job, pd: PersonalData, embedder: Embedder, limits:
 
 
 def unsupported_terms(rationale: str, job: Job, candidate_text: str) -> list[str]:
-    """打分理由里提到、JD 里有、但候选人资料里没有的工具 / 缩写（例：模型把 JD 的 'JDA Software' 说成候选人会用）。
-    兼容旧报告的理由检查，也识别 JD 里的专有名词短语。"""
+    """Tools / acronyms named in the scoring reasons and the JD but missing from the profile (e.g. the model claims the candidate knows the JD's 'JDA Software').
+    Reason check kept for old reports; also recognizes proper-noun phrases in the JD."""
     terms = [t for t in COMMON_SKILLS if _mentions(rationale, t)]
     terms += re.findall(r"(?<![\w-])[A-Z][A-Z0-9&+#]{1,7}(?![\w-])", rationale)
     terms += [t for t in re.findall(r"\b[A-Z][a-zA-Z0-9]+(?: [A-Z][a-zA-Z0-9]+){1,3}\b", job.description)
@@ -217,7 +217,7 @@ def _normalized(text: str) -> str:
 
 
 def evidence_units(pd: PersonalData) -> list[tuple[str, str, str]]:
-    """可以被引用的资料原文，一行一条：(来源类型, 所属段落, 原文)。引文必须落在同一条里，不能跨条拼接。"""
+    """Profile text that may be cited, one per line: (source type, section, text). A quote must fall inside one entry, never span several."""
     p = pd.profile
     units = [("skills", "Skills", skills_line(p))]
     units += [("education", "Education", line) for line in education_lines(p)]
@@ -267,9 +267,9 @@ def _span_in(candidate: str, units):
 
 
 def _quote_in(evidence: str, units: list[tuple[str, str, str]]):
-    """返回 (原文里的引文, 来源条目)。词边界只看引文两端，避免单个字母或半个词通过。
-    模型的引文常有三种走样：缩写成“开头……结尾”；前面带“职位 at 公司:”标签；把两三条 bullet 接在一起。
-    前两种还原成原文里的那一段；第三种逐句核对，取能核实的最长一句（仍然是原文）。"""
+    """Returns (quote from the source, source entry). Word boundaries are checked at both ends so single letters or half words don't pass.
+    Model quotes go wrong in three ways: shortened to "start ... end"; prefixed with "Title at Company:"; or two or three bullets joined.
+    The first two are restored to the source passage; for the third each sentence is checked and the longest verifiable one is used (still source text)."""
     quote = " ".join(evidence.split()).strip(" \"'“”‘’")
     candidates = [quote, re.sub(r"^[^:]{1,120}:\s*", "", quote)]
     for candidate in dict.fromkeys(candidates):
@@ -286,7 +286,7 @@ def _quote_in(evidence: str, units: list[tuple[str, str, str]]):
 
 
 def requirement_kind(text: str, model_kind: str | None = None) -> str:
-    """年限、学历、软技能用规则判断（模型常把“能处理大型数据集”这类业务能力也标成 soft）；其余用模型的标签。"""
+    """Years, degrees and soft skills are decided by rules (models often label business abilities like "can handle large datasets" as soft); otherwise the model's label is used."""
     if YEARS_REQ.search(text):
         return "years"
     if DEGREE_REQ.search(text):
@@ -298,9 +298,9 @@ def requirement_kind(text: str, model_kind: str | None = None) -> str:
 
 
 def is_preferred(requirement: str, jd: str) -> bool:
-    """这条要求本身、紧跟其后的半句（到句号或换行为止，最多 40 字符），或它所在的小节标题写了
-    preferred / asset / a plus：按加分项算，不管模型怎么标。只看这么近，是因为有的 JD 抽出来是一整行，
-    后一条要求的 “is considered an asset” 不能算到前一条头上。"""
+    """The requirement itself, the half sentence right after it (up to a period or line break, max 40 characters) or its section heading says
+    preferred / asset / a plus: treat it as nice to have whatever the model says. Only this close, because some JDs come out as a single line
+    and "is considered an asset" from the next requirement must not apply to this one."""
     req = " ".join(requirement.split()).casefold()
     if PREFERRED.search(req):
         return True
@@ -322,8 +322,8 @@ RANK = {"unmet": 0, "partial": 1, "met": 2}
 
 
 def _skill_backstop(req: str, units, groups: list[list[str]]):
-    """要求里点名的工具你在资料里写过：有 bullet 或项目技术栈用到算 met，只在技能行出现算 partial。
-    8B 模型常漏掉这类证据（例：要求 Snowflake，技能行明明有 Snowflake 却判 unmet），也常把技能行当成“直接证明”。"""
+    """Tools named in the requirement that your profile mentions: met if a bullet or project tech uses them, partial if only listed under skills.
+    8B models often miss this evidence (marking Snowflake unmet although it is in the skills line) or treat the skills line as direct proof."""
     named = [a for g in groups for a in g if len(a) > 1 or a.isalpha()]
     named = [a for a in dict.fromkeys(named) if _mentions(req, a)]
     hits = [(sum(_mentions(u[2], a) for a in named), -i, u) for i, u in enumerate(units)
@@ -343,9 +343,9 @@ def _skill_backstop(req: str, units, groups: list[list[str]]):
 
 def check_requirements(response, jd: str, source, *, profile: dict[str, Any] | None = None,
                        years: float | None = None) -> list[dict[str, str]]:
-    """只认职位原文中的要求和本人资料中的连续引文。
-    source 是 evidence_units() 的结果（也接受一整段文本，当作一条）；profile 给出时用技能表兜底，
-    years 给出时年限要求按资料年限判断。"""
+    """Accepts only requirements from the posting text and continuous quotes from your own profile.
+    source is the result of evidence_units() (a single block of text also works, as one entry); with profile, the skill table is the fallback;
+    with years, year requirements are judged from the profile."""
     units = [("text", "", source)] if isinstance(source, str) else list(source)
     groups = [[a.casefold() for a in g] for g in skill_groups(profile)] if profile else []
     checked, seen = [], set()
@@ -364,7 +364,7 @@ def check_requirements(response, jd: str, source, *, profile: dict[str, Any] | N
         if status == "unmet":
             quote, unit = None, None
         if status == "met" and unit and unit[0] in {"skills", "role"}:
-            status = "partial"          # 只在技能行出现，或只引了职位名：相关，但不是直接证明
+            status = "partial"          # only in the skills line, or only a job title was quoted: related, but not direct proof
         if kind == "years" and years is not None:
             from .filters import required_years
             need = required_years(row["requirement"])
@@ -372,14 +372,14 @@ def check_requirements(response, jd: str, source, *, profile: dict[str, Any] | N
                 m = YEARS_REQ.search(row["requirement"])
                 need = float(re.match(r"\d+(?:\.\d+)?", m.group()).group()) if m else None
             if need is not None:
-                status, quote, unit = ("met" if years >= need else "unmet"), f"资料填写的经验年限：{years:g} 年", ("rule", "", "")
+                status, quote, unit = ("met" if years >= need else "unmet"), f"Years of experience in profile: {years:g}", ("rule", "", "")
         elif groups and (status != "met" or (unit and unit[0] == "skills")) and kind in {"tool", "domain"}:
             b_status, b_quote, b_unit = _skill_backstop(row["requirement"], units, groups)
             if RANK[b_status] > RANK[status] or (b_status == status and unit and unit[0] == "skills"):
                 status, quote, unit = b_status, b_quote, b_unit
         source_kind = unit[0] if unit else ""
         if source_kind == "skills" and quote and len(quote) > 80:
-            quote = quote[:quote.rfind(",", 0, 80)].removeprefix("Skills:").strip() + " …"     # 整行技能表只显示开头
+            quote = quote[:quote.rfind(",", 0, 80)].removeprefix("Skills:").strip() + " …"     # show only the start of a whole skills line
         checked.append({"requirement": row["requirement"].strip(), "priority": priority, "kind": kind,
                         "status": status, "evidence": quote if status != "unmet" and quote else "",
                         "source": source_kind, "section": unit[1] if unit else ""})
@@ -387,7 +387,7 @@ def check_requirements(response, jd: str, source, *, profile: dict[str, Any] | N
 
 
 def semantic_match(job, pd, embedder, settings):
-    """每句只取一条最佳证据，用历史职位的同模型分位数归一化。"""
+    """Take one best piece of evidence per sentence and normalize with quantiles of past jobs scored by the same model."""
     bullets = [b for key in ("experience", "projects") for e in pd.profile.get(key) or []
                for b in e.get("bullets") or [] if b.strip() not in {"", "...", "…"}]
     bullets += [s[k] for s in pd.stories for k in ("action", "result") if s.get(k)]
@@ -419,7 +419,7 @@ def semantic_key(emb):
 
 
 def _requirements(settings, llm, prompt, refresh):
-    """只缓存模型输出。资料引文每次都要对当前 profile 重新核验。"""
+    """Caches only the model output. Profile quotes are checked again against the current profile every time."""
     from hashlib import sha256
     from tempfile import NamedTemporaryFile
     from .llm import _valid_schema
@@ -466,8 +466,8 @@ def score_job(job: Job, pd: PersonalData, settings: Settings, llm: LLMRouter,
     years = required_years(job.description)
     cap, reasons = 5, []
     if counted:
-        # 参考 JobFit Agent（“模型只抽取，分数由代码算”）：必要条件 70%、加分项 20%、年限 10%，按覆盖率线性计分。
-        # 不再因为一条必要条件缺证据就封顶：8B 模型漏找证据很常见，单条封顶会把它的错误放大成整档分数。
+        # After JobFit Agent ("the model only extracts, code computes the score"): required 70%, nice to have 20%, years 10%, linear in coverage.
+        # A single required item without evidence no longer caps the score: 8B models often miss evidence, and a cap would turn that into a whole point.
         points = {"met": 1.0, "partial": 0.5, "unmet": 0.0}
         must = [r["status"] for r in counted if r["priority"] == "must"]
         nice = [r["status"] for r in counted if r["priority"] == "nice"]
@@ -477,33 +477,33 @@ def score_job(job: Job, pd: PersonalData, settings: Settings, llm: LLMRouter,
         fit = (sum(wt * sum(points[x] for x in xs) / len(xs) for wt, xs in parts if xs) + 0.1 * exp_fit) / fit_w
         comps["llm"] = round(fit, 3)
         comps["evidence_rows"] = len(counted)
-        reasons.append(f"必要条件满足 {must.count('met')}/{len(must)}，部分满足 {must.count('partial')}，缺少证据 {must.count('unmet')}"
-                       + (f"；加分项满足 {nice.count('met')}/{len(nice)}" if nice else ""))
+        reasons.append(f"Required met {must.count('met')}/{len(must)}, partly {must.count('partial')}, no evidence {must.count('unmet')}"
+                       + (f"; nice-to-have met {nice.count('met')}/{len(nice)}" if nice else ""))
         degree_missing = any(r["kind"] == "degree" and r["priority"] == "must" and r["status"] == "unmet" for r in counted)
         if degree_missing:
             cap = 3
-            reasons.append("学历要求没有找到对应原文，最高 3 分")
+            reasons.append("No source text for the education requirement; max 3")
         elif must and must.count("unmet") * 2 >= len(must):
             cap = 3
-            reasons.append("一半以上必要条件缺少证据，最高 3 分")
+            reasons.append("Over half the requirements lack evidence; max 3")
         soft = [r for r in rows if r["kind"] == "soft"]
         if soft:
-            reasons.append(f"{len(soft)} 条软技能要求无法从简历原文核实，不计分")
+            reasons.append(f"{len(soft)} soft-skill requirement(s) can't be verified from the resume; not scored")
     else:
-        reasons.append("没有可核实的模型清单，按技能和语义打分")
+        reasons.append("No verifiable model checklist; scored on skills and semantics")
     if years is not None and known_years is not None:
         gap = comps["experience_gap"] = max(0, years - target)
         limits = settings.get("matching.experience_cap", {1: 4, 3: 3})
         ceiling = min((limit for n, limit in limits.items() if gap >= float(n)), default=5)
         if ceiling < 5:
             cap = min(cap, ceiling)
-            reasons.append(f"要求 {years} 年，资料为 {target} 年，差 {gap:g} 年，最高 {ceiling} 分")
+            reasons.append(f"Requires {years} years, profile has {target}, {gap:g} short; max {ceiling}")
     active = {k: v for k, v in w.items() if k in comps}
     if "llm" in active and comps.get("evidence_rows", 3) < 3:
-        active["llm"] *= comps["evidence_rows"] / 3      # 核对表只剩一两条时不可靠，少算权重
+        active["llm"] *= comps["evidence_rows"] / 3      # with only one or two rows the checklist is unreliable, so it gets less weight
     raw = sum(comps[k] * v for k, v in active.items()) / sum(active.values())
     score = min(cap, 1 + int(raw * 4 + 0.5))
-    # 简历建议突出：证据所在的经历 / 项目（resume.tailor_resume 按名字给这些段落加权）
+    # highlight on the resume: the roles / projects holding the evidence (resume.tailor_resume boosts these by name)
     order = {"experience": 0, "project": 1, "project_name": 2, "role": 3}
     proof = sorted((r for r in rows if r["status"] != "unmet" and r["source"] in order),
                    key=lambda r: (r["status"] != "met", order[r["source"]]))
@@ -513,4 +513,4 @@ def score_job(job: Job, pd: PersonalData, settings: Settings, llm: LLMRouter,
                                    [f"{s.get('title')} {s.get('action', '')}" for s in pd.stories])[0]
         highlights = [pd.stories[i].get("title", "") for i in sorted(range(len(sims)), key=lambda i: -sims[i])[:2]]
     return MatchReport(score=score, raw=round(raw, 3), components=comps, matched_skills=matched,
-                       missing_skills=missing, rationale="；".join(reasons), highlights=highlights, requirements=rows)
+                       missing_skills=missing, rationale="; ".join(reasons), highlights=highlights, requirements=rows)

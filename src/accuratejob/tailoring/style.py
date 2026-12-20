@@ -1,10 +1,10 @@
-"""专属定制 · 风格档案（类似 Claude 的自定义 Styles，但可量化、可评估）。
+"""Tailoring: style profile (like Claude's custom Styles, but measurable).
 
-style_profile.yaml 保存以下内容
-  1. stats       : 可量化的写作习惯（句长、标点、第一人称、缩写……）→ 自检用
-  2. description : 可选的本机模型描述
-  3. signature_phrases / banned_phrases : 你常用的短语 / 绝不能出现的套话
-  4. habits      : 习惯卡和离线评分所需的统计量，含样本局限
+style_profile.yaml stores
+  1. stats       : measurable writing habits (sentence length, punctuation, first person, contractions...) → used in checks
+  2. description : optional description by a local model
+  3. signature_phrases / banned_phrases : phrases you use often / clichés that must never appear
+  4. habits      : statistics for the habits card and offline scoring, including the sample's limits
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ def load_corpus(settings: Settings, pd: PersonalData) -> list[str]:
 
 
 def job_texts(settings: Settings, limit=400) -> list[str]:
-    """招聘文本背景语料：数据库里的 JD 加 samples/jobs.json。只用来判断哪些词不算样本话题。"""
+    """Background corpus of job postings: JDs in the database plus samples/jobs.json. Only used to decide which words aren't sample topics."""
     import json
     import sqlite3
 
@@ -69,11 +69,11 @@ def build_style_profile(settings: Settings, pd: PersonalData, llm: LLMRouter,
                         extra_banned: list[str] | None = None, *, save=True) -> dict[str, Any]:
     corpus = load_corpus(settings, pd)
     if not corpus:
-        raise SystemExit("没有可用的写作样本：先在 data/writing_samples/ 或 answer_bank.yaml 里放入你的原文。")
+        raise SystemExit("No usable writing samples: add your own text to data/writing_samples/ or answer_bank.yaml first.")
     joined = "\n\n".join(corpus)
     fingerprint = hashlib.sha256(joined.encode()).hexdigest()
     name = settings.get("llm.local.model", "qwen3:8b")
-    # 统计每次重算（便宜，且随代码更新）；样本没变时只复用模型写的描述。
+    # statistics are recomputed every time (cheap, and they follow code updates); only the model's description is reused while the samples are unchanged.
     habits = learn_habits(joined, background=job_texts(settings))
     stats = style_metrics.features(joined.replace("[quote]", ""))
     if (pd.style.get("corpus_sha256") == fingerprint and pd.style.get("description")
@@ -92,7 +92,7 @@ def build_style_profile(settings: Settings, pd: PersonalData, llm: LLMRouter,
         "corpus_sha256": fingerprint,
         "corpus_words": int(stats["words"]),
         "description": (description or (old.get("description") if old.get("corpus_sha256") == fingerprint else None) or
-                        "(无 LLM：未生成风格描述。连接 Ollama 后重新运行 `accuratejob style build`)").strip(),
+                        "(No LLM: no style description generated. Start Ollama and run `accuratejob style build` again)").strip(),
         "description_model": model,
         "stats": stats,
         "habits": habits,
@@ -101,14 +101,14 @@ def build_style_profile(settings: Settings, pd: PersonalData, llm: LLMRouter,
         "banned_phrases": banned,
     }
     if stats["words"] < 1500:
-        profile["warning"] = f"语料只有 {int(stats['words'])} 词，建议 1500+ 词，风格统计会更稳定。"
+        profile["warning"] = f"Only {int(stats['words'])} words of samples; 1,500+ words give more stable style statistics."
     if save:
         save_yaml(settings.data_dir / "style_profile.yaml", profile)
     return profile
 
 
 def style_notes(style: dict[str, Any]) -> str:
-    """把风格档案压缩成提示词里的一段。"""
+    """Condense the style profile into a section for the prompt."""
     if not style:
         return ""
     if style.get("habits"):

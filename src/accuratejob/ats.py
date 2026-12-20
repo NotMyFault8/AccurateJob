@@ -1,24 +1,24 @@
-"""公司招聘页直连：各 ATS 的公开职位接口 → 与 JobSpy 相同形状的行 → Bronze。
+"""Company career pages: public job APIs of each ATS → rows shaped like JobSpy's → Bronze.
 
-支持的 ATS（board = 公司在该 ATS 上的标识）：
+Supported ATSs (board = the company's ID on that ATS):
   greenhouse       boards-api.greenhouse.io/v1/boards/{board}/jobs?content=true
-  lever            api.lever.co/v0/postings/{board}?mode=json      （region: eu → api.eu.lever.co）
+  lever            api.lever.co/v0/postings/{board}?mode=json       (region: eu → api.eu.lever.co)
   ashby            api.ashbyhq.com/posting-api/job-board/{board}
-  smartrecruiters  api.smartrecruiters.com/v1/companies/{board}/postings（+ 逐条详情）
+  smartrecruiters  api.smartrecruiters.com/v1/companies/{board}/postings (+ one detail request per job)
   workable         apply.workable.com/api/v1/widget/accounts/{board}?details=true
   recruitee        {board}.recruitee.com/api/offers/
-  workday          POST {tenant}.wdN.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs（+ 逐条详情）
-  bamboohr         {board}.bamboohr.com/careers/list（+ 逐条详情）
+  workday          POST {tenant}.wdN.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs (+ one detail request per job)
+  bamboohr         {board}.bamboohr.com/careers/list (+ one detail request per job)
   personio         {board}.jobs.personio.de/xml
-  jsonld           任意招聘页 / 职位页里的 schema.org JobPosting（iCIMS、Taleo、SuccessFactors、
-                   Jobvite、Teamtailor、自建官网等没有公开 JSON 接口的系统都走这里）
+  jsonld           schema.org JobPosting on any career or job page (iCIMS, Taleo, SuccessFactors,
+                   Jobvite, Teamtailor, company-built sites and others without a public JSON API)
 
-两种来源：
-  1. settings.yaml 的 ats.boards 手动列出的公司
-  2. 自动发现：JobSpy 结果里的申请链接指向某个 ATS 时，记住这家公司的 board
-     （output/state/ats_boards.json），之后每晚直接读它的全部职位
+Two sources:
+  1. companies listed by hand in ats.boards in settings.yaml
+  2. auto-discovery: when an apply link in JobSpy results points to an ATS, remember that company's board
+     (output/state/ats_boards.json) and read all its jobs directly from then on
 
-先按标题/地点关键词过滤，再抓详情，尽量少发请求；同一主机请求之间有最小间隔。
+Titles / locations are filtered before details are fetched to keep requests low; requests to one host are spaced out.
 """
 
 from __future__ import annotations
@@ -43,10 +43,10 @@ SUPPORTED = ("greenhouse", "lever", "ashby", "smartrecruiters", "workable", "rec
              "bamboohr", "personio", "jsonld")
 
 
-# ---------------------------------------------------------------- HTTP（可注入，测试用假实现）
+# ---------------------------------------------------------------- HTTP (injectable; tests use a fake)
 def ssl_context():
-    """macOS 上的 python.org Python 常常缺少中间证书（例：careers.deloitte.ca 报 CERTIFICATE_VERIFY_FAILED）：
-    有 certifi 就用它的根证书包，仍然完整校验证书，不关闭验证。"""
+    """python.org builds on macOS often lack intermediate certificates (careers.deloitte.ca fails with CERTIFICATE_VERIFY_FAILED):
+    use certifi's root bundle when available. Certificates are still fully verified; verification is never turned off."""
     import ssl
     try:
         import certifi
@@ -75,7 +75,7 @@ class Http:
     def request(self, url: str, *, body: dict | None = None, accept: str = "application/json",
                 retries: int | None = None) -> str:
         import urllib.request
-        cancel.check()                       # 每次请求前看一眼：界面要求停止就不再发请求
+        cancel.check()                       # look before each request: send nothing more once the interface asks to stop
         self._pace(url)
         data = json.dumps(body).encode() if body is not None else None
         headers = {"User-Agent": USER_AGENT, "Accept": accept}
@@ -94,7 +94,7 @@ class Http:
                     raise
                 retry_after = exc.headers.get("Retry-After", "") if exc.headers else ""
                 wait = float(retry_after) if retry_after.isdigit() else self.backoff_s * (2 ** attempt)
-                log.warning("%s 返回 %s，%.0f 秒后重试", urlsplit(url).hostname, exc.code, wait)
+                log.warning("%s returned %s; retrying in %.0f s", urlsplit(url).hostname, exc.code, wait)
                 self.sleep(min(wait, 300))
         raise RuntimeError("unreachable")
 
@@ -105,9 +105,9 @@ class Http:
         return self.request(url, retries=retries, accept="text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
 
 
-# ---------------------------------------------------------------- 文本工具
+# ---------------------------------------------------------------- text helpers
 def html_to_text(value: Any) -> str:
-    """ATS 返回的 HTML 描述 → 保留段落和列表的纯文本（Greenhouse 的内容还被转义过一次）。"""
+    """HTML description from an ATS → plain text that keeps paragraphs and lists (Greenhouse content is escaped once more)."""
     s = str(value or "")
     if "&lt;" in s and "<" not in s:
         s = html.unescape(s)
@@ -141,7 +141,7 @@ REMOTE_RE = re.compile(r"\bremote\b|\bwork from home\b|\btelecommut", re.I)
 def row(*, site: str, board: str, company: str, title: str, location: str, url: str, apply_url: str = "",
         description: str, date_posted: str = "", is_remote: bool | None = None, job_type: str = "",
         ats_job_id: str = "", **extra: Any) -> dict[str, Any]:
-    """与 JobSpy DataFrame 行同形状，Bronze 原样保存。"""
+    """Same shape as a JobSpy DataFrame row, so Bronze stores it as is."""
     if is_remote is None:
         is_remote = bool(REMOTE_RE.search(location or ""))
     return {"site": site, "ats": site, "ats_board": board, "ats_job_id": str(ats_job_id),
@@ -150,16 +150,16 @@ def row(*, site: str, board: str, company: str, title: str, location: str, url: 
             "date_posted": date_posted, "is_remote": is_remote, "job_type": job_type or None, **extra}
 
 
-# ---------------------------------------------------------------- board 规格
+# ---------------------------------------------------------------- board specs
 @dataclass
 class Board:
     ats: str
     board: str = ""
     company: str = ""
     region: str = ""              # lever: eu
-    url: str = ""                 # workday 招聘页 URL / jsonld 列表页
-    urls: list[str] = field(default_factory=list)   # jsonld：直接给职位页
-    link_pattern: str = ""        # jsonld：列表页里职位链接的正则
+    url: str = ""                 # workday careers page URL / jsonld list page
+    urls: list[str] = field(default_factory=list)   # jsonld: job pages given directly
+    link_pattern: str = ""        # jsonld: regex for job links on the list page
     source: str = "config"        # config | auto
 
     @property
@@ -196,7 +196,7 @@ IGNORED_BOARDS = {"embed", "api", "v1", "jobs", "careers", "job_app"}
 
 
 def board_from_url(url: str, company: str = "") -> Board | None:
-    """申请链接 → 这家公司在 ATS 上的 board（自动发现用）。"""
+    """Apply link → the company's board on that ATS (for auto-discovery)."""
     for ats, pat in BOARD_PATTERNS:
         m = pat.search(url or "")
         if not m:
@@ -212,7 +212,7 @@ def board_from_url(url: str, company: str = "") -> Board | None:
     return None
 
 
-# ---------------------------------------------------------------- 各 ATS 连接器
+# ---------------------------------------------------------------- connectors
 class Fetcher:
     def __init__(self, http: Http, *, title_ok: Callable[[str], bool], max_jobs: int = 50,
                  search_terms: list[str] | None = None, max_pages: int = 3):
@@ -327,7 +327,7 @@ class Fetcher:
         tenant = u.hostname.split(".")[0]
         site = [p for p in u.path.split("/") if p and not re.fullmatch(r"[a-z]{2}-[A-Z]{2}", p)][0]
         api = f"{u.scheme}://{u.hostname}/wday/cxs/{tenant}/{site}"
-        # 大公司 Workday 上常有上千个职位：按关键词搜索、每个关键词最多 max_pages 页，避免触发 429
+        # Large companies often have thousands of Workday jobs: search by keyword, at most max_pages pages each, to avoid 429s
         postings, seen = [], set()
         for term in (self.search_terms or [""])[:6]:
             offset = 0
@@ -380,7 +380,7 @@ class Fetcher:
             desc = "\n\n".join(f"{d.findtext('name', '')}\n{html_to_text(d.findtext('value'))}"
                                for d in p.findall(".//jobDescription"))
             pid = p.findtext("id", "")
-            if not desc.strip():          # 部分公司的 XML 不带描述：回退读职位页的 JSON-LD
+            if not desc.strip():          # some companies' XML has no description: fall back to the JSON-LD on the job page
                 try:
                     page = self.http.text(f"https://{b.board}.jobs.personio.de/job/{pid}")
                     ld = jobposting_ld(page)
@@ -393,13 +393,13 @@ class Fetcher:
                            date_posted=_date(p.findtext("createdAt")), job_type=p.findtext("employmentType", ""), ats_job_id=pid))
         return out
 
-    # 通用 JSON-LD（iCIMS / Taleo / SuccessFactors / Jobvite / 官网 …）------------------------
+    # Generic JSON-LD (iCIMS / Taleo / SuccessFactors / Jobvite / company sites ...) ----------
     def jsonld(self, b: Board) -> list[dict]:
         urls = list(b.urls)
         if b.url:
             page = self.http.text(b.url)
             found = jobposting_ld(page)
-            if found and not b.link_pattern:            # 列表页本身就是一个职位页
+            if found and not b.link_pattern:            # the list page is itself a job page
                 urls.insert(0, b.url)
             pat = re.compile(b.link_pattern or r"/(?:job|jobs|careers?|position|opening)s?/[^\"'#?<>\s]+", re.I)
             for href in re.findall(r"href=[\"']([^\"'#]+)[\"']", page):
@@ -453,7 +453,7 @@ def _row_from_ld(jp: dict, b: Board, url: str) -> dict:
 
 
 def html_section(page: str, class_substr: str) -> str:
-    """没有 JSON-LD 时：取 class 含 class_substr 的区块文本（需要 bs4，JobSpy 已依赖）。"""
+    """Without JSON-LD: take the text of the block whose class contains class_substr (needs bs4, already a JobSpy dependency)."""
     try:
         from bs4 import BeautifulSoup
     except ImportError:
@@ -484,7 +484,7 @@ def jobposting_ld(page: str) -> list[dict]:
     return out
 
 
-# ---------------------------------------------------------------- 配置 & 自动发现
+# ---------------------------------------------------------------- config & auto-discovery
 def title_matcher(keywords: list[str], exclude: list[str]) -> Callable[[str], bool]:
     from .filters import title_has
     inc = [k.casefold() for k in keywords if k]
@@ -508,7 +508,7 @@ def location_ok(r: dict, locations_any: list[str]) -> bool:
 
 
 class BoardRegistry:
-    """settings 里的 boards + 自动发现的 boards（持久化在 output/state/ats_boards.json）。"""
+    """Boards from settings + auto-discovered boards (saved in output/state/ats_boards.json)."""
 
     def __init__(self, configured: list[dict[str, Any]], state_path: Path, auto_discover: bool = True,
                  max_auto: int = 60):
@@ -549,7 +549,7 @@ class BoardRegistry:
 
 def crawl(registry: BoardRegistry, fetcher: Fetcher, locations_any: list[str],
           capture: Callable[..., None]) -> dict[str, int]:
-    """逐个 board 抓取，按地点过滤后交给 capture（BronzeRun.capture）。"""
+    """Fetch board by board, filter by location and pass the rows to capture (BronzeRun.capture)."""
     counts = {}
     for b in registry.boards.values():
         params = {"ats": b.ats, "board": b.board or b.url, "company": b.company, "source": b.source}
@@ -564,17 +564,17 @@ def crawl(registry: BoardRegistry, fetcher: Fetcher, locations_any: list[str],
     return counts
 
 
-# ---------------------------------------------------------------- 单个职位链接导入
+# ---------------------------------------------------------------- importing a single job link
 _WORKDAY_HOST = re.compile(r"\.wd\d+\.myworkdayjobs\.com$", re.I)
 
 
 def clean_job_url(url: str) -> str:
-    """去掉跟踪参数（source=LinkedIn、gh_src、src=JB-…），Workday 的 /apply 页换成职位页。"""
+    """Drop tracking parameters (source=LinkedIn, gh_src, src=JB-...) and turn a Workday /apply page into the job page."""
     from urllib.parse import parse_qsl, urlencode, urlunsplit
     from .identity import TRACKING
     u = urlsplit(url.strip())
     if u.scheme not in ("http", "https") or not u.hostname:
-        raise ValueError(f"不是有效的网址：{url}")
+        raise ValueError(f"Not a valid URL: {url}")
     path = u.path
     if _WORKDAY_HOST.search(u.hostname):
         path = re.sub(r"/apply(?:/[^/]*)?/?$", "", path)
@@ -598,7 +598,7 @@ def detect_ats(url: str, page: str = "") -> str:
 
 
 def microdata_posting(page: str) -> dict[str, Any] | None:
-    """没有 JSON-LD、但用 schema.org microdata 标注的职位页（SAP SuccessFactors 招聘站，如 Deloitte）。"""
+    """Job pages without JSON-LD that use schema.org microdata (SAP SuccessFactors sites such as Deloitte's)."""
     try:
         from bs4 import BeautifulSoup
     except ImportError:
@@ -634,7 +634,7 @@ def microdata_posting(page: str) -> dict[str, Any] | None:
 
 
 def _workday_place(url: str) -> str:
-    """Workday 的 JSON-LD 地点常是楼名（'CDA ON Head Office - 15 York'），城市在路径里：/job/Toronto-ON/…"""
+    """Workday's JSON-LD location is often a building name ('CDA ON Head Office - 15 York'); the city is in the path: /job/Toronto-ON/..."""
     m = re.search(r"/job/([^/]+)/[^/]+$", urlsplit(url).path)
     if not m or not re.fullmatch(r"[A-Za-z.]+(?:-[A-Za-z.]+)*-[A-Z]{2}", m.group(1)):
         return ""
@@ -647,7 +647,7 @@ _JS_LITERAL = re.compile(r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\$R\[\d+\]\s*=\
 
 
 def _inline_questions(page):
-    """只转换序列化表单中的键和常量。用 JSON 解码器确定数组边界，不执行 JS。"""
+    """Convert only keys and constants of the serialized form. The JSON decoder finds where the array ends; no JS is executed."""
     def normalize(m):
         token = m[0]
         if token.startswith('"'):
@@ -693,7 +693,7 @@ def _question_info(questions):
 
 
 def greenhouse_application(url: str, page: str, job_id: str, http: Http) -> dict:
-    """公开表单只读探测。问题和验证信息互相独立，失败时保留未知状态。"""
+    """Read-only probe of the public form. Questions and verification are independent; a failure leaves that part unknown."""
     from urllib.parse import parse_qs
     app = dict(source="greenhouse", cover_letter="unknown", human_check="unknown", required_questions=[])
     page = html.unescape(page).replace(r"\/", "/")
@@ -722,9 +722,9 @@ def greenhouse_application(url: str, page: str, job_id: str, http: Http) -> dict
     jid = jid or (embedded_id[1] if embedded_id else str(job_id or ""))
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", token) or not re.fullmatch(r"[0-9]+", jid):
         if not inline:
-            log.info("Greenhouse 缺少有效 board 或职位编号")
+            log.info("Greenhouse: no valid board or job ID")
         return app
-    # 附加探测各请求一次，保留通用节流，不因限流额外重试。
+    # Each extra probe makes one request, keeps the general throttling and never retries because of rate limits.
     options = {"retries": 0} if isinstance(http, Http) else {}
     try:
         data = http.json(f"https://boards-api.greenhouse.io/v1/boards/{token}/jobs/{jid}?questions=true", **options)
@@ -734,22 +734,22 @@ def greenhouse_application(url: str, page: str, job_id: str, http: Http) -> dict
         if _valid_questions(questions):
             app.update(_question_info(questions))
     except Exception as exc:
-        log.warning("Greenhouse 问题读取失败：%s", exc)
+        log.warning("Couldn't read Greenhouse questions: %s", exc)
     if app.get("hosted") == "company":
         return app
     try:
         form = http.text(f"https://job-boards.greenhouse.io/embed/job_app?for={token}&token={jid}", **options).lower()
         checks = [name for name in ("reCAPTCHA", "hCaptcha", "Turnstile") if name.lower() in form]
         if checks:
-            app.update(human_check="captcha", human_check_detail="表单含 " + " / ".join(checks))
+            app.update(human_check="captcha", human_check_detail="Form contains " + " / ".join(checks))
     except Exception as exc:
-        log.warning("Greenhouse 表单读取失败：%s", exc)
+        log.warning("Couldn't read the Greenhouse form: %s", exc)
     return app
 
 
 def fetch_job_url(url: str, http: Http) -> dict[str, Any]:
-    """一个职位链接 → 与各连接器相同形状的一行。依次读页面里的 JSON-LD JobPosting、schema.org microdata；
-    都没有就报错（不猜）。Workday 的 cxs 接口对脚本常返回 429，所以读的是职位页本身。"""
+    """One job link → one row shaped like the connectors'. Tries JSON-LD JobPosting on the page, then schema.org microdata;
+    raises if neither exists (no guessing). Workday's cxs API often answers scripts with 429, so the job page itself is read."""
     clean = clean_job_url(url)
     page = http.text(clean)
     ats = detect_ats(clean, page)
@@ -760,7 +760,7 @@ def fetch_job_url(url: str, http: Http) -> dict[str, Any]:
     else:
         md = microdata_posting(page)
         if not md or not md["description"]:
-            raise ValueError(f"页面里没有找到职位数据（JSON-LD / microdata）：{clean}")
+            raise ValueError(f"No job data (JSON-LD / microdata) found on the page: {clean}")
         r = row(site=ats, board=urlsplit(clean).hostname or "", url=clean, **md)
     r.update(site=ats, ats=ats, imported_from=url)
     if ats == "greenhouse":
@@ -770,7 +770,7 @@ def fetch_job_url(url: str, http: Http) -> dict[str, Any]:
         if place and place.split(",")[0].casefold() not in r["location"].casefold():
             r["location"] = f"{place} ({r['location']})" if r["location"] else place
     if not r["title"] or not r["company"]:
-        raise ValueError(f"职位缺少标题或公司名：{clean}")
+        raise ValueError(f"Job has no title or company: {clean}")
     return r
 
 
@@ -780,15 +780,15 @@ def fetch_job_urls(urls: list[str], http: Http | None = None) -> tuple[list[dict
     for u in dict.fromkeys(x.strip() for x in urls if x and x.strip()):
         try:
             rows.append(fetch_job_url(u, http))
-            log.info("导入 %s · %s（%s，JD %d 字符）", rows[-1]["company"], rows[-1]["title"], rows[-1]["site"], len(rows[-1]["description"]))
+            log.info("Imported %s · %s (%s, JD %d characters)", rows[-1]["company"], rows[-1]["title"], rows[-1]["site"], len(rows[-1]["description"]))
         except Exception as exc:
             errors.append({"url": u, "error": f"{type(exc).__name__}: {exc}"})
-            log.warning("导入失败 %s：%s", u, exc)
+            log.warning("Import failed %s: %s", u, exc)
     return rows, errors
 
 
 def save_import(output_dir: Path, rows: list[dict[str, Any]]) -> Path:
-    """导入的职位存成样例格式（output/imports/jobs_时间.json），流水线用 sample 方式读取。"""
+    """Save imported jobs in the sample format (output/imports/jobs_<time>.json); the pipeline reads them as a sample."""
     from datetime import datetime
     out = Path(output_dir) / "imports" / f"jobs_{datetime.now().strftime('%Y%m%dT%H%M%S')}.json"
     out.parent.mkdir(parents=True, exist_ok=True)

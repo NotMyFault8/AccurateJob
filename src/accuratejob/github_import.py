@@ -1,13 +1,13 @@
-"""从本人公开的 GitHub 仓库 README 里补充项目资料。
+"""Add project details from the READMEs of your own public GitHub repositories.
 
-流程（和简历导入一样，先审后存）：
-  1. fetch：用 GitHub 公开 API 列出本人的非 fork 仓库，读取每个仓库的 README（只读、只访问 api.github.com）；
-  2. candidates：按规则把 README 拆成候选句——跳过安装 / 用法 / 许可证等章节、代码块、徽章、表格；
-     候选句逐字来自 README（只去掉 Markdown 符号），不经过模型，不改写；
-  3. to_draft：本人在界面里勾选候选句，并选择并进哪个已有项目（或作为新项目）；
-     结果交给 resume_parse.merge_into_profile 填进资料表单，本人点“保存资料”后才写入 profile.yaml。
+Steps (as with resumes: review first, then save):
+  1. fetch: list your non-fork repositories with GitHub's public API and read each README (read-only, api.github.com only);
+  2. candidates: split READMEs into candidate sentences by rules, skipping install / usage / license sections, code blocks, badges and tables;
+     sentences are verbatim from the README (only Markdown marks are removed), with no model and no rewording;
+  3. to_draft: you tick sentences in the interface and choose an existing project to merge into (or a new project);
+     the result goes through resume_parse.merge_into_profile into the profile form; profile.yaml is written only when you click "Save profile".
 
-README 是外部文本：只当数据，不进任何提示词，前端只用 textContent 渲染。
+READMEs are external text: treated as data, never put in a prompt, rendered only with textContent.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ API = "https://api.github.com"
 USER_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
 MAX_REPOS = 30
 MAX_CANDIDATES = 25
-# 这些章节讲怎么装、怎么跑、怎么引用，不是项目做了什么。
+# These sections say how to install, run or cite, not what the project did.
 SKIP_SECTION = re.compile(
     r"(?i)^\W*(?:install|installation|setup|set ?up|usage|how to (?:use|run)|getting started|quick ?start|requirements?|"
     r"dependencies|prerequisites|environment|license|licen[cs]ing|contribut|acknowledg|citation|cite|references?|"
@@ -32,18 +32,18 @@ COMMAND = re.compile(r"^(?:\$|>|pip3? |python3? |conda |cd |git |npm |yarn |dock
 
 
 def parse_user(value: str) -> str:
-    """接受用户名、github.com/用户名、完整链接。只返回合法的用户名，否则报错。"""
+    """Accepts a username, github.com/username or a full link. Returns a valid username or raises."""
     v = (value or "").strip().rstrip("/")
     v = re.sub(r"(?i)^(?:https?://)?(?:www\.)?github\.com/", "", v).split("/")[0].split("?")[0]
     if not USER_RE.match(v):
-        raise ValueError("请填 GitHub 用户名或主页链接，例如 github.com/your-name")
+        raise ValueError("Enter a GitHub username or profile link, e.g. github.com/your-name")
     return v
 
 
 def strip_md(text: str) -> str:
-    t = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)                  # 图片
-    t = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", t)                 # 链接留文字
-    t = re.sub(r"<[^>]+>", "", t)                                   # HTML 标签
+    t = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)                  # images
+    t = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", t)                 # links: keep the text
+    t = re.sub(r"<[^>]+>", "", t)                                   # HTML tags
     t = re.sub(r"(\*\*|__)(.+?)\1", r"\2", t)
     t = re.sub(r"(?<![\w*])\*(?!\s)([^*]+?)(?<!\s)\*(?![\w*])", r"\1", t)
     t = t.replace("`", "")
@@ -55,7 +55,7 @@ def _sentences(paragraph: str) -> list[str]:
 
 
 def candidates(readme: str) -> list[dict[str, Any]]:
-    """README → 候选句（列表项按条，正文按句），每条带所在章节和提到的工具。"""
+    """README → candidate sentences (one per list item, or per sentence of text), each with its section and the tools it mentions."""
     units: list[tuple[str, str]] = []
     section, skip, fence, para = "", False, False, []
 
@@ -93,7 +93,7 @@ def candidates(readme: str) -> list[dict[str, Any]]:
     out, seen = [], set()
     for text, sec in units:
         n = len(re.findall(r"[A-Za-z][\w'’/-]*", text))
-        # " · " 分隔的是导航或文件索引，不是一句话。
+        # text separated by " · " is navigation or a file index, not a sentence.
         if not 6 <= n <= 60 or text.endswith(":") or COMMAND.match(text) or "http" in text.lower() or " · " in text:
             continue
         key = text.casefold()
@@ -110,7 +110,7 @@ def _words(text: str) -> set[str]:
 
 
 def suggest_project(repo: dict[str, Any], projects: list[dict[str, Any]]) -> str:
-    """按名称和描述的词重合猜这个仓库对应资料里的哪个项目；没把握就返回空串（作为新项目）。"""
+    """Guess which project in the profile this repository matches by word overlap in name and description; empty when unsure (new project)."""
     mine = _words(" ".join([repo.get("name", ""), repo.get("title", ""), repo.get("description") or ""]))
     best, score = "", 0
     for p in projects:
@@ -121,13 +121,13 @@ def suggest_project(repo: dict[str, Any], projects: list[dict[str, Any]]) -> str
 
 
 def fetch(user: str, http, *, now: str | None = None) -> dict[str, Any]:
-    """读取公开仓库和 README。http 需提供 json(url) 和 request(url, accept=...)（ats.Http）。"""
+    """Read public repositories and READMEs. http must provide json(url) and request(url, accept=...) (ats.Http)."""
     import urllib.error
 
     user = parse_user(user)
     repos = http.json(f"{API}/users/{user}/repos?per_page=100&type=owner&sort=pushed")
     if not isinstance(repos, list):
-        raise ValueError("GitHub 没有返回仓库列表")
+        raise ValueError("GitHub returned no repository list")
     rows = []
     for r in [r for r in repos if isinstance(r, dict) and not r.get("fork")][:MAX_REPOS]:
         name = str(r.get("name") or "")
@@ -150,16 +150,16 @@ def fetch(user: str, http, *, now: str | None = None) -> dict[str, Any]:
 
 
 def to_draft(record: dict[str, Any], picks: list[dict[str, Any]]) -> dict[str, Any]:
-    """picks: [{"repo": 仓库名, "items": [候选序号], "project": 资料里已有的项目名或空串}] → 简历草稿格式。"""
+    """picks: [{"repo": repository name, "items": [candidate numbers], "project": existing project name or empty}] → resume draft format."""
     repos = {r["name"]: r for r in record.get("repos") or []}
     projects = []
     for pick in picks:
         repo = repos.get(pick.get("repo"))
         if repo is None:
-            raise ValueError(f"没有这个仓库：{pick.get('repo')}")
+            raise ValueError(f"No such repository: {pick.get('repo')}")
         items = pick.get("items") or []
         if not all(isinstance(i, int) and 0 <= i < len(repo["candidates"]) for i in items):
-            raise ValueError(f"{repo['name']} 的候选序号无效")
+            raise ValueError(f"Invalid candidate number for {repo['name']}")
         if not items:
             continue
         chosen = [repo["candidates"][i] for i in items]

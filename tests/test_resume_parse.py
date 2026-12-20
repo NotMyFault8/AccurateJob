@@ -1,8 +1,8 @@
-"""简历解析：真实简历常见排版的回归测试（全部离线）。
+"""Resume parsing: regression tests for common real layouts (all offline).
 
-人物 Sam Example 是虚构的；排版仿照常见的单栏 LaTeX / Word 简历导出的 PDF：
-公司 + 日期一行、职位 + 地点一行；节标题带限定词；项目名后跟链接文字；
-bullet 被 PDF 断成多行且续行以大写或数字开头；技能里有括号；日期在 10–12 月。
+Sam Example is fictional; the layout imitates PDFs exported from common single-column LaTeX / Word resumes:
+company + dates on one line, title + location on the next; section names with qualifiers; link text after project names;
+bullets broken over lines with continuations starting in capitals or digits; brackets in skills; dates in months 10–12.
 """
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ WRAPPED = [
 
 
 def test_month_names_map_to_the_right_month():
-    # 以前月份表里多了 'sept'，10–12 月整体错一位：Oct → 11，Dec → '13'（随后在核对里抛 re.error）
+    # The month table once had an extra 'sept', shifting months 10–12 by one: Oct → 11, Dec → '13' (which then raised re.error in the check)
     assert [ym(f"{m} 2025") for m in ("Sep", "Sept", "September", "Oct", "Nov", "Dec")] == \
            ["2025-09", "2025-09", "2025-09", "2025-10", "2025-11", "2025-12"]
     assert _date_in("2025-12", "Jan 2024 - Dec 2025") and not _date_in("2025-11", "Jan 2024 - Dec 2025")
@@ -72,7 +72,7 @@ def test_pdf_layout_rules_put_every_field_in_the_right_place():
     pytest.importorskip("pypdf")
     data = _pdf(LINES)
     text = extract_text(data, "resume.pdf")
-    for b in WRAPPED:                                  # 大写 / 数字开头的续行也接回去了
+    for b in WRAPPED:                                  # continuation lines starting with capitals / digits are rejoined too
         assert "- " + b in text.split("\n")
     res = parse_resume(data, "resume.pdf")
     d = res["draft"]
@@ -84,15 +84,15 @@ def test_pdf_layout_rules_put_every_field_in_the_right_place():
     exp = [(e["title"], e["company"], e["location"], e["start"], e["end"], len(e["bullets"])) for e in d["experience"]]
     assert exp == [("Data Engineering Intern", "Northwind Analytics", "Ottawa, ON", "2025-11", "present", 2),
                    ("Research Assistant", "Example Health", "Remote (Ottawa, ON)", "2024-01", "2024-12", 1)]
-    # 节标题 'SELECTED ENGINEERING PROJECTS' 被认出来；链接文字 'GitHub project' 去掉；
-    # 没有句号的长 bullet 后面紧跟项目名，项目名不会被并进 bullet
+    # the heading 'SELECTED ENGINEERING PROJECTS' is recognized; the link text 'GitHub project' is removed;
+    # a project name right after a long bullet without a period isn't merged into the bullet
     assert [(p["name"], len(p["bullets"])) for p in d["projects"]] == [("Library Loan Forecaster", 3),
                                                                        ("Survey Quality Checker", 1)]
     assert {"SQL", "PostgreSQL", "Snowflake", "R", "CI/CD", "ETL", "ELT"} <= set(d["skills"])
 
 
 def test_txt_resume_does_not_merge_by_line_width():
-    # 纯文本 / DOCX 的每一行就是一段，按行宽拼接只用于 PDF
+    # each line of plain text / DOCX is a paragraph; joining by line width is only for PDF
     text = normalize("EXPERIENCE\n- " + "x" * 120 + " done\nNext Company Name Here", wrapped=False)
     assert text.split("\n")[-1] == "Next Company Name Here"
 
@@ -100,7 +100,7 @@ def test_txt_resume_does_not_merge_by_line_width():
 def test_model_output_is_normalized_and_gaps_filled_from_rules():
     pytest.importorskip("pypdf")
 
-    class FakeLLM:                                     # 模拟本地模型的真实输出习惯
+    class FakeLLM:                                     # imitates what the local model really outputs
         def complete_json(self, *a, **k):
             return {"basics": {"first_name": "SAM", "last_name": "EXAMPLE", "email": "sam.example@example.com",
                                "linkedin": "linkedin.com/in/sam-example"},
@@ -122,9 +122,9 @@ def test_model_output_is_normalized_and_gaps_filled_from_rules():
     assert [(e["location"], e["end"]) for e in d["experience"]] == [("Ottawa, ON", "present"),
                                                                     ("Remote (Ottawa, ON)", "2024-12")]
     by = {c["path"]: c["status"] for c in res["checks"]}
-    assert by["experience[1].end"] == "verbatim"       # Dec 2024 不再变成 '2024-13'
-    assert by["skills.R"] == "verbatim" and by["skills.Go"] == "missing"     # 整词匹配：'Go' 不能靠别的词里的 go 过关
-    assert res["warnings"] == ["经历「Example Health」没有 bullet"]
+    assert by["experience[1].end"] == "verbatim"       # Dec 2024 no longer becomes '2024-13'
+    assert by["skills.R"] == "verbatim" and by["skills.Go"] == "missing"     # whole-word match: 'Go' can't pass because of "go" inside another word
+    assert res["warnings"] == ["Role “Example Health” has no bullets"]
 
 
 def test_structure_warnings_flag_misplaced_fields():
@@ -134,8 +134,8 @@ def test_structure_warnings_flag_misplaced_fields():
            "projects": [{"name": "2,400-row table with weekday columns kept apart from holidays.", "bullets": ["z"]}],
            "education": [{"school": "Bachelor of Arts", "graduated": "2022-06"}], "skills": ["Python"]}
     w = structure_warnings(bad)
-    assert any("填反" in x for x in w) and any("节标题" in x for x in w)
-    assert any("断行" in x for x in w) and any("像学位" in x for x in w)
+    assert any("swapped" in x for x in w) and any("section heading" in x for x in w)
+    assert any("line break" in x for x in w) and any("looks like a degree" in x for x in w)
     assert structure_warnings(rule_parse(normalize("\n".join(LINES), wrapped=True))) == []
 
 
@@ -144,8 +144,8 @@ def test_verify_never_crashes_on_odd_model_dates():
                                                        "bullets": []}], "education": [], "projects": [], "skills": []},
                        "A B 2025")
     by = {c["path"]: c["status"] for c in checks}
-    assert d["experience"][0]["start"] == "2025"          # 无效月份退回到年份，不抛异常
-    assert by["experience[0].start"] == "verbatim" and by["experience[0].end"] == "missing"   # 原文里没有 3 月
+    assert d["experience"][0]["start"] == "2025"          # an invalid month falls back to the year without raising
+    assert by["experience[0].start"] == "verbatim" and by["experience[0].end"] == "missing"   # March isn't in the source
 
 
 def test_date_checks_reject_partial_words_and_long_numbers():
@@ -162,3 +162,30 @@ def test_same_employer_multiple_roles_keep_separate_dates():
     _fill_from_rules(draft, rules)
     assert draft["experience"][0]["start"] == "2024"
     assert "start" not in draft["experience"][1]
+
+
+def test_chinese_and_english_section_headings():
+    from accuratejob.resume_parse import _is_heading
+    for name, headings in {"education": ["Education", "Academic Background", "教育", "学历", "教育背景："],
+                           "skills": ["Skills", "Technical Skills", "技能"], "projects": ["Projects", "项目", "项目经历"],
+                           "experience": ["Work Experience", "工作经历", "实习经历"]}.items():
+        assert [_is_heading(h) for h in headings] == [name] * len(headings)
+
+
+def test_resume_with_chinese_headings_keeps_education_and_skills():
+    from accuratejob.resume_parse import parse_resume
+    text = ("Sam Example\nsam@example.com\n\n教育\nUniversity of Toronto\nBSc Statistics, 2025\n\n"
+            "工作经历\nData Analyst, Acme\nJan 2024 - Present\n- Built weekly SQL reports for the sales team\n\n技能\nPython, SQL, Tableau\n")
+    d = parse_resume(text.encode(), "cv.txt")["draft"]
+    assert "Toronto" in d["education"][0]["school"] and len(d["skills"]) == 3
+
+
+def test_docx_tabs_and_hyphens_between_runs_are_kept():
+    import io
+    import zipfile
+    from accuratejob.resume_parse import extract_text
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("word/document.xml", "<w:document><w:p><w:r><w:t>Acme Analytics Incorporated</w:t><w:tab/><w:t>2024</w:t></w:r></w:p>"
+                   "<w:p><w:r><w:t>A co</w:t><w:noBreakHyphen/><w:t>op placement</w:t></w:r></w:p></w:document>")
+    assert extract_text(buf.getvalue(), "cv.docx") == "Acme Analytics Incorporated 2024\nA co-op placement"
