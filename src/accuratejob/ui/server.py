@@ -103,7 +103,7 @@ def routes(app: App) -> list[Route]:
     add("POST", "/api/settings/internships", lambda m, q, b: app.set_internships(b))
     add("GET", "/api/config", lambda m, q, b: app.config())
     add("POST", "/api/config", lambda m, q, b: app.save_config(b.get("text", "")))
-    add("GET", "/api/tasks", lambda m, q, b: {"tasks": app.tasks.list()})
+    add("GET", "/api/tasks", lambda m, q, b: {"tasks": app.tasks.list(app.workspace)})
     add("POST", "/api/tasks/(?P<id>\\w+)/cancel", lambda m, q, b: _cancel(app, m["id"]))
     add("GET", "/api/tasks/(?P<id>\\w+)", lambda m, q, b: _task(app, m["id"], int(q1(q, "since", "0") or 0)))
     return R

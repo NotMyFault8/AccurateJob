@@ -91,8 +91,8 @@ def build_style_profile(settings: Settings, pd: PersonalData, llm: LLMRouter,
         "corpus_docs": len(corpus),
         "corpus_sha256": fingerprint,
         "corpus_words": int(stats["words"]),
-        "description": (description or (old.get("description") if old.get("corpus_sha256") == fingerprint else None) or
-                        "(No LLM: no style description generated. Start Ollama and run `accuratejob style build` again)").strip(),
+        "description": (description or (old.get("description") if old.get("corpus_sha256") == fingerprint
+                                        and not str(old.get("description", "")).startswith("(No LLM") else None) or "").strip(),
         "description_model": model,
         "stats": stats,
         "habits": habits,

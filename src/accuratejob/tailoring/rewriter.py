@@ -178,8 +178,11 @@ class Rewriter:
                     result.problems.append("No job-specific detail beyond the base answer; please check by hand")
                 if letter:
                     result.problems.extend(letter_problems(text, job, shots))
-                    if not low <= len(words(text)) <= high:
-                        result.problems.append(f"Cover letter should be {low}–{high} words")
+                    # your own base letter sets the length: a 260-word letter you wrote isn't wrong for being over 130
+                    own = len(words(base["answer"]))
+                    lo, hi = (min(low, round(own * .85)), max(high, round(own * 1.15))) if base["question_type"] == "cover_letter" else (low, high)
+                    if not lo <= len(words(text)) <= hi:
+                        result.problems.append(f"Cover letter should be {lo}–{hi} words")
                     if len(words(hook)) >= 10 and " ".join(words(hook)) in " ".join(words(text)):
                         result.problems.append("Paraphrase the posting. Do not paste the full job requirement.")
                 if letter and job.company.casefold() not in text.casefold():

@@ -146,8 +146,8 @@ def test_chinese_rules(tmp_path):
         "  Stop  ": "  停止  ",                                          # surrounding spaces stay
         "Filtered: 4": "已过滤: 4",
         "Title has an excluded word: senior; Requires 7+ years (limit 3)": "标题含排除词：senior；要求 7+ 年经验（上限 3）",
-        "Can't be submitted automatically: Application page not read; can't tell whether sign-in or a CAPTCHA is needed":
-            "不能自动提交：" + _table()["Application page not read; can't tell whether sign-in or a CAPTCHA is needed"],
+        "Before you apply: Application page not read; can't tell whether sign-in or a CAPTCHA is needed":
+            "投递前注意：" + _table()["Application page not read; can't tell whether sign-in or a CAPTCHA is needed"],
         # two table texts that each contain "; ", joined with "; "
         "LLM fact check unavailable; please confirm by hand; No job-specific detail beyond the base answer; please check by hand":
             "LLM 事实核查不可用，需人工确认；未找到区别于底稿的岗位细节，请人工核对",

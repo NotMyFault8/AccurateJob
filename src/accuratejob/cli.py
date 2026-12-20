@@ -68,16 +68,24 @@ def cmd_doctor(args, settings) -> None:
     from .embeddings import Embedder
     from .llm import LLMRouter
 
+    from .model_profiles import model_mode
     pd = load_personal(settings)
-    llm = LLMRouter(settings)
-    print("Models:", llm.describe())
-    print("Embedding: ", Embedder(settings).backend)
+    llm, emb = LLMRouter(settings), Embedder(settings)
+    print("Local model:", llm.describe()["local"])
+    print("Cloud model:", llm.describe()["cloud"])
+    print("Embeddings: ", emb.backend)
+    notice = model_mode(llm, emb).get("notice")
+    if notice:
+        print(f"⚠️  {notice} Set up a model: accuratejob setup-model")
     try:
         import jobspy  # noqa: F401
         print("JobSpy: installed")
     except ImportError:
         print("JobSpy: not installed (pip install python-jobspy)")
-    print("Still using example files for:", pd.using_examples or "None")
+    if pd.using_examples:
+        print("Still using example files for:", ", ".join(pd.using_examples), "(run accuratejob init, then fill them in)")
+    else:
+        print("Your own data files are in use (no example files)")
     from .tailoring.retrieval import is_placeholder
     real = [a for a in pd.answers if not is_placeholder(a.get("answer"))]
     print(f"Story bank {len(pd.stories)} · usable answers {len(real)} · style profile {"Built" if pd.style else "not built (accuratejob style build)"}")
@@ -245,10 +253,14 @@ def cmd_mark(args, settings) -> None:
     from .db import JobDB
 
     db = JobDB(settings.db_path)
-    row = db.get(args.job_id)
-    if not row:
-        sys.exit(f"Not found {args.job_id}")
-    db.update(args.job_id, status=args.status)
+    found = db.find(args.job_id)
+    if not found:
+        sys.exit(f"No job with an id starting {args.job_id!r} (accuratejob queue lists them)")
+    if len(found) > 1:
+        sys.exit(f"{args.job_id!r} matches several jobs; use more of the id:\n"
+                 + "\n".join(f"  {r['id']}  {r['company']} · {r['title']}" for r in found))
+    row = found[0]
+    db.update(row["id"], status=args.status)
     print(f"{row['company']} · {row['title']} → {args.status}")
 
 
@@ -275,7 +287,13 @@ def cmd_eval(args, settings) -> None:
 def cmd_stats(args, settings) -> None:
     from .db import JobDB
 
-    print(JobDB(settings.db_path).stats())
+    if not settings.db_path.exists():
+        sys.exit("No jobs yet: run the pipeline first (accuratejob run)")
+    counts = JobDB(settings.db_path).stats()
+    width = max((len(k) for k in counts), default=0)
+    for status, n in sorted(counts.items(), key=lambda kv: -kv[1]):
+        print(f"{status:<{width}}  {n}")
+    print(f"{'total':<{width}}  {sum(counts.values())}")
 
 
 def cmd_models(args, settings) -> None:
@@ -538,7 +556,7 @@ def main(argv: list[str] | None = None) -> None:
     queue.add_argument("--apply", action="store_true", help="move verified, unedited old drafts to the backup folder")
     queue.set_defaults(fn=cmd_queue)
 
-    m = sub.add_parser("mark")
+    m = sub.add_parser("mark", help="set a job's status; the id can be its first characters")
     m.add_argument("job_id")
     m.add_argument("status", choices=["applied", "skipped", "interview", "rejected", "offer"])
     m.set_defaults(fn=cmd_mark)

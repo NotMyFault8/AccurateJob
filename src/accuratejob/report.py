@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 from hashlib import sha256
 from tempfile import NamedTemporaryFile
+from .profile_rules import FIELD_LABELS
 from .routing import route_markdown, submission_channel
 import re
 from dataclasses import asdict
@@ -129,7 +130,7 @@ def write_package(pkg: ApplicationPackage, qdir: Path) -> Path:
         f"- Bronze path: {j.extra.get('bronze_run_path', '—')}",
         "",
         "## Derived fields (confirm before using)",
-        *[f"- {k}: **{v}**" for k, v in pkg.derived_fields.items()],
+        *[f"- {FIELD_LABELS.get(k, k)}: **{v}**" for k, v in pkg.derived_fields.items()],
     ]
     if m.skill_rows:
         from .skill_evidence import trace

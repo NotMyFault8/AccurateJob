@@ -56,7 +56,7 @@ RELEASES = "https://api.github.com/repos/ollama/ollama/releases/latest"
 
 
 class SetupError(RuntimeError):
-    pass
+    for_user = True                   # shown as written, without a traceback
 
 
 # ---------------------------------------------------------------- this machine

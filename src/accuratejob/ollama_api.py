@@ -10,7 +10,7 @@ from urllib.request import Request, build_opener, ProxyHandler
 
 
 class OllamaError(RuntimeError):
-    pass
+    for_user = True                   # shown as written, without a traceback
 
 
 CONTEXT_SIZES = (8192, 16384, 32768)

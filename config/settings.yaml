@@ -107,7 +107,7 @@ routing:
   focus_min_score: 4
   quick_min_score: 3
   quick_max_per_night: 10
-  focus_letter_words: [110, 130]
+  focus_letter_words: [110, 130]   # letters written from your facts; one adapted from your own letter keeps about its length
   quick_letter_words: [90, 120]
 
 voice:

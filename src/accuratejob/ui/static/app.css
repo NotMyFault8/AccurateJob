@@ -99,6 +99,7 @@ pre { white-space: pre-wrap; word-break: break-word; margin: 0; }
 h1 { font-size: 28px; line-height: 1.15; font-weight: 700; letter-spacing: -.022em; margin: 0 0 6px; }
 h2 { font-size: 17px; font-weight: 650; letter-spacing: -.012em; margin: 0 0 12px; }
 h3 { font-size: 14.5px; font-weight: 650; margin: 14px 0 8px; }
+.md-note { color: var(--faint); font-size: 12px; margin-left: 6px; }
 .muted { color: var(--muted); } .faint { color: var(--faint); } .small { font-size: 12px; }
 .hidden { display: none !important; }
 
@@ -144,7 +145,8 @@ main { display: flex; flex-direction: column; min-width: 0; height: calc(100vh -
   background: var(--sheen), var(--glass); border: 1px solid var(--glass-border); border-radius: 22px; box-shadow: var(--hl), var(--shadow);
 }
 #crumb { font-weight: 650; letter-spacing: -.01em; }
-.top-right { display: flex; gap: 8px; align-items: center; }
+.top-right { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
+#crumb { flex-shrink: 0; }
 .ws { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12.5px; }
 .ws select { border-radius: 999px; padding: 5px 12px; }
 #banner:empty { display: none; }
@@ -180,7 +182,8 @@ button.pill { font: inherit; font-size: 12px; font-weight: 600; min-width: 44px;
 .split { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
 .split-wide { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 @media (max-width: 1100px) { .g3, .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .split, .split-wide { grid-template-columns: 1fr; } }
-@media (max-width: 860px) { #shell { grid-template-columns: 200px minmax(0, 1fr); gap: 10px; padding: 10px; } main { height: calc(100vh - 20px); } }
+@media (max-width: 860px) { #shell { grid-template-columns: 200px minmax(0, 1fr); gap: 10px; padding: 10px; } main { height: calc(100vh - 20px); }
+  .ws { font-size: 0; gap: 0; } .ws select { font-size: 12.5px; } }   /* narrow: the selects stay, their labels go */
 .card {
   background: var(--sheen), var(--glass); border: 1px solid var(--glass-border); border-radius: var(--radius); padding: 18px;
   box-shadow: var(--hl), var(--shadow); min-width: 0;

@@ -175,7 +175,8 @@ def learn_habits(text, background=()):
     ws = sm.words(text.replace("[quote]", ""))
     n = max(len(ws), 1)
     stats = sm.features(text.replace("[quote]", ""))
-    common = PRONOUNS | JOB_WORDS | STYLE_WORDS | background_words(background)
+    from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
+    common = PRONOUNS | JOB_WORDS | STYLE_WORDS | ENGLISH_STOP_WORDS | background_words(background)
     counts = Counter(w for w in ws if w not in KEEP and w not in GENERIC_WORDS and w not in common
                      and w.isalpha() and len(w) > 2 and not w.endswith("ly"))
     topics = [w for w, freq in counts.most_common(40) if freq >= 2]
@@ -203,15 +204,15 @@ def habit_card(h, *, budget=None):
         transitions = min(2, round(budget * h["marker_rate"] / 100))
         plan = (f"For this passage use about {n} sentences. Include {short} short judgments of 5-8 words. "
                 f"Use {transitions} transitions from the observed list where they fit. Break up long clauses.")
-    return "\n".join([
+    return "\n".join(line for line in [
         "Move from a point to evidence, then explain what it means for the work. Mention a limitation only when relevant.",
         f"Observed transitions: {labels}. About {h['marker_rate']:.1f} per 100 words. At most one contrast per paragraph.",
         "Avoid consecutive This means / This shows openings. Explain the task, never praise yourself with 'This shows I can'.",
         f"Median sentence {h['sent_len']:g} words. Short sentences {h['short_share']:.0%}. Contractions {h['contractions']['rate']:.1f} per 100 words.",
         f"Words average {h['lexicon']['mean']:.1f} characters. Use plain vocabulary and correct grammar. Do not copy sample errors.",
         f"Contrast patterns (rather than, X, not Y): {h.get('contrast_rate', 0):.1f} per 100 words. Use sparingly.",
-        "Avoid unrelated sample topics: " + ", ".join(h["topic_terms"]),
-        "Use neutral wording where evidence is missing: " + ", ".join(h["cannot_learn"]), plan]).strip()
+        "Avoid unrelated sample topics: " + ", ".join(h["topic_terms"]) if h["topic_terms"] else "",
+        *(f"Use neutral wording here: {LIMITS.get(c, c)}." for c in h["cannot_learn"]), plan] if line).strip()
 
 
 def select_exemplars(clean_text, k=2):

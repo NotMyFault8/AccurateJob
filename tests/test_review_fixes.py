@@ -56,7 +56,7 @@ def test_projects_use_absolute_similarity():
     assert [p['title'] for p in result['projects']] == ['strong', 'weak']
 
 
-def _rewriter(tmp_path, answer, reply):
+def _rewriter(tmp_path, answer, reply, qtype="other"):
     """A Rewriter whose fake model returns reply; the profile has no Spark."""
     from types import SimpleNamespace
 
@@ -82,9 +82,9 @@ def _rewriter(tmp_path, answer, reply):
     s = with_overrides(load_settings(ROOT / "samples/demo_settings.yaml"),
                        {"paths.output_dir": str(tmp_path), "tailoring.llm_fact_check": False})
     pd = SimpleNamespace(profile={"skills": [["python"]], "experience": [], "projects": []}, stories=[], style={})
-    base = {"id": "b", "question": "Why?", "question_type": "other", "answer": answer}
+    base = {"id": "b", "question": "Why?", "question_type": qtype, "answer": answer}
     job = Job("1", "Spark Developer", "Northwind", "", "", "We run Spark.")
-    return Rewriter(s, pd, LLM(), Bank()).tailor("Why?", "other", job, "", base=base)
+    return Rewriter(s, pd, LLM(), Bank()).tailor("Why?", qtype, job, "", base=base)
 
 
 OWN = ("I am applying for the [role] position at [company]. I like careful work and I check every number twice before "
@@ -108,3 +108,14 @@ def test_expanding_does_not_take_tools_from_the_filled_in_job_title():
     sample = "I wrote the report. It took two days, and I learned a lot. Then I checked the totals again. " * 20
     r = expand_text(FILLED, own_text=OWN, facts=[], llm=LLM(), habits=learn_habits(sample), n=1)
     assert r.text == FILLED
+
+
+def test_a_letter_adapted_from_your_own_keeps_about_its_length(tmp_path):
+    """focus_letter_words (110–130) is the target for letters written from facts. Your own 250-word letter is not
+    flagged for its length; a draft that cuts it in half is."""
+    long_letter = ("Dear team at [company], I check every number twice before I share it with anyone else. " * 15).strip()
+    same = _rewriter(tmp_path, long_letter, long_letter.replace("[company]", "Northwind"), qtype="cover_letter")
+    assert not any("words" in p for p in same.check.problems), same.check.problems
+    half = " ".join(long_letter.replace("[company]", "Northwind").split()[:120])
+    cut = _rewriter(tmp_path, long_letter, half, qtype="cover_letter")
+    assert any("too far from the base answer" in p for p in cut.check.problems)

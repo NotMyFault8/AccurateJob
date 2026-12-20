@@ -246,6 +246,17 @@ class JobDB:
     def get(self, job_id: str) -> sqlite3.Row | None:
         return self.conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
 
+    def find(self, prefix: str) -> list[sqlite3.Row]:
+        """Jobs whose id starts with prefix (the short id shown in the queue and reports). At most 5."""
+        prefix = prefix.strip()
+        if not prefix or not re.fullmatch(r"[\w-]+", prefix):
+            return []
+        exact = self.get(prefix)
+        if exact:
+            return [exact]
+        return self.conn.execute("SELECT * FROM jobs WHERE id LIKE ? ESCAPE '\\' ORDER BY updated_at DESC LIMIT 5",
+                                 (prefix.replace("_", "\\_") + "%",)).fetchall()
+
     def stats(self) -> dict[str, int]:
         rows = self.conn.execute("SELECT status, COUNT(*) c FROM jobs GROUP BY status").fetchall()
         return {r["status"]: r["c"] for r in rows}

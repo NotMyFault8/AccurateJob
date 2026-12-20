@@ -46,17 +46,17 @@ target:
 # ---------- Rule fields (maintained by you, with last_verified) ----------
 work_authorization:
   canada: "FILL_IN"                  # e.g. citizen / permanent_resident / open_work_permit / ...
-  canada_requires_sponsorship: false
+  canada_requires_sponsorship:       # true / false; empty = the report asks you
   us: "FILL_IN"
-  us_requires_sponsorship: true
-  last_verified: "2026-12-15"        # after stale_after_days the report reminds you to update
+  us_requires_sponsorship:           # true / false; empty = the report asks you
+  last_verified: ""                  # the date you last checked these, YYYY-MM-DD; after stale_after_days the report reminds you
 
 relocation:
-  rule: all_canada                   # all_canada | provinces | cities | none
+  rule: ask                          # all_canada | provinces | cities | none (won't relocate) | ask (the report asks you each time)
   provinces: []                      # used when rule=provinces, e.g. [ON, BC]
   cities: []                         # used when rule=cities
   remote_ok: true
-  last_verified: "2026-12-15"
+  last_verified: ""                  # YYYY-MM-DD
 
 salary_expectation:                  # defaults by job type; leave empty if unsure and the report marks it for your confirmation
   default: ""

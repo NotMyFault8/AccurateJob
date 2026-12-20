@@ -172,7 +172,29 @@ def test_task_manager_logs_per_thread_and_exclusive():
     assert any("hello from" in l for l in done.logs) and not any("hello from" in l for l in other.logs)
     failed = tm.wait(tm.submit("run", "boom", lambda task: 1 / 0).id, 5)
     assert failed.status == "failed" and "ZeroDivisionError" in failed.error
+    assert any("Traceback" in l for l in failed.logs)                   # a bug keeps its traceback
     tm.close()
+
+
+def test_explained_failures_have_no_traceback_and_tasks_stay_in_their_workspace(app: App):
+    from accuratejob.ui.tasks import TaskFailed
+
+    def bad(task):
+        raise TaskFailed("No jobs imported: example.com/job is not a job page")
+    t = app.tasks.wait(app.tasks.submit("run", "import", bad).id, 5)
+    assert t.status == "failed" and t.error == "No jobs imported: example.com/job is not a job page"
+    assert not any("Traceback" in l for l in t.logs)
+    assert [x["id"] for x in app.tasks.list("main")] == [t.id] and app.overview()["tasks"][0]["id"] == t.id
+    app.set_workspace("demo")
+    assert app.tasks.list("demo") == [] and app.overview()["tasks"] == []
+    assert len(app.tasks.list()) == 1                                    # nothing is lost, only shown where it ran
+
+
+def test_link_import_names_the_line_that_is_not_a_link(app: App):
+    with pytest.raises(ApiError, match=r"Line 2 is not a job link .*: www\.example\.com/jobs/1"):
+        app.run_pipeline({"mode": "urls", "urls": "https://example.com/jobs/9\nwww.example.com/jobs/1\n\nnot a link"})
+    with pytest.raises(ApiError, match="1 more lines like this"):
+        app.run_pipeline({"mode": "urls", "urls": "https://example.com/jobs/9\nwww.example.com/jobs/1\n\nnot a link"})
 
 
 # ---------------------------------------------------------------- API

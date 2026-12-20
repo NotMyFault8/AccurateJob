@@ -80,7 +80,7 @@ def work_auth_answer(profile: dict[str, Any], country: str = "canada") -> dict[s
 def stale_fields(profile: dict[str, Any], today: date | None = None) -> list[str]:
     """Rule fields not confirmed within stale_after_days → the report reminds you to update them."""
     today = today or date.today()
-    limit = int(profile.get("stale_after_days", 60))
+    limit = int(profile.get("stale_after_days") or 60)
     out = []
     for key in ("work_authorization", "relocation"):
         v = (profile.get(key) or {}).get("last_verified")
@@ -104,6 +104,10 @@ def salary_for(profile: dict[str, Any], job_title: str) -> str | None:
         if role.replace("_", " ") in t and val:
             return str(val)
     return str(s["default"]) if s.get("default") else None
+
+
+FIELD_LABELS = {"willing_to_relocate": "Willing to relocate", "work_authorization": "Work authorization",
+                "requires_sponsorship": "Requires sponsorship", "salary_expectation": "Salary expectation"}
 
 
 def derive_fields(profile: dict[str, Any], job_title: str, location: str, is_remote: bool) -> dict[str, Any]:

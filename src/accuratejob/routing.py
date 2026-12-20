@@ -92,7 +92,7 @@ def submission_channel(job: Job | None = None) -> dict[str, Any]:
     else:
         kind, why = "unknown", "Application page not read; can't tell whether sign-in or a CAPTCHA is needed"
     return {"auto_submit": False, "human_check": kind, "why": why,
-            "how": "Open the apply link → upload the chosen resume → add the cover letter and answers as needed → you click submit → `accuratejob mark <id> applied`"}
+            "how": "Open the apply link → upload the chosen resume → add the cover letter and answers as needed → submit it yourself → set the job's status to Applied"}
 
 
 def overqualified(job: Job, match: MatchReport, profile: dict[str, Any]) -> list[str]:
@@ -252,7 +252,7 @@ def route(job: Job, match: MatchReport, settings: Settings, pd: PersonalData, em
     if same_company:
         reminders.append(f"Already queued or applied at this company: {same_company} job(s). Too many at one company in a short time is noticeable")
     if channel["human_check"] != "none":
-        reminders.append(f"Can't be submitted automatically: {channel['why']}")
+        reminders.append(f"Before you apply: {channel['why']}")
     return {"tier": tier, "why": why, "overqualified": over, "cover_letter": slot, "write_letter": write_letter,
             "channel": channel, "resume_file": resume_file, "highlights": match.highlights, "reminders": reminders}
 

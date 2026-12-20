@@ -79,9 +79,21 @@ function raw(text) { return text === null || text === undefined || text === "" ?
 function badge(text, kind = "") { return h("span", { class: `badge ${kind}` }, text); }
 function scoreBox(v) { return h("span", { class: `score s${v || 0}` }, v || "—"); }
 const STATUS_LABEL = { new: "New", filtered_out: "Filtered", scored: "Below cutoff", deferred: "To tailor", tailored: "Ready", applied: "Applied",
-  skipped: "Skipped", interview: "Interview", rejected: "Rejected", offer: "offer" };
+  skipped: "Skipped", interview: "Interview", rejected: "Rejected", offer: "Offer" };
 const STATUS_KIND = { filtered_out: "", scored: "", deferred: "warn", tailored: "info", applied: "info", interview: "good", offer: "good", rejected: "bad", skipped: "" };
 function statusBadge(st) { return badge(STATUS_LABEL[st] || st, STATUS_KIND[st] || ""); }
+// Background tasks and collection batches
+const STATE_LABEL = { queued: "Queued", running: "Running", stopping: "Stopping", done: "Done", failed: "Failed", cancelled: "Stopped",
+  complete: "Complete", partial: "Partial", ok: "OK", empty: "Empty", error: "Error", rate_limited: "Rate limited", skipped: "Skipped" };
+function stateBadge(st, kind) {
+  return badge(STATE_LABEL[st] || st, kind ?? (st === "done" || st === "complete" ? "good" : st === "failed" || st === "error" ? "bad" : st === "cancelled" || st === "partial" ? "warn" : "info"));
+}
+const FIELD_LABEL = { willing_to_relocate: "Willing to relocate", work_authorization: "Work authorization",
+  requires_sponsorship: "Requires sponsorship", salary_expectation: "Salary expectation" };
+const MODE_LABEL = { sample: "Sample", live: "Live" };
+const TAG_LABEL = { technical_challenge: "Technical challenge", data_quality: "Data quality", modeling: "Modeling", debugging: "Debugging",
+  communication: "Communication", teamwork: "Teamwork", ownership: "Ownership", learning: "Learning", failure: "Failure",
+  leadership: "Leadership", internship: "Internship", proud_project: "Proud project" };
 function card(title, right, ...body) {
   return h("div", { class: "card" }, title || right ? h("div", { class: "card-head" }, title ? h("h2", {}, title) : h("span"), right || null) : null, ...body);
 }
@@ -104,6 +116,8 @@ function kv(obj) {
 function esc(t) { return String(t ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 function inline(t) {
   let x = esc(t);
+  // a note after the text (<!-- ... -->) is the program's: shown quietly, not as markup
+  x = x.replace(/\s*&lt;!--\s*([\s\S]*?)\s*--&gt;/g, (m, note) => note ? ` <span class="md-note">${note}</span>` : "");
   x = x.replace(/`([^`]+)`/g, "<code>$1</code>");
   x = x.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
   x = x.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, url) => {
@@ -115,7 +129,13 @@ function inline(t) {
 // resume.md: the bullets are yours; only the note after a bullet (<!-- ... -->) is the program's
 function resumeMd(text) {
   const el = md(text);
-  el.querySelectorAll("li").forEach(x => { if (!x.textContent.includes("<!--")) x.classList.add("no-i18n"); });
+  el.querySelectorAll("li, p").forEach(x => {
+    if (!x.querySelector(".md-note")) { if (x.tagName === "LI") x.classList.add("no-i18n"); return; }
+    for (const n of [...x.childNodes]) {
+      if (n.nodeType === 1 && n.classList.contains("md-note")) continue;
+      const wrap = h("span", RAW); x.replaceChild(wrap, n); wrap.appendChild(n);
+    }
+  });
   return el;
 }
 function md(text) {
@@ -280,7 +300,8 @@ async function refreshTopbar() {
     pill.classList.toggle("hidden", !running.length);
     pill.innerHTML = ""; add(pill, [h("i", { class: "dot run" }), `${running.length} task(s) running`]);
     pill.className = `pill clickable ${running.length ? "" : "hidden"}`; pill.onclick = () => location.hash = "#/system/tasks";
-    $("#side-foot").textContent = `Config ${ws.config} · Data ${ws.data_dir}`;
+    const foot = $("#side-foot"); foot.innerHTML = "";
+    foot.append(h("div", {}, "Settings file: ", h("code", {}, ws.config)), h("div", {}, "Data folder: ", h("code", {}, String(ws.data_dir).replace(/\/?$/, "/"))));
   } catch (e) { /* stay quiet when the server has stopped */ }
 }
 async function refreshOllama() {
@@ -321,11 +342,11 @@ PAGES.overview = async () => {
   const cooling = Object.entries(d.rate_limit.state || {}).filter(([, v]) => v.cooling);
   const stats = h("div", { class: "grid g4" },
     card(null, null, h("div", { class: "stat" }, d.queue), h("div", { class: "stat-label" }, "To apply (ready / to tailor)"), h("a", { href: "#/queue" }, "Open queue ›")),
-    card(null, null, h("div", { class: "stat" }, lb ? lb.clean_count : "—"), h("div", { class: "stat-label" }, lb ? `Latest batch ${lb.status} · ${lb.mode}` : "No collection batches yet"), h("a", { href: "#/discovery" }, "Data collection ›")),
+    card(null, null, h("div", { class: "stat" }, lb ? lb.clean_count : "—"), h("div", { class: "stat-label" }, lb ? `Latest batch: ${STATE_LABEL[lb.status] || lb.status} · ${MODE_LABEL[lb.mode] || lb.mode}` : "No collection batches yet"), h("a", { href: "#/discovery" }, "Data collection ›")),
     card(null, null, h("div", { class: "stat" }, cooling.length ? cooling.map(([k]) => k).join(", ") : "None"), h("div", { class: "stat-label" }, "Sites cooling down (rate-limit guard)"), h("a", { href: "#/discovery" }, "Rate limits ›")),
     card(null, null, h("div", { class: "stat" }, d.schedule.installed ? "On" : "Off"), h("div", { class: "stat-label" }, `Nightly schedule ${d.schedule.time || ""}`), h("a", { href: "#/system" }, "System ›")));
   const tasks = card("Recent tasks", h("a", { href: "#/system/tasks" }, "All ›"), d.tasks.length ? h("table", {}, h("tbody", {}, d.tasks.map(t =>
-    h("tr", {}, h("td", {}, badge(t.status, t.status === "done" ? "good" : t.status === "failed" ? "bad" : "info")), h("td", {}, t.title), h("td", { class: "muted" }, `${t.seconds}s`))))) : h("div", { class: "muted" }, "No tasks run since the UI started"));
+    h("tr", {}, h("td", {}, stateBadge(t.status)), h("td", {}, t.title), h("td", { class: "muted" }, `${t.seconds}s`))))) : h("div", { class: "muted" }, "No tasks run since the UI started"));
   return h("div", {}, pageHead(`Hello${d.workspace.name === "demo" ? " (demo)" : ""}`, "Overnight it finds jobs, filters and scores them, and drafts each application from your own words; in the morning you only review and submit. The sidebar runs “Your materials → Applications → Backend”."),
     stats, h("div", { class: "grid g3", style: { marginTop: "16px" } }, checklist, card("Application funnel", null, d.funnel.some(f => f.n) ? funnelChart(d.funnel) : h("div", { class: "muted" }, "Shown after a run")), statusCard),
     h("div", { style: { marginTop: "16px" } }, tasks));
@@ -376,9 +397,10 @@ PAGES.pipeline = async () => {
   const PROFILES = ["auto", "local", "hybrid", "cloud", "offline"].filter(p => arch.profile_chips?.[p]);
   const f = { mode: "sample", sample: samples.samples[0] || "samples/jobs.json", bronze_run: bronze.runs[0]?.path || "",
     profile: PROFILES.includes(arch.active_profile) ? arch.active_profile : "auto", limit: "", no_tailor: false, rescore: false, refresh_llm: false, urls: "" };
-  const modeSel = h("select", { onchange: e => { f.mode = e.target.value; sync(); } },
-    h("option", { value: "sample" }, "Sample / imported jobs (offline)"), h("option", { value: "bronze" }, "Replay a collected batch (offline)"),
-    h("option", { value: "urls" }, "Import by link (visits only these job pages)"), h("option", { value: "live" }, "Live fetch: career pages and job sites in your settings"));
+  const MODES = { sample: ["Sample or imported jobs", "Jobs from a file; nothing is fetched"], bronze: ["Replay a batch", "A batch collected earlier; nothing is fetched"],
+    urls: ["Job links", "Visits only the job pages you paste"], live: ["Live fetch", "Career pages and job sites in your settings"] };
+  const modeHint = h("span", { class: "hint" });
+  const modeSel = h("select", { onchange: e => { f.mode = e.target.value; sync(); } }, Object.entries(MODES).map(([v, [label]]) => h("option", { value: v }, label)));
   const urlsBox = h("textarea", { rows: 4, placeholder: "One job link per line: Workday / Greenhouse / Lever / SuccessFactors / any job page with JSON-LD",
     oninput: e => f.urls = e.target.value });
   const urlsField = h("label", { class: "field span2" }, "Job links", urlsBox, h("span", { class: "hint" }, "Reads the structured data on each job page, saves it to output/imports/, then scores and tailors; tracking parameters are stripped"));
@@ -400,7 +422,7 @@ PAGES.pipeline = async () => {
     PROFILES.map(p => h("option", { value: p, selected: p === f.profile }, p === "auto" ? "auto (recommended)" : p)));
   showModels();
   const sampleField = h("label", { class: "field" }, "Sample file", sampleSel), bronzeField = h("label", { class: "field" }, "Bronze batch", bronzeSel);
-  const sync = () => { sampleField.classList.toggle("hidden", f.mode !== "sample"); bronzeField.classList.toggle("hidden", f.mode !== "bronze");
+  const sync = () => { modeHint.textContent = MODES[f.mode][1]; sampleField.classList.toggle("hidden", f.mode !== "sample"); bronzeField.classList.toggle("hidden", f.mode !== "bronze");
     urlsField.classList.toggle("hidden", f.mode !== "urls"); };
   sync();
   const runBtn = h("button", { class: "primary", onclick: async () => {
@@ -417,7 +439,7 @@ PAGES.pipeline = async () => {
     if (!confirm("Fetch only: visits company career pages and the job sites enabled in your settings and writes a new Bronze batch. Continue?")) return;
     await startTask(api("/api/discover", { body: {} }), out, { title: "Fetch only" });
   } }, "Fetch only"), runBtn),
-    h("div", { class: "form-grid" }, h("label", { class: "field" }, "Job source", modeSel), sampleField, bronzeField, urlsField,
+    h("div", { class: "form-grid" }, h("label", { class: "field" }, "Job source", modeSel, modeHint), sampleField, bronzeField, urlsField,
       h("label", { class: "field" }, "Model profile", profSel, h("span", { class: "hint" }, "auto uses every model you have: the local model, and Claude for writing if an API key is set. offline is only a fallback")),
       h("label", { class: "field" }, "Max jobs to tailor", h("input", { type: "number", min: 0, placeholder: "Config default", oninput: e => f.limit = e.target.value }))),
     h("div", { class: "btns", style: { marginTop: "10px" } },
@@ -543,8 +565,8 @@ PAGES.profile = async () => {
   const get = (path) => path.split(".").reduce((o, k) => (o ?? {})[k], P);
   const set = (path, val) => { const ks = path.split("."); let o = P; ks.slice(0, -1).forEach(k => { if (typeof o[k] !== "object" || o[k] === null) o[k] = {}; o = o[k]; }); o[ks.at(-1)] = val; markDirty(); };
   const inp = (path, label, opts = {}) => h("label", { class: "field" }, label, h("input", { value: get(path) ?? "", type: opts.type || "text", placeholder: opts.ph || "", disabled: ro,
-    oninput: e => set(path, opts.type === "number" ? Number(e.target.value) : e.target.value) }), opts.hint ? h("span", { class: "hint" }, opts.hint) : null);
-  const sel = (path, label, options) => h("label", { class: "field" }, label, h("select", { disabled: ro, onchange: e => set(path, e.target.value === "true" ? true : e.target.value === "false" ? false : e.target.value) },
+    oninput: e => set(path, opts.type === "number" ? (e.target.value === "" ? undefined : Number(e.target.value)) : e.target.value) }), opts.hint ? h("span", { class: "hint" }, opts.hint) : null);
+  const sel = (path, label, options) => h("label", { class: "field" }, label, h("select", { disabled: ro, onchange: e => set(path, e.target.value === "true" ? true : e.target.value === "false" ? false : e.target.value === "" ? null : e.target.value) },
     options.map(([v, l]) => h("option", { value: String(v), selected: String(get(path)) === String(v) ? "selected" : null }, l))));
   function listEditor(key, title, fields, withBullets) {
     const arr = P[key] = Array.isArray(P[key]) ? P[key] : [];
@@ -581,11 +603,11 @@ PAGES.profile = async () => {
       card("Targets and rule fields (confirmed by you; the model never guesses)", null,
         h("div", { class: "form-grid" }, h("label", { class: "field" }, "Target roles (comma-separated)", roles), inp("target.years_of_experience", "Years of matching experience", { type: "number" }),
           sel("work_authorization.canada", "Canada work authorization", [["FILL_IN", "Not filled"], ["citizen", "Citizen"], ["permanent_resident", "Permanent resident"], ["open_work_permit", "Open work permit"], ["pgwp", "Post-graduation work permit (PGWP)"], ["employer_specific", "Employer-specific work permit"], ["none", "None"]]),
-          sel("work_authorization.canada_requires_sponsorship", "Needs sponsorship in Canada", [[false, "No"], [true, "Yes"]]),
+          sel("work_authorization.canada_requires_sponsorship", "Needs sponsorship in Canada", [["", "Not set"], [false, "No"], [true, "Yes"]]),
           sel("work_authorization.us", "US work authorization", [["FILL_IN", "Not filled"], ["citizen", "Citizen"], ["green_card", "Green card"], ["none", "None"]]),
-          sel("work_authorization.us_requires_sponsorship", "Needs sponsorship in the US", [[true, "Yes"], [false, "No"]]),
+          sel("work_authorization.us_requires_sponsorship", "Needs sponsorship in the US", [["", "Not set"], [true, "Yes"], [false, "No"]]),
           inp("work_authorization.last_verified", "Work permit info verified on", { type: "date" }),
-          sel("relocation.rule", "Relocation range", [["all_canada", "Anywhere in Canada"], ["provinces", "Specific provinces"], ["cities", "Specific cities"], ["none", "Won't relocate"]]),
+          sel("relocation.rule", "Relocation range", [["all_canada", "Anywhere in Canada"], ["provinces", "Specific provinces"], ["cities", "Specific cities"], ["none", "Won't relocate"], ["ask", "Ask me each time"]]),
           sel("relocation.remote_ok", "Open to remote", [[true, "Yes"], [false, "No"]]),
           inp("relocation.last_verified", "Relocation preference verified on", { type: "date" }),
           inp("salary_expectation.default", "Default salary expectation", { ph: "e.g. 65,000 CAD" }), inp("stale_after_days", "Remind to update after (days)", { type: "number" })),
@@ -660,7 +682,7 @@ PAGES.profile = async () => {
     form.hidden = !duplicates.hidden;
     toggleDuplicates.textContent = duplicates.hidden ? "Duplicates only" : "Back to full profile";
   } }, "Duplicates only");
-  const modeSel = h("select", { onchange: e => mode = e.target.value }, h("option", { value: "local" }, "Parse with local model (qwen3:8b)"), h("option", { value: "rules" }, "Rule-based parse (no model, seconds)"));
+  const modeSel = h("select", { onchange: e => mode = e.target.value }, h("option", { value: "local" }, "Parse with the local model"), h("option", { value: "rules" }, "Rule-based parse (no model, seconds)"));
   return h("div", {}, pageHead("Resume & profile", "Upload a resume and the local model splits it into structured data; every field is checked word for word against the source. This is the only source of facts for all application materials.",
     h("div", { class: "btns" }, d.is_example && !ro ? h("button", { onclick: async () => { await act(() => api("/api/init", { body: {} }), "Created the real file from the template"); route(); } }, "Create the real file from the template") : null, saveBtn)),
     d.is_example ? h("div", { class: "callout warn", style: { marginBottom: "14px" } }, `Showing the template ${d.path}. Saving writes the real profile.yaml.`) : null,
@@ -675,7 +697,8 @@ PAGES.profile = async () => {
 PAGES.answers = async (focusId) => {
   const d = await api("/api/answers");
   const ro = d.readonly;
-  let items = d.answers.map(a => ({ ...a }));
+  // the template's placeholders ("(write it in your own words…)") are not answers: never listed, confirmed or saved
+  let items = d.answers.filter(a => !(d.is_example && a._placeholder)).map(a => ({ ...a }));
   let cur = items.find(a => a.id === focusId) || items[0] || null;
   let filter = "";
   const listBox = h("div", { class: "list" }), editor = h("div", {});
@@ -704,7 +727,7 @@ PAGES.answers = async (focusId) => {
     if (!shown.length) listBox.append(h("div", { class: "muted small", style: { padding: "8px" } }, "No answer of this type yet. Start one from “Common questions” on the right."));
     for (const a of shown) listBox.append(h("div", { class: `list-item ${a === cur ? "active" : ""}`, onclick: () => { cur = a; renderList(); renderEditor(); } },
       h("div", { class: "t no-i18n" }, a.question || a.id), h("div", { class: "s" }, (d.types[a.question_type] || {}).label || a.question_type, " · ",
-        `${(a.answer || "").split(/\s+/).filter(Boolean).length} words`, a.approved ? " · ✓ confirmed" : "", String(a.source || "").startsWith("learned") ? " · from a final" : "")));
+        `${(a.answer || "").split(/\s+/).filter(Boolean).length} words`, a.approved && !a._placeholder ? " · ✓ confirmed" : "", String(a.source || "").startsWith("learned") ? " · from a final" : "")));
   }
   function newAnswer(q, t) {
     let base = (t || "answer").replace(/[^\w]/g, "_"), id = base, i = 2;
@@ -826,7 +849,7 @@ PAGES.stories = async () => {
   function renderList() {
     listBox.innerHTML = "";
     for (const x of items) listBox.append(h("div", { class: `list-item ${x === cur ? "active" : ""}`, onclick: () => { cur = x; renderList(); renderEditor(); } },
-      h("div", { class: "t no-i18n" }, x.title || x.id), h("div", { class: "s" }, x.approved === false ? "To confirm · " : "", `${(x.facts || []).length} facts`, (x._used_by || []).length ? ` · used by ${x._used_by.length} answers` : "")));
+      h("div", { class: "t no-i18n" }, x.title || x.id), h("div", { class: "s" }, x.approved === false ? "To confirm · " : "", `${(x.facts || []).length} facts`, (x._used_by || []).length === 1 ? " · used by 1 answer" : (x._used_by || []).length ? ` · used by ${x._used_by.length} answers` : "")));
   }
   function renderEditor() {
     editor.innerHTML = "";
@@ -841,7 +864,7 @@ PAGES.stories = async () => {
         h("label", { class: "field", style: { gridColumn: "span 2" } }, "Title", h("input", { value: x.title || "", disabled: ro, oninput: e => { x.title = e.target.value; markDirty(); renderList(); } }))),
       h("h3", {}, "Tags"), h("div", { class: "chips" }, d.tags.concat((x.tags || []).filter(t => !d.tags.includes(t))).map(t => {
         const on = (x.tags || []).includes(t);
-        return h("span", { class: `chip ${on ? "on" : ""}`, onclick: () => { if (ro) return; x.tags = on ? x.tags.filter(y => y !== t) : [...(x.tags || []), t]; markDirty(); renderEditor(); } }, t);
+        return h("span", { class: `chip ${on ? "on" : ""} ${TAG_LABEL[t] ? "" : "no-i18n"}`, title: t, onclick: () => { if (ro) return; x.tags = on ? x.tags.filter(y => y !== t) : [...(x.tags || []), t]; markDirty(); renderEditor(); } }, TAG_LABEL[t] || t);
       })),
       h("div", { class: "grid g2", style: { marginTop: "12px" } }, area("situation", "S · Situation", "What was going on"), area("task", "T · Task", "What you needed to solve"),
         area("action", "A · Action", "What you specifically did (your decisions, not the team's)"), area("result", "R · Result", "Outcome and numbers")),
@@ -860,6 +883,21 @@ PAGES.stories = async () => {
 };
 
 // ================================================================== Writing samples & style
+// After a build: reload the page, unless there is something to read first (a model that didn't answer, too few words)
+function styleBuilt(out) {
+  return t => {
+    if (t.status !== "done") return;
+    const notes = [t.result?.notice, t.result?.warning].filter(Boolean);
+    if (!notes.length) { toast("Style profile built", "good"); setTimeout(route, 800); return; }
+    out.append(h("div", { class: "card", style: { marginTop: "10px" } }, notes.map(n => h("div", { class: "hint-row warn" }, n)),
+      h("div", { class: "btns", style: { marginTop: "8px" } }, h("button", { class: "primary", onclick: () => route() }, "Show the new profile"))));
+  };
+}
+const STYLE_STAT = { words: ["Words", 0], sent_len_mean: ["Average sentence length (words)", 1], sent_len_std: ["Sentence length spread", 1],
+  word_len_mean: ["Average word length (characters)", 1], type_token_ratio: ["Different words / all words", 2],
+  first_person_rate: ["First person / 100 words", 1], contraction_rate: ["Contractions / 100 words", 1], comma_per100: ["Commas / 100 words", 1],
+  dash_per100: ["Dashes / 100 words", 1], semicolon_per100: ["Semicolons / 100 words", 1], paren_per100: ["Parentheses / 100 words", 1],
+  question_per100: ["Question marks / 100 words", 1] };
 PAGES.style = async () => {
   const d = await api("/api/writing");
   const ro = d.readonly;
@@ -868,13 +906,14 @@ PAGES.style = async () => {
   const st = d.style || {};
   const features = st.stats || {};
   return h("div", {}, pageHead("Writing samples & style", "The style profile measures sentence length, punctuation, your usual phrases and a cliché blacklist from your own writing; it constrains the model when rewriting and measures “does this sound like you” in checks.",
-    h("div", { class: "btns" }, h("button", { disabled: ro, onclick: () => startTask(api("/api/style/build", { body: { offline: true } }), out, { title: "Build style profile (offline stats)", onDone: () => setTimeout(route, 800) }) }, "Build offline"),
-      h("button", { class: "primary", disabled: ro, onclick: () => startTask(api("/api/style/build", { body: { offline: false } }), out, { title: "Build style profile (with local model description)", onDone: () => setTimeout(route, 800) }) }, "Build with local model"))),
+    h("div", { class: "btns" }, h("button", { disabled: ro, onclick: () => startTask(api("/api/style/build", { body: { offline: true } }), out, { title: "Build style profile (offline stats)", onDone: styleBuilt(out) }) }, "Build offline"),
+      h("button", { class: "primary", disabled: ro, onclick: () => startTask(api("/api/style/build", { body: { offline: false } }), out, { title: "Build style profile (with local model description)", onDone: styleBuilt(out) }) }, "Build with local model"))),
     out,
     h("div", { class: "grid g2", style: { marginTop: "14px" } },
       card("Samples", h("span", { class: "muted" }, `${d.words} / ${d.target} words`), progress(d.words / d.target, d.words >= d.target),
         h("div", { style: { marginTop: "10px" } }, d.files.length ? h("table", {}, h("tbody", {}, d.files.map(f => h("tr", {}, h("td", {}, h("b", RAW, f.name), h("div", { class: "small muted no-i18n" }, f.preview.slice(0, 160) + "…")),
-          h("td", { class: "muted" }, `${f.words} words`), h("td", {}, ro ? null : h("button", { class: "ghost danger", onclick: async () => { if (!confirm(`Remove ${f.name}? (moved to data/.backups)`)) return; await act(() => api(`/api/writing/${encodeURIComponent(f.name)}`, { method: "DELETE" }), "Removed"); route(); } }, "Remove")))))) : h("div", { class: "muted" }, "No samples yet")),
+          h("td", { class: "muted" }, `${f.words} words`), h("td", {}, ro ? null : h("button", { class: "ghost danger", onclick: async () => { if (!confirm(`Remove ${f.name}? (moved to data/.backups)`)) return; await act(() => api(`/api/writing/${encodeURIComponent(f.name)}`, { method: "DELETE" }), "Removed"); route(); } }, "Remove"))))))
+          : h("div", { class: "muted" }, st.corpus_docs ? `No sample files. The current profile was built from ${st.corpus_docs} texts you wrote in the answer bank.` : "No samples yet")),
         ro ? null : h("div", { style: { marginTop: "12px" } }, h("h3", {}, "Add sample"),
           h("label", {}, "Upload PDF, DOCX, TXT or Markdown; quotes and references are cleaned out automatically",
             h("input", { type: "file", accept: ".pdf,.docx,.txt,.md", onchange: async e => {
@@ -889,9 +928,10 @@ PAGES.style = async () => {
       card("Current style profile", null, Object.keys(st).length ? h("div", {},
         d.card ? [h("h3", {}, "Writing habits card"), h("pre", {style: {whiteSpace: "pre-wrap"}}, d.card)] : null,
         d.limitations?.length ? h("div", {class: "hint-row warn"}, "Not learnable from this sample · " + d.limitations.join(" · ")) : null,
-        st.description ? h("div", { class: "callout no-i18n" }, st.description) : null,
+        st.description && !st.description.startsWith("(No LLM") ? h("div", { class: "callout no-i18n" }, st.description)
+          : Object.keys(st).length ? h("div", { class: "muted small" }, "No description of your style yet: it needs the local model (“Build with local model”).") : null,
         st.warning ? h("div", { class: "hint-row warn" }, st.warning) : null,
-        st.built_on ? h("div", { class: "small muted" }, `Built ${st.built_on} · ${st.corpus_docs} docs · ${st.corpus_words} words · description from ${st.description_model || "no model"}`) : null, h("h3", {}, "Statistics"), kv(Object.fromEntries(Object.entries(features).map(([k, v]) => [k, typeof v === "number" ? fmt.n(v, 2) : JSON.stringify(v)]))),
+        st.built_on ? h("div", { class: "small muted" }, `Built ${st.built_on} · ${st.corpus_docs} texts · ${st.corpus_words} words` + (st.description_model && st.description_model !== "none" ? ` · description from ${st.description_model}` : "")) : null, h("h3", {}, "Statistics"), kv(Object.fromEntries(Object.entries(features).map(([k, v]) => [(STYLE_STAT[k] || [k])[0], typeof v === "number" ? fmt.n(v, (STYLE_STAT[k] || [k, 2])[1]) : JSON.stringify(v)]))),
         st.signature_phrases ? [h("h3", {}, "Your usual phrases"), h("div", { class: "chips" }, st.signature_phrases.slice(0, 25).map(p => h("span", { class: "chip no-i18n" }, p)))] : null,
         h("h3", {}, "Cliché blacklist"), h("div", { class: "chips" }, (st.banned_phrases || []).map(p => h("span", { class: "chip no-i18n" }, p))))
         : empty("No style profile yet. Add at least 1,500 words of samples, then click “Build”."))));
@@ -982,7 +1022,9 @@ PAGES.job = async (id) => {
       };
       return h("div", {}, h("div", { class: "callout", style: { marginBottom: "12px" } }, j.readonly ? "Materials in the demo workspace are read-only." : "Edit it into your final version here. After you submit, click “Learn from this final” and your edits flow back into the answer bank to improve the next rewrite."),
         h("div", { class: "grid g2" }, "answers.md" in files ? card("answers.md", null, editable("answers.md")) : card("Resume", null, files["resume.md"] ? resumeMd(files["resume.md"]) : empty("To generate")), card("cover_letter.md", null, "cover_letter.md" in files ? editable("cover_letter.md") : empty("No cover letter"))),
-        !("answers.md" in files || "cover_letter.md" in files) ? null : h("div", { class: "btns", style: { marginTop: "12px" } }, h("button", { disabled: j.readonly, onclick: async () => { if (state.dirty) return toast("Save your edits first", "bad"); const r = await act(() => api(`/api/jobs/${id}/learn`, { body: {} })); toast(`Learned: ${JSON.stringify(r.result)}`, "good"); } }, "Learn from this final")));
+        !("answers.md" in files || "cover_letter.md" in files) ? null : h("div", { class: "btns", style: { marginTop: "12px" } }, h("button", { disabled: j.readonly, onclick: async () => { if (state.dirty) return toast("Save your edits first", "bad"); const r = (await act(() => api(`/api/jobs/${id}/learn`, { body: {} }))).result || {};
+          if (!r.edited_by_you) return toast("No edits found: edit the answers or letter above, save, then learn again", "warn");
+          toast(`Edited answers learned: ${r.edited_by_you} · new in the answer bank: ${r.added_to_bank} (confirm them there)`, "good"); } }, "Learn from this final")));
     }],
     ["Checks", () => meta.answers ? h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["Question", "Base", "Retention / source trace", "Style", "Attempts", "Problems"].map(x => h("th", {}, x)))),
       h("tbody", {}, meta.answers.map(a => h("tr", {}, h("td", {}, raw(a.question) || a.question_type, a.needs_review ? h("div", {}, badge("Needs review", "warn")) : null), h("td", { class: "small mono" }, a.base_answer_id || "—"),
@@ -1000,6 +1042,7 @@ PAGES.job = async (id) => {
   T.forEach(([label], i) => tabs.append(h("button", { onclick: () => show(i) }, label)));
   show(pkg.dir ? 0 : 4);
   const notices = [...new Set([...(meta.model_notice ? [meta.model_notice] : []), ...(match?.notes || []), ...(meta.warnings || [])])];
+  const derived = Object.entries(meta.derived_fields || {});
   const scoreParts = { "Skill coverage": comp.skills, "Semantic similarity": comp.semantic, ...(comp.title != null ? { "Job title match": comp.title } : {}), ...(comp.llm != null ? { "LLM rating": comp.llm } : {}) };
   return h("div", {}, pageHead(raw(`${j.company} · ${j.title}`), [raw(j.location), j.location ? " · " : "", `${j.site || "—"} · first seen ${(j.first_seen || "").slice(0, 10)}`],
     h("div", { class: "btns" }, j.url ? ext(j.url, "Open original posting ↗") : null, h("label", { class: "ws" }, "Status", statusSel))),
@@ -1007,8 +1050,10 @@ PAGES.job = async (id) => {
       h("div", { style: { marginTop: "8px" } }, hbars(scoreParts))),
       card("Match notes", null, match ? (match.skill_rows?.length ? h("div", {}, skillCoverage(match.skill_rows), kv({ "Reasons": match.rationale || "—" }))
         : kv({ "Matched skills": raw((match.matched_skills || []).join(", ")) || "—", "Missing skills": raw((match.missing_skills || []).join(", ")) || "—", "Reasons": match.rationale || "—" })) : h("div", { class: "muted" }, "None")),
-      card("Needs your confirmation", null, notices.length ? notices.map(w => h("div", { class: "hint-row warn" }, w)) : h("div", { class: "muted" }, "None"),
-        meta.derived_fields ? h("div", { style: { marginTop: "8px" } }, kv(meta.derived_fields)) : null)),
+      card("Check before you apply", null, notices.map(w => h("div", { class: "hint-row warn" }, w)),
+        derived.length ? h("div", { style: { marginTop: notices.length ? "10px" : "0" } }, h("h3", {}, "Form answers from your profile"),
+          kv(Object.fromEntries(derived.map(([k, v]) => [FIELD_LABEL[k] || k, v === "Needs your confirmation" ? badge(v, "warn") : v])))) : null,
+        !notices.length && !derived.length ? h("div", { class: "muted" }, "Nothing to check") : null)),
     routeCard(plan),
     checklist.length ? card("Requirements checklist", null, h("div", { class: "table-wrap requirements" }, h("table", {},
       h("thead", {}, h("tr", {}, ["Requirement", "Priority", "Type", "Result", "Profile source"].map(t => h("th", {}, t)))),
@@ -1052,14 +1097,14 @@ PAGES.discovery = async (runId) => {
   const sites = [...new Set(b.runs.flatMap(r => Object.keys(r.coverage || {})))];
   const heat = b.runs.length ? h("div", { class: "table-wrap" }, h("table", { class: "heat" }, h("thead", {}, h("tr", {}, h("th", {}, "Batch"), h("th", {}, "Mode"), h("th", {}, "Status"),
     sites.map(x => h("th", {}, x)), h("th", {}, "Raw / usable / quarantined / duplicate"))),
-    h("tbody", {}, b.runs.map(r => h("tr", { class: "click", onclick: () => location.hash = `#/discovery/${r.run_id}` }, h("td", { class: "mono small" }, r.run_id), h("td", {}, r.mode), h("td", {}, badge(r.status, (ST[r.status] || [""])[0])),
+    h("tbody", {}, b.runs.map(r => h("tr", { class: "click", onclick: () => location.hash = `#/discovery/${r.run_id}` }, h("td", { class: "mono small" }, r.run_id), h("td", {}, MODE_LABEL[r.mode] || r.mode), h("td", {}, stateBadge(r.status, (ST[r.status] || [""])[0])),
       sites.map(x => { const c = (r.coverage || {})[x]; return h("td", { class: "cell" }, c ? h("div", {}, `${c.clean}/${c.raw}`, h("div", { class: "chips", style: { justifyContent: "center" } }, (c.search_statuses || []).map(ss => badge((ST[ss] || ["", ss])[1], (ST[ss] || [""])[0])))) : "—"); }),
       h("td", { class: "small" }, `${r.raw_count} / ${r.clean_count} / ${r.rejected_count} / ${r.duplicate_count}`)))))) : empty("No collection batches yet.");
   if (runId) {
     const d = await api(`/api/bronze/${encodeURIComponent(runId)}`);
     add(detail, card(`Batch ${runId}`, h("a", { href: "#/discovery" }, "Off"),
       h("div", { class: "grid g2" }, h("div", {}, h("h3", {}, "Per search"), h("table", {}, h("thead", {}, h("tr", {}, ["Source", "Search", "Status", "Rows", "Errors / warnings"].map(x => h("th", {}, x)))),
-        h("tbody", {}, d.searches.map(x => h("tr", {}, h("td", {}, x.source), h("td", { class: "small mono" }, JSON.stringify(x.search)), h("td", {}, badge(x.status, (ST[x.status] || [""])[0])), h("td", {}, x.returned_rows),
+        h("tbody", {}, d.searches.map(x => h("tr", {}, h("td", {}, x.source), h("td", { class: "small mono" }, JSON.stringify(x.search)), h("td", {}, stateBadge(x.status, (ST[x.status] || [""])[0])), h("td", {}, x.returned_rows),
           h("td", { class: "small" }, [x.errors, x.warnings].filter(Boolean).map(v => JSON.stringify(v)).join(" ")))))) ),
         h("div", {}, h("h3", {}, "SHA-256 file checks"), kv(d.manifest.files || {}))),
       h("h3", {}, `Usable jobs ${d.jobs.length}`), h("div", { class: "table-wrap", style: { maxHeight: "360px" } }, h("table", {}, h("thead", {}, h("tr", {}, ["Source", "Company", "Job", "Location", "JD length", "Quality flags"].map(x => h("th", {}, x)))),
@@ -1246,14 +1291,14 @@ PAGES.system = async (sub) => {
       const [t, l] = await Promise.all([api("/api/tasks"), api("/api/logs")]);
       const out = h("div", {});
       return h("div", {}, card("Tasks since the UI started", null, t.tasks.length ? h("table", {}, h("thead", {}, h("tr", {}, ["Status", "Tasks", "Start", "Time", ""].map(x => h("th", {}, x)))),
-        h("tbody", {}, t.tasks.map(x => h("tr", {}, h("td", {}, badge(x.stopping ? "stopping" : x.status, x.status === "done" ? "good" : x.status === "failed" ? "bad" : x.status === "cancelled" ? "warn" : "info")), h("td", {}, x.title, x.error ? h("div", { class: "small", style: { color: "var(--bad)" } }, x.error) : null),
+        h("tbody", {}, t.tasks.map(x => h("tr", {}, h("td", {}, stateBadge(x.stopping ? "stopping" : x.status)), h("td", {}, x.title, x.error ? h("div", { class: "small", style: { color: "var(--bad)" } }, x.error) : null),
           h("td", { class: "small muted" }, fmt.time(x.started)), h("td", {}, `${x.seconds}s`), h("td", {}, h("div", { class: "btns" }, h("button", { class: "ghost", onclick: () => { out.innerHTML = ""; out.append(taskConsole(x.id, { title: x.title })); } }, "Log"),
             (x.status === "running" || x.status === "queued") ? h("button", { class: "ghost danger", disabled: x.stopping, onclick: async (e) => {
               e.target.disabled = true; e.target.textContent = "Stopping…";
               await act(() => api(`/api/tasks/${x.id}/cancel`, { body: {} }));
               out.innerHTML = ""; out.append(taskConsole(x.id, { title: x.title }));
             } }, x.stopping ? "Stopping…" : "Stop") : null)))))) : h("div", { class: "muted" }, "None"), out),
-        h("div", { class: "grid g2", style: { marginTop: "16px" } }, card("Task history (summaries kept across restarts)", null, h("div", { class: "table-wrap", style: { maxHeight: "360px" } }, h("table", {}, h("tbody", {}, l.history.map(x => h("tr", {}, h("td", {}, badge(x.status, x.status === "done" ? "good" : "bad")), h("td", {}, x.title), h("td", { class: "small muted" }, fmt.time(x.started)), h("td", {}, `${x.seconds}s`))))))),
+        h("div", { class: "grid g2", style: { marginTop: "16px" } }, card("Task history (summaries kept across restarts)", null, h("div", { class: "table-wrap", style: { maxHeight: "360px" } }, h("table", {}, h("tbody", {}, l.history.map(x => h("tr", {}, h("td", {}, stateBadge(x.status, x.status === "done" ? "good" : "bad")), h("td", {}, x.title), h("td", { class: "small muted" }, fmt.time(x.started)), h("td", {}, `${x.seconds}s`))))))),
           card("Log files", null, l.files.length ? l.files.map(f => h("div", {}, h("button", { class: "ghost", onclick: async () => { const r = await act(() => api(`/api/file?path=${encodeURIComponent(f.path)}`)); out.innerHTML = ""; out.append(card(r.path, null, h("pre", { class: "console", style: { maxHeight: "500px" } }, r.text.slice(-60000)))); } }, f.path), h("span", { class: "small muted" }, ` ${(f.size / 1024).toFixed(1)} KB`))) : h("div", { class: "muted" }, "None"))));
     }],
   ];

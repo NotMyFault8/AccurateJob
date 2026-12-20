@@ -19,6 +19,14 @@ from typing import Any, Callable
 
 from .. import cancel
 
+class TaskFailed(RuntimeError):
+    """A task stopped for a reason it explains itself; shown without a traceback. Other errors whose class sets
+    for_user = True are shown the same way."""
+    for_user = True
+
+
+EXPECTED = (TaskFailed, SystemExit, ConnectionError, TimeoutError, FileNotFoundError, PermissionError)
+
 EXCLUSIVE = {"run", "discover", "experiment", "style", "calibrate", "ats_test", "verify"}
 
 
@@ -35,6 +43,7 @@ class Task:
     result: Any = None
     error: str = ""
     params: dict[str, Any] = field(default_factory=dict)
+    workspace: str = ""
     stop: threading.Event = field(default_factory=threading.Event, repr=False)
 
     def view(self, since: int = 0, with_result: bool = True) -> dict[str, Any]:
@@ -42,7 +51,7 @@ class Task:
                 "created": self.created, "started": self.started, "finished": self.finished,
                 "seconds": round((self.finished or time.time()) - (self.started or self.created), 1),
                 "log_count": len(self.logs), "logs": self.logs[since:], "error": self.error,
-                "params": self.params, "result": self.result if with_result else None,
+                "params": self.params, "result": self.result if with_result else None, "workspace": self.workspace,
                 "stopping": self.stop.is_set() and self.status in ("queued", "running")}
 
 
@@ -69,6 +78,7 @@ class TaskManager:
         self.by_thread: dict[int, Task] = {}
         self.lock = threading.Lock()
         self.history_path = history_path
+        self.scope = ""                   # the interface's workspace; each task records the one it was started in
         handler = _ThreadLogHandler(self)
         root = logging.getLogger()
         if root.level > logging.INFO or root.level == logging.NOTSET:
@@ -83,7 +93,7 @@ class TaskManager:
         with self.lock:
             if kind in EXCLUSIVE and (b := self.busy()):
                 raise RuntimeError(f"A task is already running: {b.title} ({b.id}). Start this after it finishes.")
-            t = Task(id=uuid.uuid4().hex[:10], kind=kind, title=title, params=params or {})
+            t = Task(id=uuid.uuid4().hex[:10], kind=kind, title=title, params=params or {}, workspace=self.scope)
             self.tasks[t.id] = t
         th = threading.Thread(target=self._run, args=(t, fn), daemon=True, name=f"task-{t.id}")
         th.start()
@@ -97,14 +107,18 @@ class TaskManager:
             cancel.check()
             t.result = fn(t)
             t.status = "done"
-        except cancel.Cancelled:
-            t.status = "cancelled"
+        except cancel.Cancelled:              # the status goes last: whoever waits on it then sees the whole log
             t.error = "Stopped on request: results already written are kept; the step in progress did not finish"
             t.logs.append(t.error)
+            t.status = "cancelled"
         except BaseException as exc:          # show SystemExit in the interface too
+            if isinstance(exc, EXPECTED) or getattr(exc, "for_user", False):
+                t.error = str(exc) or type(exc).__name__      # a message written for you (a bad link, a missing file)
+                t.logs.append(t.error)
+            else:
+                t.error = f"{type(exc).__name__}: {exc}"
+                t.logs.append(traceback.format_exc(limit=6))
             t.status = "failed"
-            t.error = f"{type(exc).__name__}: {exc}"
-            t.logs.append(traceback.format_exc(limit=6))
         finally:
             t.finished = time.time()
             cancel.unbind()
@@ -134,8 +148,9 @@ class TaskManager:
     def get(self, task_id: str) -> Task | None:
         return self.tasks.get(task_id)
 
-    def list(self) -> list[dict[str, Any]]:
-        return [t.view(len(t.logs), with_result=False) for t in sorted(self.tasks.values(), key=lambda t: -t.created)]
+    def list(self, workspace: str | None = None) -> list[dict[str, Any]]:
+        return [t.view(len(t.logs), with_result=False) for t in sorted(self.tasks.values(), key=lambda t: -t.created)
+                if workspace is None or t.workspace == workspace]
 
     def wait(self, task_id: str, timeout: float = 30) -> Task:
         end = time.time() + timeout

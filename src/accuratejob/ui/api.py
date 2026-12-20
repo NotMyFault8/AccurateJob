@@ -29,7 +29,7 @@ import yaml
 from ..config import ROOT, Settings, _load_yaml, load_personal, load_settings, strip_template
 from ..model_profiles import apply_profile, availability, profiles
 from .catalog import COMMON_QUESTIONS, QUESTION_TYPES, STORY_TAGS
-from .tasks import TaskManager
+from .tasks import TaskFailed, TaskManager
 
 WORKSPACES = {
     "main": {"config": "config/settings.yaml", "label": "Main", "readonly": False},
@@ -40,6 +40,8 @@ STATUSES = ["new", "filtered_out", "scored", "deferred", "tailored", "applied", 
 
 
 class ApiError(Exception):
+    for_user = True                   # its message is written for the person using the interface
+
     def __init__(self, message: str, status: int = 400):
         super().__init__(message)
         self.status = status
@@ -65,6 +67,7 @@ class App:
         self.workspace = workspace if workspace in WORKSPACES else "main"
         self.probe_ollama = probe_ollama          # off in tests: don't connect to the local Ollama
         self.tasks = TaskManager(root / "output" / "ui_tasks.jsonl")
+        self.tasks.scope = self.workspace
         self.ollama_proc: subprocess.Popen | None = None
 
     # ------------------------------------------------------------------ workspaces
@@ -87,7 +90,7 @@ class App:
             raise ApiError(f"Unknown workspace {name}")
         if any(t["status"] in ("queued", "running") for t in self.tasks.list()):
             raise ApiError("A task is running; switch workspace after it finishes", 409)
-        self.workspace = name
+        self.workspace = self.tasks.scope = name
         return self.workspace_info()
 
     def workspace_info(self) -> dict:
@@ -195,7 +198,7 @@ class App:
         runs = self.bronze_runs(limit=1)
         return {"workspace": self.workspace_info(), "checklist": self.checklist(s), "counts": counts, "funnel": funnel,
                 "queue": len(self.queue()["rows"]), "latest_bronze": runs[0] if runs else None,
-                "rate_limit": self.rate_limit_state(s), "tasks": self.tasks.list()[:6],
+                "rate_limit": self.rate_limit_state(s), "tasks": self.tasks.list(self.workspace)[:6],
                 "schedule": self.schedule_status(), "active_profile": s.get("active_model_profile") or ""}
 
     # ------------------------------------------------------------------ system
@@ -282,7 +285,7 @@ class App:
         def job(task):
             if not self.ollama_status(s)["running"]:
                 if not lm.ollama_binary(self.root):
-                    raise RuntimeError("Ollama isn't running and isn't installed here: install it first (button above), or start your own Ollama")
+                    raise TaskFailed("Ollama isn't running and isn't installed here: install it first (button above), or start your own Ollama")
                 task.logs.append("Starting Ollama…")
                 self.start_ollama()
             have = set(self.ollama_status(s).get("models") or [])
@@ -791,16 +794,28 @@ class App:
         if not bullets:
             raise ApiError("This entry has no usable source text")
         tools = set(COMMON_SKILLS) | {a for group in skill_groups(profile) for a in group if a}
-        facts = []
-        for b in bullets:
-            facts.extend(m.group() for m in NUM_RE.finditer(b))
+
+        def facts_in(b: str) -> list[str]:
+            found = [m.group() for m in NUM_RE.finditer(b)]
             for term in sorted(tools):
-                facts.extend(m.group() for m in re.finditer(rf"(?<![\w+]){re.escape(term)}(?![\w+])", b, re.I))
+                found.extend(m.group() for m in re.finditer(rf"(?<![\w+]){re.escape(term)}(?![\w+])", b, re.I))
+            return list(dict.fromkeys(found))
+        # One bullet is one story: two bullets side by side would claim that one caused the other.
+        pick = body.get("bullet")
+        if type(pick) is int and 0 <= pick < len(bullets):
+            bullet = bullets[pick]
+        else:
+            bullet = max(bullets, key=lambda b: (len(NUM_RE.findall(b)), len(facts_in(b))))
+        # "Built X, reducing Y by 30%": the result is the part the bullet itself states as one
+        parts = re.split(r",?\s+(?=(?:reducing|cutting|saving|improving|increasing|raising|lowering|boosting|halving|"
+                         r"resulting in|leading to|which (?:cut|reduced|saved|improved|increased|raised|lowered))\b)",
+                         bullet, maxsplit=1, flags=re.I)
+        action, result = (parts[0].strip(), parts[1].strip()) if len(parts) == 2 else (bullet, "")
         return {"story": {"id": f"draft_{section}_{index}", "approved": False,
                           "title": item.get("name") or item.get("title") or item.get("company") or "",
-                          "situation": "", "task": "", "action": bullets[0],
-                          "result": bullets[1] if len(bullets) > 1 else "",
-                          "facts": list(dict.fromkeys(facts)), "tags": []}}
+                          "situation": "", "task": "", "action": action, "result": result,
+                          "facts": facts_in(bullet), "tags": []},
+                "other_bullets": [b for b in bullets if b != bullet]}
 
     def save_stories(self, body: dict[str, Any]) -> dict[str, Any]:
         self._guard_write()
@@ -902,7 +917,11 @@ class App:
             if self.settings().data_dir != s.data_dir:
                 raise ApiError("Workspace changed; please rebuild")
             self._backup_and_write(path, _yaml_dump(prof))
-            return {k: prof.get(k) for k in ("corpus_docs", "corpus_words", "warning")}
+            res = {k: prof.get(k) for k in ("corpus_docs", "corpus_words", "warning")}
+            if not offline and not prof.get("description_model"):
+                res["notice"] = ("The local model didn't answer, so only the statistics were rebuilt and there is no style "
+                                 "description: start it under System → Local model, then build again")
+            return res
         return {"task": self.tasks.submit("style", "Build style profile", job).id}
 
     # ------------------------------------------------------------------ jobs / queue / materials
@@ -1143,9 +1162,16 @@ class App:
             bronze = self._inside(self.root / str(body.get("bronze_run") or ""), s.output_dir / "bronze")
         elif mode == "urls":
             raw = body.get("urls") or []
-            urls = [u.strip() for u in (raw.splitlines() if isinstance(raw, str) else raw) if isinstance(u, str) and u.strip()]
-            if not urls or not all(re.match(r"https?://", u) for u in urls):
+            lines = [(n, u.strip()) for n, u in enumerate(raw.splitlines() if isinstance(raw, str) else raw, 1)
+                     if isinstance(u, str) and u.strip()]
+            urls = [u for _, u in lines]
+            if not urls:
                 raise ApiError("Paste one http(s) job link per line")
+            bad = [(n, u) for n, u in lines if not re.match(r"https?://\S+$", u)]
+            if bad:
+                n, u = bad[0]
+                raise ApiError(f"Line {n} is not a job link (it must start with http:// or https://): {u[:80]}"
+                               + (f" · {len(bad) - 1} more lines like this" if len(bad) > 1 else ""))
             if len(urls) > 30:
                 raise ApiError("At most 30 links per import")
             if self.readonly:
@@ -1171,7 +1197,7 @@ class App:
                 from ..ats import fetch_job_urls, save_import
                 rows, errors = fetch_job_urls(urls)
                 if not rows:
-                    raise RuntimeError("No jobs imported: " + "; ".join(e["error"] for e in errors))
+                    raise TaskFailed("No jobs imported: " + "; ".join(e["error"] for e in errors))
                 src = save_import(s.output_dir, rows)
                 task.logs.append(f"Imported {len(rows)} jobs, saved in {self._rel(src)}; {len(errors)} failed")
             summary = run(s, sample=src, offline=offline, tailor=not body.get("no_tailor"), limit=limit,
@@ -1266,7 +1292,8 @@ class App:
         hist = []
         hp = self.root / "output/ui_tasks.jsonl"
         if hp.exists():
-            hist = [json.loads(l) for l in hp.read_text(encoding="utf-8").splitlines()[-50:] if l.strip()]
+            hist = [x for x in (json.loads(l) for l in hp.read_text(encoding="utf-8").splitlines()[-200:] if l.strip())
+                    if x.get("workspace", self.workspace) == self.workspace][-50:]
         return {"files": sorted(files, key=lambda f: -f["mtime"]), "history": hist[::-1]}
 
     # ------------------------------------------------------------------ settings

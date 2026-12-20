@@ -152,10 +152,16 @@ def test_semantic_separation_and_calibration(tmp_path):
 
 def test_story_is_only_source_text_and_requires_approval(app):
     p = person().profile
-    p["experience"][0]["bullets"] = ["Built SQL reports.", "Saved 3 hours weekly."]
+    p["experience"][0]["bullets"] = ["Mentored two interns.", "Built SQL reports, saving 3 hours weekly."]
     app.save_profile({"profile": p})
-    story = app.draft_story({"section": "experience", "index": 0})["story"]
+    drafted = app.draft_story({"section": "experience", "index": 0})
+    story = drafted["story"]
     assert not story["approved"] and set(story["facts"]) == {"SQL", "3 hours"}
+    # one bullet, split where it states its own result; the other bullet is not glued on as a result
+    assert story["action"] == "Built SQL reports" and story["result"] == "saving 3 hours weekly."
+    assert drafted["other_bullets"] == ["Mentored two interns."]
+    plain = app.draft_story({"section": "experience", "index": 0, "bullet": 0})["story"]
+    assert plain["action"] == "Mentored two interns." and plain["result"] == "" and plain["facts"] == []
     for value in [story["title"], story["action"], story["result"], *story["facts"]]:
         assert value in str(p)
     app.save_stories({"stories": [story]})
