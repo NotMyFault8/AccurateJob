@@ -114,7 +114,7 @@ def test_union_merge_of_resume_versions():
     assert m["projects"][0]["tech"] == ["Python", "LightGBM", "Airflow"] and len(m["projects"][0]["bullets"]) == 2
     assert m["education"] == [{"school": "Example University", "degree": "BSc", "major": "Statistics"}]
     assert m["basics"]["email"] == "sam.example@example.com"
-    assert ["tableau"] in m["skills"] and sum(g == ["python"] for g in m["skills"]) == 1
+    assert ["Tableau"] in m["skills"] and sum([a.casefold() for a in g] == ["python"] for g in m["skills"]) == 1   # spelling kept, no case duplicates
     # the default (union=False) still replaces whole sections: used while the profile is the template
     assert merge_into_profile(V1, V2)["projects"] == V2["projects"]
 

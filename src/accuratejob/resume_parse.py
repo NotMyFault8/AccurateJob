@@ -44,7 +44,7 @@ def extract_text(data: bytes, filename: str, *, uncertain: list[str] | None = No
         text = _docx_text(data)
     elif name.endswith((".html", ".htm")):
         from .ats import html_to_text
-        text = html_to_text(_decode(data))
+        text = html_to_text(_INLINE_GAP.sub(r"\1 \2", _decode(data)))
     elif name.endswith((".txt", ".md", ".markdown")) or not name:
         text = _decode(data)
     else:
@@ -53,6 +53,11 @@ def extract_text(data: bytes, filename: str, *, uncertain: list[str] | None = No
     if len(re.sub(r"\s", "", text)) < 40:
         raise ResumeError("No text found. If this is a scanned PDF (images), export a PDF with a text layer or save as DOCX/TXT")
     return text
+
+
+# Two-column rows in HTML resumes: '<b>Lakeshore Retail Group</b><span>Mississauga, ON</span>' would read as 'GroupMississauga'.
+# A space goes in only where a word ends and a capitalized word or number starts, so a word split across runs stays whole.
+_INLINE_GAP = re.compile(r"([\w)])((?:</(?:b|i|em|strong|span|a|u)>\s*)+(?:<(?:b|i|em|strong|span|a|u)\b[^>]*>\s*)+(?=[A-Z0-9]))")
 
 
 def _decode(data: bytes) -> str:
@@ -85,7 +90,8 @@ def _docx_text(data: bytes) -> str:
         raise ResumeError("Not a valid .docx file") from exc
     paras = []
     for p in re.findall(r"<w:p[ >].*?</w:p>", xml, re.S):
-        bullet = "- " if re.search(r"<w:numPr>", p) else ""
+        # numbered / bulleted lists: direct numbering, or a list paragraph style (Word's "List Bullet", Google Docs' "ListParagraph")
+        bullet = "- " if re.search(r"<w:numPr>|<w:pStyle w:val=\"(?:List(?:Bullet|Number|Paragraph|Continue)?\d*|Bullet\w*)\"", p) else ""
         # these stand between the text runs, so they are turned into runs of their own
         for tag, char in (("tab", "\t"), ("br", "\n"), ("cr", "\n"), ("noBreakHyphen", "-")):
             p = p.replace(f"<w:{tag}/>", f"<w:t>{char}</w:t>")
@@ -102,6 +108,11 @@ BULLET_RE = re.compile(r"^\s*(?:(?:[-*•●▪◦‣∙·–—]|||o\s)\s
 _DANGLING = re.compile(r"(?:\b(?:a|an|the|and|or|nor|of|to|with|for|in|on|by|from|into|onto|at|as|via|vs\.?|than|that|"
                        r"which|across|over|under|between|per|using|including|while|whose)|[,(/&+–—-])$", re.I)
 _TERMINAL = re.compile(r"[.!?;:]$")
+
+
+def _dangles(line: str) -> bool:
+    """Ends with a word that needs more after it ('… and'); a province code ('Mississauga, ON') is not the word 'on'."""
+    return bool(_DANGLING.search(line)) and not re.search(r"(?:,\s*|\b)(?:[A-Z]{2})\)?$", line)
 _PAGE_MARK = re.compile(r"(?:page\s*)?\d{1,2}\s*(?:/|of)\s*\d{1,2}", re.I)
 
 
@@ -147,6 +158,7 @@ def normalize(text: str, wrapped: bool = False, *, uncertain: list[str] | None =
         lines.append(line)
     # Fix this before the with-symbol and without-symbol parsing paths split; verify uses the same text.
     lines = _repair_breaks("\n".join(lines), uncertain).split("\n")
+    lines = _join_wrapped_dates(lines)
     lengths = sorted(len(l) for l in lines if l)
     wide = 0.8 * lengths[int(len(lengths) * 0.9)] if wrapped and lengths else float("inf")
     merged: list[str] = []
@@ -162,13 +174,24 @@ def normalize(text: str, wrapped: bool = False, *, uncertain: list[str] | None =
     return re.sub(r"\n{3,}", "\n\n", "\n".join(merged)).strip()
 
 
+def _join_wrapped_dates(lines: list[str]) -> list[str]:
+    """'Sep 2020 – Jun' ↵ '2025' and 'May 2024 –' ↵ 'Aug 2024' are one date range: a narrow column wraps it."""
+    out: list[str] = []
+    for line in lines:
+        if out and line and _DATE_OPEN.search(out[-1]) and _DATE_REST.match(line):
+            out[-1] += " " + line
+        else:
+            out.append(line)
+    return out
+
+
 def _continues(prev: str, line: str, wide: float) -> bool:
     """Is line a continuation of the bullet on the previous line?"""
     if line[:1].islower():
         return True
     if RANGE_RE.search(line):                  # a line with a date range is the heading of a new entry
         return False
-    if _DANGLING.search(prev):                 # '… backfill and' ↵ 'Docker/GitHub Actions CI.'
+    if _dangles(prev):                         # '… backfill and' ↵ 'Docker/GitHub Actions CI.'
         return True
     words = line.split()
     titleish = len(words) >= 3 and sum(w[:1].isupper() for w in words) >= 0.8 * len(words)
@@ -191,6 +214,10 @@ DATE_RE = re.compile(r"(?:(?P<m>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?
                      r"oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+|(?P<mm>\d{1,2})[/.-])?(?P<y>(?:19|20)\d{2})", re.I)
 _DATE_CORE = re.sub(r"\(\?P<\w+>", "(?:", DATE_RE.pattern)
 RANGE_RE = re.compile(rf"(?P<a>{_DATE_CORE})\s*(?:-|–|—|to|~)\s*(?P<b>{_DATE_CORE}|present|current|now|today|至今)", re.I)
+_MONTH = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|"
+          r"oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)")
+_DATE_OPEN = re.compile(rf"(?:{_DATE_CORE})\s*(?:-|–|—|to|~)(?:\s*{_MONTH}\.?)?$", re.I)    # a range cut off after its dash or month
+_DATE_REST = re.compile(rf"(?:{_MONTH}\.?\s+)?(?:19|20)\d{{2}}\b|(?:present|current|now|today)\b|至今", re.I)
 DEGREE_RE = re.compile(
     r"\b(?:(?:Honou?rs\s+)?(?:Bachelor|Master|Doctor)(?:'s)?(?:\s+of\s+(?:Applied\s+)?(?:Science|Arts|Engineering|Commerce|"
     r"Mathematics|Computer Science|Technology|Philosophy|Business Administration))?|H?B\.?Sc|B\.?A|B\.?Eng|B\.?S|"
@@ -206,8 +233,10 @@ _LOC_PRE = re.compile(r"(?:\b(?:Remote|Hybrid|On-?site) ?[(,–—-]? ?|\( ?)$",
 _LOC_ONLY = re.compile(r"\(?(?:remote|hybrid|on-?site|toronto|vancouver|montreal|ottawa|waterloo|calgary|canada|usa)\)?", re.I)
 _CITY_PREFIX = {"new", "san", "los", "las", "saint", "st", "fort", "port", "salt", "santa", "north", "south", "east",
                 "west", "thunder", "prince", "red", "grand", "mount", "niagara", "white", "el", "la", "le"}
-_LINK_LABEL = re.compile(r"\s*[|·–—-]?\s*[\[(]?\b(?:github(?: project| repo(?:sitory)?)?|source code|code|repo(?:sitory)?|"
-                         r"live demo|demo|link|website)\b[\])]?\s*$", re.I)
+# 'GitHub project' / 'Source code' are always link labels; a bare 'Demo' / 'Link' only with a separator or brackets
+# ('Model Serving Demo' is a name, 'Model Serving | Demo' and 'Model Serving [Demo]' are not)
+_LINK_LABEL = re.compile(r"\s*[|·–—-]?\s*[\[(]?\b(?:github(?: project| repo(?:sitory)?)?|source code|repo(?:sitory)?|live demo)\b[\])]?\s*$"
+                         r"|\s*(?:[|·–—-]\s*[\[(]?|[\[(])(?:code|demo|link|website)[\])]?\s*$", re.I)
 _EDU_DETAIL = re.compile(r"^(?:majors?|minors?|gpa|cgpa|relevant coursework|coursework|courses|thesis|awards?)\b", re.I)
 
 
@@ -274,24 +303,53 @@ def _is_entry_head(line: str) -> bool:
     return bool(RANGE_RE.search(line) or re.search(r"\s\|(?:\s|$)", line))
 
 
-def _paragraphs(lines: list[str]) -> list[str]:
-    """Layouts without bullet symbols (some PDFs draw dots as graphics, so no text comes out): lines with a date or ' | ' are entry headings,
-    the rest is split at sentence-ending punctuation, one bullet each. Paragraphs that already have bullet symbols are returned as is."""
-    if any(l.startswith("- ") for l in lines) or not any(_is_entry_head(l) for l in lines):
+# Bullets usually open with a verb: past tense for earlier roles, present tense for the current one
+_VERB_START = re.compile(
+    r"^(?:[A-Z][a-z]{2,}ed|Built|Wrote|Led|Ran|Made|Grew|Won|Taught|Drove|Set|Cut|Took|Gave|Kept|Met|Sold|Held|Began|Found|"
+    r"Rebuilt|Rewrote|Oversaw|Shipped|Drew|Chose|Spent|Put|Split|Sent|Brought|Spoke|Understood|Dealt|"
+    r"(?:Build|Develop|Lead|Manage|Analy[sz]e|Create|Write|Maintain|Collaborate|Automate|Implement|Deliver|Prepare|Conduct|"
+    r"Monitor|Deploy|Migrate|Coordinate|Improve|Reduce|Increase|Mentor|Optimi[sz]e|Visuali[sz]e)s?)\b")
+
+
+def _title_like(line: str) -> bool:
+    """An entry heading line: a name, company, place or tech list. Mostly capitalized words, no final period, not a verb-led sentence."""
+    if _TERMINAL.search(line) or len(line) > 110 or line.startswith("- "):
+        return False
+    words = [w for w in re.findall(r"[^\s,|·•()]+", line) if w.lower() not in _SMALL_WORDS]
+    if not words or len(words) > 14:
+        return False
+    caps = sum(not w[:1].isalpha() or w[:1].isupper() for w in words)
+    return caps >= 0.7 * len(words)
+
+
+def _paragraphs(lines: list[str], wrapped: bool = True) -> list[str]:
+    """Layouts without bullet symbols (some PDFs draw dots as graphics, so no text comes out; DOCX paragraphs without list markup).
+    Lines with a date range or ' | ', and name-like lines (a company, a place, a project name, a tech list) are entry headings;
+    every other line is a bullet. A bullet continues on the next line only when that line starts in lower case, the bullet
+    ends with a dangling word (and, of, with …), or, in a PDF, when it fills the line and the next one doesn't open with a verb.
+    Paragraphs that already have bullet symbols are returned as is."""
+    if any(l.startswith("- ") for l in lines):
         return lines
+    body = [l for l in lines if not _is_entry_head(l) and not _title_like(l)]
+    if not body or len(body) == len(lines):
+        return lines
+    wide = 0.85 * max(len(l) for l in body) if wrapped else float("inf")
     out: list[str] = []
     mode = ""
     for line in lines:
-        if mode == "head" and (out[-1].endswith("|") or _DANGLING.search(out[-1])):
+        if mode == "head" and (out[-1].endswith("|") or _dangles(out[-1])):
             out[-1] = f"{out[-1]} {line}"       # '… | Remote (Ottawa, ON) |' ↵ 'Feb 2023 – Nov 2023'
-        elif _is_entry_head(line):
+        elif mode == "body" and (line[:1].islower() or _dangles(out[-1])
+                                 or (len(last) >= wide and not _TERMINAL.search(last) and not _VERB_START.match(line)
+                                     and not _is_entry_head(line) and not _title_like(line))):
+            out[-1] += ("" if re.search(r"\w[-/]$", out[-1]) else " ") + line
+        elif _is_entry_head(line) or _title_like(line):
             out.append(line)
             mode = "head"
-        elif mode == "body" and not (_TERMINAL.search(out[-1]) and (line[:1].isupper() or line[:1].isdigit())):
-            out[-1] += ("" if re.search(r"\w[-/]$", out[-1]) else " ") + line
         else:
             out.append("- " + line)
             mode = "body"
+        last = line
     return out
 
 
@@ -386,10 +444,34 @@ def _head_fields(head: list[str]) -> dict[str, str]:
     return {"title": title, "company": company, "location": loc, "start": start, "end": end}
 
 
-def _project_name(head: list[str]) -> str:
+def _inline_tech(line: str, vocab: set[str] = frozenset()) -> tuple[str, str] | None:
+    """'NYC Taxi Fare Prediction Python, XGBoost, pandas' → ('NYC Taxi Fare Prediction', 'Python, XGBoost, pandas'):
+    a tech list right after the name with no separator. The list's first item is the last word before the first comma,
+    or the last two words when they are one known tool ('Apache Airflow', 'Power BI')."""
+    parts = line.split(",")
+    if len(parts) < 3 or _TERMINAL.search(line) or not all(1 <= len(p.split()) <= 3 for p in parts[1:]):
+        return None
+    words = parts[0].split()
+    k = 2 if len(words) >= 4 and " ".join(words[-2:]).casefold() in vocab else 1
+    name, first = " ".join(words[:-k]), " ".join(words[-k:])
+    if len(name.split()) < 2:
+        return None
+    return name, ",".join([first, *parts[1:]])
+
+
+def _tech_vocab(extra=()) -> set[str]:
+    from .skill_evidence import ALIASES, BUILTIN
+    known = {*BUILTIN, *(a for v in BUILTIN.values() for a in v), *(a for v in ALIASES.values() for a in v)}
+    return {str(x).casefold() for x in [*known, *extra]}
+
+
+def _project_name(head: list[str], vocab: set[str] = frozenset()) -> str:
     _, _, lines = _dates(head[:1])
     segs = _segments(lines[0]) if lines else []
     name = segs[0] if segs else (head[0] if head else "")
+    inline = _inline_tech(name, vocab) if len(segs) == 1 else None
+    if inline:
+        name = inline[0]
     cleaned = _LINK_LABEL.sub("", name).strip(" ,|·–—-")
     return cleaned if len(cleaned.split()) >= 2 else name
 
@@ -397,11 +479,13 @@ def _project_name(head: list[str]) -> str:
 _TECH_LABEL = re.compile(r"^(?:tech(?:nolog(?:y|ies))?|tech stack|stack|tools|built with)\s*[:：]", re.I)
 
 
-def _project_tech(head: list[str]) -> list[str]:
-    """Tech stack on the line below the project name (or after | on the same line): 'PySpark, Databricks, Delta Lake' → list.
+def _project_tech(head: list[str], vocab: set[str] = frozenset()) -> list[str]:
+    """Tech stack on the line below the project name (or after | on the same line, or straight after the name): 'PySpark, Databricks, Delta Lake' → list.
     Only lines that look like a list count: labelled Tech: / Stack:, or comma-separated short phrases without a final period."""
     _, _, lines = _dates(head)
-    cands = (_segments(lines[0])[1:] if lines else []) + lines[1:]
+    first = _segments(lines[0]) if lines else []
+    inline = _inline_tech(first[0], vocab) if len(first) == 1 else None
+    cands = ([inline[1]] if inline else first[1:]) + lines[1:]
     for c in cands:
         items = split_skills(c)
         listlike = (len(items) >= 2 and "," in c and not _TERMINAL.search(c)
@@ -426,6 +510,7 @@ def _education(head: list[str]) -> dict[str, str]:
             break
     if not school:
         school = next((x for x in segs if not DEGREE_RE.search(x)), "")
+    school = _split_location(school)[0] or school          # 'University of Toronto Scarborough Toronto, ON' → without the city
     if not major:
         m = re.search(r"\bMajors?\s*[:：]\s*([^;|]+)", detail, re.I)
         major = m.group(1).strip(" .") if m else ""
@@ -465,7 +550,8 @@ def split_skills(line: str) -> list[str]:
     return [s for s in out if (1 < len(s) <= 40 or s in {"R", "C"}) and s.lower() not in {"and", "etc"}]
 
 
-def rule_parse(text: str) -> dict[str, Any]:
+def rule_parse(text: str, wrapped: bool = True) -> dict[str, Any]:
+    """wrapped: the text comes from a PDF, where long bullets wrap onto the next line; DOCX and TXT give one line per paragraph."""
     sec = split_sections(text)
     header = sec.get("header", [])
     name = next((l for l in header[:3] if 1 < len(l.split()) <= 4 and not EMAIL_RE.search(l)
@@ -481,14 +567,15 @@ def rule_parse(text: str) -> dict[str, Any]:
     place = re.search(r"(?:^|[|•·]\s*)([A-Z][a-zA-Z .'-]{2,30}),\s*([A-Z]{2})\b", "\n".join(header[:4]), re.M)
     if place:
         basics["city"], basics["province"] = place.group(1).strip(), place.group(2)
+    skills = [s for line in _skill_lines(sec.get("skills", [])) for s in split_skills(line)]
+    vocab = _tech_vocab(skills)
     experience = []
-    for e in _entries(_paragraphs(sec.get("experience", []))):
+    for e in _entries(_paragraphs(sec.get("experience", []), wrapped)):
         f = _head_fields(e["head"])
         experience.append({**f, "bullets": e["bullets"]})
-    projects = [{"name": _project_name(e["head"]), "tech": _project_tech(e["head"]), "bullets": e["bullets"]}
-                for e in _entries(_paragraphs(sec.get("projects", [])))]
+    projects = [{"name": _project_name(e["head"], vocab), "tech": _project_tech(e["head"], vocab), "bullets": e["bullets"]}
+                for e in _entries(_paragraphs(sec.get("projects", []), wrapped))]
     education = [_education(g) for g in _edu_groups(sec.get("education", []))]
-    skills = [s for line in _skill_lines(sec.get("skills", [])) for s in split_skills(line)]
     return {"basics": basics, "education": education, "experience": experience, "projects": projects,
             "skills": list(dict.fromkeys(skills))}
 
@@ -891,8 +978,9 @@ def merge_into_profile(profile: dict[str, Any], draft: dict[str, Any], overwrite
     groups = [([g] if isinstance(g, str) else list(g)) for g in out.get("skills") or [] if g]
     known = {a.casefold() for g in groups for a in g}
     for s in draft.get("skills") or []:
-        if s.casefold() not in known:
-            groups.append([s.casefold()])
+        s = str(s).strip()
+        if s and s.casefold() not in known:          # compare without case, keep the resume's spelling (XGBoost, not xgboost)
+            groups.append([s])
             known.add(s.casefold())
     out["skills"] = groups
     return out
@@ -907,7 +995,7 @@ def parse_resume(data: bytes, filename: str, llm=None) -> dict[str, Any]:
         raw = llm_parse(text, llm)
         if raw is not None:
             method = "local_model"
-    rules = rule_parse(text)
+    rules = rule_parse(text, wrapped=filename.lower().endswith(".pdf") or data[:5] == b"%PDF-")
     if raw is None:
         raw = rules
     else:   # fields the model missed are filled from the rule-based result (both go through the same word-for-word check)

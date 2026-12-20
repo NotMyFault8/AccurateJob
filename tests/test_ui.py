@@ -147,7 +147,7 @@ def test_merge_keeps_rule_fields_and_existing_basics():
     assert out["basics"]["first_name"] == "Existing"                 # filled-in values aren't overwritten
     assert out["basics"]["email"] == "alex.demo@example.com"         # placeholder values are replaced
     assert out["work_authorization"] == {"canada": "pgwp"}
-    assert ["sql", "postgresql"] in out["skills"] and ["python"] in out["skills"]
+    assert ["sql", "postgresql"] in out["skills"] and ["Python"] in out["skills"]       # the resume's spelling is kept
     assert sum("sql" in g for g in out["skills"]) == 1               # existing alias groups aren't repeated
 
 

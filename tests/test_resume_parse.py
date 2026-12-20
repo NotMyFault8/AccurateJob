@@ -189,3 +189,111 @@ def test_docx_tabs_and_hyphens_between_runs_are_kept():
         z.writestr("word/document.xml", "<w:document><w:p><w:r><w:t>Acme Analytics Incorporated</w:t><w:tab/><w:t>2024</w:t></w:r></w:p>"
                    "<w:p><w:r><w:t>A co</w:t><w:noBreakHyphen/><w:t>op placement</w:t></w:r></w:p></w:document>")
     assert extract_text(buf.getvalue(), "cv.docx") == "Acme Analytics Incorporated 2024\nA co-op placement"
+
+
+# ---------------------------------------------------------------- layouts without bullet symbols, wrapped dates, casing
+PLAIN = [
+    "Sam Example",
+    "Toronto, ON | sam.example@example.com | (416) 555-0100",
+    "EDUCATION",
+    "Example University Scarborough Toronto, ON",
+    "Honours Bachelor of Science, Physical Sciences (Physics and Mathematics)",
+    "Sep 2020 - Jun",                   # the minimal test PDF has no en dash in its font encoding
+    "2025",
+    "EXPERIENCE",
+    "Data Analyst Intern May 2024 - Aug 2024",
+    "Harbour Retail Group Mississauga, ON",
+    "Built weekly SQL dashboards in Snowflake that replaced a manual Excel export for 3 store managers",
+    "Wrote Python scripts with pandas to clean 1.2M point-of-sale records and flag duplicate transactions",
+    "Scheduled the nightly refresh with Apache Airflow and documented the DAG for the next intern",
+    "PROJECTS",
+    "City Taxi Fare Prediction Python, XGBoost, pandas, scikit-learn",
+    "Scaled a fare model from 200K to 4M trips with distance, direction, speed, airport and time features",
+    "Replaced a random split with a time-ordered out-of-sample split to remove look-ahead leakage and",
+    "keep the test set honest",
+    "Model Serving Demo FastAPI, Docker, GitHub Actions",
+    "Served a scikit-learn model behind a FastAPI endpoint packaged in Docker",
+    "SKILLS",
+    "Languages: Python, SQL, R",
+    "Tools: Snowflake, Apache Airflow, Docker, XGBoost, GitHub Actions",
+]
+
+
+def check_plain(d):
+    edu, = d["education"]
+    assert edu["school"] == "Example University Scarborough" and edu["graduated"] == "2025-06"   # city split off, wrapped date read whole
+    job, = d["experience"]
+    assert (job["title"], job["company"], job["location"]) == ("Data Analyst Intern", "Harbour Retail Group", "Mississauga, ON")
+    assert job["bullets"] == PLAIN[10:13]                                   # three bullets, not one merged paragraph
+    taxi, demo = d["projects"]
+    assert taxi["name"] == "City Taxi Fare Prediction" and taxi["tech"] == ["Python", "XGBoost", "pandas", "scikit-learn"]
+    assert taxi["bullets"][1].endswith("leakage and keep the test set honest")                 # a dangling 'and' continues
+    assert len(taxi["bullets"]) == 2
+    assert demo["name"] == "Model Serving Demo" and demo["tech"] == ["FastAPI", "Docker", "GitHub Actions"]
+
+
+def test_bulletless_pdf_splits_bullets_and_headings():
+    pytest.importorskip("pypdf")
+    res = parse_resume(_pdf(PLAIN), "resume.pdf")
+    check_plain(res["draft"])
+    assert res["summary"]["missing"] == 0 and res["warnings"] == []
+
+
+def test_bulletless_text_never_merges_full_lines():
+    check_plain(rule_parse(normalize("\n".join(PLAIN)), wrapped=False))
+
+
+def test_docx_list_styles_are_bullets():
+    import io
+    import zipfile
+    from xml.sax.saxutils import escape
+
+    def para(text, style=""):
+        ppr = f'<w:pPr><w:pStyle w:val="{style}"/></w:pPr>' if style else ""
+        return f"<w:p>{ppr}<w:r><w:t>{escape(text)}</w:t></w:r></w:p>"
+    body = [para(x) for x in PLAIN[:10]]
+    body += [para(x, "ListBullet") for x in PLAIN[10:13]] + [para(x) for x in PLAIN[13:15]]
+    body += [para(x, "ListParagraph") for x in PLAIN[15:17]] + [para(PLAIN[17], "ListParagraph")]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("word/document.xml", "<w:document><w:body>" + "".join(body) + "</w:body></w:document>")
+    text = extract_text(buf.getvalue(), "cv.docx")
+    assert "- Built weekly SQL dashboards" in text and "- Scaled a fare model" in text
+    job, = rule_parse(text, wrapped=False)["experience"]
+    assert job["bullets"] == PLAIN[10:13]
+
+
+def test_html_two_column_rows_keep_words_apart():
+    html = ("<h2>Experience</h2><div><b>Data Analyst Intern</b><span>May 2024 – Aug 2024</span></div>"
+            "<div><i>Harbour Retail Group</i><span>Mississauga, ON</span></div><ul><li>Built weekly SQL dashboards.</li></ul>"
+            "<h2>Projects</h2><div><b>City Taxi Fare Prediction</b><span>Python, XGBoost, pandas</span></div>"
+            "<ul><li>Scaled a fare model to 4M trips.</li></ul><p>Bold <b>dash</b>boards stay one word.</p>")
+    text = extract_text(html.encode() + b" " * 40, "cv.html")
+    assert "Group Mississauga, ON" in text and "dashboards stay" in text
+    d = rule_parse(text)
+    assert d["experience"][0]["company"] == "Harbour Retail Group" and d["experience"][0]["location"] == "Mississauga, ON"
+    assert d["projects"][0]["name"] == "City Taxi Fare Prediction" and d["projects"][0]["tech"] == ["Python", "XGBoost", "pandas"]
+
+
+@pytest.mark.parametrize("lines,expected", [
+    (["Example University", "Sep 2020 – Jun", "2025"], "Sep 2020 – Jun 2025"),
+    (["Analyst May 2024 –", "Aug 2024"], "Analyst May 2024 – Aug 2024"),
+    (["Analyst Jan 2025 to", "Present"], "Analyst Jan 2025 to Present"),
+])
+def test_wrapped_date_ranges_are_rejoined(lines, expected):
+    assert expected in normalize("\n".join(lines)).split("\n")
+
+
+def test_link_labels_need_a_separator_unless_unambiguous():
+    from accuratejob.resume_parse import _project_name
+    assert _project_name(["Model Serving Demo"]) == "Model Serving Demo"
+    assert _project_name(["Model Serving | Demo"]) == "Model Serving"
+    assert _project_name(["Model Serving [Demo]"]) == "Model Serving"
+    assert _project_name(["Library Loan Forecaster GitHub project"]) == "Library Loan Forecaster"
+
+
+def test_merge_keeps_skill_spelling():
+    from accuratejob.resume_parse import merge_into_profile
+    out = merge_into_profile({"skills": [["python"]]}, {"skills": ["Python", "XGBoost", "scikit-learn", "PyDeck", "xgboost"]},
+                             union=True)
+    assert out["skills"] == [["python"], ["XGBoost"], ["scikit-learn"], ["PyDeck"]]
