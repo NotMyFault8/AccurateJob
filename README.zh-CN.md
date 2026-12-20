@@ -9,7 +9,7 @@ AccurateJob 不是海投机器人。它只关心两件事：哪些职位值得�
 - **匹配**：硬条件过滤、技能覆盖、语义相似度，加上可选的 LLM 评分，合成 1–5 分并给出理由。
 - **定制**：挑选和排序简历 bullet，不改字；在你亲手写的回答上做最小改写。
 - **事实核查**：草稿里的数字、技能和说法都会对照你的资料和故事，没有出处的会删除或标出。
-- **本地优先**：可以完全离线，可以用 Ollama 本地模型，也可以填入 API key 让 Claude 负责写作。
+- **本地优先**：打分、核查和写作由你电脑上的本地模型完成，资料不出电脑，用多少次都不花钱。界面会按你的电脑挑选合适的模型大小，并且可以帮你安装。填入 API key 后可以让 Claude 负责写作。完全没有模型时，才用规则兜底。
 - **由你提交**：AccurateJob 从不代你提交申请。
 
 界面默认英文，点顶栏的“中文”按钮切换成中文。
@@ -32,7 +32,7 @@ python3.12 -m venv .venv
 .venv/bin/accuratejob ui --demo
 ```
 
-浏览器会打开 http://127.0.0.1:8765，使用虚构人物 Alex Demo 的数据，不需要模型或账号。进入“流水线与运行”，保持样例职位和 `offline`，点运行即可。
+浏览器会打开 http://127.0.0.1:8765，使用虚构人物 Alex Demo 的数据。先看看效果不需要模型或账号：进入“流水线与运行”，保持样例职位，选择 `offline` 配置档，点运行即可。要使用模型，见[模型](#模型)。
 
 六个样例职位展示各种结果：三个高匹配职位会生成回答和求职信，一个走快投，两个被过滤。在待投递队列里打开 **Kingfisher Bikeshare** 就能看到材料。不用模型时，材料是 Alex 的原文加上公司名和职位名，并标记需人工；接入模型后还会按职位描述改写。
 
@@ -49,7 +49,7 @@ App 里已经装好 Python 和所有依赖，使用时不需要终端。在 macO
 
 - **第一次打开**：App 没有经过 Apple 公证，macOS 会拦截。确认来源可信后，到“系统设置 → 隐私与安全性”点“仍要打开”。
 - **你的数据**在 `~/Library/Application Support/AccurateJob`，不在 App 里。换新版 App 不会丢数据。
-- **本地模型**不包含在内，需要时另外安装 Ollama（见[模型](#模型)）。
+- **本地模型**不打包在 App 里（一个模型 1–9 GB）。打开“系统与设置 → 本地模型”即可安装 Ollama 并下载模型，两者都放在数据文件夹里（见[模型](#模型)）。
 - 本文其他地方的命令和路径针对源码版。在 App 里，`data/`、`config/` 和 `.env` 都在上面的数据文件夹中。
 
 ## 用于自己的求职
@@ -84,14 +84,52 @@ ats:
 
 ## 模型
 
+AccurateJob 默认就要用模型。本地模型让资料留在你的电脑上，用多少次都不花钱；核对职位要求、打分、事实核查和写作都会因此更准。
+
 | 配置档 | 打分与核查 | 写作 | 向量 |
 |---|---|---|---|
-| `offline` | 仅规则 | 保留你的原文，标记需人工 | TF-IDF |
-| `local` | Ollama 上的 qwen3:8b | qwen3:8b | nomic-embed-text |
-| `hybrid` | qwen3:8b | Claude Haiku，自检不过时换 Sonnet | nomic-embed-text |
-| `cloud` | qwen3:8b | Claude Sonnet | nomic-embed-text |
+| `auto`（默认） | 你的本地模型 | 设置了 `ANTHROPIC_API_KEY` 时用 Claude Haiku，自检不过换 Sonnet；否则用本地模型 | nomic-embed-text |
+| `local` | 你的本地模型 | 你的本地模型 | nomic-embed-text |
+| `hybrid` | 你的本地模型 | Claude Haiku，自检不过时换 Sonnet | nomic-embed-text |
+| `cloud` | 你的本地模型 | Claude Sonnet | nomic-embed-text |
+| `offline`（兜底） | 仅规则 | 保留你的原文，标记需人工 | TF-IDF |
 
-本地模型需要先安装 [Ollama](https://ollama.com)，再执行 `ollama pull qwen3:8b` 和 `ollama pull nomic-embed-text`。使用 `hybrid` 或 `cloud` 时，把 `ANTHROPIC_API_KEY` 写进 `.env`。
+`offline` 只用来兜底：没有模型可用时，运行照样能完成，用规则打分、保留你的原文，同时命令行、报告和每个职位页都会提示这次没有用模型。会读取你整份资料或写作样本的步骤（事实核查、简历解析、文风、技能权重）无论选哪个配置档，都只交给这台电脑上的模型。
+
+### 安装本地模型
+
+在界面里打开“系统与设置 → 本地模型”，或者在终端运行 `accuratejob setup-model`。两者都会显示内存、可用磁盘、适合的模型大小，以及已经装好的内容。
+
+1. **安装 Ollama**：点“安装 Ollama”（或 `accuratejob setup-model --install-ollama`），会从 [github.com/ollama/ollama](https://github.com/ollama/ollama/releases) 下载最新版本，用该版本公布的 SHA-256 校验，再解压到 `.runtime/`（App 里是数据文件夹）。不会装到系统目录，模型也放在 `.runtime/models`。支持 macOS 和 Linux（x86-64 与 ARM）。也可以自己从 [ollama.com](https://ollama.com/download) 安装。
+2. **选择大小**：推荐的那一档会标出来。
+
+   | 规格 | Ollama 标签 | 下载 | 内存 | 质量 |
+   |---|---|---|---|---|
+   | 8B · 8-bit | `qwen3:8b-q8_0` | 8.9 GB | 16 GB 以上 | 最好 |
+   | 8B · 4-bit | `qwen3:8b` | 5.2 GB | 10 GB 以上 | 几乎一样，体积约一半 |
+   | 4B · 4-bit | `qwen3:4b` | 2.6 GB | 6 GB 以上 | 核对要求时漏得更多，写作更平淡 |
+   | 1.7B · 4-bit | `qwen3:1.7b` | 1.4 GB | 不限 | 适合较旧的电脑，同样私密、免费 |
+
+   点“下载并使用”（或 `accuratejob setup-model --pull recommended`），会通过 Ollama 下载这个模型和向量模型 `nomic-embed-text`（0.3 GB），再写进设置里的 `local_model`。之后所有用本地模型的配置档都用它。
+3. **检查**：`accuratejob models --check`。
+
+已安装但没在运行的 Ollama，运行流水线时会自动启动；命令行运行结束后会再把它关掉。
+
+### 使用电脑上已有的模型
+
+点“检测”（或不带参数运行 `accuratejob setup-model`），会列出 Ollama 里的模型，以及其他本地模型程序在常用端口上提供的模型：LM Studio（1234）、llama.cpp 的 `llama-server`（8080）、Jan（1337）、vLLM（8000）。点“使用这个”，或者在命令行指定：
+
+```bash
+accuratejob setup-model --use qwen3:14b
+accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:1234
+```
+
+- **任何 Ollama 模型**：`ollama pull 名称`（名称见 [ollama.com/library](https://ollama.com/library)），再检测。7–9B 的指令微调模型效果最好。
+- **LM Studio**：加载一个模型，启动本地服务器（Developer → Start server）。
+- **llama.cpp**：`llama-server -m MODEL.gguf --port 8080`。
+- 只接受这台电脑上（localhost）的服务。向量仍然优先用 Ollama 的 `nomic-embed-text`，没有时用 TF-IDF。
+
+要让 Claude 在 `auto`、`hybrid` 或 `cloud` 下写作，把 `ANTHROPIC_API_KEY` 写进 `.env`。可以在“流水线与运行”页选择配置档，也可以在设置里改 `active_model_profile`，或者在命令前加 `--profile local`。
 
 常用命令和各环节说明见[英文 README](README.md#commands)。
 
@@ -108,10 +146,10 @@ ats:
 ## 隐私
 
 - **不收集任何使用数据。** 没有遥测、统计、崩溃上报或更新检查，维护者看不到谁在用、怎么用，只能看到 GitHub 自带的仓库访问和克隆数。
-- 只会连接你搜索的招聘网站和公司招聘页、GitHub（仅在你导入项目时），以及你选择的模型服务。
+- 只会连接你搜索的招聘网站和公司招聘页、GitHub（仅在你导入项目时），以及你选择的模型服务。只有在你要求安装本地模型时，才会从 GitHub 下载 Ollama，并通过 Ollama 下载模型。
 - 资料、回答、简历、写作样本、数据库和生成的材料都在 `data/` 和 `output/`。除模板外，Git 会忽略这两个目录。
 - 界面只监听 `127.0.0.1`，每次启动都会生成新令牌。
-- 使用 `hybrid` 或 `cloud` 时，写作所需的文字会发给 Anthropic API；`offline` 和 `local` 不会。
+- 使用 `hybrid`、`cloud`，或在设置了 API key 时使用 `auto`，写作所需的文字会发给 Anthropic API；`local` 和 `offline` 不会。
 - `samples/` 和 `reports/` 里的内容都属于虚构人物 Alex Demo，不能用于真实申请。
 
 ## 开发

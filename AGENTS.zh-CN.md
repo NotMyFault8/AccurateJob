@@ -26,7 +26,7 @@
 - 发现：`discovery.py`（JobSpy + 汇总）、`throttle.py`（间隔、退避、熔断冷却）、`ats.py`（10 种 ATS 连接器 + 自动发现 board + 单个职位链接导入 `fetch_job_url`：JSON-LD → microdata）、`bronze.py`（不可变原始批次）、`identity.py` + `db.py`（跨站去重）
 - 匹配：`filters.py`（硬条件）、`matching.py`（技能 + 向量 + LLM → 1–5 分；技能表用 `skill_groups` = skills + 项目 `tech`）、`skill_evidence.py`（JD 技能 → 证据技能 + 权重；取最高权重，≥ 0.8 会 / 相关 / 缺口；相关不进写作）、`calibration.py`（用面试/拒绝结果校准）
 - 定制：`resume.py`（bullet 排序与取舍：每段条数上限、同一件事只留一条，其余列为备选；不改字）、`tailoring/`（检索、风格、改写、预判问题；`fill_job` 不用模型填入 `[company]` 和 `[role]`）、`checks/`（事实、保留率、风格、套话）
-- 模型：`model_profiles.py`（offline / local / hybrid / cloud 配置档）、`llm.py`（任务 → 模型层路由）、`embeddings.py`
+- 模型：`model_profiles.py`（默认 auto；还有 local / hybrid / cloud；offline 只用来兜底，用到时 `model_mode` 给出提示；设置里的 `local_model` 会替换所有配置档的本地模型）、`llm.py`（任务 → 模型层路由；Ollama 或 localhost 上兼容 OpenAI 接口的服务）、`embeddings.py`、`local_models.py`（按内存和磁盘选大小；检测 localhost 上的 Ollama / LM Studio / llama.cpp / Jan / vLLM；从 GitHub 发布页下载 Ollama、SHA-256 校验后装进 `.runtime/`；下载模型；运行时启动已安装的 Ollama）
 - 评估：`evaluation.py`、`experiments.py`（profile × min_retention 网格）
 - GitHub 项目：`github_import.py`（公开 README → 规则拆候选句 → 本人勾选 → `merge_into_profile`；只读 api.github.com，存 `data/github/`）
 - 简历解析：`resume_parse.py`（抽文本 → 规则 / 本地模型拆结构 → `verify` 逐字回原文核对 → `merge_into_profile`，`union=True` 合并多份简历）；解析记录在 `data/resume/.parsed/`，界面“简历库”和 `accuratejob resume import` 读它

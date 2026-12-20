@@ -202,7 +202,8 @@ class App:
     def ollama_status(self, s: Settings | None = None) -> dict[str, Any]:
         s = s or self.settings()
         host = s.get("llm.local.host", "http://localhost:11434")
-        want = [m for m in {s.get("llm.local.model", "qwen3:8b"), s.get("embeddings.model", "nomic-embed-text")} if m]
+        want = [m for m in {s.get("llm.local.model", "qwen3:8b") if s.get("llm.local.backend") == "ollama" else "",
+                            s.get("embeddings.model", "nomic-embed-text") if s.get("embeddings.backend") == "ollama" else ""} if m]
         if not self.probe_ollama:
             return {"running": False, "host": host, "models": [], "missing": want, "error": "Not probed", "can_start": False}
         try:
@@ -213,26 +214,117 @@ class App:
             return {"running": True, "host": host, "models": names, "missing": missing,
                     "started_by_ui": self.ollama_proc is not None and self.ollama_proc.poll() is None}
         except Exception as exc:
+            from .. import local_models as lm
             return {"running": False, "host": host, "models": [], "missing": want, "error": str(exc)[:200],
-                    "can_start": (self.root / ".runtime/ollama").exists()}
+                    "can_start": lm.is_loopback(host) and bool(lm.ollama_binary(self.root))}
 
     def start_ollama(self) -> dict[str, Any]:
         if self.ollama_status()["running"]:
             return self.ollama_status()
-        binary = self.root / ".runtime/ollama"
-        if not binary.exists():
-            raise ApiError("No .runtime/ollama in the project; install Ollama and start it manually", 404)
-        env = {**os.environ, "HOME": str(self.root / ".runtime"), "OLLAMA_MODELS": str(self.root / ".runtime/models"),
-               "OLLAMA_NO_CLOUD": "1", "OLLAMA_HOST": "127.0.0.1:11434"}
-        (self.root / "output/logs").mkdir(parents=True, exist_ok=True)
-        log = open(self.root / "output/logs/ollama_ui.log", "ab")
-        self.ollama_proc = subprocess.Popen([str(binary), "serve"], env=env, stdout=log, stderr=log, cwd=self.root)
+        from .. import local_models as lm
+        s = self.settings()
+        proc = lm.serve_ollama(self.root, s.get("llm.local.host", "http://localhost:11434"), self.root / "output/logs/ollama_ui.log")
+        if proc is None:
+            raise ApiError("Ollama isn't installed on this computer: install it under System → Local model, or from ollama.com", 404)
+        self.ollama_proc = proc
         for _ in range(40):
             time.sleep(0.25)
             st = self.ollama_status()
             if st["running"]:
                 return st
         return self.ollama_status()
+
+    # ------------------------------------------------------------------ local model setup (System → Local model)
+    def local_model(self) -> dict[str, Any]:
+        """This machine, the model sizes that fit it, what is set now. Probes nothing but the configured Ollama."""
+        from .. import local_models as lm
+        s = self.settings()
+        info = lm.machine(self.root)
+        return {"machine": info, "options": lm.options_for(info), "embed_model": lm.EMBED_MODEL,
+                "current": {k: s.get(f"llm.local.{k}", "") for k in ("backend", "model", "host")},
+                "chosen": s.get("local_model") or {}, "ollama": self.ollama_status(s),
+                "binary": lm.ollama_binary(self.root), "can_install": bool(lm._asset_patterns(info["system"], info["arch"])),
+                "readonly": self.readonly}
+
+    def local_model_detect(self) -> dict[str, Any]:
+        from .. import local_models as lm
+        s = self.settings()
+        host = s.get("llm.local.host", "http://localhost:11434") if s.get("llm.local.backend") == "ollama" else "http://localhost:11434"
+        if not self.probe_ollama:
+            return {"ollama": {"binary": lm.ollama_binary(self.root), "host": host, "running": False, "models": [], "error": "Not probed"},
+                    "servers": []}
+        return lm.detect(self.root, host)
+
+    def use_local_model(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Remember the model to use: local_model in the settings file (backed up first; other lines and comments stay)."""
+        from .. import local_models as lm
+        self._guard_write()
+        path = self.root / self.ws["config"]
+        try:
+            text = lm.set_local_model(path.read_text(encoding="utf-8") if path.exists() else "",
+                                      {"backend": body.get("backend") or "ollama", "model": str(body.get("model") or "").strip(),
+                                       "host": body.get("host") or ""})
+        except lm.SetupError as exc:
+            raise ApiError(str(exc)) from exc
+        backup = self._backup_and_write(path, text)
+        return {"saved": self._rel(path), "backup": backup, "current": self.local_model()["current"]}
+
+    def pull_local_model(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Download a model (and the embedding model) through Ollama, then use it. Starts the Ollama in .runtime/ if needed."""
+        from .. import local_models as lm
+        self._guard_write()
+        model = str(body.get("model") or "").strip()
+        if not model:
+            raise ApiError("Choose a model to download")
+        s = self.settings()
+        host = s.get("llm.local.host", "http://localhost:11434") if s.get("llm.local.backend") == "ollama" else "http://localhost:11434"
+
+        def job(task):
+            if not self.ollama_status(s)["running"]:
+                if not lm.ollama_binary(self.root):
+                    raise RuntimeError("Ollama isn't running and isn't installed here: install it first (button above), or start your own Ollama")
+                task.logs.append("Starting Ollama…")
+                self.start_ollama()
+            have = set(self.ollama_status(s).get("models") or [])
+            for name in [model] + ([lm.EMBED_MODEL["model"]] if body.get("with_embeddings", True) else []):
+                if name in have or f"{name}:latest" in have:
+                    task.logs.append(f"{name} is already downloaded")
+                    continue
+                last = {"status": "", "pct": -10}
+
+                def progress(status, done, total, name=name):
+                    pct = int(100 * done / total) if done and total else None
+                    if status != last["status"] or (pct is not None and pct >= last["pct"] + 10):
+                        task.logs.append(f"{name}: {status}" + (f" {pct}% of {total / 1e9:.1f} GB" if pct is not None else ""))
+                        last.update(status=status, pct=pct if pct is not None else last["pct"])
+                task.logs.append(f"Downloading {name} through Ollama…")
+                lm.pull(host, name, progress)
+            if body.get("use", True):
+                self.use_local_model({"backend": "ollama", "model": model, "host": host})
+                task.logs.append(f"Saved: the local model is now {model}")
+            return {"model": model, "used": bool(body.get("use", True))}
+        return {"task": self.tasks.submit("pull_model", f"Download {model}", job, {"model": model}).id}
+
+    def install_ollama(self) -> dict[str, Any]:
+        """Download the Ollama program from its official GitHub releases into .runtime/ (checked by SHA-256), then start it."""
+        from .. import local_models as lm
+        self._guard_write()
+
+        def job(task):
+            last = {"pct": -10}
+
+            def progress(status, done, total):
+                pct = int(100 * done / total) if done and total else None
+                if pct is not None and pct >= last["pct"] + 10:
+                    task.logs.append(f"Ollama download {pct}% of {total / 1e6:.0f} MB")
+                    last["pct"] = pct
+            task.logs.append("Downloading Ollama from github.com/ollama/ollama (latest release)…")
+            res = lm.install_ollama(self.root, progress=progress)
+            task.logs.append(f"Installed Ollama {res['version']} in .runtime/ (checked against sha256sum.txt); starting it…")
+            st = self.start_ollama()
+            task.logs.append("Ollama is running" if st.get("running") else "Installed, but it didn't start; see output/logs/ollama_ui.log")
+            return {**res, "running": bool(st.get("running"))}
+        return {"task": self.tasks.submit("install_ollama", "Install Ollama", job, {}).id}
 
     def stop_ollama(self) -> dict[str, Any]:
         if self.ollama_proc and self.ollama_proc.poll() is None:
@@ -1066,6 +1158,14 @@ class App:
 
         def job(task):
             from ..pipeline import run
+            st = self.ollama_status(s) if not offline and self.probe_ollama else {"running": True}
+            if not st["running"] and st.get("can_start"):
+                task.logs.append("Starting Ollama…")
+                try:
+                    task.logs.append("Ollama is running" if self.start_ollama().get("running") else
+                                     "Ollama didn't start; see output/logs/ollama_ui.log")
+                except ApiError as exc:
+                    task.logs.append(str(exc))
             src = sample
             if mode == "urls":
                 from ..ats import fetch_job_urls, save_import

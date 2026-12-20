@@ -9,7 +9,7 @@ AccurateJob is not a mass-apply bot. It concentrates on two questions: which job
 - **Matching.** Hard filters, skill coverage, semantic similarity and an optional LLM score combine into a 1–5 rating, with reasons.
 - **Tailoring.** It picks and orders resume bullets without rewording them, and makes minimal edits to answers you wrote yourself.
 - **Fact checks.** Numbers, skills and claims in drafts are checked against your profile and stories. Anything without a source is removed or flagged.
-- **Local first.** It runs fully offline, with a local model through Ollama, or with Claude for the writing step if you add an API key.
+- **Local first.** A local model on your computer does the scoring, checks and writing, so your materials stay with you and nothing is paid per use. The interface picks a model size that fits your computer and can install it for you. Claude can take the writing step if you add an API key. Without any model, rules are used as a fallback.
 - **You submit.** AccurateJob never submits an application for you.
 
 The interface is in English by default; a button in the top bar switches it to Chinese.
@@ -32,7 +32,7 @@ python3.12 -m venv .venv
 .venv/bin/accuratejob ui --demo
 ```
 
-This opens http://127.0.0.1:8765 with a fictional person, Alex Demo. No model or account is needed: go to **Pipeline & runs**, keep the sample jobs and the `offline` profile, and run it.
+This opens http://127.0.0.1:8765 with a fictional person, Alex Demo. No model or account is needed for a first look: go to **Pipeline & runs**, keep the sample jobs, choose the `offline` profile and run it. To use a model, see [Models](#models).
 
 The six sample jobs show each outcome: three strong matches get answers and a cover letter, one gets a quick-apply plan and two are filtered out. Open **Kingfisher Bikeshare** in the review queue to see the materials. Without a model they are Alex's own texts with the company and role filled in, marked for review; a model also adapts them to the posting.
 
@@ -55,7 +55,7 @@ This creates `dist/AccurateJob.app` and a `.zip` you can share. Use Python from 
 
 - **First start.** The app is not notarized by Apple, so macOS blocks it the first time. If you trust where you got it, open **System Settings → Privacy & Security** and choose **Open Anyway**.
 - **Your data** is in `~/Library/Application Support/AccurateJob`, not inside the app. Replacing the app with a newer version keeps it.
-- **Local models** are not included. Install Ollama separately if you want them (see [Models](#models)).
+- **Local models** are not inside the app (a model is 1–9 GB). Open **System → Local model** to install Ollama and download one; both go into the data folder (see [Models](#models)).
 - **Commands and paths** elsewhere in this README are for the source version. In the app, `data/`, `config/` and `.env` are in the data folder above.
 
 ## Use it for your own search
@@ -96,21 +96,52 @@ Other sites, Indeed included, have their own rules on automated access. Read the
 
 ## Models
 
+AccurateJob is meant to work with a model. A local model keeps your materials on your computer and costs nothing per use, and requirement checks, scores, fact checks and writing are all better with one.
+
 | Profile | Scoring and checks | Writing | Embeddings |
 |---|---|---|---|
-| `offline` | Rules only | Your original text, marked for review | TF-IDF |
-| `local` | qwen3:8b through Ollama | qwen3:8b | nomic-embed-text |
-| `hybrid` | qwen3:8b | Claude Haiku, then Sonnet if checks fail | nomic-embed-text |
-| `cloud` | qwen3:8b | Claude Sonnet | nomic-embed-text |
+| `auto` (default) | Your local model | Claude Haiku, then Sonnet if checks fail, when `ANTHROPIC_API_KEY` is set; otherwise your local model | nomic-embed-text |
+| `local` | Your local model | Your local model | nomic-embed-text |
+| `hybrid` | Your local model | Claude Haiku, then Sonnet if checks fail | nomic-embed-text |
+| `cloud` | Your local model | Claude Sonnet | nomic-embed-text |
+| `offline` (fallback) | Rules only | Your original text, marked for review | TF-IDF |
 
-For the local models, install [Ollama](https://ollama.com) and run:
+`offline` is only a fallback. When no model answers, a run still finishes with rule scores and your own text, and the command line, the report and each job page say that no model was used. Steps that read your whole profile or writing samples (fact checks, resume parsing, style, skill weights) only ever use a model on this computer, whatever the profile.
+
+### Set up a local model
+
+Open **System → Local model** in the interface, or run `accuratejob setup-model` in a terminal. Both show your memory and free disk, the size that fits, and what is already installed.
+
+1. **Install Ollama.** **Install Ollama** (or `accuratejob setup-model --install-ollama`) downloads the latest release from [github.com/ollama/ollama](https://github.com/ollama/ollama/releases), checks it against the SHA-256 sums published with the release, and unpacks it into `.runtime/` (in the app: the data folder). Nothing is installed system-wide, and its models are kept in `.runtime/models`. This works on macOS and on Linux (x86-64 and ARM). You can also install Ollama yourself from [ollama.com](https://ollama.com/download).
+2. **Choose a size.** The recommended size is marked:
+
+   | Size | Ollama tag | Download | Memory | Quality |
+   |---|---|---|---|---|
+   | 8B · 8-bit | `qwen3:8b-q8_0` | 8.9 GB | 16 GB+ | Best |
+   | 8B · 4-bit | `qwen3:8b` | 5.2 GB | 10 GB+ | Nearly the same at about half the size |
+   | 4B · 4-bit | `qwen3:4b` | 2.6 GB | 6 GB+ | Misses more in requirement checks; plainer writing |
+   | 1.7B · 4-bit | `qwen3:1.7b` | 1.4 GB | any | For older computers; still private and free |
+
+   **Download and use** (or `accuratejob setup-model --pull recommended`) downloads it and the embedding model `nomic-embed-text` (0.3 GB) through Ollama, then saves it as `local_model` in your settings. Every profile that uses a local model then uses it.
+3. **Check it:** `accuratejob models --check`.
+
+Runs start an installed Ollama that isn't running, and a command-line run stops it again afterwards.
+
+### Use a model you already have
+
+**Detect** (or `accuratejob setup-model` with no options) lists the models in Ollama and in other local model programs on their usual ports: LM Studio (1234), llama.cpp's `llama-server` (8080), Jan (1337) and vLLM (8000). Click **Use this**, or name it on the command line:
 
 ```bash
-ollama pull qwen3:8b
-ollama pull nomic-embed-text
+accuratejob setup-model --use qwen3:14b
+accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:1234
 ```
 
-For `hybrid` or `cloud`, put `ANTHROPIC_API_KEY` in `.env`. Choose a profile in the interface, set `active_model_profile` in the settings, or pass `--profile local` to a command.
+- **Any Ollama model:** `ollama pull NAME` (names are on [ollama.com/library](https://ollama.com/library)), then detect. Instruction-tuned models of 7–9B work best.
+- **LM Studio:** load a model and start the local server (Developer → Start server).
+- **llama.cpp:** `llama-server -m MODEL.gguf --port 8080`.
+- Only servers on this computer (localhost) are accepted. Embeddings still come from Ollama's `nomic-embed-text` when it is there, otherwise TF-IDF.
+
+For Claude writing under `auto`, `hybrid` or `cloud`, put `ANTHROPIC_API_KEY` in `.env`. Choose a profile on the **Pipeline & runs** page, set `active_model_profile` in the settings, or pass `--profile local` to a command.
 
 ## How it works
 
@@ -155,15 +186,16 @@ Your profile is never expanded. Instead, each skill a posting asks for is expand
 | `accuratejob mark ID STATUS` | Update an application's status |
 | `accuratejob learn FOLDER` | Learn from your edited final version |
 | `accuratejob calibrate` | Compare scores with interview outcomes |
+| `accuratejob setup-model [--pull TAG\|recommended] [--use NAME [--server URL]] [--install-ollama]` | See the model size that fits, install Ollama, download or switch the local model |
 | `accuratejob models --check` | Check which model profiles work |
 
 ## Privacy
 
 - **No usage data is collected.** There is no telemetry, analytics, crash reporting or update check, and the maintainers cannot see who uses AccurateJob or how. GitHub shows them only its standard visit and clone counts for this repository.
-- It connects only to the job sites and career pages you search, GitHub if you import projects from it, and the model service you choose.
+- It connects only to the job sites and career pages you search, GitHub if you import projects from it, and the model service you choose. When you ask it to set up a local model, it also downloads Ollama from GitHub and the model through Ollama.
 - Your profile, answers, resumes, writing samples, database and generated materials stay in `data/` and `output/`. Git ignores both, apart from the templates.
 - The interface listens only on `127.0.0.1` and needs a token created at each start.
-- With `hybrid` or `cloud`, the text needed for writing is sent to the Anthropic API. With `offline` or `local`, it is not.
+- With `hybrid` or `cloud`, or `auto` when an API key is set, the text needed for writing is sent to the Anthropic API. With `local` or `offline`, it is not.
 - Everything in `samples/` and `reports/` is about Alex Demo, who is fictional. Do not use it in a real application.
 
 ## Development

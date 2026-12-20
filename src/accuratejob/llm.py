@@ -57,6 +57,57 @@ class OllamaBackend(Backend):
         return self.api.chat(model or self.model, system, prompt, json_schema, temperature, max_tokens=max_tokens)
 
 
+class OpenAILocalBackend(Backend):
+    """A model served on this computer by a program that speaks the OpenAI chat API (LM Studio, llama.cpp, Jan, vLLM).
+    Loopback only: "local" has to mean your materials stay on this machine."""
+    name = "openai_local"
+
+    def __init__(self, model: str, host: str):
+        from urllib.parse import urlsplit
+        from urllib.request import ProxyHandler, build_opener
+        self.model, self.host = model, host.rstrip("/")
+        self.is_loopback = urlsplit(host).hostname in {"localhost", "127.0.0.1", "::1"}
+        self.opener = build_opener(ProxyHandler({}))
+        self._ok: bool | None = None
+
+    def _call(self, endpoint: str, payload: dict | None = None, timeout: int = 300) -> dict:
+        from urllib.request import Request
+        if not self.is_loopback:
+            raise OllamaError(f"{self.host} isn't on this computer; local model servers must use localhost")
+        req = Request(self.host + endpoint, data=json.dumps(payload).encode() if payload is not None else None,
+                      headers={"Content-Type": "application/json", "Accept": "application/json"})
+        with self.opener.open(req, timeout=timeout) as resp:
+            data = json.load(resp)
+        if not isinstance(data, dict) or data.get("error"):
+            raise OllamaError(f"Invalid answer from {self.host}{endpoint}")
+        return data
+
+    def available(self) -> bool:
+        if self._ok is None:
+            try:
+                ids = {str(m.get("id")) for m in self._call("/v1/models", timeout=5).get("data") or [] if isinstance(m, dict)}
+                self._ok = self.model in ids
+                if not self._ok:
+                    log.warning("%s doesn't serve %s; it serves %s", self.host, self.model, sorted(ids))
+            except Exception as exc:
+                log.warning("Local model server unavailable: %s", exc)
+                self._ok = False
+        return self._ok
+
+    def complete(self, system, prompt, *, json_schema=None, temperature=0.3, model=None, max_tokens=None):
+        if json_schema:
+            prompt += "\n\nReturn ONLY a JSON object matching this schema:\n" + json.dumps(json_schema)
+        payload = {"model": model or self.model, "temperature": temperature, "stream": False,
+                   "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}
+        if max_tokens:
+            payload["max_tokens"] = max_tokens
+        choice = (self._call("/v1/chat/completions", payload).get("choices") or [{}])[0]
+        text = (choice.get("message") or {}).get("content")
+        if choice.get("finish_reason") == "length" or not isinstance(text, str) or not text.strip():
+            raise OllamaError("The local model server returned incomplete or empty text")
+        return re.sub(r"^\s*<think>.*?</think>\s*", "", text, flags=re.S).strip()
+
+
 class AnthropicBackend(Backend):
     name = "anthropic"
 
@@ -90,6 +141,8 @@ def _make(cfg: dict[str, Any], kind: str) -> Backend:
         return OllamaBackend(cfg.get("model", "qwen3:8b"), cfg.get("host", "http://localhost:11434"))
     if backend == "anthropic":
         return AnthropicBackend(cfg.get("model", "claude-haiku-5-5"))
+    if backend == "openai_local" and kind == "local":
+        return OpenAILocalBackend(cfg.get("model", ""), cfg.get("host", "http://127.0.0.1:1234"))
     return Backend()
 
 
@@ -146,8 +199,10 @@ class LLMRouter:
 
     def _pick(self, task: str) -> Backend:
         if task in {"fact_check", "resume_parse", "style_describe", "voice_expand", "voice_letter", "skill_evidence"}:
-            if (not isinstance(self.local, OllamaBackend) or not self.local.api.is_loopback
-                    or self.local.model.lower().endswith((":cloud", "-cloud"))):
+            # these read your whole profile or a sample of your writing: only a model on this computer may see them
+            on_machine = (isinstance(self.local, OllamaBackend) and self.local.api.is_loopback
+                          or isinstance(self.local, OpenAILocalBackend) and self.local.is_loopback)
+            if not on_machine or self.local.model.lower().endswith((":cloud", "-cloud")):
                 return Backend()
             return self.local
         if task in WRITING_TASKS and self.writing_tier == "cloud" and self.cloud.available():

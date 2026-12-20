@@ -15,6 +15,7 @@
   eval metrics | blind     evaluation
   stats                    number of jobs per status
   models                   list model profiles and availability (--profile NAME before any command switches for that run)
+  setup-model              local model: what fits this computer, what is installed; --pull / --use / --install-ollama
   ats list | ats test <ats> <board|url>
                            ATS direct: list known boards / test-fetch one company's careers page
   calibrate [--ghost-days N]
@@ -83,11 +84,19 @@ def cmd_doctor(args, settings) -> None:
 
 
 def cmd_run(args, settings) -> None:
+    from .local_models import ensure_ollama
     from .pipeline import run
 
-    s = run(settings, sample=Path(args.sample) if args.sample else None, offline=args.offline,
-            tailor=not args.no_tailor, limit=args.limit, rescore=args.rescore, refresh_llm=args.refresh_llm,
-            bronze_run=Path(args.bronze_run) if args.bronze_run else None, require_ollama=args.require_ollama)
+    started = None if args.offline else ensure_ollama(settings)     # an installed Ollama that isn't running; stopped after the run
+    if started:
+        print("Started Ollama for this run")
+    try:
+        s = run(settings, sample=Path(args.sample) if args.sample else None, offline=args.offline,
+                tailor=not args.no_tailor, limit=args.limit, rescore=args.rescore, refresh_llm=args.refresh_llm,
+                bronze_run=Path(args.bronze_run) if args.bronze_run else None, require_ollama=args.require_ollama)
+    finally:
+        if started:
+            started.terminate()
     shown = {k: v for k, v in s.items() if k not in ("stale", "merged", "possible_duplicates")}
     shown["merged"] = len(s.get("merged") or [])
     shown["possible_duplicates"] = len(s.get("possible_duplicates") or [])
@@ -286,6 +295,74 @@ def cmd_models(args, settings) -> None:
         print(f"{flag} {name:8s} {p.get('description', '')}" + (f"  {st}" if st else ""))
 
 
+def cmd_setup_model(args, settings) -> None:
+    """This computer, the model size that fits, what is already installed; and, when asked, install / download / switch."""
+    from . import local_models as lm
+    from .ui.api import ApiError, App
+    app = App(settings.root, cli_settings=settings)
+    try:
+        if args.install_ollama:
+            if not args.yes and input("Download Ollama from github.com/ollama/ollama into .runtime/ (checked by SHA-256)? [y/N] ").strip().lower() != "y":
+                raise SystemExit("Not installed")
+            res = lm.install_ollama(settings.root, progress=_bar("Ollama"))
+            print(f"\nInstalled Ollama {res['version']} at {res['binary']}")
+            st = app.start_ollama()
+            print("Ollama works; runs and the interface start it when they need it" if st.get("running")
+                  else "Installed, but it didn't start; see output/logs/ollama_ui.log")
+        if args.pull:
+            if not lm.ollama_up(settings.get("llm.local.host", "http://localhost:11434")):
+                if not lm.ollama_binary(settings.root):
+                    raise SystemExit("Ollama isn't installed: run accuratejob setup-model --install-ollama, or install it from ollama.com")
+                st = app.start_ollama()
+                print("Started Ollama" if st.get("running") else "Ollama didn't start; see output/logs/ollama_ui.log")
+            info = lm.machine(settings.root)
+            model = lm.recommend(info)["model"] if args.pull == "recommended" else args.pull
+            host = settings.get("llm.local.host", "http://localhost:11434")
+            for name in [model, lm.EMBED_MODEL["model"]]:
+                print(f"Downloading {name} through Ollama at {host}…")
+                lm.pull(host, name, _bar(name))
+                print()
+            args.use = args.use or model
+        if args.use:
+            r = app.use_local_model({"backend": "openai_local" if args.server else "ollama", "model": args.use,
+                                     "host": args.server or settings.get("llm.local.host", "http://localhost:11434")})
+            print(f"Saved in {r['saved']}: local model {args.use}" + (f" (backup {r['backup']})" if r["backup"] else ""))
+        if args.install_ollama or args.pull or args.use:
+            return
+        info = lm.machine(settings.root)
+        print(f"This computer: {info['ram_gb'] or '?'} GB memory, {info['free_disk_gb'] or '?'} GB free disk, "
+              + ("Apple silicon" if info["apple_silicon"] else f"{info['system']} {info['arch']}"))
+        print(f"Local model now: {settings.get('llm.local.model', '—')} ({settings.get('llm.local.backend', 'none')})\n")
+        for o in lm.options_for(info):
+            flag = "→" if o["recommended"] else (" " if o["fits"] else "×")
+            need = f"{o['min_ram_gb']} GB+ memory" if o["min_ram_gb"] else "any memory"
+            print(f" {flag} {o['label']:13s} {o['model']:15s} {o['download_gb']:4.1f} GB  {need:15s} {o['quality']}")
+        found = lm.detect(settings.root, settings.get("llm.local.host", "http://localhost:11434"))
+        ol = found["ollama"]
+        print(f"\nOllama: {'running at ' + ol['host'] if ol['running'] else 'not running'}"
+              + (f" · program {ol['binary']}" if ol["binary"] else " · not installed"))
+        for m in ol["models"]:
+            print(f"   {m['name']:28s} {m['params']:>6s} {m['quant']:8s}" + ("" if m["chat"] else " (embeddings)"))
+        for sv in found["servers"]:
+            print(f"{sv['name']} at {sv['host']}: " + ", ".join(m["name"] for m in sv["models"]))
+        print("\nNext:")
+        print("\n".join("  " + line for line in lm.guide_lines()))
+    except (ApiError, lm.SetupError, OSError) as exc:
+        raise SystemExit(str(exc)) from exc
+    finally:
+        app.stop_ollama()                     # only an Ollama this command started; runs start it again when needed
+        app.tasks.close()
+
+
+def _bar(label: str):
+    def show(status, done, total):
+        if done and total:
+            print(f"\r  {label}: {status} {100 * done // total:3d}% of {total / 1e9:.1f} GB", end="", flush=True)
+        else:
+            print(f"\r  {label}: {status}{' ' * 20}", end="", flush=True)
+    return show
+
+
 def cmd_ats(args, settings) -> None:
     from .ats import Board, BoardRegistry, Fetcher, Http, title_matcher
 
@@ -415,7 +492,7 @@ def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="accuratejob", description="Personal job search agent: overnight matching + tailored applications")
     p.add_argument("-v", "--verbose", action="store_true")
     p.add_argument("--config", help="path to settings.yaml")
-    p.add_argument("--profile", help="model profile: offline | local | hybrid | cloud | custom (see accuratejob models)")
+    p.add_argument("--profile", help="model profile: auto (default) | local | hybrid | cloud | offline (fallback) | custom (see accuratejob models)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("init").set_defaults(fn=cmd_init)
@@ -479,7 +556,14 @@ def main(argv: list[str] | None = None) -> None:
 
     mo = sub.add_parser("models")
     mo.add_argument("--check", action="store_true", help="actually probe whether each profile works")
+    sm = sub.add_parser("setup-model", help="local model: what fits this computer, what is installed; install, download or switch")
+    sm.add_argument("--pull", metavar="TAG", help="download a model through Ollama (and the embedding model), then use it; 'recommended' picks by memory")
+    sm.add_argument("--use", metavar="NAME", help="use a model that is already installed")
+    sm.add_argument("--server", metavar="URL", help="with --use: a local server speaking the OpenAI API (LM Studio, llama.cpp), e.g. http://127.0.0.1:1234")
+    sm.add_argument("--install-ollama", action="store_true", help="download Ollama from its GitHub releases into .runtime/ (no admin rights)")
+    sm.add_argument("--yes", action="store_true", help="don't ask before installing")
     mo.set_defaults(fn=cmd_models)
+    sm.set_defaults(fn=cmd_setup_model)
 
     a = sub.add_parser("ats")
     a.add_argument("action", choices=["list", "test"])

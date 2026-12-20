@@ -1159,6 +1159,62 @@ PAGES.reports = async () => {
 };
 
 // ================================================================== System & settings
+// System → Local model: what this computer can run, a size to download, models already here, and a short guide.
+// Every probe, download and install starts from a button here; nothing runs in the background.
+async function localModelPane() {
+  const d = await api("/api/local-model"), m = d.machine, ro = d.readonly;
+  const out = h("div", {}), found = h("div", {}, h("div", { class: "muted" }, "Click “Detect” to list models in Ollama and in other local model programs."));
+  const gb = v => v == null ? "—" : `${fmt.n(v, 1)} GB`;
+  let pick = (d.options.find(o => o.recommended) || d.options[0]).model;
+  const cur = d.current.backend === "none" ? "None" : `${d.current.model} (${d.current.backend === "ollama" ? "Ollama" : d.current.host})`;
+  const useModel = async (body) => { await act(() => api("/api/local-model/use", { body }), r => `Saved: the local model is now ${body.model}` + (r.backup ? ` (settings backed up at ${r.backup})` : "")); route(); };
+  const rows = d.options.map(o => h("tr", {},
+    h("td", {}, h("input", { type: "radio", name: "lm-size", checked: o.model === pick, disabled: ro, onchange: () => pick = o.model })),
+    h("td", {}, h("b", {}, o.label), " ", o.recommended ? badge("Recommended for this computer", "good") : !o.fits ? badge("Too big for this memory", "warn") : null),
+    h("td", { class: "mono small" }, o.model), h("td", {}, `${fmt.n(o.download_gb, 1)} GB`), h("td", {}, o.min_ram_gb ? `${o.min_ram_gb} GB+` : "Any"),
+    h("td", { class: "small" }, o.quality)));
+  const ol = d.ollama;
+  const ollamaCard = card("Ollama program", badge(ol.running ? "Running" : d.binary ? "Installed, not running" : "Not installed", ol.running ? "good" : "bad"),
+    kv({ "Address": ol.host, "Program": d.binary || "—", "Downloaded models": (ol.models || []).join(", ") || "—" }),
+    h("div", { class: "btns", style: { marginTop: "10px" } },
+      !d.binary && d.can_install ? h("button", { class: "primary", disabled: ro, onclick: () => {
+        if (!confirm("Download Ollama (about 1–2 GB) from its official GitHub releases into this app's .runtime folder? The file is checked against the release's SHA-256 list. Nothing else is installed.")) return;
+        startTask(api("/api/local-model/install-ollama", { body: {} }), out, { title: "Install Ollama", onDone: t => { if (t.status === "done") { toast("Ollama installed", "good"); setTimeout(route, 1500); } } });
+      } }, "Install Ollama") : null,
+      d.binary && !ol.running && ol.can_start ? h("button", { onclick: async () => { await act(() => api("/api/ollama/start", { body: {} }), r => r.running ? "Ollama started" : "Startup timed out; see output/logs/ollama_ui.log"); route(); } }, "Start Ollama") : null,
+      !d.binary && !d.can_install ? h("span", { class: "muted small" }, "Install Ollama from ollama.com/download, start it, then click “Detect”") : null));
+  const detect = async () => {
+    const r = await act(() => api("/api/local-model/detect", { body: {} }));
+    found.innerHTML = "";
+    const useBtn = body => h("button", { class: "ghost", disabled: ro, onclick: () => useModel(body) }, "Use this");
+    const chat = r.ollama.models.filter(x => x.chat);
+    add(found, [
+      h("h3", {}, "In Ollama"), r.ollama.running ? (chat.length ? h("table", {}, h("tbody", {}, chat.map(x => h("tr", {},
+        h("td", { class: "mono small" }, x.name), h("td", { class: "small" }, [x.params, x.quant, x.size_gb ? `${x.size_gb} GB` : ""].filter(Boolean).join(" · ")),
+        h("td", {}, useBtn({ backend: "ollama", model: x.name, host: r.ollama.host })))))) : h("div", { class: "muted" }, "Running, but no chat model is downloaded yet"))
+        : h("div", { class: "muted" }, "Not running at " + r.ollama.host),
+      h("h3", {}, "Other model programs on this computer"),
+      r.servers.length ? r.servers.map(sv => h("div", {}, h("b", {}, sv.name), h("span", { class: "muted small" }, ` ${sv.host}`),
+        h("table", {}, h("tbody", {}, sv.models.filter(x => x.chat).map(x => h("tr", {}, h("td", { class: "mono small" }, x.name),
+          h("td", {}, useBtn({ backend: "openai_local", model: x.name, host: sv.host })))))))) : h("div", { class: "muted" }, "None found (LM Studio, llama.cpp, Jan and vLLM are checked on their usual ports)")]);
+  };
+  return h("div", {},
+    h("div", { class: "callout", style: { marginBottom: "14px" } }, "A local model keeps your materials on this computer and costs nothing per use. Without one, runs fall back to rule scores and your own text."),
+    h("div", { class: "grid g2" },
+      card("This computer", null, kv({ "Memory": gb(m.ram_gb), "Free disk": gb(m.free_disk_gb), "Chip": m.apple_silicon ? "Apple silicon (uses its GPU)" : `${m.system} ${m.arch}`, "CPU cores": m.cpus ?? "—", "Local model now": raw(cur) })),
+      ollamaCard),
+    card("Choose a model size", null, h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["", "Size", "Ollama tag", "Download", "Memory", "Quality"].map(x => h("th", {}, x)))), h("tbody", {}, rows))),
+      h("div", { class: "btns", style: { marginTop: "10px" } },
+        h("button", { class: "primary", disabled: ro, onclick: () => startTask(api("/api/local-model/pull", { body: { model: pick } }), out, { title: "Download model", onDone: t => { if (t.status === "done") { toast(`Ready: ${t.result.model}`, "good"); setTimeout(route, 1500); } } }) }, "Download and use"),
+        h("span", { class: "hint" }, `Also downloads the embedding model ${d.embed_model.model} (${fmt.n(d.embed_model.download_gb, 1)} GB). Smaller sizes run on more computers but check requirements less reliably.`)), out),
+    card("Models already on this computer", h("button", { onclick: detect }, "Detect"), found),
+    card("Guide: other models", null, h("ol", { class: "small" },
+      h("li", {}, "Any Ollama model: run ", h("code", {}, "ollama pull NAME"), " (names on ollama.com/library), click “Detect”, then “Use this”. Models of 7–9B with instruction tuning work best."),
+      h("li", {}, "LM Studio: load a model, start the local server (Developer → Start server, port 1234), then “Detect”."),
+      h("li", {}, "llama.cpp: run ", h("code", {}, "llama-server -m MODEL.gguf --port 8080"), ", then “Detect”."),
+      h("li", {}, "Only programs on this computer (localhost) are used. Embeddings still come from Ollama's nomic-embed-text when it is there, otherwise TF-IDF."),
+      h("li", {}, "In a terminal: ", h("code", {}, "accuratejob setup-model"), " shows the same information and can download, install and switch."))));
+}
 PAGES.system = async (sub) => {
   const tabs = h("div", { class: "tabs" }), pane = h("div", {});
   const T = [
@@ -1168,7 +1224,7 @@ PAGES.system = async (sub) => {
       return h("div", {}, h("div", { class: "grid g2" },
         card("Local model (Ollama)", badge(o.running ? "Running" : "Not running", o.running ? "good" : "bad"),
           kv({ "Address": o.host, "Installed models": o.models.join(", ") || "—", "Missing": o.missing.join(", ") || "None", ...(o.error ? { "Error": o.error } : {}) }),
-          h("div", { class: "btns", style: { marginTop: "10px" } }, !o.running && o.can_start ? h("button", { class: "primary", onclick: async () => { await act(() => api("/api/ollama/start", { body: {} }), r => r.running ? "Ollama started" : "Startup timed out; see output/logs/ollama_ui.log"); refreshOllama(); route(); } }, "Start the project's Ollama") : null,
+          h("div", { class: "btns", style: { marginTop: "10px" } }, !o.running && o.can_start ? h("button", { class: "primary", onclick: async () => { await act(() => api("/api/ollama/start", { body: {} }), r => r.running ? "Ollama started" : "Startup timed out; see output/logs/ollama_ui.log"); refreshOllama(); route(); } }, "Start Ollama") : null,
             o.started_by_ui ? h("button", { onclick: async () => { await act(() => api("/api/ollama/stop", { body: {} }), "Stopped"); refreshOllama(); route(); } }, "Stop") : null,
             h("button", { onclick: async () => { const r = await act(() => api("/api/models/check")); out.innerHTML = ""; out.append(h("pre", { class: "console" }, jsonText(r))); } }, "Check profile availability")), out),
         card("Environment", null, kv({ Python: s.python, "Platform": s.platform, "Project folder": s.root, "ANTHROPIC_API_KEY": s.anthropic_key ? "Set" : "Not set (hybrid / cloud unavailable)",
@@ -1179,6 +1235,7 @@ PAGES.system = async (sub) => {
           h("p", { class: "small" }, "The schedule runs the pipeline daily at 02:17. The UI doesn't toggle it (it's a system setting); when needed, run in a terminal:"),
           h("pre", { class: "console" }, s.schedule.installed ? s.schedule.remove : s.schedule.install))));
     }],
+    ["Local model", "local", localModelPane],
     ["Config files", "config", async () => {
       const c = await api("/api/config");
       const ta = h("textarea", { class: "code", disabled: c.readonly, oninput: () => state.dirty = true }); ta.value = c.text;

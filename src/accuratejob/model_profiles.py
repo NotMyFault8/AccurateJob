@@ -65,7 +65,7 @@ def apply_profile(settings: Settings, name: str | None) -> Settings:
     """Returns a new Settings with the llm / embeddings sections replaced by the profile's. An empty name uses active_model_profile."""
     name = name or settings.get("active_model_profile")
     if not name:
-        return settings
+        return Settings(raw=_with_local_model(copy.deepcopy(settings.raw)), root=settings.root) if settings.get("local_model") else settings
     table = profiles(settings)
     if name not in table:
         raise ValueError(f"Unknown model profile {name!r}; choose from {', '.join(table)}")
@@ -74,7 +74,20 @@ def apply_profile(settings: Settings, name: str | None) -> Settings:
     raw["llm"] = copy.deepcopy(p.get("llm", raw.get("llm", {})))
     raw["embeddings"] = copy.deepcopy(p.get("embeddings", raw.get("embeddings", {})))
     raw["active_model_profile"] = name
-    return Settings(raw=raw, root=settings.root)
+    return Settings(raw=_with_local_model(raw), root=settings.root)
+
+
+def _with_local_model(raw: dict) -> dict:
+    """local_model (chosen under System → Local model or with accuratejob setup-model) replaces the local model of
+    every profile that uses one; offline stays offline."""
+    mine = raw.get("local_model") or {}
+    local = (raw.get("llm") or {}).get("local") or {}
+    if not isinstance(mine, dict) or not mine.get("model") or local.get("backend") in (None, "none"):
+        return raw
+    raw["llm"]["local"] = {**local, **{k: mine[k] for k in ("backend", "model", "host") if mine.get(k)}}
+    if mine.get("backend") == "openai_local" and not mine.get("host"):
+        raw["llm"]["local"]["host"] = "http://127.0.0.1:1234"
+    return raw
 
 
 def with_overrides(settings: Settings, overrides: dict[str, Any]) -> Settings:
