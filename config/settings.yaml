@@ -102,6 +102,7 @@ resume:
   max_bullets_per_role: 3
   max_projects: 3
   max_bullets_per_project: 3
+  sections: [education, experience, projects, skills]      # order in exported Word / PDF resumes; leave one out to drop it
 
 routing:
   focus_min_score: 4
@@ -109,6 +110,15 @@ routing:
   quick_max_per_night: 10
   focus_letter_words: [110, 130]   # letters written from your facts; one adapted from your own letter keeps about its length
   quick_letter_words: [90, 120]
+
+queue:                               # src/accuratejob/postings.py
+  check_open: true                   # before scoring, look whether waiting jobs are still open (employer pages only, never job sites)
+  recheck_days: 3                    # ask again only this many days after a job was last seen or checked
+  max_checks: 40                     # links visited per run
+  expire_days: 30                    # drop waiting jobs not seen again for this long; 0 = never. Jobs with materials are only marked
+
+nightly:                             # accuratejob nightly, off until you schedule it (README, "Every night")
+  allow_cloud: false                 # true: the night may also write with Claude, which costs money while nobody watches
 
 tracking:
   follow_up_days: 10                 # remind you to follow up this many days after applying; 0 = only dates you set yourself

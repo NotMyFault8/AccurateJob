@@ -58,11 +58,11 @@ def load_outcomes(db_path: Path, ghost_days: int = 30, today: datetime | None = 
     out = []
     for r in rows:
         seen = steps.get(r["id"], {})
-        reached = [s for s in ("offer", "interview") if s == r["status"] or s in seen]
-        applied_at = seen.get("applied") or r["updated_at"]
+        reached = [s for s in ("offer", "interview") if s in seen]       # an entry you removed no longer counts
+        applied_at = seen.get("applied")
         if reached:
             label, why = 1, reached[0] + (f", then {r['status']}" if r["status"] not in POSITIVE else "")
-        elif r["status"] in NEGATIVE:
+        elif r["status"] in NEGATIVE and set(seen) & set(NEGATIVE):
             label, why = 0, "rejected"
         elif r["status"] == "applied" and ghost_days > 0 and applied_at and datetime.fromisoformat(applied_at) < cutoff:
             label, why = 0, f"applied >{ghost_days}d, no reply"

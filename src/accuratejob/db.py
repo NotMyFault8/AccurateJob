@@ -23,6 +23,7 @@ LOCK_SECONDS = 0.5
 # Order of an application. Going back to an earlier step corrects a mistake, so the later steps no longer count.
 STEP = {"applied": 1, "interview": 2, "offer": 3}
 ENDED = {"rejected", "skipped"}
+AGED = "Not seen again"          # why a job was closed when no page said so
 TRACKED = {"tailored", *STEP, *ENDED}
 
 SCHEMA = """
@@ -59,7 +60,8 @@ class JobDB:
         columns = {r[1] for r in self.conn.execute("PRAGMA table_info(jobs)")}
         for name, definition in (("is_remote", "INTEGER DEFAULT 0"), ("extra", "TEXT DEFAULT '{}'"),
                                  ("components", "TEXT"), ("outcome_at", "TEXT"), ("match_detail", "TEXT"),
-                                 ("follow_up_at", "TEXT")):
+                                 ("follow_up_at", "TEXT"), ("last_seen", "TEXT"), ("checked_at", "TEXT"),
+                                 ("closed_at", "TEXT"), ("closed_why", "TEXT")):
             if name not in columns:
                 self.conn.execute(f"ALTER TABLE jobs ADD COLUMN {name} {definition}")
         self.conn.executescript("""
@@ -243,6 +245,7 @@ class JobDB:
                               (target, j.id, j.extra.get("bronze_run_id", ""), j.site, j.url,
                                json.dumps(j.extra.get("source_refs", [])), decision.reason))
             if jid:
+                self._seen_again(jid, j)
                 self._add_keys(jid, ident)          # merge: the new source's IDs now belong to this job too
                 if jid != j.id:
                     self.conn.execute("INSERT OR IGNORE INTO job_keys VALUES (?,?)", ("id:" + j.id, jid))
@@ -272,6 +275,34 @@ class JobDB:
         self.conn.commit()
         return fresh
 
+    def _seen_again(self, job_id: str, job: Job) -> None:
+        self.conn.execute("UPDATE jobs SET last_seen=? WHERE id=?", (self._now(), job_id))
+        row = self.get(job_id)
+        # Job sites go on listing jobs the employer has closed; only the employer's own listing overrules what its page said
+        if row["closed_at"] and (str(row["closed_why"] or "").startswith(AGED) or job.site not in {
+                "indeed", "linkedin", "glassdoor", "google", "zip_recruiter"}):
+            self.conn.execute("""UPDATE jobs SET closed_at=NULL, closed_why=NULL, checked_at=NULL,
+                status=CASE WHEN status='closed' THEN 'new' ELSE status END WHERE id=?""", (job_id,))
+
+    def waiting(self, threshold: int = 4) -> list[sqlite3.Row]:
+        """Jobs nobody has applied to yet: with materials first, then the backlog, longest unchecked first."""
+        return self.conn.execute("""SELECT * FROM jobs WHERE status IN ('tailored','new','deferred')
+            OR (status='scored' AND score>=? AND COALESCE(package_dir,'')='')
+            ORDER BY status!='tailored', COALESCE(checked_at, last_seen, first_seen), id""", (threshold,)).fetchall()
+
+    def checked(self, job_id: str, *, still_open: bool) -> None:
+        now = self._now()
+        self.conn.execute("UPDATE jobs SET checked_at=?, last_seen=CASE WHEN ? THEN ? ELSE last_seen END WHERE id=?",
+                          (now, still_open, now, job_id))
+        self.conn.commit()
+
+    def close_posting(self, job_id: str, why: str) -> None:
+        """The posting is gone. A job without materials leaves the queue; one with materials is only marked."""
+        self.conn.execute("""UPDATE jobs SET closed_at=?, closed_why=?,
+            status=CASE WHEN status IN ('new','scored','deferred') THEN 'closed' ELSE status END WHERE id=?""",
+                          (self._now(), why, job_id))
+        self.conn.commit()
+
     def update(self, job_id: str, *, pending_only: bool = False, at: str = "", note: str = "", **fields: Any) -> bool:
         """at, note: when this step happened and a remark, kept in the history (default: now)."""
         if not fields:
@@ -291,6 +322,8 @@ class JobDB:
         old = self.get(job_id)
         cursor = self.conn.execute(f"UPDATE jobs SET {cols} WHERE id=?{guard}", (*fields.values(), job_id))
         changed = cursor.rowcount == 1
+        if changed and old["status"] == "closed" and fields.get("status", "closed") != "closed":
+            self.conn.execute("UPDATE jobs SET closed_at=NULL, closed_why=NULL, last_seen=? WHERE id=?", (self._now(), job_id))
         if changed and "status" in fields and (fields["status"] != old["status"] or note):
             self._record(job_id, fields["status"], at, note)
         self.conn.commit()
@@ -298,7 +331,7 @@ class JobDB:
 
     def _record(self, job_id: str, status: str, at: str = "", note: str = "") -> None:
         step = STEP.get(status, 0)
-        if status not in ENDED:
+        if status not in ENDED | {"closed"}:
             later = [s for s, n in STEP.items() if n > step] + sorted(ENDED)
             self.conn.execute(f"UPDATE status_history SET undone=1 WHERE job_id=? AND status IN ({','.join('?' * len(later))})",
                               (job_id, *later))

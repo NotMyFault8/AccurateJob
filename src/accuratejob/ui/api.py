@@ -38,7 +38,7 @@ WORKSPACES = {
     "demo": {"config": "samples/demo_settings.yaml", "label": "Demo (Alex Demo)", "readonly": True},
 }
 READABLE_SUFFIX = {".md", ".json", ".jsonl", ".csv", ".txt", ".log", ".yaml", ".yml"}
-STATUSES = ["new", "filtered_out", "scored", "deferred", "tailored", "applied", "skipped", "interview", "rejected", "offer"]
+STATUSES = ["new", "filtered_out", "scored", "deferred", "tailored", "applied", "skipped", "interview", "rejected", "offer", "closed"]
 
 
 class ApiError(Exception):
@@ -389,15 +389,17 @@ class App:
         return self.ollama_status()
 
     def schedule_status(self) -> dict[str, Any]:
+        from ..nightly import state_file
         label = "com.accuratejob.nightly"
+        last = _load_json(state_file(self.settings())) or None
         if sys.platform != "darwin":
-            return {"supported": False, "installed": False}
+            return {"supported": False, "installed": False, "last": last}
         try:
             r = subprocess.run(["launchctl", "print", f"gui/{os.getuid()}/{label}"], capture_output=True, text=True, timeout=3)
             installed = r.returncode == 0
         except Exception:
             installed = False
-        return {"supported": True, "installed": installed, "label": label, "time": "02:17",
+        return {"supported": True, "last": last, "installed": installed, "label": label, "time": "02:17",
                 "install": "python scripts/schedule.py install", "remove": "python scripts/schedule.py remove"}
 
     def system(self) -> dict[str, Any]:
@@ -1152,6 +1154,40 @@ class App:
         self._backup_and_write(path, text)
         return {"saved": name}
 
+    def export_file(self, job_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Resume or letter as Word / PDF: saved next to the job's materials and returned for download. Changes none of your data."""
+        import base64
+
+        from ..export import ExportError, export
+        s = self.settings()
+        conn = self._db(s)
+        if not conn:
+            raise ApiError("No job database yet", 404)
+        try:
+            row = conn.execute("SELECT package_dir FROM jobs WHERE id=?", (job_id,)).fetchone()
+        finally:
+            conn.close()
+        if not row:
+            raise ApiError("Job not found", 404)
+        if not row["package_dir"]:
+            raise ApiError("This job has no materials yet", 404)
+        try:
+            out = export(self._inside(Path(row["package_dir"]), s.output_dir), load_personal(s).profile, str(body.get("kind") or ""),
+                         str(body.get("format") or ""), sections=s.get("resume.sections"))
+        except ExportError as exc:
+            raise ApiError(str(exc)) from None
+        path = out["path"]
+        return {"name": path.name, "path": self._rel(path), "notices": out["notices"], "can_reveal": sys.platform == "darwin",
+                "data": base64.b64encode(path.read_bytes()).decode()}
+
+    def reveal_export(self, rel: str) -> dict[str, Any]:
+        """Show an exported file in Finder."""
+        path = self._inside(self.root / str(rel), self.settings().output_dir)
+        if sys.platform != "darwin" or path.suffix not in (".docx", ".pdf") or path.parent.name != "export" or not path.is_file():
+            raise ApiError("Can't show this file", 400)
+        subprocess.run(["open", "-R", str(path)], check=False, timeout=10)
+        return {"shown": path.name}
+
     def learn(self, job_id: str) -> dict[str, Any]:
         self._guard_write()
         d = self.job(job_id)
@@ -1174,6 +1210,21 @@ class App:
             for r in rows:
                 r["status"] = (db.get(r["id"]) or {"status": "tailored"})["status"]
         return {"rows": sorted(rows, key=lambda r: (-(r["score"] or 0), -r.get("raw", 0), r["company"]))}
+
+    def check_open(self) -> dict[str, Any]:
+        """Look now whether the waiting jobs are still open."""
+        self._guard_write()
+        s = self.settings()
+
+        def job(task):
+            from ..db import JobDB
+            from ..postings import review_with
+            with JobDB(s.db_path) as db:
+                res = review_with(s, db, web=True, recheck_days=0)
+            for kind in ("closed", "expired", "flagged"):
+                task.logs.extend(f"{r['company']} · {r['title']}: {r['why']}" for r in res[kind])
+            return res
+        return {"task": self.tasks.submit("discover", "Check open postings", job).id}
 
     # ------------------------------------------------------------------ collection
     def bronze_runs(self, limit: int = 30) -> list[dict[str, Any]]:
@@ -1389,7 +1440,10 @@ class App:
         for name, value in (sug.get("weights") or {}).items():
             text = set_in_yaml(text, ["matching", "weights", name], f"{float(value):.2f}")
         if sug.get("min_score_to_tailor"):
-            text = set_in_yaml(text, ["routing", "focus_min_score"], str(int(sug["min_score_to_tailor"])))
+            cutoff = int(sug["min_score_to_tailor"])
+            text = set_in_yaml(text, ["routing", "focus_min_score"], str(cutoff))
+            if int(self.settings().get("routing.quick_min_score", 3)) > cutoff:       # quick may not start above focus
+                text = set_in_yaml(text, ["routing", "quick_min_score"], str(cutoff))
         return self.save_config(text)
 
     def _is_fictional(self, path: Path, s: Settings) -> bool:
@@ -1418,6 +1472,8 @@ class App:
         if cbase.exists():
             latest = sorted(cbase.glob("*/calibration.json"))
             cal = _load_json(latest[-1]) if latest else None
+            if cal and cal.get("current"):
+                cal["current"]["quick_min_score"] = int(s.get("routing.quick_min_score", 3))
         try:
             from ..evaluation import metrics
             m = metrics(s)

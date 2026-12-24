@@ -3,7 +3,8 @@
   init                     copy the example data files and create .env
   doctor                   check the environment (Ollama / API key / JobSpy / personal data)
   run [--sample F] [--offline] [--no-tailor] [--limit N]
-                           run the full nightly pipeline once
+                           run the full pipeline once
+  nightly                  the same unattended, for a schedule: local models only, optional steps may fail
   style add FILE           clean and save a writing sample
   style build | show       build the style profile or show the habits card
   expand --file FILE       keep your sentences and expand in your own style
@@ -12,6 +13,9 @@
   queue                    show today's review queue
   mark <job_id> applied|skipped|interview|rejected|offer [--date YYYY-MM-DD] [--note TEXT]
   followups                applications waiting for an answer and when to follow up
+  export <job_id> [--format docx|pdf|both]
+                           resume and cover letter as Word / PDF files
+  check-open               see whether waiting jobs are still open; closed ones leave the queue
   learn <package_dir>      bring your edited answers back into the answer bank
   eval metrics | blind     evaluation
   stats                    number of jobs per status
@@ -117,6 +121,14 @@ def cmd_run(args, settings) -> None:
     print(f"\nStart here in the morning: {s['index']}")
 
 
+def cmd_nightly(args, settings) -> None:
+    from .nightly import nightly
+    out = nightly(settings)
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    if out["status"] == "failed":
+        sys.exit(1)
+
+
 def cmd_discover(args, settings) -> None:
     from .discovery import collect
     jobs, path = collect(settings, sample=Path(args.sample) if args.sample else None)
@@ -130,6 +142,44 @@ def cmd_discover(args, settings) -> None:
             sys.exit("Live verification failed: every enabled job site must return usable rows without batch errors/empty results")
     if not jobs:
         sys.exit("No usable jobs; inspect bronze manifest")
+
+
+def cmd_check_open(args, settings) -> None:
+    from .db import JobDB
+    from .postings import review_with
+    with JobDB(settings.db_path) as db:
+        res = review_with(settings, db, web=True, recheck_days=0)
+    for kind, label in (("closed", "Closed"), ("expired", "Dropped"), ("flagged", "Has materials, looks closed")):
+        for r in res[kind]:
+            print(f"{label}: {r['id'][:8]}  {r['company']} · {r['title']}  ({r['why']})")
+    print(f"Checked {res['checked']} links")
+
+
+def cmd_export(args, settings) -> None:
+    from .db import JobDB
+    from .export import FORMATS, KINDS, ExportError, export
+    with JobDB(settings.db_path) as db:
+        found = db.find(args.job_id)
+    if len(found) != 1:
+        sys.exit("No job with this id" if not found else "Several jobs start with this id; type more of it")
+    if not found[0]["package_dir"]:
+        sys.exit("This job has no materials yet")
+    folder, profile, made = Path(found[0]["package_dir"]), load_personal(settings).profile, 0
+    for kind in KINDS:
+        if kind == "cover_letter" and not (folder / "cover_letter.md").exists():
+            continue
+        for fmt in FORMATS if args.format == "both" else [args.format]:
+            try:
+                out = export(folder, profile, kind, fmt, sections=settings.get("resume.sections"))
+            except ExportError as exc:
+                print(f"{kind} ({fmt}): {exc}")
+                continue
+            made += 1
+            print(out["path"])
+            for n in out["notices"]:
+                print(f"  ⚠️  {n}")
+    if not made:
+        sys.exit(1)
 
 
 def cmd_verify_ollama(args, settings) -> None:
@@ -559,6 +609,8 @@ def main(argv: list[str] | None = None) -> None:
     r.add_argument("--rescore", action="store_true", help="reprocess discovered jobs that are unfinished (keeps tailored or manual statuses)")
     r.set_defaults(fn=cmd_run)
 
+    sub.add_parser("nightly", help="the unattended run: start the local model, refresh the style profile, then run").set_defaults(fn=cmd_nightly)
+
     d = sub.add_parser("discover", help="Capture raw and clean Bronze data only")
     d.add_argument("--sample")
     d.add_argument("--require-sites", "--require-both", dest="require_sites", action="store_true",
@@ -595,6 +647,13 @@ def main(argv: list[str] | None = None) -> None:
     m.set_defaults(fn=cmd_mark)
 
     sub.add_parser("followups", help="applications waiting for an answer and when to follow up").set_defaults(fn=cmd_followups)
+
+    ex = sub.add_parser("export", help="resume and cover letter of one job as Word / PDF files")
+    ex.add_argument("job_id", help="the id or its first characters")
+    ex.add_argument("--format", choices=["docx", "pdf", "both"], default="both")
+    ex.set_defaults(fn=cmd_export)
+
+    sub.add_parser("check-open", help="see whether waiting jobs are still open; closed ones leave the queue").set_defaults(fn=cmd_check_open)
 
     lr = sub.add_parser("learn")
     lr.add_argument("package_dir")

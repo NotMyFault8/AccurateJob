@@ -55,6 +55,9 @@ def ssl_context():
         return ssl.create_default_context()
 
 
+HTML = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+
+
 class Http:
     def __init__(self, min_interval_s: float = 1.0, timeout: float = 20.0, retries: int = 2, backoff_s: float = 20.0,
                  sleep: Callable[[float], None] = cancel.sleep, clock: Callable[[], float] = time.monotonic):
@@ -74,6 +77,11 @@ class Http:
 
     def request(self, url: str, *, body: dict | None = None, accept: str = "application/json",
                 retries: int | None = None) -> str:
+        return self.open(url, body=body, accept=accept, retries=retries)[1]
+
+    def open(self, url: str, *, body: dict | None = None, accept: str = "application/json",
+             retries: int | None = None, max_bytes: int = 30_000_000) -> tuple[str, str]:
+        """(address after redirects, text)"""
         import urllib.request
         cancel.check()                       # look before each request: send nothing more once the interface asks to stop
         self._pace(url)
@@ -88,7 +96,7 @@ class Http:
             self.requests += 1
             try:
                 with urllib.request.urlopen(req, timeout=self.timeout, context=ssl_context()) as resp:
-                    return resp.read(30_000_000).decode(resp.headers.get_content_charset() or "utf-8", "replace")
+                    return resp.geturl(), resp.read(max_bytes).decode(resp.headers.get_content_charset() or "utf-8", "replace")
             except urllib.error.HTTPError as exc:
                 if exc.code not in (429, 503) or attempt == retries:
                     raise
@@ -102,7 +110,11 @@ class Http:
         return json.loads(self.request(url, body=body, retries=retries))
 
     def text(self, url: str, *, retries=None) -> str:
-        return self.request(url, retries=retries, accept="text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+        return self.request(url, retries=retries, accept=HTML)
+
+    def page(self, url: str) -> tuple[str, str]:
+        """One web page, asked for once: (address after redirects, HTML)."""
+        return self.open(url, accept=HTML, retries=0, max_bytes=2_000_000)
 
 
 # ---------------------------------------------------------------- text helpers
@@ -359,7 +371,7 @@ class Fetcher:
         api = f"{u.scheme}://{u.hostname}/wday/cxs/{tenant}/{site}"
         # Large companies often have thousands of Workday jobs: search by keyword, at most max_pages pages each, to avoid 429s
         postings, seen = [], set()
-        for term in (self.search_terms or [""])[:6]:
+        for term in self.search_terms or [""]:
             offset = 0
             for _ in range(self.max_pages):
                 page = self.http.json(f"{api}/jobs", body={"appliedFacets": {}, "limit": 20, "offset": offset, "searchText": term})

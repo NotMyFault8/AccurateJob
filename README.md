@@ -162,8 +162,17 @@ discover ─► dedupe ─► filter ─► score ─► tailor ─► check ─
 | Score | Skills, semantic similarity and an optional requirement check by a model |
 | Tailor | Sorts jobs into **focused** (full materials) and **quick apply** (resume choice, short letter if the form takes one) |
 | Check | Sources for facts, share of your wording kept, style similarity, clichés and length |
+| Export | The resume in the order chosen for the job and the edited letter as Word or PDF: one column, selectable text, your own words. `resume.sections` sets the order of the sections |
 | Track | Each job page keeps the steps of your application with dates and notes, and reminds you to follow up (10 days after applying by default, `tracking.follow_up_days`) |
 | Learn | Your edited finals go into the answer bank. Once you confirm one, it can be the base for other jobs, with the company and role swapped; your own general text still comes first. Interview results help calibrate the scoring, and suggested weights apply only when you accept them |
+
+### Closed postings
+
+Before scoring, a run looks whether waiting jobs are still open: on the employer's own page or its public job API, never on job sites, at most 40 links and only for jobs not seen for 3 days. A job counts as closed only on a clear sign (the page is gone, says so, or its end date has passed). Closed jobs without materials leave the queue, and so do jobs not seen again for 30 days; a job with materials is only marked, because dropping it is your decision. All of this is set under `queue` in `config/settings.yaml`.
+
+### Every night
+
+Off until you turn it on. `python scripts/schedule.py install` runs `accuratejob nightly` at 02:17 on macOS (`remove` stops it); on Linux the same command prints a line for cron. The night starts an installed Ollama if needed, or uses the local model server you chose, refreshes the style profile and runs the pipeline. If an optional step fails, the run goes on, and **System** shows how each step went. It uses local models only, unless you set `nightly.allow_cloud: true`. After 20 edited answers it can also tune how your texts are picked, if you install the optional package: `pip install -e ".[optimize]"`.
 
 ### Skill matching
 
@@ -188,6 +197,9 @@ Your profile is never expanded. Instead, each skill a posting asks for is expand
 | `accuratejob queue` | Show today's queue |
 | `accuratejob mark ID STATUS [--date YYYY-MM-DD] [--note TEXT]` | Update an application's status |
 | `accuratejob followups` | List applications waiting for an answer |
+| `accuratejob export ID [--format docx\|pdf\|both]` | Resume and cover letter of one job as Word / PDF files |
+| `accuratejob check-open` | See whether waiting jobs are still open |
+| `accuratejob nightly` | The unattended run, for a schedule |
 | `accuratejob learn FOLDER` | Learn from your edited final version |
 | `accuratejob calibrate` | Compare scores with interview outcomes |
 | `accuratejob setup-model [--pull TAG\|recommended] [--use NAME [--server URL]] [--install-ollama]` | See the model size that fits, install Ollama, download or switch the local model |

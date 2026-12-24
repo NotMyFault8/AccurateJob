@@ -69,10 +69,10 @@ def run(settings: Settings, *, sample: Path | None = None, offline: bool = False
         resolver = WebResolver(max_fetches=int(settings.get("dedupe.max_web_fetches", 40)))
     with JobDB(settings.db_path) as db:
         return _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore or refresh_llm, bronze_run, resolver, refresh_llm,
-                    models)
+                    models, live=real and bronze_run is None)
 
 
-def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run, resolver=None, refresh_llm=False, models=None):
+def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run, resolver=None, refresh_llm=False, models=None, live=False):
     models = models or {}
 
     # 1. Discover
@@ -99,16 +99,25 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
         raise RuntimeError("\n".join([*notices, f"No usable jobs; inspect {bronze_path / 'manifest.json'}"]))
     fresh = db.insert_new(jobs, resolver=resolver,
                           window_days=int(settings.get("dedupe.fuzzy_window_days", 120)))
+    gone = None
+    if live:
+        from .postings import review_with
+        gone = review_with(settings, db, web=resolver is not None and settings.get("queue.check_open", True))
+        log.info("Still open? checked %d, closed %d, not seen for long %d", gone["checked"], len(gone["closed"]), len(gone["expired"]))
     pending = {j.id: j for j in db.pending(threshold)}
     if rescore:
         for job in jobs:
             jid = db.canonical[job.id]
             row = db.get(jid)
+            if row["status"] == "closed":
+                continue
             if row["status"] in {"new", "scored", "filtered_out", "deferred"}:
                 pending[jid] = db.refresh_pending(jid, job)
     summary: dict[str, Any] = {"scraped": len(jobs), "new": len(fresh), "pending": len(pending), "bronze_run": str(bronze_path),
                                "merged": db.merges, "possible_duplicates": db.possible_dups,
                                "web_fetches": resolver.fetched if resolver else 0, "models": models}
+    if gone:
+        summary["postings"] = gone
     if notices:
         summary["discovery_notice"] = "\n".join(notices)
     if not jobs and not sample:

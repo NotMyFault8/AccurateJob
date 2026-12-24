@@ -32,10 +32,14 @@ A personal job search agent: collect jobs (ATS career pages + JobSpy) → filter
 - Interface: `ui/server.py` (standard library HTTP, token, Host check), `ui/api.py` (`App`: data and writes for every page), `ui/tasks.py` (background tasks; long loops call `cancel.check()` and wait with `cancel.sleep()`), `ui/static/` (plain JavaScript, no build step)
 - Standalone app: PyInstaller bundle. When frozen, `config.ROOT` is `~/Library/Application Support/AccurateJob`; `desktop.prepare_home` creates starting files there and never overwrites the user's
 
+- Export: `export.py` (resume plan + profile, or `cover_letter.md` → Word / PDF; drops bullets no longer in the profile, never overwrites a file changed by hand)
+- Open or closed: `postings.py` (clear signs only; never asks job sites; jobs with materials are only marked), `JobDB.waiting` / `close_posting`; status `closed`
+- Unattended run: `nightly.py` (optional steps may fail; local models only unless `nightly.allow_cloud`; result in `output/state/nightly.json`)
 - Tracking: `db.py` `status_history` (every step with date and note; going back to an earlier step undoes the later ones), `follow_ups`; `calibration.py` labels from the history, never from the current status alone
 
 ## Conventions
 
+- Requests to other sites go through `ats.Http` with its real program name and a pause per host. Never imitate a browser, and never visit LinkedIn links.
 - `retrieval.original` = text the user wrote (the only style evidence); `retrieval.reusable` = may be a base, including confirmed finals from `learn`, which go through `without_job` first.
 - Sample jobs are fictional: the main workspace runs them only after a yes (`allow_sample`). Files in `output/imports/` are real postings (`ats.is_import`).
 - New skill names go in `COMMON_SKILLS`; names that are also everyday words also need an entry in `WRITTEN_AS`. Pass text to `_mentions` with its capital letters.

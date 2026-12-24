@@ -223,6 +223,7 @@ def pending_rows(db, qdir: Path, *, inside=None) -> list[dict]:
                          edited_versions=plan.get("edited_versions", []), raw=row["raw_score"] or 0, id=row["id"], score=row["score"] or 0, company=row["company"],
                          title=row["title"], location=row["location"], url=row["url"],
                          dir=os.path.relpath(directory, qdir) if directory else "",
+                         closed=(row["closed_why"] or "") if row["closed_at"] else "",
                          needs_review=sum(bool(a.get("needs_review")) for a in old.get("answers", []))
                          + int(bool((old.get("cover_letter") or {}).get("needs_review"))) if old else 1))
     return rows
@@ -240,6 +241,9 @@ def render_index(qdir: Path, rows: list[dict[str, Any]], summary: dict[str, Any]
         f"Dedupe: merged {len(summary.get('merged') or [])} duplicate sources · {len(summary.get('possible_duplicates') or [])} possible duplicates · visited {summary.get('web_fetches', 0)} apply links",
         "",
     ]
+    gone = summary.get("postings") or {}
+    if gone.get("closed") or gone.get("expired"):
+        lines[-1:] = [f"Left the queue: {len(gone['closed'])} closed postings · {len(gone['expired'])} not seen for a long time (Jobs → Closed)", ""]
     if not summary:
         lines = [lines[0], ""]
     if summary.get("discovery_error"):
@@ -256,6 +260,8 @@ def render_index(qdir: Path, rows: list[dict[str, Any]], summary: dict[str, Any]
                   "|---|---|---|---|---|---|---|---|---|"]
         for r in group:
             material = f"[{r['dir']}]({r['dir']}/report.md)" if r["dir"] else "No materials yet"
+            if r.get("closed"):
+                material = "⚠️ Looks closed: " + cell(r["closed"]) + " · " + material
             if r.get("legacy_versions"):
                 material += " · old version without checksums, kept at " + cell(", ".join(r["legacy_versions"]))
             if r.get("edited_versions"):

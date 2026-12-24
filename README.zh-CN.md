@@ -142,6 +142,18 @@ accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:12
 - 面试过的职位即使后来被拒，校准打分时也算进入过面试。建议的权重和分数线只有你点“采用这些值”才会写进配置。
 - 你改过的定稿会进入答案库。确认后可以作为其他职位的底稿，公司名和职位名会被替换；你自己写的通用文本仍然优先。定稿不会用来学习你的写作风格。
 
+### 导出 Word / PDF
+
+职位页“材料”标签下可以导出简历（按这个职位选出并排好的条目）和你改好的求职信。单栏排版、文字可选中，内容都是你的原话；`resume.sections` 可以调整各部分的顺序。命令行用 `accuratejob export ID [--format docx|pdf|both]`。你手动改过的导出文件不会被覆盖。
+
+### 已关闭的职位
+
+打分前会检查待处理的职位是否还开放：只看公司自己的页面或公开接口，从不访问求职网站；每次最多 40 个链接，只查 3 天没再出现的职位。只有明确的迹象才算关闭（页面不存在、页面写明、已过截止日期）。没有材料的职位关闭后，或 30 天没再出现时，会移出队列；已有材料的只做标记，由你决定。设置在 `config/settings.yaml` 的 `queue` 下，也可以用 `accuratejob check-open` 手动检查。
+
+### 每晚自动运行
+
+默认关闭。在 macOS 上运行 `python scripts/schedule.py install`，每天 02:17 会执行 `accuratejob nightly`（`remove` 停用）；在 Linux 上，这个命令会给出一行 cron 配置。夜间运行会按需启动已安装的 Ollama，或使用你选的本地模型服务，更新风格档案，再跑流水线。某个可选步骤失败时会继续往下跑，“系统”页会显示每一步的结果。默认只用本地模型，设 `nightly.allow_cloud: true` 才会用 Claude。改过 20 条回答后，还可以自动调优底稿的选取方式，需要先装可选包：`pip install -e ".[optimize]"`。
+
 ### 技能匹配
 
 不会扩写你的资料，而是把职位要求的每项技能展开成"证据技能 + 权重"：有这个技能，能在多大程度上说明满足这条要求。例如 machine learning ← PyTorch 0.9、XGBoost 0.85、scikit-learn 0.85、Python 0.4；data warehouse ← Snowflake 0.9、dbt 0.8、SQL 0.3。

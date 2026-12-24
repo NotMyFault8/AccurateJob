@@ -33,10 +33,14 @@
 - 界面：`ui/server.py`（标准库 HTTP、令牌、Host 校验）、`ui/api.py`（`App`：所有页面的数据和写操作）、`ui/tasks.py`（后台任务；停止靠 `cancel.py`：长循环里调 `cancel.check()`，等待用 `cancel.sleep()`）、`ui/static/`（原生 JS 单页，无构建步骤）
 - 问答导入：`qa_import.py`（DOCX / TXT / Markdown → 问题 + 回答，原文照录；本人勾选后保存）；`docx_read.py` 是简历、写作样本和问答导入共用的 DOCX 读取，限制解压大小
 - 独立 App：PyInstaller 打包。打包运行时 `config.ROOT` 是 `~/Library/Application Support/AccurateJob`；`desktop.prepare_home` 在那里创建初始文件，不覆盖用户已有的文件
+- 导出：`export.py`（简历计划 + 资料，或 `cover_letter.md` → Word / PDF；资料里已删除的条目不会写入，手动改过的文件不会被覆盖）
+- 是否关闭：`postings.py`（只认明确迹象；不访问求职网站；已有材料的只做标记）、`JobDB.waiting` / `close_posting`；状态 `closed`
+- 夜间运行：`nightly.py`（可选步骤允许失败；除非 `nightly.allow_cloud`，否则只用本地模型；结果在 `output/state/nightly.json`）
 - 投递记录：`db.py` 的 `status_history`（每一步的日期和备注；退回较早的状态会撤销后面的步骤）、`follow_ups`；`calibration.py` 按历史打标签，不只看当前状态
 
 ## 约定
 
+- 对外部网站的请求一律走 `ats.Http`：使用真实的程序名，并按域名间隔。不要伪装成浏览器，也不要访问 LinkedIn 链接。
 - `retrieval.original` = 用户自己写的文本（唯一的风格依据）；`retrieval.reusable` = 可作底稿，包括 `learn` 带回并已确认的定稿，使用前先经过 `without_job`。
 - 样本职位是虚构的：正式工作区要用户同意（`allow_sample`）才会运行。`output/imports/` 里的是真实职位（`ats.is_import`）。
 - 新技能名加到 `COMMON_SKILLS`；同时也是日常用词的，还要在 `WRITTEN_AS` 里加一条。传给 `_mentions` 的文本要保留大小写。

@@ -388,17 +388,25 @@ def compare(a: Identity, b: Identity) -> Decision:
 Fetcher = Callable[[str], "tuple[str, str] | None"]
 
 
-def http_fetch(url: str, timeout: float = 8.0, max_bytes: int = 600_000) -> tuple[str, str] | None:
-    from urllib.request import Request, urlopen
+class PageVisitor:
+    """Visits apply links as what it is: the same program name as for career pages, a pause between two requests to one site,
+    and no further request in this run to a site that refused one. LinkedIn is never visited: its agreement forbids it."""
 
-    try:
-        req = Request(url, headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) "
-                                                  "AppleWebKit/605.1.15 (KHTML, like Gecko) Safari/605.1.15",
-                                    "Accept-Language": "en-CA,en;q=0.8"})
-        with urlopen(req, timeout=timeout) as r:
-            return r.geturl(), r.read(max_bytes).decode("utf-8", "ignore")
-    except Exception:
-        return None
+    def __init__(self, http=None):
+        from .ats import Http
+        self.http = http or Http(min_interval_s=2.0, timeout=8.0, retries=0)
+        self.refused: set[str] = set()
+
+    def __call__(self, url: str) -> tuple[str, str] | None:
+        host = (urlsplit(url).hostname or "").lower()
+        if urlsplit(url).scheme not in {"http", "https"} or host in self.refused or host == "linkedin.com" or host.endswith(".linkedin.com"):
+            return None
+        try:
+            return self.http.page(url)
+        except Exception as exc:              # a stop request is not an Exception and passes through
+            if getattr(exc, "code", None) in {401, 403, 429, 503}:
+                self.refused.add(host)
+            return None
 
 
 def page_evidence(page: str, final: str):
@@ -470,7 +478,7 @@ class WebResolver:
 
     def __init__(self, max_fetches: int = 40, fetch: Fetcher | None = None):
         self.left = max_fetches
-        self.fetch = fetch or http_fetch
+        self.fetch = fetch or PageVisitor()
         self.cache: dict[str, tuple[str, str] | None] = {}
         self.fetched = 0
         self.deferred = False

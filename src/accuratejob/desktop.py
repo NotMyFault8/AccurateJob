@@ -27,7 +27,7 @@ def prepare_home(home: Path, bundled: Path) -> None:
 
 def self_test() -> None:
     """Import everything the app loads only when needed (run by the build script)."""
-    import anthropic, certifi, jobspy, ollama, pypdf, sklearn.feature_extraction.text, webview  # noqa: E401, F401
+    import anthropic, certifi, jobspy, ollama, pypdf, reportlab.platypus, sklearn.feature_extraction.text, webview  # noqa: E401, F401
     from . import ats, cli, discovery, pipeline, qa_import, resume_parse  # noqa: F401
     from .ui import server
     import ssl

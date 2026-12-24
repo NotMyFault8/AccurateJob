@@ -79,7 +79,7 @@ function raw(text) { return text === null || text === undefined || text === "" ?
 function badge(text, kind = "") { return h("span", { class: `badge ${kind}` }, text); }
 function scoreBox(v) { return h("span", { class: `score s${v || 0}` }, v || "—"); }
 const STATUS_LABEL = { new: "New", filtered_out: "Filtered", scored: "Below cutoff", deferred: "To tailor", tailored: "Ready", applied: "Applied",
-  skipped: "Skipped", interview: "Interview", rejected: "Rejected", offer: "Offer" };
+  skipped: "Skipped", interview: "Interview", rejected: "Rejected", offer: "Offer", closed: "Closed" };
 const STATUS_KIND = { filtered_out: "", scored: "", deferred: "warn", tailored: "info", applied: "info", interview: "good", offer: "good", rejected: "bad", skipped: "" };
 function statusBadge(st) { return badge(STATUS_LABEL[st] || st, STATUS_KIND[st] || ""); }
 // Background tasks and collection batches
@@ -218,6 +218,7 @@ function runSummary(r) {
   return h("div", { class: "card tight", style: { marginTop: "10px" } },
     r.models?.notice ? h("div", { class: "hint-row warn" }, r.models.notice) : null,
     r.discovery_notice ? h("div", { class: "hint-row warn" }, r.discovery_notice) : null,
+    r.postings && (r.postings.closed.length || r.postings.expired.length) ? h("div", { class: "small muted" }, `Left the queue: ${r.postings.closed.length} closed postings · ${r.postings.expired.length} not seen for a long time`) : null,
     r.discovery_error ? h("div", { class: "hint-row warn" }, r.discovery_error) : null,
     h("div", {}, `Fetched ${n("scraped")} → new ${n("new")} → passed filters ${n("passed_filter")} → above cutoff ${n("above_threshold")} → tailored ${n("tailored")}`),
     h("div", { class: "btns", style: { marginTop: "6px" } }, h("span", { class: "muted small" }, `Review queue: ${n("queue_size")} job(s)`), h("a", { href: "#/queue" }, "Open review queue →")));
@@ -326,6 +327,13 @@ window.addEventListener("hashchange", route);
 window.addEventListener("beforeunload", e => { if (state.dirty) { e.preventDefault(); e.returnValue = ""; } });
 
 // ================================================================== Overview
+function nightResult(last) {
+  if (!last?.started) return null;
+  const label = { done: ["Done", "good"], failed: ["Failed", "bad"], waiting: ["Waiting for your profile", "warn"], running: ["Running or interrupted", "warn"] }[last.status] || [last.status, ""];
+  return h("div", { style: { marginTop: "10px" } }, h("div", { class: "btns" }, h("b", {}, "Last night"), badge(label[0], label[1]), h("span", { class: "small muted no-i18n" }, last.started.replace("T", " "))),
+    h("table", {}, h("tbody", {}, (last.steps || []).map(x => h("tr", {}, h("td", {}, { "local model": "Local model", "style profile": "Style profile", tuning: "Tuning", run: "Run", profile: "Profile" }[x.step] || x.step),
+      h("td", {}, badge({ ok: "OK", failed: "Failed", skipped: "Skipped" }[x.status] || x.status, { ok: "good", failed: "bad" }[x.status] || "")), h("td", { class: "small" }, x.detail || ""))))));
+}
 function followUps(rows) {
   if (!rows?.length) return null;
   return card("Follow up", h("span", { class: "muted" }, `${rows.length} due`), h("div", { class: "table-wrap" }, h("table", {}, h("tbody", {}, rows.map(r =>
@@ -971,11 +979,14 @@ function routeCard(plan) {
 
 PAGES.queue = async () => {
   const d = await api("/api/queue");
-  return h("div", {}, pageHead("Review queue", "Jobs whose materials are ready (or waiting to be tailored), accumulated across days. Open a job to review its answers, submit on the company site yourself when happy, then set its status to “Applied”."),
+  const out = h("div", {});
+  const check = h("button", { disabled: state.ws?.readonly, onclick: () => startTask(api("/api/queue/check-open", { body: {} }), out, { title: "Check open postings",
+    onDone: t => { if (t.status === "done") toast(`Checked ${t.result.checked} · closed ${t.result.closed.length + t.result.expired.length + t.result.flagged.length}`, "good"); } }) }, "Check which are still open");
+  return h("div", {}, pageHead("Review queue", "Jobs whose materials are ready (or waiting to be tailored), accumulated across days. Open a job to review its answers, submit on the company site yourself when happy, then set its status to “Applied”.", check), out,
     d.rows.length ? card(null, null, h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["Score", "Tier", "Company", "Job", "Resume to send", "Status", "Needs review", "Materials"].map(x => h("th", {}, x)))),
       h("tbody", {}, d.rows.map(r => h("tr", { class: "click", onclick: () => location.hash = `#/job/${r.id}` },
         h("td", {}, scoreBox(r.score)), h("td", {}, tierBadge(r.tier)), h("td", RAW, h("b", {}, r.company)), h("td", RAW, r.title, h("div", { class: "small muted" }, r.location || "")),
-        h("td", {}, raw(r.resume_file) || "To choose"), h("td", {}, statusBadge(r.status), r.status === "deferred" ?
+        h("td", {}, raw(r.resume_file) || "To choose"), h("td", {}, statusBadge(r.status), r.closed ? h("div", { class: "small" }, badge("Looks closed", "bad"), " ", r.closed) : null, r.status === "deferred" ?
           h("a", { href: "#/answers", onclick: e => e.stopPropagation() }, " Fill answer bank") : null), h("td", {}, r.needs_review ? badge(`${r.needs_review}`, "warn") : badge("None", "good")),
         h("td", { class: "small muted" }, r.dir || "Waiting to tailor")))))))
       : card(null, null, empty("The queue is empty. Run the pipeline in “Pipeline & runs”.", h("button", { class: "primary", onclick: () => location.hash = "#/pipeline" }, "Go run it"))));
@@ -1028,6 +1039,27 @@ function applicationRecord(j) {
       j.follow_up_at == null && j.follow_up ? h("span", { class: "hint" }, `Default: ${j.follow_up_days} days after applying`) : null) : null);
 }
 
+// Resume and letter as files. Saved next to the job's materials and downloaded; in the app window, "Show in Finder" finds them.
+function exportCard(j) {
+  const files = j.package?.files || {}, out = h("div", { style: { marginTop: "8px" } });
+  const go = async (kind, format) => {
+    if (state.dirty) return toast("Save your edits first", "bad");
+    const r = await act(() => api(`/api/jobs/${encodeURIComponent(j.id)}/export`, { body: { kind, format } }));
+    if (!window.pywebview) {          // a browser downloads it; the app window can't, so there the saved copy is the file
+      const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(r.data), c => c.charCodeAt(0))], { type: "application/octet-stream" }));
+      const a = document.createElement("a"); a.href = url; a.download = r.name;
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+    }
+    out.innerHTML = "";
+    add(out, [h("div", { class: "small" }, "Saved:", " ", h("code", RAW, r.path)), r.notices.map(n => h("div", { class: "hint-row warn" }, n)),
+      r.can_reveal ? h("button", { class: "ghost", onclick: () => act(() => api("/api/exports/reveal", { body: { path: r.path } })) }, "Show in Finder") : null]);
+  };
+  const pair = (label, kind) => h("div", { class: "btns", style: { marginBottom: "6px" } }, h("span", { style: { minWidth: "90px" } }, label),
+    h("button", { onclick: () => go(kind, "docx") }, "Word"), h("button", { onclick: () => go(kind, "pdf") }, "PDF"));
+  return card("Files to upload", null, "resume.md" in files ? pair("Resume", "resume") : null, "cover_letter.md" in files ? pair("Cover letter", "cover_letter") : null,
+    h("div", { class: "hint" }, "Your own bullets in the order chosen for this job. Read the file before you send it."), out);
+}
+
 PAGES.job = async (id) => {
   const j = await api(`/api/jobs/${encodeURIComponent(id)}`);
   const pkg = j.package || {}, meta = pkg.meta || {};
@@ -1060,6 +1092,7 @@ PAGES.job = async (id) => {
       };
       return h("div", {}, h("div", { class: "callout", style: { marginBottom: "12px" } }, j.readonly ? "Materials in the demo workspace are read-only." : "Edit it into your final version here. After you submit, click “Learn from this final” and your edits flow back into the answer bank to improve the next rewrite."),
         h("div", { class: "grid g2" }, "answers.md" in files ? card("answers.md", null, editable("answers.md")) : card("Resume", null, files["resume.md"] ? resumeMd(files["resume.md"]) : empty("To generate")), card("cover_letter.md", null, "cover_letter.md" in files ? editable("cover_letter.md") : empty("No cover letter"))),
+        "resume.md" in files || "cover_letter.md" in files ? h("div", { style: { marginTop: "12px" } }, exportCard(j)) : null,
         !("answers.md" in files || "cover_letter.md" in files) ? null : h("div", { class: "btns", style: { marginTop: "12px" } }, h("button", { disabled: j.readonly, onclick: async () => { if (state.dirty) return toast("Save your edits first", "bad"); const r = (await act(() => api(`/api/jobs/${id}/learn`, { body: {} }))).result || {};
           if (!r.edited_by_you) return toast("No edits found: edit the answers or letter above, save, then learn again", "warn");
           toast(`Edited answers learned: ${r.edited_by_you} · new in the answer bank: ${r.added_to_bank} (confirm them there)`, "good"); } }, "Learn from this final")));
@@ -1082,8 +1115,9 @@ PAGES.job = async (id) => {
   const notices = [...new Set([...(meta.model_notice ? [meta.model_notice] : []), ...(match?.notes || []), ...(meta.warnings || [])])];
   const derived = Object.entries(meta.derived_fields || {});
   const scoreParts = { "Skill coverage": comp.skills, "Semantic similarity": comp.semantic, ...(comp.title != null ? { "Job title match": comp.title } : {}), ...(comp.llm != null ? { "LLM rating": comp.llm } : {}) };
+  const closed = j.closed_at ? h("div", { class: "hint-row warn", style: { marginBottom: "12px" } }, j.closed_why || "Closed", ` · noticed ${j.closed_at.slice(0, 10)}`) : null;
   return h("div", {}, pageHead(raw(`${j.company} · ${j.title}`), [raw(j.location), j.location ? " · " : "", `${j.site || "—"} · first seen ${(j.first_seen || "").slice(0, 10)}`],
-    h("div", { class: "btns" }, j.url ? ext(j.url, "Open original posting ↗") : null, h("label", { class: "ws" }, "Status", statusSel))),
+    h("div", { class: "btns" }, j.url ? ext(j.url, "Open original posting ↗") : null, h("label", { class: "ws" }, "Status", statusSel))), closed,
     h("div", { class: "grid g3" }, card("Score", null, h("div", { class: "btns" }, scoreBox(j.score), h("span", { class: "muted small" }, `Raw ${fmt.n(j.raw_score, 2)}`)),
       h("div", { style: { marginTop: "8px" } }, hbars(scoreParts))),
       card("Match notes", null, match ? (match.skill_rows?.length ? h("div", {}, skillCoverage(match.skill_rows), kv({ "Reasons": match.rationale || "—" }))
@@ -1226,7 +1260,8 @@ PAGES.reports = async () => {
         h("div", { style: { marginTop: "10px" } }, cal.suggestion.enough_data ? h("div", {}, kv({ "Suggested weights": cal.suggestion.weights || "—", "Suggested cutoff": cal.suggestion.min_score_to_tailor ?? "—" }),
             h("button", { style: { marginTop: "10px" }, disabled: state.ws?.readonly, onclick: async () => {
               const lines = [...Object.entries(cal.suggestion.weights || {}).map(([k, v]) => `matching.weights.${k}: ${cal.current.weights[k]} → ${v}`),
-                ...(cal.suggestion.min_score_to_tailor ? [`routing.focus_min_score: ${cal.current.min_score_to_tailor} → ${cal.suggestion.min_score_to_tailor}`] : [])];
+                ...(cal.suggestion.min_score_to_tailor ? [`routing.focus_min_score: ${cal.current.min_score_to_tailor} → ${cal.suggestion.min_score_to_tailor}`] : []),
+                ...(cal.suggestion.min_score_to_tailor < cal.current.quick_min_score ? [`routing.quick_min_score: ${cal.current.quick_min_score} → ${cal.suggestion.min_score_to_tailor}`] : [])];
               if (!confirm("Write these values into your settings file? A backup is kept.\n" + lines.join("\n"))) return;
               await act(() => api("/api/calibrate/apply", { body: { suggestion: cal.suggestion } }), "Settings updated; they apply from the next run");
             } }, "Use these values"))
@@ -1323,7 +1358,7 @@ PAGES.system = async (sub) => {
           h("tbody", {}, Object.entries(s.profiles).map(([k, v]) => h("tr", {}, h("td", {}, h("b", {}, k)), h("td", { class: "mono small" }, v.chat), h("td", {}, v.writing || "—"), h("td", {}, v.embeddings || "—"), h("td", { class: "small" }, v.description)))))),
         card("Nightly schedule", badge(s.schedule.installed ? "Enabled" : "Disabled", s.schedule.installed ? "warn" : ""),
           h("p", { class: "small" }, "The schedule runs the pipeline daily at 02:17. The UI doesn't toggle it (it's a system setting); when needed, run in a terminal:"),
-          h("pre", { class: "console" }, s.schedule.installed ? s.schedule.remove : s.schedule.install))));
+          h("pre", { class: "console" }, s.schedule.installed ? s.schedule.remove : s.schedule.install || "python scripts/schedule.py install"), nightResult(s.schedule.last))));
     }],
     ["Local model", "local", localModelPane],
     ["Config files", "config", async () => {
