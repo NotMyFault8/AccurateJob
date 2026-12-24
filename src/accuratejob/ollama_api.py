@@ -5,6 +5,7 @@ No optional Python SDK needed. This is an actual network client, not a model sim
 from __future__ import annotations
 
 import json
+import logging
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, ProxyHandler
 
@@ -15,12 +16,14 @@ class OllamaError(RuntimeError):
 
 CONTEXT_SIZES = (8192, 16384, 32768)
 REPLY_TOKENS = 2048
+REASONING_TOKENS = 4096             # extra room for models that always reason before they answer
+log = logging.getLogger(__name__)
 
 
-def context_size(system: str, prompt: str) -> int:
+def context_size(system: str, prompt: str, reply: int = REPLY_TOKENS) -> int:
     """Choose the context size from the prompt length: a cautious 3 characters per token, plus room for the reply.
     Only a few fixed sizes, so Ollama doesn't reload the model for every request."""
-    need = (len(system) + len(prompt)) // 3 + REPLY_TOKENS
+    need = (len(system) + len(prompt)) // 3 + reply
     return next((n for n in CONTEXT_SIZES if n >= need), CONTEXT_SIZES[-1])
 
 
@@ -32,6 +35,7 @@ class OllamaAPI:
         self.host = host.rstrip("/")
         self.is_loopback = url.hostname in {"localhost", "127.0.0.1", "::1"}
         self.opener = build_opener(ProxyHandler({})) if self.is_loopback else build_opener()
+        self._reasons: dict[str, bool] = {}
 
     def request(self, endpoint: str, payload: dict | None = None, timeout: int = 120) -> dict:
         body = json.dumps(payload).encode() if payload is not None else None
@@ -51,20 +55,40 @@ class OllamaAPI:
         if model not in names and f"{model}:latest" not in names:
             raise OllamaError(f"Ollama model {model!r} is not installed; installed: {sorted(names)}")
 
+    def always_reasons(self, model: str) -> bool:
+        """Some tags (qwen3:4b since its 2507 update) can't turn reasoning off. Told not to, they write it into the answer."""
+        if model not in self._reasons:
+            try:
+                values = (self.request("/api/show", {"model": model}, timeout=10).get("thinking") or {}).get("values") or []
+            except (OllamaError, AttributeError):
+                values = []                      # older Ollama versions don't say
+            self._reasons[model] = bool(values) and False not in values
+            if self._reasons[model]:
+                log.warning("%s always reasons before it answers, which is slow; a tag without reasoning, such as qwen3:4b-instruct, is faster", model)
+        return self._reasons[model]
+
     def chat(self, model, system, prompt, schema=None, temperature=0.3, *, max_tokens=None) -> str:
-        num_ctx = context_size(system, prompt)
+        reasons = self.always_reasons(model)
+        extra = REASONING_TOKENS if reasons else 0
+        num_ctx = context_size(system, prompt, REPLY_TOKENS + extra)
         payload = {"model":model, "messages":[{"role":"system","content":system},{"role":"user","content":prompt}],
                    "stream":False, "options":{"temperature":temperature, "num_ctx":num_ctx}}
         if max_tokens is not None:
-            payload["options"]["num_predict"] = max_tokens
+            payload["options"]["num_predict"] = max_tokens + extra
         if schema is not None:
             payload["format"] = schema
-        if model.split(":")[0].startswith("qwen3"):
+        if reasons:
+            payload["think"] = True              # kept apart from the answer, in message.thinking
+        elif model.split(":")[0].startswith("qwen3"):
             payload["think"] = False
-        data = self.request("/api/chat", payload, timeout=300)
+        data = self.request("/api/chat", payload, timeout=900 if reasons else 300)
         content = (data.get("message") or {}).get("content")
-        if data.get("done") is not True or data.get("done_reason") == "length" or not isinstance(content, str) or not content.strip():
-            raise OllamaError("Ollama chat returned incomplete/empty text")
+        if isinstance(content, str) and "</think>" in content:
+            content = content.rpartition("</think>")[2]
+        if data.get("done_reason") == "length":
+            raise OllamaError(f"{model} was cut off at its limit of {data.get('eval_count') or 'the allowed'} tokens")
+        if data.get("done") is not True or not isinstance(content, str) or not content.strip():
+            raise OllamaError(f"{model} returned " + ("only reasoning and no answer" if (data.get("message") or {}).get("thinking") else "no text"))
         used = int(data.get("prompt_eval_count") or 0) + int(data.get("eval_count") or 0)
         if used >= num_ctx:
             # Ollama defaults to a 4096-token context and silently drops the first part (system prompt included) when exceeded, so the output can't be trusted

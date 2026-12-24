@@ -121,7 +121,7 @@ Open **System → Local model** in the interface, or run `accuratejob setup-mode
    |---|---|---|---|---|
    | 8B · 8-bit | `qwen3:8b-q8_0` | 8.9 GB | 16 GB+ | Best |
    | 8B · 4-bit | `qwen3:8b` | 5.2 GB | 10 GB+ | Nearly the same at about half the size |
-   | 4B · 4-bit | `qwen3:4b` | 2.6 GB | 6 GB+ | Misses more in requirement checks; plainer writing |
+   | 4B · 4-bit | `qwen3:4b-instruct` | 2.5 GB | 6 GB+ | Misses more in requirement checks; plainer writing |
    | 1.7B · 4-bit | `qwen3:1.7b` | 1.4 GB | any | For older computers; still private and free |
 
    **Download and use** (or `accuratejob setup-model --pull recommended`) downloads it and the embedding model `nomic-embed-text` (0.3 GB) through Ollama, then saves it as `local_model` in your settings. Every profile that uses a local model then uses it.

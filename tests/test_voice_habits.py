@@ -246,7 +246,7 @@ def test_local_only_and_truncated_output_is_rejected(tmp_path):
     router.local.api.request = Mock(return_value={"done": True, "done_reason": "length",
                                                   "message": {"content": "Partial text"}})
     router.require_local = True
-    with pytest.raises(OllamaError, match="incomplete"):
+    with pytest.raises(OllamaError, match="cut off at its limit"):
         router.complete("voice_letter", "style", "text")
     assert router.local.api.request.call_args.args[1]["options"]["num_predict"] == 768
 

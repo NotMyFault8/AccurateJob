@@ -21,7 +21,7 @@ def write(system, prompt):
 
 
 @contextmanager
-def fake_ollama(models=("qwen3:8b", "nomic-embed-text"), write=write, embed=None):
+def fake_ollama(models=("qwen3:8b", "nomic-embed-text"), write=write, embed=None, thinking=None):
     seen = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -38,6 +38,8 @@ def fake_ollama(models=("qwen3:8b", "nomic-embed-text"), write=write, embed=None
         def do_POST(self):
             data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             seen.append((self.path, data))
+            if self.path == "/api/show":
+                return self._send({"thinking": {"values": thinking}} if thinking else {})
             if self.path == "/api/embed":
                 vectors = [[1.0 + len(t) % 7, 1.0 + t.count("e"), 1.0] for t in data["input"]]
                 return self._send({"embeddings": embed(data["input"]) if embed else vectors})

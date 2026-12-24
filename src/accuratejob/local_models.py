@@ -41,7 +41,7 @@ OPTIONS: list[dict[str, Any]] = [
      "quality": "Best quality. Needs about 16 GB of memory"},
     {"model": "qwen3:8b", "label": "8B · 4-bit", "download_gb": 5.2, "min_ram_gb": 10,
      "quality": "Nearly the same quality at about half the size"},
-    {"model": "qwen3:4b", "label": "4B · 4-bit", "download_gb": 2.6, "min_ram_gb": 6,
+    {"model": "qwen3:4b-instruct", "label": "4B · 4-bit", "download_gb": 2.5, "min_ram_gb": 6,
      "quality": "Lower quality: requirement checks miss more, writing is plainer"},
     {"model": "qwen3:1.7b", "label": "1.7B · 4-bit", "download_gb": 1.4, "min_ram_gb": 0,
      "quality": "Lowest quality, for older machines. Still private and free"},

@@ -46,8 +46,8 @@ class Opener:
 # ---------------------------------------------------------------- sizes for this machine
 @pytest.mark.parametrize("ram,disk,expected", [
     (32, 200, "qwen3:8b-q8_0"), (15.7, 200, "qwen3:8b-q8_0"),      # a "16 GB" machine reports a little less
-    (12, 200, "qwen3:8b"), (8, 200, "qwen3:4b"), (4, 200, "qwen3:1.7b"),
-    (32, 5, "qwen3:4b"),                                            # not enough disk for the bigger ones
+    (12, 200, "qwen3:8b"), (8, 200, "qwen3:4b-instruct"), (4, 200, "qwen3:1.7b"),
+    (32, 5, "qwen3:4b-instruct"),                                            # not enough disk for the bigger ones
     (None, None, "qwen3:8b-q8_0"),
 ])
 def test_recommendation_follows_memory_and_disk(ram, disk, expected):
@@ -57,7 +57,7 @@ def test_recommendation_follows_memory_and_disk(ram, disk, expected):
 def test_options_mark_what_fits():
     opts = {o["model"]: o for o in lm.options_for({"ram_gb": 8, "free_disk_gb": 100})}
     assert not opts["qwen3:8b-q8_0"]["fits"] and not opts["qwen3:8b"]["fits"]
-    assert opts["qwen3:4b"]["fits"] and opts["qwen3:4b"]["recommended"] and opts["qwen3:1.7b"]["fits"]
+    assert opts["qwen3:4b-instruct"]["fits"] and opts["qwen3:4b-instruct"]["recommended"] and opts["qwen3:1.7b"]["fits"]
 
 
 def test_machine_reports_memory_and_disk(tmp_path):

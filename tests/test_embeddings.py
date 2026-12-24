@@ -69,3 +69,19 @@ def test_ollama_answers_are_checked():
         with pytest.raises(OllamaError):
             api.chat("m", "s", "p")
     assert context_size("", "x" * 3000) == 8192 and context_size("", "x" * 10**6) == 32768
+
+
+def test_a_model_that_always_reasons_keeps_it_out_of_the_answer():
+    with fake_ollama(thinking=[True]) as (host, seen):
+        OllamaAPI(host).chat("qwen3:4b", "s", "p", max_tokens=768)
+        sent = seen[-1][1]
+        assert sent["think"] is True and sent["options"]["num_predict"] == 768 + 4096
+    with fake_ollama(thinking=[False, True], write=lambda s, p: "Let me think.</think>\nI wrote reports.") as (host, seen):
+        api = OllamaAPI(host)
+        assert api.chat("qwen3:8b", "s", "p") == "I wrote reports." and api.chat("qwen3:8b", "s", "p")
+        assert seen[-1][1]["think"] is False and [p for p, _ in seen].count("/api/show") == 1
+        for reply, message in (({"done": True, "done_reason": "length", "eval_count": 768, "message": {"content": "x"}}, "cut off at its limit of 768"),
+                               ({"done": True, "message": {"content": "", "thinking": "hm"}}, "only reasoning"), ({"done": True, "message": {}}, "no text")):
+            api.request = lambda *a, reply=reply, **k: reply
+            with pytest.raises(OllamaError, match=message):
+                api.chat("qwen3:8b", "s", "p")

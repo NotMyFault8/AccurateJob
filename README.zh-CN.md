@@ -109,7 +109,7 @@ AccurateJob 默认就要用模型。本地模型让资料留在你的电脑上�
    |---|---|---|---|---|
    | 8B · 8-bit | `qwen3:8b-q8_0` | 8.9 GB | 16 GB 以上 | 最好 |
    | 8B · 4-bit | `qwen3:8b` | 5.2 GB | 10 GB 以上 | 几乎一样，体积约一半 |
-   | 4B · 4-bit | `qwen3:4b` | 2.6 GB | 6 GB 以上 | 核对要求时漏得更多，写作更平淡 |
+   | 4B · 4-bit | `qwen3:4b-instruct` | 2.5 GB | 6 GB 以上 | 核对要求时漏得更多，写作更平淡 |
    | 1.7B · 4-bit | `qwen3:1.7b` | 1.4 GB | 不限 | 适合较旧的电脑，同样私密、免费 |
 
    点“下载并使用”（或 `accuratejob setup-model --pull recommended`），会通过 Ollama 下载这个模型和向量模型 `nomic-embed-text`（0.3 GB），再写进设置里的 `local_model`。之后所有用本地模型的配置档都用它。
