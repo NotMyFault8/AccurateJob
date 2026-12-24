@@ -33,7 +33,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 import yaml
 
 from . import cancel
-from .ollama_api import OllamaAPI, OllamaError
+from .ollama_api import OllamaAPI
 
 # Sizes are what Ollama's library lists for these tags (approximate); the real size shows while downloading.
 OPTIONS: list[dict[str, Any]] = [

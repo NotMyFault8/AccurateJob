@@ -335,7 +335,7 @@ def _paragraphs(lines: list[str], wrapped: bool = True) -> list[str]:
         return lines
     wide = 0.85 * max(len(l) for l in body) if wrapped else float("inf")
     out: list[str] = []
-    mode = ""
+    mode = last = ""
     for line in lines:
         if mode == "head" and (out[-1].endswith("|") or _dangles(out[-1])):
             out[-1] = f"{out[-1]} {line}"       # '… | Remote (Ottawa, ON) |' ↵ 'Feb 2023 – Nov 2023'

@@ -407,11 +407,13 @@ PAGES.pipeline = async () => {
   const sampleSel = h("select", { onchange: e => f.sample = e.target.value }, samples.samples.map(x => h("option", { value: x }, x)));
   const bronzeSel = h("select", { onchange: e => f.bronze_run = e.target.value }, bronze.runs.map(r => h("option", { value: r.path }, `${r.run_id} · ${r.mode} · ${r.clean_count} rows`)));
   // model chips and a warning follow the profile picked here, so what you see is what this run will use
-  const chipBox = h("div", { class: "chips" }), modelWarn = h("div", { class: "hint-row warn hidden" });
+  const chipBox = h("div", { class: "chips" }), modelWarn = h("div", { class: "hint-row warn hidden" }), writeNote = h("div", { class: "hint-row info hidden" });
   const showModels = () => {
     const c = arch.profile_chips?.[f.profile] || {};
     chipBox.innerHTML = "";
     add(chipBox, [badge(`Scoring/checks: ${c.local || "None"}`, "info"), badge(`Writing: ${c.writing || "—"}`, "info"), badge(`Embeddings: ${c.embeddings || "—"}`, "info")]);
+    writeNote.textContent = arch.profile_notes?.[f.profile] || "";
+    writeNote.classList.toggle("hidden", !writeNote.textContent);
     const off = f.profile === "offline" || (c.needs_local && !c.local_ok && c.writing === c.local);
     modelWarn.classList.toggle("hidden", !off && c.local_ok !== false);
     modelWarn.textContent = f.profile === "offline" ? "Offline is only a fallback: no model is used, so scores come from rules and the materials are your own text, unchanged."
@@ -432,7 +434,7 @@ PAGES.pipeline = async () => {
       const r = t.result || {}, notice = r.models?.notice;
       out.append(runSummary(r));
       refreshStages();
-      toast(notice ? "Done without a model; see the notice under the log" : "Done: see the results in “Review queue”", notice ? "warn" : "good");
+      toast(notice ? "Done, but some models weren't used; see the notice under the log" : "Done: see the results in “Review queue”", notice ? "warn" : "good");
     } });
   } }, "▶ Run pipeline");
   const runCard = card("Run", h("div", { class: "btns" }, h("button", { onclick: async () => {
@@ -440,7 +442,7 @@ PAGES.pipeline = async () => {
     await startTask(api("/api/discover", { body: {} }), out, { title: "Fetch only" });
   } }, "Fetch only"), runBtn),
     h("div", { class: "form-grid" }, h("label", { class: "field" }, "Job source", modeSel, modeHint), sampleField, bronzeField, urlsField,
-      h("label", { class: "field" }, "Model profile", profSel, h("span", { class: "hint" }, "auto uses every model you have: the local model, and Claude for writing if an API key is set. offline is only a fallback")),
+      h("label", { class: "field" }, "Model profile", profSel, h("span", { class: "hint" }, "auto uses every model you have: the local model, and Claude for writing if an API key is set and there is no style profile. offline is only a fallback")),
       h("label", { class: "field" }, "Max jobs to tailor", h("input", { type: "number", min: 0, placeholder: "Config default", oninput: e => f.limit = e.target.value }))),
     h("div", { class: "btns", style: { marginTop: "10px" } },
       h("label", { class: "inline" }, h("input", { type: "checkbox", onchange: e => f.no_tailor = e.target.checked }), "Score only, no tailoring"),
@@ -454,7 +456,7 @@ PAGES.pipeline = async () => {
           catch { e.target.checked = !on; }
         } }), "Include internship / co-op jobs"),
       h("span", { class: "hint" }, "Changes the config file and applies from the next run; jobs already queued are re-filtered only when you tick “Reprocess unfinished jobs” or rerun")),
-    modelWarn, out);
+    writeNote, modelWarn, out);
   // after a run: new counts in the boxes without re-rendering the page (which would wipe the log)
   const refreshStages = async () => {
     const fresh = await api("/api/architecture").catch(() => null);

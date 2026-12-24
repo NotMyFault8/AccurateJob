@@ -1,7 +1,7 @@
 """Tiered LLM calls.
 
 - local : a local Ollama model (scoring, extraction, question prediction); free
-- cloud : Anthropic API (writing: open questions, cover letters); pay per use, falls back to local without a key
+- cloud : Anthropic API (writing: open questions, cover letters); pay per use, falls back to local without a key or when a call fails
 - none  : no model. Every call returns None and the caller uses rules / templates (for offline tests)
 
 Callers only use LLMRouter.complete(task, ...) / complete_json(...) and never deal with the backend.
@@ -9,6 +9,7 @@ Callers only use LLMRouter.complete(task, ...) / complete_json(...) and never de
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import logging
 import os
@@ -108,31 +109,49 @@ class OpenAILocalBackend(Backend):
         return re.sub(r"^\s*<think>.*?</think>\s*", "", text, flags=re.S).strip()
 
 
+def cloud_missing() -> str:
+    """What Claude still needs on this computer: "key", "package" or "" when it is ready."""
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        return "key"
+    return "" if importlib.util.find_spec("anthropic") else "package"
+
+
+class CloudError(RuntimeError):
+    """Claude answered, but the text can't be used."""
+
+
 class AnthropicBackend(Backend):
     name = "anthropic"
+    # Thinking is on by default and counts toward this limit, so it is far above the length of a letter
+    MAX_TOKENS = 8000
 
     def __init__(self, model: str):
         self.model = model
 
+    def missing(self) -> str:
+        return cloud_missing()
+
     def available(self) -> bool:
-        if not os.environ.get("ANTHROPIC_API_KEY"):
-            return False
-        try:
-            import anthropic  # noqa: F401
-            return True
-        except ImportError:
-            return False
+        return not self.missing()
 
     def complete(self, system, prompt, *, json_schema=None, temperature=0.3, model=None):
+        """temperature is ignored: current Claude models reject it."""
         import anthropic
 
         if json_schema:
             prompt += "\n\nReturn ONLY a JSON object matching this schema:\n" + json.dumps(json_schema)
         resp = anthropic.Anthropic(timeout=120.0).messages.create(
-            model=model or self.model, max_tokens=1500, temperature=temperature,
+            model=model or self.model, max_tokens=self.MAX_TOKENS,
             system=system, messages=[{"role": "user", "content": prompt}],
         )
-        return "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
+        if resp.stop_reason == "refusal":
+            raise CloudError("request declined")
+        if resp.stop_reason not in {"end_turn", "stop_sequence"}:
+            raise CloudError(f"incomplete reply ({resp.stop_reason})")
+        text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
+        if not text.strip():
+            raise CloudError("empty reply")
+        return text
 
 
 def _make(cfg: dict[str, Any], kind: str) -> Backend:
@@ -185,6 +204,7 @@ class LLMRouter:
         self.escalate_model = settings.get("llm.cloud.escalate_model")
         self.usage: dict[str, int] = {}
         self.task_usage: dict[str, int] = {}
+        self.cloud_failures: list[str] = []         # reasons, one per failed Claude call; the run reports them
         if require_local:
             self.cloud = Backend()
             self.writing_tier = "local"
@@ -228,18 +248,32 @@ class LLMRouter:
                 raise OllamaError(f"Local model unavailable for {task}")
             return None, "none"
         try:
-            options = {}
-            if isinstance(be, OllamaBackend) and task in {"voice_expand", "voice_letter"}:
-                options["max_tokens"] = 768 if task == "voice_letter" else 2048
-            out = be.complete(system, prompt, temperature=temperature, model=model, **options)
-            label = f"{be.name}:{model or getattr(be, 'model', '')}"
-            self._success(task, label)
-            return out, label
+            return self._write(be, task, system, prompt, temperature, model)
         except Exception as e:
             log.warning("LLM call failed (%s/%s): %s", be.name, task, e)
             if self.require_local:
                 raise OllamaError(f"Required local inference failed for {task}: {e}") from e
+            if be is not self.cloud:
+                return None, "error"
+            status = getattr(e, "status_code", None)
+            self.cloud_failures.append(str(e) if isinstance(e, CloudError) else f"{type(e).__name__}{f' {status}' if status else ''}")
+        # Claude failed: the local model writes this one, if there is one
+        if self.local is be or not self.local.available():
             return None, "error"
+        try:
+            return self._write(self.local, task, system, prompt, temperature, None)
+        except Exception as e:
+            log.warning("LLM call failed (%s/%s): %s", self.local.name, task, e)
+            return None, "error"
+
+    def _write(self, be: Backend, task: str, system: str, prompt: str, temperature: float, model: str | None) -> tuple[str | None, str]:
+        options = {}
+        if isinstance(be, OllamaBackend) and task in {"voice_expand", "voice_letter"}:
+            options["max_tokens"] = 768 if task == "voice_letter" else 2048
+        out = be.complete(system, prompt, temperature=temperature, model=model, **options)
+        label = f"{be.name}:{model or getattr(be, 'model', '')}"
+        self._success(task, label)
+        return out, label
 
     def complete_json(self, task: str, system: str, prompt: str, schema: dict) -> Any:
         be = self._pick(task)

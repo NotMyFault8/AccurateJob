@@ -7,17 +7,19 @@ Dedupe rules are in identity.py: strong IDs → conflicting evidence → content
 from __future__ import annotations
 
 import json
-import sqlite3
-import hashlib
 import re
+import sqlite3
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from datetime import timedelta
 
-from .identity import MAYBE, SAME, Decision, Identity, WebResolver, decide, identity_of
+from .identity import MAYBE, SAME, Decision, Identity, NeedsVisit, WebResolver, decide, identity_of
 from .models import Job
+
+LOCK_SECONDS = 0.5
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
@@ -177,13 +179,29 @@ class JobDB:
 
     def insert_new(self, jobs: list[Job], resolver: WebResolver | None = None,
                    window_days: int = 120) -> list[Job]:
-        """Insert unseen jobs and return the new ones (dedupes across sites / nights; rules in identity.py)."""
+        """Insert unseen jobs and return the new ones (dedupes across sites / nights; rules in identity.py).
+
+        The write lock is held only briefly: it is released before every page visit and at least every LOCK_SECONDS,
+        so the interface can change a job's status meanwhile. Jobs inserted before a stop stay and are processed next time."""
         fresh: list[Job] = []
         self.canonical, self.merges, self.possible_dups = {}, [], []
-        self.conn.execute("BEGIN IMMEDIATE")
+        if resolver:
+            resolver.deferred = True
+        locked = 0.0
         for j in jobs:
-            ident = identity_of(j)
-            jid, decision, maybes = self._match(j, ident, resolver, window_days)
+            if self.conn.in_transaction and time.monotonic() - locked > LOCK_SECONDS:
+                self.conn.commit()
+            while True:
+                if not self.conn.in_transaction:
+                    self.conn.execute("BEGIN IMMEDIATE")
+                    locked = time.monotonic()
+                ident = identity_of(j)
+                try:
+                    jid, decision, maybes = self._match(j, ident, resolver, window_days)
+                    break
+                except NeedsVisit as page:
+                    self.conn.commit()
+                    resolver.visit(page.url)          # then decide again from the start: the database may have changed
             target = jid or j.id
             self.canonical[j.id] = target
             self.conn.execute("INSERT OR IGNORE INTO observations VALUES (?,?,?,?,?,?,?)",

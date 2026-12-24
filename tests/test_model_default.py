@@ -64,6 +64,38 @@ def test_partial_fallbacks_are_named():
                            "the embedding model is missing, so semantic match used TF-IDF.")
 
 
+def test_a_key_without_the_package_is_named():
+    cloud = backend("anthropic", False)
+    cloud.missing = lambda: "package"
+    m = model_mode(router(backend("ollama", True, "qwen3:8b"), cloud), emb())
+    assert m["mode"] == "partial" and "anthropic package isn't installed" in m["notice"] and "API_KEY" not in m["notice"]
+    m = model_mode(router(backend("ollama", False, "qwen3:8b"), cloud), emb("tfidf"))
+    assert m["mode"] == "offline" and "and the anthropic package isn't installed." in m["notice"]
+
+
+def test_style_profile_keeps_writing_local():
+    claude = backend("anthropic", True, "claude")
+    m = model_mode(router(backend("ollama", True, "qwen3:8b"), claude), emb(), style_private=True)
+    assert m["mode"] == "model" and "not Claude" in m["info"]
+    m = model_mode(router(backend("ollama", False, "qwen3:8b"), claude), emb(), style_private=True)
+    assert m["mode"] == "partial" and "the drafts are your own text" in m["notice"]
+
+
+def test_run_form_says_why_claude_does_not_write(app, root, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    style = root / "data/style_profile.yaml"
+    style.unlink(missing_ok=True)
+    monkeypatch.setattr("accuratejob.ui.api.cloud_missing", lambda: "")
+    arch = app.architecture()
+    assert "claude" in arch["profile_chips"]["hybrid"]["writing"] and not any(arch["profile_notes"].values())
+    style.write_text("stats: {words: 900}\n", encoding="utf-8")
+    arch = app.architecture()
+    assert "claude" not in arch["profile_chips"]["hybrid"]["writing"]
+    assert "style profile" in arch["profile_notes"]["hybrid"] and not arch["profile_notes"]["local"]
+    monkeypatch.setattr("accuratejob.ui.api.cloud_missing", lambda: "package")
+    assert "isn't installed" in app.architecture()["profile_notes"]["auto"]
+
+
 def test_offline_run_is_marked_everywhere(demo, capsys):
     """Demo workspace, no model reachable: the summary, every report and the queue README carry the notice."""
     from accuratejob.pipeline import run

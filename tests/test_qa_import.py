@@ -13,7 +13,7 @@ LONG = ("I checked the pipeline one step at a time and found that a nightly job 
 
 
 def docx(paras, styles=True, extra=""):
-    body = "".join(f'<w:p>{f"<w:pPr><w:pStyle w:val=%s/></w:pPr>" % chr(34).join(["", s, ""]) if s else ""}<w:r><w:t>{t}</w:t></w:r></w:p>'
+    body = "".join(f'<w:p>{"<w:pPr><w:pStyle w:val=%s/></w:pPr>" % chr(34).join(["", s, ""]) if s else ""}<w:r><w:t>{t}</w:t></w:r></w:p>'
                    for s, t in paras)
     ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
     buf = io.BytesIO()

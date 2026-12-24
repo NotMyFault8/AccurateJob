@@ -2,7 +2,8 @@
 
 A profile only overrides the llm and embeddings sections of settings; everything else stays:
 
-  auto      the default: every model you have. Local Ollama scores, checks and writes; Claude writes if ANTHROPIC_API_KEY is set.
+  auto      the default: every model you have. Local Ollama scores, checks and writes; Claude writes if ANTHROPIC_API_KEY is set
+            and there is no style profile (that never leaves this computer, so with one the local model writes).
             Whatever is missing falls back (no local model → rules + TF-IDF), and every run says so (model_mode)
   offline   no model: rules + TF-IDF. Only a fallback, or for a fast, reproducible test run; writing returns your own text, marked for review
   local     local Ollama: qwen3:8b for scoring / writing / fact checks, nomic-embed-text for embeddings. No cloud requests
@@ -120,34 +121,54 @@ def availability(settings: Settings, name: str) -> dict[str, Any]:
     return status
 
 
+STYLE_STAYS_LOCAL = "your style profile stays on this computer, so the local model writes the drafts, not Claude"
 OFFLINE_NOTICE = "No model was used: scores come from rules and the materials are your own text, unchanged."
 
 
-def model_mode(llm, emb, chose_offline: bool = False) -> dict[str, Any]:
+def model_mode(llm, emb, chose_offline: bool = False, style_private: bool = False) -> dict[str, Any]:
     """What a run really used, so a silent fallback to rules never looks like a model result.
+    style_private: there is a style profile, which never leaves this computer, so Claude can't write with it.
     mode: model (everything it asked for answered) | partial (some fell back) | offline (no model at all)."""
+    writes_in_cloud = getattr(llm, "writing_tier", "") == "cloud"
     local = llm.local.available() if getattr(llm.local, "name", "none") != "none" else None
     cloud = llm.cloud.available() if getattr(llm.cloud, "name", "none") != "none" else None
     semantic = getattr(emb, "backend", "tfidf")
     want_emb = getattr(emb, "wanted", semantic) != "tfidf"
     out: dict[str, Any] = {"local": local, "cloud": cloud, "embeddings": semantic,
                            "local_model": getattr(llm.local, "model", ""), "cloud_model": getattr(llm.cloud, "model", "")}
+    missing = getattr(llm.cloud, "missing", lambda: "key")() if cloud is False else ""
+    no_cloud = {"key": "there is no ANTHROPIC_API_KEY", "package": "the anthropic package isn't installed"}.get(missing, "")
     if not local and not cloud:
         out["mode"] = "offline"
         how = ("You chose the offline profile." if chose_offline else
                f"The local model {getattr(llm.local, 'model', '') or ''} isn't reachable"
-               + (" and there is no ANTHROPIC_API_KEY." if cloud is False else "."))
+               + (f" and {no_cloud}." if no_cloud else "."))
         fix = "" if chose_offline else " Set up a local model under System → Local model, or run accuratejob setup-model, then run again."
         out["notice"] = f"{OFFLINE_NOTICE} {how}{fix}".replace("  ", " ").strip()
         return out
-    gaps = []
+    gaps, info = [], ""
     if local is False:
         gaps.append("the local model isn't reachable, so scoring and fact checks used rules")
-    if cloud is False and getattr(llm, "writing_tier", "") == "cloud":
-        gaps.append("no ANTHROPIC_API_KEY, so the local model wrote the drafts")
+    if cloud and writes_in_cloud and style_private:
+        if local:
+            info = STYLE_STAYS_LOCAL
+        else:
+            gaps.append("your style profile stays on this computer, so without a local model the drafts are your own text")
+    elif missing == "key" and writes_in_cloud:
+        info = "no ANTHROPIC_API_KEY, so the local model wrote the drafts"
+    elif missing == "package" and writes_in_cloud:       # a key is set, so Claude was expected
+        gaps.append("the anthropic package isn't installed, so Claude wrote nothing")
     if semantic == "tfidf" and want_emb:
         gaps.append("the embedding model is missing, so semantic match used TF-IDF")
-    out["mode"] = "partial" if any(not g.startswith("no ANTHROPIC") for g in gaps) else "model"
+    out["mode"] = "partial" if gaps else "model"
     out["notice"] = ("Partly without a model: " + "; ".join(gaps) + ".") if out["mode"] == "partial" else ""
-    out["info"] = "; ".join(g for g in gaps if g.startswith("no ANTHROPIC"))
+    out["info"] = info
     return out
+
+
+def cloud_failure_notice(failures: list[str]) -> str:
+    """Shown when Claude was asked to write and calls failed (llm.LLMRouter.cloud_failures)."""
+    if not failures:
+        return ""
+    return (f"Claude calls failed: {len(failures)} ({failures[-1]}). The local model wrote those drafts, "
+            "or your own text was kept.")

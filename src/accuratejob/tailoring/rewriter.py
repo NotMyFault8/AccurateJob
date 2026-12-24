@@ -22,7 +22,7 @@ from ..config import PersonalData, Settings
 from ..llm import LLMRouter
 from ..models import Job, TailoredAnswer
 from .retrieval import AnswerBank
-from .style import banned_list, style_notes
+from .style import banned_list, private_style, style_notes
 
 HOOK_SCHEMA = {
     "type": "object",
@@ -245,7 +245,7 @@ Do not invent a signature, a personal attachment to the employer or a new achiev
             return write_facts_letter(self, job, base, hook, system, prompt, low, high, sign, trace)
         task = "cover_letter" if question_type == "cover_letter" else "rewrite"
 
-        if habits:
+        if private_style(self.pd.style):
             task = "voice_letter"
         text, model = self.llm.complete(task, system, prompt, temperature=0.2 if letter else 0.4)
         text = sign(text)

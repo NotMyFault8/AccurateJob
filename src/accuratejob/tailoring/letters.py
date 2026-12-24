@@ -9,6 +9,7 @@ from ..checks.style_metrics import words
 from ..matching import _mentions, evidence_units, skill_groups
 from ..models import TailoredAnswer
 from .rewriter import letter_problems
+from .style import private_style
 from .voice import (FIRST, GENERIC_WORDS, IMPERATIVE, LIMITS, THIS_OWN, _content, habit_card,
                     habit_gaps, restates, style_problems, tone_problem, topic_leaks, voice_distance)
 
@@ -167,7 +168,7 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, sign, tra
     current = prompt
     best = None
     for attempt in range(1, 3 if habits or rw.max_retries > 0 else 2):
-        text, model = rw.llm.complete("voice_letter" if habits or opening else "cover_letter",
+        text, model = rw.llm.complete("voice_letter" if private_style(rw.pd.style) or opening else "cover_letter",
                                       system, current, temperature=.3 if habits else .2)
         if not text or not text.strip():
             break

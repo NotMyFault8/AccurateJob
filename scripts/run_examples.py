@@ -107,7 +107,7 @@ def collect(settings, summary, args, seconds, stamp) -> dict:
 def render(r: dict) -> str:
     s = r["summary"]
     L = [f"# Example run report · {r['run_id']}", "",
-         f"<!-- Machine-readable version: report.json (same folder). Field notes are at the end. -->", "",
+         "<!-- Machine-readable version: report.json (same folder). Field notes are at the end. -->", "",
          f"- Model profile: **{r['profile']}** · Calls {s.get('llm_usage')} · embedding {s.get('embedding_backend')}",
          f"- Input: `{r['jobs_file']}` ({s.get('scraped')} jobs)",
          f"- Persona: {r['persona']}",

@@ -9,7 +9,6 @@ from dataclasses import dataclass, asdict
 import hashlib
 import json
 from pathlib import Path
-import re
 import uuid
 
 from .config import load_settings

@@ -27,7 +27,9 @@ from typing import Any
 import yaml
 
 from ..config import ROOT, Settings, _load_yaml, load_personal, load_settings, strip_template
+from ..llm import cloud_missing
 from ..model_profiles import apply_profile, availability, profiles
+from ..tailoring.style import private_style
 from .catalog import COMMON_QUESTIONS, QUESTION_TYPES, STORY_TAGS
 from .tasks import TaskFailed, TaskManager
 
@@ -431,8 +433,10 @@ class App:
                  ["resume", "queue"], ["queue", "learn"], ["learn", "tailor"], ["queue", "calibrate"], ["calibrate", "score"]]
         llm = s.get("llm", {}) or {}
         local_model = (llm.get("local") or {}).get("model", "—") if (llm.get("local") or {}).get("backend") != "none" else "None"
-        cloud_ok = (llm.get("cloud") or {}).get("backend") not in (None, "none") and bool(os.environ.get("ANTHROPIC_API_KEY"))
-        writing = (llm.get("cloud") or {}).get("model") if llm.get("writing_tier") == "cloud" and cloud_ok else local_model
+        missing = cloud_missing()
+        own_style = private_style(_load_yaml(s.data_dir / "style_profile.yaml"))
+        cloud_ok = (llm.get("cloud") or {}).get("backend") not in (None, "none") and not missing
+        writing = (llm.get("cloud") or {}).get("model") if llm.get("writing_tier") == "cloud" and cloud_ok and not own_style else local_model
         loops = [{"from": "checks", "to": "tailor", "label": "Check fails → rewrite with the list of problems (up to max_retries times)"},
                  {"from": "learn", "to": "tailor", "label": "Your edited finals → back into the answer bank as the base for next time"},
                  {"from": "calibrate", "to": "score", "label": "Interview / rejection outcomes → suggested scoring weights and cutoff"}]
@@ -443,15 +447,24 @@ class App:
             lc = p.get("llm") or {}
             loc, cl, em = lc.get("local") or {}, lc.get("cloud") or {}, p.get("embeddings") or {}
             local = loc.get("model", "") if loc.get("backend") not in (None, "none") else ""
-            cloud = cl.get("model", "") if cl.get("backend") not in (None, "none") and os.environ.get("ANTHROPIC_API_KEY") else ""
+            cloud = cl.get("model", "") if cl.get("backend") not in (None, "none") and not missing and not own_style else ""
             return {"local": local or "None", "writing": (cloud if lc.get("writing_tier") == "cloud" and cloud else local) or "Your own text",
                     "embeddings": em.get("model", "") if em.get("backend") == "ollama" else "TF-IDF", "needs_local": bool(local),
                     "local_ok": bool(local) and ost["running"] and local not in ost.get("missing", [])}
+
+        def note(p: dict[str, Any]) -> str:
+            """Why Claude won't write under a profile that would use it."""
+            lc = p.get("llm") or {}
+            if lc.get("writing_tier") != "cloud" or (lc.get("cloud") or {}).get("backend") in (None, "none") or missing == "key":
+                return ""
+            if missing == "package":
+                return "ANTHROPIC_API_KEY is set, but the anthropic package isn't installed, so Claude can't write. Run: .venv/bin/pip install -e \".[cloud]\""
+            return "Your style profile stays on this computer, so the local model writes the drafts, not Claude." if own_style else ""
         return {"stages": stages, "edges": edges, "loops": loops, "counts": c, "writing_model": writing,
                 "profile_chips": {name: chips(p) for name, p in profiles(s).items()},
                 "active_profile": s.get("active_model_profile") or "",
                 "local_state": {k: ost.get(k) for k in ("running", "missing", "error", "host")},
-                "writing_note": "" if writing != local_model or llm.get("writing_tier") != "cloud" else "writing_tier=cloud but no ANTHROPIC_API_KEY; writing falls back to the local model",
+                "profile_notes": {name: note(p) for name, p in profiles(s).items()},
                 "models": {"local": (llm.get("local") or {}).get("model", "—") if (llm.get("local") or {}).get("backend") != "none" else "None",
                            "cloud": (llm.get("cloud") or {}).get("model", "—") if (llm.get("cloud") or {}).get("backend") != "none" else "None",
                            "writing_tier": llm.get("writing_tier"), "embeddings": s.get("embeddings.backend")}}

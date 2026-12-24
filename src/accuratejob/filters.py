@@ -23,28 +23,50 @@ US_ONLY = re.compile(
     rf"\b(?:must be|only) (?:legally )?authorized to work in (?:the )?{US}|"
     rf"\b(?:remote|residents?|candidates?) (?:in|within) (?:the )?{US}\s+only", re.I)
 BLOCKERS = [
-    (re.compile(r"security clearance|secret clearance|top secret", re.I), "Needs security clearance"),
     (re.compile(r"must be a (?:u\.?s\.?|us) citizen", re.I), "Requires US citizenship"),
-    (re.compile(r"(?:phd|ph\.d\.?)\s+(?:is\s+)?required", re.I), "Requires a PhD"),
+    # "Master's or PhD required" / "MS/PhD required" also accepts the lower degree
+    (re.compile(r"(?<!\bor )(?<!\bor a )(?<!/)(?<!/ )\b(?:phd|ph\.d\.?)\s+(?:is\s+)?required", re.I), "Requires a PhD"),
 ]
+OPTIONAL = re.compile(r"\b(?:preferred|nice[- ]to[- ]have|optional|a plus|desirable|desired|an asset|a bonus|an advantage|advantageous|beneficial)\b", re.I)
+CLEARANCE = r"(?:security clearance|secret clearance|top[- ]secret(?: clearance)?)"
+CLEARANCE_NEEDED = re.compile(      # stated as required, whatever else the sentence calls optional
+    rf"{CLEARANCE}[^,.;\n]{{0,30}}(?<!not )\b(?:required|mandatory|a must)\b|"
+    rf"\b(?:must|required|requires?|need(?:s|ed)? to|mandatory)\b[^,.;\n]{{0,50}}{CLEARANCE}", re.I)
+AGE = re.compile(r"\s*(?:of age\b|old\b|(?:or|and) (?:older|over|above)\b)", re.I)
+
+
+def _clauses(text: str):
+    """Each clause of a posting, lower case, with whether it is optional: worded that way or under a heading such as "Nice to have"."""
+    preferred = False
+    for chunk in re.split(r"\n|;|(?<=[.!?])\s+|…|,\s+(?=\d)",text or ""):
+        clause = chunk.strip(" #*-").lower()
+        if re.fullmatch(r"(?:preferred(?: qualifications| skills)?|nice[- ]to[- ]haves?|bonus(?: points)?|assets?):?", clause):
+            preferred = True
+            continue
+        if re.match(r"(?:requirements|qualifications|minimum|required|what you need|responsibilities)\b",clause):
+            preferred = False
+        yield clause, preferred or bool(OPTIONAL.search(clause))
+
+
+def needs_clearance(text: str) -> bool:
+    """A security clearance is required; one that is only an asset, preferred or not required doesn't count."""
+    text = re.sub(rf"\bno (?:active )?{CLEARANCE} (?:is )?(?:required|needed)\b|{CLEARANCE} (?:is )?not (?:required|needed)\b",
+                  "", text or "", flags=re.I)
+    return any(re.search(CLEARANCE, clause) and (not optional or CLEARANCE_NEEDED.search(clause))
+               for clause, optional in _clauses(text))
 
 
 def required_years(text: str) -> int | None:
     """The largest minimum among explicit year requirements; conditions marked as preferred are ignored."""
     vals = []
     from .matching import COMMON_SKILLS, _mentions
-    preferred = False
-    for chunk in re.split(r"\n|;|(?<=[.!?])\s+|…|,\s+(?=\d)",text or ""):
-        clause = chunk.strip(" #*-").lower()
-        if re.fullmatch(r"(?:preferred qualifications|nice to have|preferred skills|bonus):?", clause):
-            preferred = True
-            continue
-        if re.match(r"(?:requirements|qualifications|minimum|required|what you need|responsibilities)\b",clause):
-            preferred = False
-        if preferred or re.search(r"\b(preferred|nice to have|optional|a plus|desirable)\b",clause):
+    for clause, optional in _clauses(text):
+        if optional:
             continue
         for m in YEARS_RE.finditer(clause):
             before, after = clause[:m.start()], clause[m.end():]
+            if AGE.match(after):             # "at least 18 years of age", "a 25 years old firm"
+                continue
             explicit = re.search(r"\b(you have|you bring|candidate|minimum|at least|required|must|need|seeking|looking for)\b",before)
             if not explicit and re.search(r"\b(we|our|company|firm|team|combined|founded|serving|has|brings)\b",before):
                 continue
@@ -153,12 +175,10 @@ def apply_filters(job: Job, settings: Settings, profile: dict[str, Any]) -> Filt
     elif yrs:
         notes.append(f"JD asks for about {yrs} years")
 
-    requirements = re.sub(
-        r"\b(?:no (?:active )?(?:security clearance|secret clearance|top secret clearance) (?:is )?(?:required|needed)|"
-        r"(?:security clearance|secret clearance|top secret clearance) (?:is )?not (?:required|needed))\b",
-        "", job.description or "", flags=re.I)
+    if needs_clearance(job.description):
+        reasons.append("Needs security clearance")
     for pat, msg in BLOCKERS:
-        if pat.search(requirements):
+        if pat.search(job.description or ""):
             reasons.append(msg)
 
     remote = job.is_remote or bool(re.search(r"\bremote\b", job.location+" "+job.title, re.I))

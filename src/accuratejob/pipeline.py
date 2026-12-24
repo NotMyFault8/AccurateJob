@@ -19,13 +19,14 @@ from .embeddings import Embedder
 from .filters import apply_filters
 from .llm import LLMRouter
 from .matching import score_job, semantic_key
-from .model_profiles import model_mode
-from .models import ApplicationPackage, Job
+from .model_profiles import cloud_failure_notice, model_mode
+from .models import ApplicationPackage
 from .profile_rules import derive_fields, stale_fields
 from .report import queue_dir, write_index, write_package
 from .tailoring import AnswerBank, tailor_job, cover_letter_from_facts
 from .routing import route
 from .resume import tailor_resume
+from .tailoring.style import private_style
 
 log = logging.getLogger(__name__)
 
@@ -47,9 +48,12 @@ def run(settings: Settings, *, sample: Path | None = None, offline: bool = False
     llm = LLMRouter(settings, force_offline=offline, require_local=require_ollama)
     emb = Embedder(settings, force_offline=offline, require_local=require_ollama)
     log.info("Model: %s · embedding: %s", llm.describe(), emb.backend)
-    models = model_mode(llm, emb, chose_offline=offline or settings.get("active_model_profile") == "offline")
+    models = model_mode(llm, emb, chose_offline=offline or settings.get("active_model_profile") == "offline",
+                        style_private=private_style(pd.style))
     if models.get("notice"):
         log.warning(models["notice"])
+    elif models.get("info"):
+        log.info("Writing: %s", models["info"])
     if limit is not None and limit < 0:
         raise ValueError("limit must be nonnegative")
     resolver = None
@@ -141,6 +145,7 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
     generated = 0
     for job, f, m, plan in selected:
         cancel.check()
+        failed_before = len(llm.cloud_failures)
         quick = plan["tier"] == "quick"
         count = db.recent_company_count(job.id)
         if count:
@@ -179,10 +184,19 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
                 plan["reminders"].append("Check the cover letter's facts, opening and motivation yourself")
         else:
             plan["letter_state"] = "None"
+        failed = cloud_failure_notice(llm.cloud_failures[failed_before:])
+        pkg.model_notice = "\n".join(x for x in (pkg.model_notice, failed) if x)      # one line each: the interface translates by line
         pkg.warnings += [f"Outdated profile info · {s}" for s in stale]
         d = write_package(pkg, qdir)
         if db.update(job.id, pending_only=True, status="tailored" if tailor else "deferred", package_dir=str(d)):
             generated += int(tailor)
+
+    if llm.cloud_failures:
+        failed = cloud_failure_notice(llm.cloud_failures)
+        log.warning(failed)
+        models["notice"] = "\n".join(x for x in (models.get("notice"), failed) if x)
+        if models.get("mode") == "model":
+            models["mode"] = "partial"
 
     from .report import pending_rows
     rows = pending_rows(db, qdir)

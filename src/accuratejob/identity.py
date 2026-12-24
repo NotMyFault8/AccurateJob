@@ -38,6 +38,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+from . import cancel
 from .models import Job
 
 SAME, DIFFERENT, MAYBE = "same", "different", "maybe"
@@ -455,14 +456,30 @@ def page_evidence(page: str, final: str):
     return (links if len(links) == 1 else []), postings
 
 
+class NeedsVisit(Exception):
+    """A decision needs a page that hasn't been fetched yet (WebResolver.deferred)."""
+
+    def __init__(self, url: str):
+        super().__init__(url)
+        self.url = url
+
+
 class WebResolver:
-    """Visit apply links only for unsure pairs, with a cap per run and results cached by URL."""
+    """Visit apply links only for unsure pairs, with a cap per run and results cached by URL.
+    With deferred set, a page that isn't cached raises NeedsVisit, so the caller can visit it without holding the database lock."""
 
     def __init__(self, max_fetches: int = 40, fetch: Fetcher | None = None):
         self.left = max_fetches
         self.fetch = fetch or http_fetch
         self.cache: dict[str, tuple[str, str] | None] = {}
         self.fetched = 0
+        self.deferred = False
+
+    def visit(self, url: str) -> None:
+        cancel.check()
+        self.left -= 1
+        self.fetched += 1
+        self.cache[url] = self.fetch(url)
 
     def enrich(self, ident: Identity) -> bool:
         """Returns whether a new strong ID was found."""
@@ -474,9 +491,9 @@ class WebResolver:
             if url not in self.cache:
                 if self.left <= 0:
                     break
-                self.left -= 1
-                self.fetched += 1
-                self.cache[url] = self.fetch(url)
+                if self.deferred:
+                    raise NeedsVisit(url)
+                self.visit(url)
             res = self.cache[url]
             if not res:
                 continue
