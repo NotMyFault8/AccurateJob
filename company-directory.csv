@@ -35,8 +35,8 @@ Stripe,大,美国,https://job-boards.greenhouse.io/stripe,Greenhouse,确信
 Coinbase,中,美国,https://www.coinbase.com/careers,待验证,待验证
 Atlassian,大,澳大利亚/全球,https://www.atlassian.com/company/careers/all-jobs,其他,确信（解析器不支持；平台：iCIMS）
 Dropbox,中,美国,https://www.dropbox.jobs/,自建,待验证
-Figma,中,美国,https://www.figma.com/careers/,Greenhouse,待验证
-Duolingo,中,美国,https://careers.duolingo.com/,Greenhouse,待验证
+Figma,中,美国,https://boards.greenhouse.io/figma,Greenhouse,确信（官网职位链接及Greenhouse API确认）
+Duolingo,中,美国,https://boards.greenhouse.io/duolingo,Greenhouse,确信（官网Greenhouse board/API确认）
 1Password,中,加拿大,https://jobs.ashbyhq.com/1password,Ashby,确信
 Wealthsimple,中,加拿大,https://jobs.ashbyhq.com/wealthsimple,Ashby,确信
 GitLab,中,美国/全球,https://job-boards.greenhouse.io/gitlab,Greenhouse,确信
@@ -44,7 +44,7 @@ Datadog,大,美国,https://job-boards.greenhouse.io/datadog,Greenhouse,确信
 Airbnb,大,美国,https://job-boards.greenhouse.io/airbnb,Greenhouse,确信
 Cloudflare,大,美国,https://boards.greenhouse.io/cloudflare,Greenhouse,确信
 Reddit,中,美国,https://job-boards.greenhouse.io/reddit,Greenhouse,确信
-Coursera,中,美国,https://careers.coursera.com/,Greenhouse,待验证
+Coursera,中,美国,https://careers.coursera.com/,Greenhouse,待验证（官网招聘页被访问验证拦截；未确认board）
 Deloitte Canada,大,加拿大,https://www.deloitte.com/ca/en/careers.html,其他,待验证
 Clio,中,加拿大,https://www.clio.com/about/careers/,待验证,待验证
 Hootsuite,中,加拿大,https://careers.hootsuite.com/,待验证,待验证
@@ -71,7 +71,7 @@ AIG,大,美国/全球,https://careers.aig.com/,待验证,待验证
 Prudential Financial,大,美国/全球,https://pru.wd5.myworkdayjobs.com/Careers,Workday,确信
 MetLife,大,美国/全球,https://jobs.metlife.com/,其他,待验证
 PayPal,大,美国/全球,https://careers.pypl.com/,其他,待验证
-Adyen,中,全球,https://careers.adyen.com/,Greenhouse,待验证
+Adyen,中,全球,https://careers.adyen.com/,Greenhouse,待验证（官网招聘页未显示可确认的ATS board直链）
 Fiserv,大,美国/全球,https://careers.fiserv.com/,其他,确信（解析器不支持；平台：Phenom People）
 Mastercard,大,美国/全球,https://mastercard.wd1.myworkdayjobs.com/CorporateCareers,Workday,确信
 Visa,大,美国/全球,https://visa.wd5.myworkdayjobs.com/Visa,Workday,确信
@@ -101,7 +101,7 @@ CrowdStrike,中,美国/加拿大,https://crowdstrike.wd5.myworkdayjobs.com/crowd
 Okta,中,美国/加拿大,https://boards.greenhouse.io/okta,Greenhouse,确信
 Zscaler,中,美国/加拿大,https://www.zscaler.com/careers/search,自建,待验证
 HubSpot,中,美国/加拿大,https://boards-api.greenhouse.io/v1/boards/hubspotjobs/jobs?content=true,Greenhouse,确信
-Twilio,中,美国,https://jobs.twilio.com/careers,Greenhouse,待验证
+Twilio,中,美国,https://jobs.twilio.com/careers,其他,确信（官网招聘站使用Eightfold；当前解析器不支持）
 MongoDB,中,美国/加拿大,https://boards-api.greenhouse.io/v1/boards/mongodb/jobs?content=true,Greenhouse,确信
 Elastic,中,美国/加拿大,https://jobs.elastic.co/,Greenhouse,待验证
 Cohere,中,加拿大/美国,https://jobs.ashbyhq.com/Cohere,Ashby,确信
@@ -213,7 +213,7 @@ Takeda,大,日本、美国、全球,https://www.takeda.com/careers/,其他,待�
 CSL,大,澳大利亚、美国、全球,https://www.csl.com/careers,Workday,待验证
 Moderna,大,美国、全球,https://careers.modernatx.com/,Workday,待验证
 BioNTech,中,德国、美国,https://www.biontech.com/en/careers.html,待验证,待验证
-Vertex Pharmaceuticals,中,美国、瑞士、全球,https://www.vertexpharma.com/careers,Workday,待验证
+Vertex Pharmaceuticals,中,美国、瑞士、全球,https://www.vertexpharma.com/careers,Workday,待验证（官网职业页当前无法访问；未确认Workday board）
 Alnylam Pharmaceuticals,中,美国、全球,https://www.alnylam.com/careers,待验证,待验证
 Illumina,大,美国、全球,https://illumina.wd1.myworkdayjobs.com/illumina-careers,Workday,确信
 Thermo Fisher Scientific,大,美国、全球,https://jobs.thermofisher.com/,其他,待验证
@@ -275,8 +275,8 @@ PIMCO,大,美国/全球,待验证,待验证,待验证
 Schroders,大,英国/全球,待验证,待验证,待验证
 Janus Henderson,大,美国/全球,待验证,待验证,待验证
 Block,大,美国/全球,待验证,待验证,待验证
-Affirm,中,美国/全球,https://www.affirm.com/careers,Greenhouse,待验证
-Robinhood,中,美国,https://careers.robinhood.com/,Greenhouse,待验证
+Affirm,中,美国/全球,https://www.affirm.com/careers,Greenhouse,待验证（官网显示0个职位；未确认Greenhouse board）
+Robinhood,中,美国,https://boards.greenhouse.io/robinhood,Greenhouse,确信（官网Greenhouse API及board确认）
 Nubank,大,巴西/拉美,待验证,待验证,待验证
 SoFi,中,美国,待验证,待验证,待验证
 Brex,中,美国/全球,待验证,待验证,待验证
@@ -333,30 +333,30 @@ Fujitsu,大,日本（全球）,https://www.fujitsu.com/global/about/careers/,待
 SAP,大,德国（全球）,https://jobs.sap.com/,其他,待验证
 SAS Institute,大,美国北卡罗来纳（全球）,https://careers.sas.com/,待验证,待验证
 Dassault Systèmes,大,法国（全球）,https://www.3ds.com/careers,待验证,待验证
-Nutanix,中,美国加州（全球）,https://www.nutanix.com/company/careers,Greenhouse,待验证
+Nutanix,中,美国加州（全球）,https://www.nutanix.com/company/careers,Greenhouse,待验证（官网跳转Nutanix careers入口；未确认底层ATS）
 Juniper Networks,大,美国加州（全球）,https://careers.juniper.net/,待验证,待验证
 Fortinet,大,美国加州（全球）,https://www.fortinet.com/corporate/about-us/careers,待验证,待验证
 Tenable,中,美国马里兰（全球）,https://boards.greenhouse.io/tenableinc,Greenhouse,确信
-Rapid7,中,美国马萨诸塞（全球）,https://careers.rapid7.com/,Greenhouse,待验证
-Snyk,中,美国麻州/英国（全球）,https://snyk.io/careers/,Greenhouse,待验证
-SentinelOne,中,美国加州（全球）,https://www.sentinelone.com/careers/,Greenhouse,待验证
+Rapid7,中,美国马萨诸塞（全球）,https://careers.rapid7.com/,Greenhouse,待验证（官网招聘页被AWS验证拦截；未确认board）
+Snyk,中,美国麻州/英国（全球）,https://jobs.ashbyhq.com/Snyk,Ashby,确信（官网职位链接及Ashby API确认）
+SentinelOne,中,美国加州（全球）,https://www.sentinelone.com/careers/,Greenhouse,待验证（官网招聘页返回429；未确认board）
 Wiz,中,美国纽约/以色列（全球）,https://www.wiz.io/careers,待验证,待验证
-Rubrik,中,美国加州（全球）,https://www.rubrik.com/company/careers,Greenhouse,待验证
+Rubrik,中,美国加州（全球）,https://www.rubrik.com/company/careers,Greenhouse,待验证（官网招聘页返回403；未确认board）
 SolarWinds,中,美国德克萨斯（全球）,https://careers.solarwinds.com/,待验证,待验证
-Dynatrace,中,奥地利/美国（全球）,https://careers.dynatrace.com/,SmartRecruiters,待验证
-PagerDuty,中,美国加州（全球）,https://careers.pagerduty.com/,Greenhouse,待验证
+Dynatrace,中,奥地利/美国（全球）,https://careers.dynatrace.com/,SmartRecruiters,待验证（官网职业页未能确认ATS board直链）
+PagerDuty,中,美国加州（全球）,https://careers.pagerduty.com/,Greenhouse,待验证（官网招聘页被AWS验证拦截；未确认board）
 Zoom,大,美国加州（全球）,https://careers.zoom.us/,待验证,待验证
 Docusign,大,美国加州（全球）,https://careers.docusign.com/,Greenhouse,待验证
 Workday,大,美国加州（全球）,https://workday.wd5.myworkdayjobs.com/workday/,Workday,确信
 Veeva Systems,中,美国加州（全球）,https://careers.veeva.com/,待验证,待验证
 Epic Systems,中,美国威斯康星（美国）,https://careers.epic.com/,待验证,待验证
-Confluent,中,美国加州（全球）,https://careers.confluent.io/,Greenhouse,待验证
-Fivetran,中,美国加州（全球）,https://www.fivetran.com/careers,Greenhouse,待验证
-dbt Labs,中,美国宾夕法尼亚（全球）,https://www.getdbt.com/careers,Greenhouse,待验证
+Confluent,中,美国加州（全球）,https://careers.confluent.io/,Greenhouse,待验证（官网招聘域名跳转IBM career search；未确认ATS/board）
+Fivetran,中,美国加州（全球）,https://boards.greenhouse.io/fivetran,Greenhouse,确信（官网Greenhouse board参数及API确认）
+dbt Labs,中,美国宾夕法尼亚（全球）,https://www.getdbt.com/careers,Greenhouse,待验证（官网职位区未显示可确认的ATS board直链）
 New Relic,中,美国加州（全球）,https://job-boards.greenhouse.io/newrelic,Greenhouse,确信
-Fastly,中,美国加州（全球）,https://www.fastly.com/about/careers,Greenhouse,待验证
+Fastly,中,美国加州（全球）,https://www.fastly.com/about/careers,Greenhouse,待验证（官网职位申请链接带gh_jid；未确认board slug）
 Docker,中,美国加州（全球）,https://jobs.ashbyhq.com/docker,Ashby,确信
-JFrog,中,美国加州/以色列（全球）,https://www.jfrog.com/company/careers/,Greenhouse,待验证
+JFrog,中,美国加州/以色列（全球）,https://www.jfrog.com/company/careers/,Greenhouse,待验证（官网招聘页当前返回404；未确认ATS board）
 GitKraken,小,美国亚利桑那（全球）,https://www.gitkraken.com/careers,待验证,待验证
 Miro,中,美国加州/荷兰（全球）,https://job-boards.greenhouse.io/realtimeboardglobal,Greenhouse,确信
 Unity,大,美国加州（全球）,https://careers.unity.com/,待验证,待验证
@@ -421,3 +421,13 @@ Coconut Software,小,加拿大（萨斯喀彻温省）,https://boards.greenhouse
 Unbounce,小,加拿大（不列颠哥伦比亚省）,https://job-boards.greenhouse.io/unbounce,Greenhouse,确信
 PurposeMed,小,加拿大（阿尔伯塔省）,https://boards.greenhouse.io/purposemed,Greenhouse,确信
 Waabi,小,加拿大（安大略省）,https://jobs.lever.co/waabi,Lever,确信
+BenchSci,小,加拿大（安大略省）,https://jobs.ashbyhq.com/benchsci,Ashby,确信（官网招聘页链接Ashby；API当前返回0职位）
+Jane,小,加拿大（不列颠哥伦比亚省）,https://jobs.ashbyhq.com/jane,Ashby,确信（官网招聘页链接Ashby；API有职位）
+Neo Financial,中,加拿大（阿尔伯塔省）,https://jobs.ashbyhq.com/neofinancial,Ashby,确信（官网招聘入口跳转Ashby；API有职位）
+Rewind,小,加拿大（安大略省）,https://jobs.ashbyhq.com/rewind,Ashby,确信（官网招聘页链接Ashby；API有职位）
+Ada,小,加拿大（安大略省）,https://job-boards.greenhouse.io/ada18,Greenhouse,确信（官网招聘页链接Greenhouse；API当前返回0职位）
+ZayZoon,小,加拿大（阿尔伯塔省）,https://jobs.ashbyhq.com/zayzoon,Ashby,确信（官网招聘页链接Ashby；API当前返回0职位）
+Mux,小,美国（加利福尼亚州）,https://jobs.ashbyhq.com/mux,Ashby,确信（官网职位链接Ashby；API有职位）
+Tulip,小,加拿大（安大略省）,https://tulip.bamboohr.com/jobs/,BambooHR,确信（官网招聘页链接BambooHR；API有职位）
+Modal,小,美国（纽约州）,https://jobs.ashbyhq.com/modal,Ashby,确信（官网公司页链接Ashby；API有职位）
+Supabase,中,美国（全球远程）,https://jobs.ashbyhq.com/supabase,Ashby,确信（官网职位链接Ashby；API有职位）
