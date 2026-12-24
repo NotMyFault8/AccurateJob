@@ -154,7 +154,7 @@ accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:12
 | 服务 | 初稿 | 自检不过时，以及 `cloud` 配置档 |
 |---|---|---|
 | Claude | `claude-haiku-5-5` | `claude-sonnet-5-5` |
-| OpenAI | `gpt-5.4-mini` | `gpt-5.4` |
+| OpenAI | `gpt-6.1-terra` | `gpt-6.2-sol` |
 
 在同一个地方也可以指定其他模型（`--model`、`--strong-model`）。只会发送职位描述，以及草稿所依据的回答、故事和事实。打分、事实核查和简历读取始终使用本地模型。
 

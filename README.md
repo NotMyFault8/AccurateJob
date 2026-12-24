@@ -160,7 +160,7 @@ This is optional. AccurateJob has no account or server of its own: you bring an 
 | Service | First draft | If checks fail, and under `cloud` |
 |---|---|---|
 | Claude | `claude-haiku-5-5` | `claude-sonnet-5-5` |
-| OpenAI | `gpt-5.4-mini` | `gpt-5.4` |
+| OpenAI | `gpt-6.1-terra` | `gpt-6.2-sol` |
 
 You can name other models in the same place (`--model`, `--strong-model`). Only the job posting and the answers, stories and facts a draft is based on are sent. Scoring, fact checks and resume reading stay on your local model.
 

@@ -111,9 +111,10 @@ class OpenAILocalBackend(Backend):
 
 
 # The cloud services that can write, each with your own API key: name shown, key in .env, everyday and stronger model
+# OpenAI names checked in its model docs (developers.openai.com/api/docs/models), December 2026
 CLOUD = {
     "anthropic": {"label": "Claude", "key": "ANTHROPIC_API_KEY", "model": "claude-haiku-5-5", "escalate_model": "claude-sonnet-5-5"},
-    "openai": {"label": "OpenAI", "key": "OPENAI_API_KEY", "model": "gpt-5.4-mini", "escalate_model": "gpt-5.4"},
+    "openai": {"label": "OpenAI", "key": "OPENAI_API_KEY", "model": "gpt-6.1-terra", "escalate_model": "gpt-6.2-sol"},
 }
 
 
