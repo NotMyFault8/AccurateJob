@@ -89,7 +89,7 @@ def test_filters(demo):
 @pytest.mark.parametrize("text,blocked", [
     ("PhD required", True), ("A Ph.D. is required", True), ("Master's degree and PhD required", True),
     ("Master's or PhD required", False), ("MS/PhD required", False), ("Master's or a Ph.D. required", False), ("PhD is not required", False),
-    ("Security clearance required", True), ("Must be able to obtain a security clearance.", True), ("Top secret clearance", True),
+    ("Security clearance required", True), ("Must be able to obtain a security clearance.", False), ("Top secret clearance", True),
     ("Security clearance is required, and French is an asset", True), ("Nice to have:\n- dbt\nSecurity clearance is mandatory", True),
     ("Security clearance is an asset", False), ("Secret clearance preferred", False), ("Nice to have:\n- Security clearance", False),
     ("Security clearance is not required but is an asset", False), ("No security clearance required", False),

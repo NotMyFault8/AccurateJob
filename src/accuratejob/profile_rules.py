@@ -43,6 +43,16 @@ def is_canada(location: str) -> bool:
     return bool(re.search(r"\bcanada\b", loc)) or detect_province(location) is not None
 
 
+# Words of a location that name no city: "Remote - Ontario, Canada", "Multiple locations"
+NO_CITY = re.compile(r"\b(?:remote|hybrid|on-?site|in-?office|flexible|virtual|work from home|wfh|anywhere|worldwide|global|multiple|various|several|locations?|"
+                     r"north america|canada|can|ca|province|region|within|in|or|and|the|across|office|based|"
+                     + "|".join([re.escape(v[0]) for v in PROVINCES.values()] + ["québec", *(c.lower() for c in PROVINCES)]) + r")\b", re.I)
+
+
+def names_a_city(location: str) -> bool:
+    return bool(re.search(r"\w{2}", NO_CITY.sub(" ", location or "")))
+
+
 def can_relocate_to(profile: dict[str, Any], location: str, is_remote: bool = False) -> bool | None:
     """True/False = the rules can tell; None = not covered by the rules, needs a person."""
     r = profile.get("relocation", {}) or {}
@@ -59,9 +69,11 @@ def can_relocate_to(profile: dict[str, Any], location: str, is_remote: bool = Fa
         p = detect_province(location)
         return (p in set(r.get("provinces", []))) if p else None
     if rule == "cities":
-        return any(c.lower() in loc for c in r.get("cities", []))
+        if any(c.lower() in loc for c in r.get("cities", [])):
+            return True
+        return False if names_a_city(location) else None
     if rule == "none":
-        return False if location else None
+        return False if home and names_a_city(location) else None
     return None
 
 
