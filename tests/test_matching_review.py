@@ -302,7 +302,7 @@ def test_ollama_context_is_sized_and_overflow_rejected(monkeypatch):
 
     def fake(endpoint, payload=None, timeout=120):
         sent.update(payload or {})                      # the model list is asked for first, without a payload
-        return {"done": True, "message": {"content": "{}"}, "prompt_eval_count": 8000, "eval_count": 500}
+        return {"models": [{"name": "qwen3:8b"}], "done": True, "message": {"content": "{}"}, "prompt_eval_count": 8000, "eval_count": 500}
     monkeypatch.setattr(api, "request", fake)
     with pytest.raises(OllamaError, match="overflowed"):
         api.chat("qwen3:8b", "system", "prompt")

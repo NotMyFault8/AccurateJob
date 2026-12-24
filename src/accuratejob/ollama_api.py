@@ -91,14 +91,22 @@ def local_opener():
     return build_opener(ProxyHandler({}), _NoRedirect)
 
 
-def _full_name(model: str) -> str:
-    """Ollama ignores case and lets you leave out its registry, "library/" and ":latest"."""
-    name = model.lower().removeprefix("registry.ollama.ai/").removeprefix("library/")
-    return name if ":" in name else name + ":latest"
+def full_name(model: str) -> str:
+    """Ollama ignores case and lets you leave out its registry, "library/" and ":latest". Every comparison of model names uses this."""
+    name = str(model or "").strip().lower().removeprefix("registry.ollama.ai/").removeprefix("library/")
+    return name if ":" in name.rpartition("/")[2] else name + ":latest"
+
+
+def has_model(names, model: str) -> bool:
+    return full_name(model) in {full_name(n) for n in names}
 
 
 class NotLocal(OllamaError):
     """The model would run somewhere else, so nothing was sent."""
+
+
+class Unidentified(OllamaError):
+    """Nothing says that this model runs on this computer, so nothing was sent."""
 
 
 class OllamaAPI:
@@ -112,7 +120,6 @@ class OllamaAPI:
         self.is_loopback = is_loopback(host)
         self.opener = local_opener()
         self._reasons: dict[str, bool] = {}
-        self._local: set[str] = set()
 
     def request(self, endpoint: str, payload: dict | None = None, timeout: int = 120) -> dict:
         if reason := not_local_reason(self.host):
@@ -123,27 +130,36 @@ class OllamaAPI:
             with self.opener.open(req, timeout=timeout) as response:
                 data = json.load(response)
         except Exception as exc:
-            raise OllamaError(f"Ollama {endpoint} at {self.host}: {exc}") from exc
+            error = OllamaError(f"Ollama {endpoint} at {self.host}: {exc}")
+            error.no_such_page = getattr(exc, "code", 0) in {404, 405, 501}
+            raise error from exc
         if not isinstance(data, dict) or data.get("error"):
-            raise OllamaError(f"Invalid Ollama response for {endpoint}")
+            error = OllamaError(f"Invalid Ollama response for {endpoint}")
+            # LM Studio answers a page it doesn't know with status 200 and this text
+            error.no_such_page = isinstance(data, dict) and "unexpected endpoint" in str(data.get("error")).lower()
+            raise error
         return data
 
+    def models(self) -> list[dict]:
+        """What this Ollama has: one row for each model, with remote set when it only forwards to another computer."""
+        rows = self.request("/api/tags", timeout=10).get("models")
+        if not isinstance(rows, list) or not all(isinstance(r, dict) and (r.get("name") or r.get("model")) for r in rows):
+            raise Unidentified(f"The list of models at {self.host} can't be read")
+        return [{**r, "name": str(r.get("name") or r.get("model")), "remote": r.get("remote_host") or r.get("remote_model") or ""} for r in rows]
+
     def require_local(self, model: str) -> None:
-        """Raises NotLocal unless the model runs on this computer. Ollama can copy a cloud model to any name, so its own list decides."""
+        """Raises unless Ollama's own list has the model and doesn't forward it. Ollama can copy a cloud model to any name, also to one that
+        ran here a minute ago, so the list is read again before every text."""
         if reason := not_local_reason(self.host, model):
             raise NotLocal(reason)
-        if model not in self._local:
-            for row in self.request("/api/tags", timeout=10).get("models") or []:
-                if row.get("remote_host") and _full_name(str(row.get("name") or row.get("model"))) == _full_name(model):
-                    raise NotLocal(f"{model} is forwarded to {row['remote_host']}; it doesn't run on this computer")
-            self._local.add(model)
+        rows = self.models()
+        found = [r for r in rows if full_name(r["name"]) == full_name(model)]
+        if not found:
+            raise Unidentified(f"Ollama model {model!r} is not installed; installed: {sorted(r['name'] for r in rows)}")
+        if remote := next((r["remote"] for r in found if r["remote"]), ""):
+            raise NotLocal(f"{model} is forwarded to {remote}; it doesn't run on this computer")
 
-    def require_model(self, model: str) -> None:
-        self.require_local(model)
-        data = self.request("/api/tags", timeout=10)
-        names = {str(row.get("name") or row.get("model")) for row in data.get("models", [])}
-        if model not in names and f"{model}:latest" not in names:
-            raise OllamaError(f"Ollama model {model!r} is not installed; installed: {sorted(names)}")
+    require_model = require_local
 
     def always_reasons(self, model: str) -> bool:
         """Some tags (qwen3:4b since its 2507 update) can't turn reasoning off. Told not to, they write it into the answer."""

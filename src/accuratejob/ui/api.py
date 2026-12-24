@@ -271,7 +271,7 @@ class App:
 
     def _ollama_at(self, host: str, want: list[str]) -> dict[str, Any]:
         from .. import local_models as lm
-        from ..ollama_api import OllamaAPI
+        from ..ollama_api import OllamaAPI, has_model
         try:
             if reason := lm.not_local_reason(host):
                 raise ValueError(reason)
@@ -279,7 +279,7 @@ class App:
                 return {"running": False, "host": host, "models": [], "missing": want, "error": "Not probed", "can_start": False}
             data = OllamaAPI(host).request("/api/tags", timeout=2)
             names = sorted(str(m.get("name") or m.get("model")) for m in data.get("models", []))
-            return {"running": True, "host": host, "models": names, "missing": [m for m in want if m not in names and f"{m}:latest" not in names]}
+            return {"running": True, "host": host, "models": names, "missing": [m for m in want if not has_model(names, m)]}
         except Exception as exc:
             return {"running": False, "host": lm.shown(host), "models": [], "missing": want, "error": str(exc)[:200],
                     "can_start": lm.is_loopback(host) and bool(lm.ollama_binary(self.root))}
@@ -341,7 +341,16 @@ class App:
         if not self.probe_ollama:
             return {"ollama": {"binary": lm.ollama_binary(self.root), "host": host, "running": False, "models": [], "error": "Not probed"},
                     "servers": []}
-        return lm.detect(self.root, host)
+        return {**lm.detect(self.root, host), "current": self._local_state(s)}
+
+    def _local_state(self, s: Settings) -> dict[str, str]:
+        """The local model of the settings: ready, down (nothing answers), elsewhere, or unidentified (it answers, but not where the model runs)."""
+        from ..llm import LLMRouter
+        be = LLMRouter(s).local
+        if be.name == "none":
+            return {"state": "none", "why": ""}
+        ready, why = be.available(), be.not_local()
+        return {"state": "ready" if ready else "elsewhere" if why else "unidentified" if be.unsure() else "down", "why": why or be.unsure()}
 
     def use_local_model(self, body: dict[str, Any]) -> dict[str, Any]:
         """Remember the model to use: local_model in the settings file (backed up first; other lines and comments stay)."""
@@ -351,7 +360,7 @@ class App:
         try:
             text = lm.set_local_model(path.read_text(encoding="utf-8") if path.exists() else "",
                                       {"backend": body.get("backend") or "ollama", "model": str(body.get("model") or "").strip(),
-                                       "host": body.get("host") or ""})
+                                       "host": body.get("host") or "", "read_style": body.get("read_style") is True})
         except lm.SetupError as exc:
             raise ApiError(str(exc)) from exc
         backup = self._backup_and_write(path, text)
@@ -360,6 +369,7 @@ class App:
     def pull_local_model(self, body: dict[str, Any]) -> dict[str, Any]:
         """Download a model (and the embedding model) through Ollama, then use it. Starts the Ollama in .runtime/ if needed."""
         from .. import local_models as lm
+        from ..ollama_api import has_model
         self._guard_write()
         model = str(body.get("model") or "").strip()
         if not model:
@@ -375,7 +385,7 @@ class App:
                 self.start_ollama()
             for name, host in [(model, chat)] + ([(lm.EMBED_MODEL["model"], embed)] if body.get("with_embeddings", True) else []):
                 have = self._ollama_at(host, [])["models"]
-                if name in have or f"{name}:latest" in have:
+                if has_model(have, name):
                     task.logs.append(f"{name} is already downloaded")
                     continue
                 last = {"status": "", "pct": -10}

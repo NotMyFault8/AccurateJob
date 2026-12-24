@@ -93,7 +93,7 @@ def _with_your_models(raw: dict) -> dict:
     llm = raw.get("llm") or {}
     mine, local = raw.get("local_model") or {}, llm.get("local") or {}
     if isinstance(mine, dict) and mine.get("model") and local.get("backend") not in (None, "none"):
-        llm["local"] = {**local, **{k: mine[k] for k in ("backend", "model", "host") if mine.get(k)}}
+        llm["local"] = {**local, **{k: mine[k] for k in ("backend", "model", "host", "read_style") if mine.get(k)}}
         if mine.get("backend") == "openai_local" and not mine.get("host"):
             llm["local"]["host"] = "http://127.0.0.1:1234"
     mine, cloud = raw.get("cloud_model") or {}, llm.get("cloud") or {}
@@ -157,20 +157,25 @@ def model_mode(llm, emb, style_private: bool = False) -> dict[str, Any]:
     missing = getattr(llm.cloud, "missing", lambda: "key")() if cloud is False else ""
     service = CLOUD.get(getattr(llm.cloud, "name", ""), CLOUD["anthropic"])
     elsewhere = local is False and bool(getattr(llm.local, "not_local", str)())
+    unsure = local is False and bool(getattr(llm.local, "unsure", str)())
     no_cloud = {"key": f"there is no {service['key']}", "package": "the anthropic package isn't installed"}.get(missing, "")
     if not local and not cloud:
         out["mode"] = "none"
         name = getattr(llm.local, "model", "")
         how = (f"The local model {name} doesn't run on this computer, so nothing was sent to it" if elsewhere else
+               f"It couldn't be checked where the local model {name} runs, so nothing was sent to it" if unsure else
                f"The local model {name} isn't reachable" if name else "No local model is set") + (f" and {no_cloud}." if no_cloud else ".")
         out["notice"] = (f"{NO_MODEL_NOTICE} {how} Set up a local model under System → Local model, "
                          "or run accuratejob setup-model, then run again.")
         return out
     gaps, info = [], ""
     if local is False:
-        gaps.append("the local model doesn't run on this computer, so nothing was sent to it, and scoring and fact checks used rules" if elsewhere
+        gaps.append("the local model doesn't run on this computer, so nothing was sent to it, and scoring and fact checks used rules" if elsewhere else
+                    "it couldn't be checked where the local model runs, so nothing was sent to it, and scoring and fact checks used rules" if unsure
                     else "the local model isn't reachable, so scoring and fact checks used rules")
-    if cloud and writes_in_cloud and style_private:
+    if local and style_private and not getattr(llm, "may_read_style", lambda: True)():
+        gaps.append("the local model program may not read your style profile, so the drafts are your own text; allow it under System → Local model")
+    elif cloud and writes_in_cloud and style_private:
         if local:
             info = f"your style profile stays on this computer, so the local model writes the drafts, not {service['label']}"
         else:

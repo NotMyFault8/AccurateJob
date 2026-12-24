@@ -1366,9 +1366,12 @@ async function localModelPane() {
   const detect = async () => {
     const r = await act(() => api("/api/local-model/detect", { body: {} }));
     found.innerHTML = "";
-    const useBtn = body => h("button", { class: "ghost", disabled: ro, onclick: () => useModel(body) }, "Use this");
+    const useBtn = (body, ask) => h("button", { class: "ghost", disabled: ro, onclick: () => useModel(ask ? { ...body, read_style: confirm("May this program also read your writing samples and style profile? OK: yes. Cancel: use it without them. AccurateJob can't check whether a program other than Ollama keeps them on this computer.") } : body) }, "Use this");
+    const STATE = { ready: ["Ready", "good"], down: ["Doesn't answer", "bad"], elsewhere: ["Not on this computer", "bad"], unidentified: ["Couldn't be checked", "warn"] };
     const chat = r.ollama.models.filter(x => x.chat);
+    const [word, tone] = STATE[r.current?.state] || [];
     add(found, [
+      word ? h("p", {}, "Local model now", ": ", raw(cur), " ", badge(word, tone), r.current.why ? h("span", { class: "muted small" }, " ", r.current.why) : null) : null,
       h("h3", {}, "In Ollama"), r.ollama.running ? (chat.length ? h("table", {}, h("tbody", {}, chat.map(x => h("tr", {},
         h("td", { class: "mono small" }, x.name), h("td", { class: "small" }, [x.params, x.quant, x.size_gb ? `${x.size_gb} GB` : ""].filter(Boolean).join(" · ")),
         h("td", {}, useBtn({ backend: "ollama", model: x.name, host: r.ollama.host })))))) : h("div", { class: "muted" }, "Running, but no chat model is downloaded yet"))
@@ -1376,7 +1379,7 @@ async function localModelPane() {
       h("h3", {}, "Other model programs on this computer"),
       r.servers.length ? r.servers.map(sv => h("div", {}, h("b", {}, sv.name), h("span", { class: "muted small" }, ` ${sv.host}`),
         h("table", {}, h("tbody", {}, sv.models.filter(x => x.chat).map(x => h("tr", {}, h("td", { class: "mono small" }, x.name),
-          h("td", {}, useBtn({ backend: "openai_local", model: x.name, host: sv.host })))))))) : h("div", { class: "muted" }, "None found (LM Studio, llama.cpp, Jan and vLLM are checked on their usual ports)")]);
+          h("td", {}, useBtn({ backend: "openai_local", model: x.name, host: sv.host }, true)))))))) : h("div", { class: "muted" }, "None found (LM Studio, llama.cpp, Jan and vLLM are checked on their usual ports)")]);
   };
   return h("div", {},
     h("div", { class: "callout", style: { marginBottom: "14px" } }, "A local model keeps your materials on this computer and costs nothing per use. Without one, runs fall back to rule scores and your own text."),

@@ -243,7 +243,7 @@ def test_local_only_and_truncated_output_is_rejected(tmp_path):
     settings.raw["llm"]["local"]["host"] = "http://127.0.0.1:11434"
     router = LLMRouter(settings)
     router.local._ok = True
-    router.local.api.request = Mock(return_value={"done": True, "done_reason": "length",
+    router.local.api.request = Mock(return_value={"models": [{"name": "qwen3:8b"}], "done": True, "done_reason": "length",
                                                   "message": {"content": "Partial text"}})
     router.require_local = True
     with pytest.raises(UnusableReply, match="cut off at its limit"):

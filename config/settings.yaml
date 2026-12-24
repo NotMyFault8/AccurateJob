@@ -107,6 +107,7 @@ model_profiles: {}                   # override or add, e.g. {local: {llm: {loca
 # ---------- Model tiers ----------
 # Two optional choices replace the models of every profile (System → Local model / Cloud writing write them for you):
 #   local_model: {backend: ollama, model: "qwen3:8b", host: "http://localhost:11434"}   # another model: quality is not guaranteed
+#   A program other than Ollama (backend: openai_local, for example LM Studio) reads your writing samples and style profile only with read_style: true
 #   cloud_model: {backend: openai}                    # or anthropic (default); optional: model, escalate_model
 llm:
   # Local tier: scoring, extraction, question prediction (free)

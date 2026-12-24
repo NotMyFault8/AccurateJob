@@ -14,6 +14,7 @@ import yaml
 from accuratejob import local_models as lm
 from accuratejob.config import Settings
 from accuratejob.model_profiles import apply_profile
+from accuratejob.ollama_api import OllamaAPI, OllamaError
 from test_ui import app, root  # noqa: F401  (fixtures)
 
 
@@ -214,6 +215,13 @@ def test_local_model_replaces_the_model_of_every_profile():
 
 
 # ---------------------------------------------------------------- other local servers as the model
+def not_ollama(self, endpoint, payload=None, timeout=0):
+    """LM Studio's answer to Ollama's pages."""
+    error = OllamaError("Invalid Ollama response")
+    error.no_such_page = True
+    raise error
+
+
 def test_openai_local_backend(monkeypatch):
     from accuratejob.llm import LLMRouter, OpenAILocalBackend
     calls = []
@@ -224,6 +232,7 @@ def test_openai_local_backend(monkeypatch):
             return {"data": [{"id": "llama-3.1-8b-instruct"}]}
         return {"choices": [{"message": {"content": "<think>hmm</think>\n{\"unsupported\": []}"}, "finish_reason": "stop"}]}
     monkeypatch.setattr(OpenAILocalBackend, "_call", call)
+    monkeypatch.setattr(OllamaAPI, "request", not_ollama)
     s = Settings({"llm": {"local": {"backend": "openai_local", "model": "llama-3.1-8b-instruct", "host": "http://127.0.0.1:1234"},
                           "cloud": {"backend": "none"}, "writing_tier": "local"}})
     llm = LLMRouter(s)

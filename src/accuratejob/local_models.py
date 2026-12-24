@@ -227,7 +227,7 @@ def detect(root: Path, host: str = "http://localhost:11434", opener=None, server
         out["ollama"]["running"] = True
         for m in data.get("models", []):
             name = str(m.get("name") or m.get("model"))
-            if m.get("remote_host") or not_local_reason(host, name):       # an Ollama cloud model
+            if m.get("remote_host") or m.get("remote_model") or not_local_reason(host, name):       # an Ollama cloud model
                 continue
             details = m.get("details") or {}
             out["ollama"]["models"].append({
@@ -373,6 +373,8 @@ def set_local_model(text: str, choice: dict[str, Any]) -> str:
     if value.get("backend") not in {"ollama", "openai_local"} or not value.get("model"):
         raise SetupError("A local model needs a backend (ollama or openai_local) and a model name")
     _must_be_local(value.get("host") or "http://localhost", value["model"])
+    if value["backend"] == "openai_local" and choice.get("read_style") is True:
+        value["read_style"] = True
     return _set_top(text, "local_model", value, "Your local model (System → Local model, or accuratejob setup-model). It replaces the local model of every profile")
 
 
@@ -387,7 +389,7 @@ def set_cloud_model(text: str, choice: dict[str, Any]) -> str:
     return _set_top(text, "cloud_model", value, "Who writes in the cloud (System → Cloud writing, or accuratejob setup-cloud). Your API key stays in .env")
 
 
-def _set_top(text: str, key: str, value: dict[str, str], comment: str) -> str:
+def _set_top(text: str, key: str, value: dict[str, Any], comment: str) -> str:
     flow = yaml.safe_dump(value, default_flow_style=True, sort_keys=False, width=10**6).strip()
     node = yaml.compose(text) if text.strip() else None
     if isinstance(node, yaml.MappingNode):

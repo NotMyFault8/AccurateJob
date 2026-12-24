@@ -124,7 +124,7 @@ def test_ollama_as_an_openai_style_server_is_checked_too(wire, monkeypatch):
     wire.remote = ("mine:latest",)
     for model, n in (("glm-4.6:cloud", 0), ("mine", 0), ("qwen3:8b", 9)):
         settings = config(model=model)
-        settings.raw["llm"]["local"]["backend"] = "openai_local"
+        settings.raw["llm"]["local"].update(backend="openai_local", read_style=True)
         calls.clear()
         ask_everything(settings)
         assert sum(SECRET in c for c in calls) == n, model

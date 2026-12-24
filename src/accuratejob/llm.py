@@ -18,12 +18,14 @@ import re
 from typing import Any
 
 from .config import Settings
-from .ollama_api import NotLocal, OllamaAPI, OllamaError, UnusableReply, local_opener, not_local_reason
+from .ollama_api import NotLocal, OllamaAPI, OllamaError, Unidentified, UnusableReply, local_opener, not_local_reason, shown
 
 log = logging.getLogger(__name__)
 
 # tasks that count as writing (use writing_tier); everything else uses local
 WRITING_TASKS = {"rewrite", "cover_letter"}
+# these read your writing samples or what was learned from them
+STYLE_TASKS = {"style_describe", "voice_expand", "voice_letter"}
 
 
 class Backend:
@@ -34,6 +36,10 @@ class Backend:
 
     def not_local(self) -> str:
         """Why this model isn't on this computer; "" when it is."""
+        return ""
+
+    def unsure(self) -> str:
+        """Why it couldn't be told whether this model is on this computer; "" when it could, or when nothing answers."""
         return ""
 
     def complete(self, system: str, prompt: str, *, json_schema: dict | None = None,
@@ -78,17 +84,22 @@ class OllamaBackend(Backend):
 
 class OpenAILocalBackend(Backend):
     """A model served on this computer by a program that speaks the OpenAI chat API (LM Studio, llama.cpp, Jan, vLLM).
-    Loopback only: "local" has to mean your materials stay on this machine."""
+    Loopback only: "local" has to mean your materials stay on this machine. Such a program can't prove where its model runs,
+    so your settings are what names it, and your writing samples and style profile need read_style: true as well."""
     name = "openai_local"
 
-    def __init__(self, model: str, host: str):
-        self.model, self.host = model, host.rstrip("/")
+    def __init__(self, model: str, host: str, read_style: bool = False):
+        self.model, self.host, self.read_style = model, host.rstrip("/"), read_style is True
         self.opener = local_opener()
         self._ok: bool | None = None
         self._why = not_local_reason(host, model)
+        self._unsure = ""
 
     def not_local(self) -> str:
         return self._why
+
+    def unsure(self) -> str:
+        return self._unsure
 
     def _call(self, endpoint: str, payload: dict | None = None, timeout: int = 300) -> dict:
         from urllib.request import Request
@@ -102,24 +113,31 @@ class OpenAILocalBackend(Backend):
             raise OllamaError(f"Invalid answer from {self.host}{endpoint}")
         return data
 
-    def _check_ollama(self) -> None:
-        """Ollama also speaks this API. If that is what answers here, its list says which models it only forwards to the cloud."""
+    def _identify(self, model: str) -> None:
+        """Ollama also speaks this API. If that is what answers here, its list says which models it only forwards to the cloud.
+        Raises unless the model is on that list, or the program clearly isn't Ollama. No answer is no proof of either."""
+        self._unsure = ""
         try:
-            OllamaAPI(self.host).require_local(self.model)
+            OllamaAPI(self.host).require_local(model)
         except NotLocal as exc:
             self._why = str(exc)
-        except (OllamaError, ValueError, AttributeError):
-            pass                             # another program
+            raise
+        except (OllamaError, ValueError) as exc:
+            if getattr(exc, "no_such_page", False):
+                return                           # LM Studio, llama.cpp or another program: the one your settings name
+            self._unsure = f"It couldn't be checked where {model} at {shown(self.host)} runs, so nothing was sent to it"
+            raise Unidentified(f"{self._unsure}: {exc}") from exc
 
     def available(self) -> bool:
         if self._ok is None:
             try:
-                self._check_ollama()
                 if self._why:
                     raise NotLocal(self._why)
                 ids = {str(m.get("id")) for m in self._call("/v1/models", timeout=5).get("data") or [] if isinstance(m, dict)}
                 self._ok = self.model in ids
-                if not self._ok:
+                if self._ok:
+                    self._identify(self.model)
+                else:
                     log.warning("%s doesn't serve %s; it serves %s", self.host, self.model, sorted(ids))
             except Exception as exc:
                 log.warning("Local model server unavailable: %s", exc)
@@ -129,6 +147,7 @@ class OpenAILocalBackend(Backend):
     def complete(self, system, prompt, *, json_schema=None, temperature=0.3, model=None, max_tokens=None):
         if reason := self._why or not_local_reason(self.host, model or self.model):
             raise NotLocal(reason)
+        self._identify(model or self.model)
         if json_schema:
             prompt += "\n\nReturn ONLY a JSON object matching this schema:\n" + json.dumps(json_schema)
         payload = {"model": model or self.model, "temperature": temperature, "stream": False,
@@ -242,16 +261,24 @@ class OpenAIBackend(Backend):
         return text
 
 
+# Which programs may stand where. A cloud service under llm.local would get what only a model on this computer may read.
+BACKENDS = {"local": ("ollama", "openai_local", "none"), "cloud": (*CLOUD, "none")}
+
+
 def _make(cfg: dict[str, Any], kind: str) -> Backend:
-    backend = (cfg or {}).get("backend", "none")
+    cfg = cfg or {}
+    backend = cfg.get("backend") or "none"
+    if backend not in BACKENDS[kind]:
+        log.warning("llm.%s.backend can't be %r (allowed: %s); no %s model is used", kind, backend, ", ".join(BACKENDS[kind]), kind)
+        return Backend()
     if backend == "ollama":
         return OllamaBackend(cfg.get("model", "qwen3:8b"), cfg.get("host", "http://localhost:11434"))
     if backend == "anthropic":
         return AnthropicBackend(cfg.get("model", "claude-haiku-5-5"))
     if backend == "openai":
         return OpenAIBackend(cfg.get("model") or CLOUD["openai"]["model"])
-    if backend == "openai_local" and kind == "local":
-        return OpenAILocalBackend(cfg.get("model", ""), cfg.get("host", "http://127.0.0.1:1234"))
+    if backend == "openai_local":
+        return OpenAILocalBackend(cfg.get("model", ""), cfg.get("host", "http://127.0.0.1:1234"), cfg.get("read_style", False))
     return Backend()
 
 
@@ -307,8 +334,14 @@ class LLMRouter:
         self.usage[label] = self.usage.get(label, 0) + 1
         self.task_usage[task] = self.task_usage.get(task, 0) + 1
 
+    def may_read_style(self) -> bool:
+        """A program other than Ollama gets your writing samples and style profile only when your settings say so."""
+        return not isinstance(self.local, OpenAILocalBackend) or self.local.read_style
+
     def _pick(self, task: str) -> Backend:
-        if task in {"fact_check", "resume_parse", "style_describe", "voice_expand", "voice_letter", "skill_evidence"}:
+        if task in STYLE_TASKS and not self.may_read_style():
+            return Backend()
+        if task in STYLE_TASKS | {"fact_check", "resume_parse", "skill_evidence"}:
             # these read your whole profile or a sample of your writing: only a model on this computer may see them
             if not isinstance(self.local, (OllamaBackend, OpenAILocalBackend)) or self.local.not_local():
                 return Backend()
