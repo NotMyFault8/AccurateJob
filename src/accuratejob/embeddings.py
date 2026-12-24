@@ -12,7 +12,7 @@ import logging
 import numpy as np
 
 from .config import Settings
-from .ollama_api import OllamaAPI, OllamaError
+from .ollama_api import OllamaAPI, OllamaError, ollama_host
 
 log = logging.getLogger(__name__)
 MAX_CHARS = 5500        # nomic-embed-text has a 2048-token context; English is about 3.5–4 characters per token, less with many numbers
@@ -25,7 +25,7 @@ class Embedder:
         self.backend = "tfidf" if force_offline else settings.get("embeddings.backend", "tfidf")
         self.wanted = self.backend          # what settings asked for; backend is what is really used after a fallback
         self.model = settings.get("embeddings.model", "nomic-embed-text")
-        self.host = settings.get("llm.local.host", "http://localhost:11434")
+        self.host = settings.get("embeddings.host") or ollama_host(settings)
         self.api = OllamaAPI(self.host) if self.backend == "ollama" else None
         if require_local:
             if self.api is None or not self.api.is_loopback:

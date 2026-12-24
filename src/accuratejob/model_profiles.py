@@ -77,7 +77,8 @@ def apply_profile(settings: Settings, name: str | None) -> Settings:
     raw = copy.deepcopy(settings.raw)
     p = table[name]
     raw["llm"] = copy.deepcopy(p.get("llm", raw.get("llm", {})))
-    raw["embeddings"] = copy.deepcopy(p.get("embeddings", raw.get("embeddings", {})))
+    host = (raw.get("embeddings") or {}).get("host")
+    raw["embeddings"] = {**({"host": host} if host else {}), **copy.deepcopy(p.get("embeddings", raw.get("embeddings", {})))}
     raw["active_model_profile"] = name
     return Settings(raw=_with_your_models(raw), root=settings.root)
 

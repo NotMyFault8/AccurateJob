@@ -163,6 +163,7 @@ llm:
 embeddings:
   backend: ollama                    # ollama | tfidf (tfidf needs no model)
   model: nomic-embed-text
+  # host: http://localhost:11434    # Ollama's address, if it isn't the local model's host above
 
 # ---------- Output ----------
 paths:

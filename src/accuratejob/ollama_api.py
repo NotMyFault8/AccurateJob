@@ -31,6 +31,12 @@ def context_size(system: str, prompt: str, reply: int = REPLY_TOKENS) -> int:
     return next((n for n in CONTEXT_SIZES if n >= need), CONTEXT_SIZES[-1])
 
 
+def ollama_host(settings) -> str:
+    """Where Ollama is. llm.local.host is another program's address when LM Studio or a similar server is the local model."""
+    local = settings.get("llm.local.host") if settings.get("llm.local.backend") != "openai_local" else ""
+    return local or settings.get("embeddings.host") or "http://localhost:11434"
+
+
 def is_loopback(host: str) -> bool:
     return urlsplit(host).hostname in {"localhost", "127.0.0.1", "::1"}
 

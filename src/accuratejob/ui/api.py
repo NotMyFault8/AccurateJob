@@ -253,13 +253,13 @@ class App:
     # ------------------------------------------------------------------ system
     def ollama_status(self, s: Settings | None = None) -> dict[str, Any]:
         s = s or self.settings()
-        host = s.get("llm.local.host", "http://localhost:11434")
+        from ..ollama_api import NotLocal, OllamaAPI, not_local_reason, ollama_host
+        host = ollama_host(s)
         want = [m for m in {s.get("llm.local.model", "qwen3:8b") if s.get("llm.local.backend") == "ollama" else "",
                             s.get("embeddings.model", "nomic-embed-text") if s.get("embeddings.backend") == "ollama" else ""} if m]
         if not self.probe_ollama:
             return {"running": False, "host": host, "models": [], "missing": want, "error": "Not probed", "can_start": False}
         try:
-            from ..ollama_api import NotLocal, OllamaAPI, not_local_reason
             if reason := not_local_reason(host):
                 raise NotLocal(reason)
             data = OllamaAPI(host).request("/api/tags", timeout=2)
@@ -277,7 +277,7 @@ class App:
             return self.ollama_status()
         from .. import local_models as lm
         s = self.settings()
-        proc = lm.serve_ollama(self.root, s.get("llm.local.host", "http://localhost:11434"), self.root / "output/logs/ollama_ui.log")
+        proc = lm.serve_ollama(self.root, lm.ollama_host(s), self.root / "output/logs/ollama_ui.log")
         if proc is None:
             raise ApiError("Ollama isn't installed on this computer: install it under System → Local model, or from ollama.com", 404)
         self.ollama_proc = proc
@@ -322,7 +322,7 @@ class App:
     def local_model_detect(self) -> dict[str, Any]:
         from .. import local_models as lm
         s = self.settings()
-        host = s.get("llm.local.host", "http://localhost:11434") if s.get("llm.local.backend") == "ollama" else "http://localhost:11434"
+        host = lm.ollama_host(s)
         if not self.probe_ollama:
             return {"ollama": {"binary": lm.ollama_binary(self.root), "host": host, "running": False, "models": [], "error": "Not probed"},
                     "servers": []}
@@ -350,7 +350,7 @@ class App:
         if not model:
             raise ApiError("Choose a model to download")
         s = self.settings()
-        host = s.get("llm.local.host", "http://localhost:11434") if s.get("llm.local.backend") == "ollama" else "http://localhost:11434"
+        host = lm.ollama_host(s)
 
         def job(task):
             if not self.ollama_status(s)["running"]:

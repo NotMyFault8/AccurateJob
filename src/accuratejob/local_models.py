@@ -33,7 +33,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 import yaml
 
 from . import cancel
-from .ollama_api import OllamaAPI, is_loopback, not_local_reason
+from .ollama_api import OllamaAPI, is_loopback, not_local_reason, ollama_host
 
 # Sizes are what Ollama's library lists for these tags (approximate); the real size shows while downloading.
 OPTIONS: list[dict[str, Any]] = [
@@ -157,7 +157,7 @@ def serve_ollama(root: Path, host: str = "http://localhost:11434", log: Path | N
 def ensure_ollama(settings, log: Path | None = None, wait: float = 10) -> subprocess.Popen | None:
     """When the settings use Ollama on this computer and it isn't answering, start the installed program and wait for it.
     Returns the process it started (the caller stops it), or None: not needed, nothing to start, or it didn't come up."""
-    host = settings.get("llm.local.host", "http://localhost:11434")
+    host = ollama_host(settings)
     uses = settings.get("llm.local.backend") == "ollama" or settings.get("embeddings.backend") == "ollama"
     if not uses or not is_loopback(host) or ollama_up(host):
         return None
