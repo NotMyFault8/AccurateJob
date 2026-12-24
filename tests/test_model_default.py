@@ -53,10 +53,35 @@ def test_nothing_reachable_is_named_with_a_fix():
     assert "qwen3:8b isn't reachable and there is no ANTHROPIC_API_KEY" in m["notice"] and "System → Local model" in m["notice"]
 
 
-def test_an_old_offline_setting_becomes_auto():
-    s = Settings({"active_model_profile": "offline"}, root=ROOT)
-    assert apply_profile(s, None).get("active_model_profile") == "auto"
+@pytest.mark.parametrize("more", [
+    {}, {"cloud_model": {"backend": "openai", "model": "gpt"}}, {"llm": {"cloud": {"backend": "anthropic", "model": "x"}, "writing_tier": "cloud"}},
+    {"model_profiles": {"local": {"llm": {"cloud": {"backend": "openai", "model": "gpt"}, "writing_tier": "cloud"}}}},
+    {"nightly": {"allow_cloud": True}},
+])
+def test_an_old_offline_setting_never_reaches_the_cloud(monkeypatch, more):
+    """The offline profile sent nothing anywhere. What replaces it may use a model on this computer, but never a key that happens to be set."""
+    from accuratejob import llm
+    from accuratejob.nightly import night_settings
+    for key in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY"):
+        monkeypatch.setenv(key, "sk-test")
+    sent = []
+    for backend in (llm.OpenAIBackend, llm.AnthropicBackend):
+        monkeypatch.setattr(backend, "complete", lambda self, *a, **k: sent.append(a) or "x")
+        monkeypatch.setattr(backend, "available", lambda self: True)
+    old = Settings({"active_model_profile": "offline", **more}, root=ROOT)
+    for s in (apply_profile(old, None), apply_profile(Settings(more, root=ROOT), "offline"), night_settings(old), night_settings(apply_profile(old, None))):
+        assert s.get("active_model_profile") == "local" and s.get("llm.cloud") == {"backend": "none"} and s.get("llm.writing_tier") == "local"
+        r = llm.LLMRouter(s)
+        assert r.cloud.name == "none"
+        for task in ("rewrite", "cover_letter", "voice_letter", "fact_check"):
+            r.complete(task, "s", "my text", escalate=True)
+    assert not sent
     assert "No local model is set." in model_mode(router(), emb("tfidf", "tfidf"))["notice"]
+
+
+def test_your_own_offline_profile_is_used_as_you_wrote_it():
+    s = Settings({"active_model_profile": "offline", "model_profiles": {"offline": {"llm": {"local": {"backend": "none"}, "cloud": {"backend": "none"}}}}}, root=ROOT)
+    assert apply_profile(s, None).get("llm.local.backend") == "none"
 
 
 def test_your_cloud_model_replaces_the_one_of_every_profile():

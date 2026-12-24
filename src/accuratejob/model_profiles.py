@@ -69,9 +69,10 @@ def apply_profile(settings: Settings, name: str | None) -> Settings:
     if not name:
         return Settings(raw=_with_your_models(copy.deepcopy(settings.raw)), root=settings.root) if settings.get("local_model") or settings.get("cloud_model") else settings
     table = profiles(settings)
-    if name == "offline" and name not in table:           # removed in the public version; old settings files still name it
-        log.warning("The offline profile was removed; using auto")
-        name = "auto"
+    no_cloud = name == "offline" and name not in table     # removed in the public version; old settings files still name it
+    if no_cloud:                                           # it sent nothing anywhere, so its successor may use this computer only, whatever keys are set
+        log.warning("The offline profile was removed; using local (a model on this computer, no cloud requests)")
+        name = "local"
     if name not in table:
         raise ValueError(f"Unknown model profile {name!r}; choose from {', '.join(table)}")
     raw = copy.deepcopy(settings.raw)
@@ -80,7 +81,10 @@ def apply_profile(settings: Settings, name: str | None) -> Settings:
     host = (raw.get("embeddings") or {}).get("host")
     raw["embeddings"] = {**({"host": host} if host else {}), **copy.deepcopy(p.get("embeddings", raw.get("embeddings", {})))}
     raw["active_model_profile"] = name
-    return Settings(raw=_with_your_models(raw), root=settings.root)
+    raw = _with_your_models(raw)
+    if no_cloud:                                           # also when your own version of the local profile names a cloud model
+        raw["llm"].update(cloud={"backend": "none"}, writing_tier="local")
+    return Settings(raw=raw, root=settings.root)
 
 
 def _with_your_models(raw: dict) -> dict:
