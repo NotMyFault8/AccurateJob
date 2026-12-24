@@ -21,7 +21,7 @@ from ..checks import run_checks
 from ..config import PersonalData, Settings
 from ..llm import LLMRouter
 from ..models import Job, TailoredAnswer
-from .retrieval import AnswerBank
+from .retrieval import JOB_SPECIFIC, AnswerBank, from_final, original
 from .style import banned_list, private_style, style_notes
 
 HOOK_SCHEMA = {
@@ -94,6 +94,15 @@ def fill_job(base: dict[str, Any], job: Job) -> dict[str, Any]:
     return base if answer == base["answer"] else {**base, "answer": answer, "own": base["answer"]}
 
 
+def flag_final(answer: TailoredAnswer, base: dict[str, Any], job: Job) -> TailoredAnswer:
+    """Based on a final for another job: the names are replaced, but only you can tell whether something about that job is left."""
+    if (from_final(base) and base.get("question_type") in JOB_SPECIFIC
+            and base.get("final_for", "").casefold() != job.company.casefold()):
+        answer.check.problems.append("Based on a final you wrote for another job; check that nothing about that job is left")
+        answer.check.passed, answer.needs_review = False, True
+    return answer
+
+
 def letter_problems(text, job, shots):
     from ..checks.style_metrics import sentences, words
     issues = []
@@ -146,10 +155,13 @@ class Rewriter:
         if base is None:
             hits = self.bank.knn(query, k=len(self.bank.answers), question_type=question_type,
                                  exclude_types=() if letter else ("cover_letter",))
-            base = next((h.item for h in hits if h.item["question_type"] == question_type), None)
+            same = [h.item for h in hits if h.item["question_type"] == question_type]
+            if question_type in JOB_SPECIFIC:      # a final about another employer is second best to your general text
+                same.sort(key=from_final)
+            base = next(iter(same), None)
             if letter and base is None and hits:
                 base = hits[0].item
-        shots = [h.item for h in hits if h.item is not base][:self.policy["k"] - 1]
+        shots = [h.item for h in hits if h.item is not base and original(h.item)][:self.policy["k"] - 1]
         if base is None:
             return TailoredAnswer(question, question_type, "", None, hook=hook, needs_review=True,
                                   model="none")
@@ -206,7 +218,7 @@ class Rewriter:
             review = self._check(result.text, base, stories, job, True, hook)
             result.check.metrics.update(review.metrics)
             result.check.problems.extend(review.problems)
-            return result
+            return flag_final(result, base, job)
         prompt = self._prompt(question, job, base, shots, stories, hook)
         system = REWRITE_SYSTEM.format(min_ret=self.min_ret, banned=", ".join(self.banned[:40]),
                                        style=(style_notes(self.pd.style) if self.policy["voice"] == "full" else self.pd.style.get("description")) or "(no style profile yet)")
@@ -253,7 +265,7 @@ Do not invent a signature, a personal attachment to the employer or a new achiev
             ans = TailoredAnswer(question, question_type, base["answer"].strip(), base.get("id"),
                                  hook=hook, model="none", needs_review=True, **trace)
             ans.check = check_draft(ans.text)
-            return ans
+            return flag_final(ans, base, job)
 
         attempts = 1
         check = check_draft(text)
@@ -269,9 +281,9 @@ Do not invent a signature, a personal attachment to the employer or a new achiev
             text, model = sign(new), m2
             check = check_draft(text)
 
-        return TailoredAnswer(question, question_type, text.strip(), base.get("id"), hook=hook,
-                              check=check, attempts=attempts, model=model,
-                              needs_review=not check.passed, **trace)
+        return flag_final(TailoredAnswer(question, question_type, text.strip(), base.get("id"), hook=hook,
+                                         check=check, attempts=attempts, model=model,
+                                         needs_review=not check.passed, **trace), base, job)
 
     # ---------- internal ----------
     def _prompt(self, question: str, job: Job, base: dict[str, Any], shots: list[dict[str, Any]],

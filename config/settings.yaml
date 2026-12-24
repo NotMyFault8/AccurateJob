@@ -46,7 +46,7 @@ ats:
   state_file: output/state/ats_boards.json
   max_auto_boards: 60
   min_interval_s: 1.5                # delay between requests to the same host
-  max_jobs_per_board: 40
+  max_jobs_per_board: 40             # counted after the title and location filters
   max_pages: 3                       # Workday: max result pages per keyword
   title_keywords: [data analyst, data engineer, analytics engineer, data scientist, machine learning, business intelligence, bi analyst]
   locations_any: [canada, toronto, ontario, vancouver, montreal, ", on", ", bc", ", qc", remote]
@@ -109,6 +109,9 @@ routing:
   quick_max_per_night: 10
   focus_letter_words: [110, 130]   # letters written from your facts; one adapted from your own letter keeps about its length
   quick_letter_words: [90, 120]
+
+tracking:
+  follow_up_days: 10                 # remind you to follow up this many days after applying; 0 = only dates you set yourself
 
 voice:
   letter_exemplars: false  # turn on only if you have cover letters you wrote yourself

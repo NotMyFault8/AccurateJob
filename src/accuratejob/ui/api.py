@@ -20,7 +20,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -59,6 +59,48 @@ def _yaml_dump(data: Any) -> str:
 
 def _question_key(text: Any) -> str:
     return re.sub(r"\W+", " ", str(text or "")).strip().casefold()
+
+
+def set_in_yaml(text: str, path: list[str], value: str) -> str:
+    """Change one value in a settings file; everything else, comments included, stays as it is."""
+    node = yaml.compose(text) if text.strip() else None
+    if node is None:
+        node = yaml.MappingNode("tag:yaml.org,2002:map", [])
+    for depth, key in enumerate(path):
+        rest = value
+        for k in reversed(path[depth + 1:]):
+            rest = f"{{{k}: {rest}}}"
+        child = next((v for k, v in node.value if k.value == key), None)
+        if child is None:
+            if depth == 0:
+                return text.rstrip("\n") + f"\n\n{key}: {rest}\n"
+            if node.flow_style:
+                pos = node.end_mark.index - 1
+                prefix = ", " if node.value and not text[:pos].rstrip().endswith(",") else " "
+                return text[:pos] + prefix + f"{key}: {rest}" + text[pos:]
+            first = node.value[0][0].start_mark
+            return text[:first.index] + f"{key}: {rest}\n" + " " * first.column + text[first.index:]
+        start, end = child.start_mark.index, child.end_mark.index
+        if depth == len(path) - 1:
+            if not isinstance(child, yaml.ScalarNode):
+                raise ApiError(f"{'.'.join(path)} must be a single value")
+            return text[:start] + value + text[end:]
+        if isinstance(child, yaml.ScalarNode) and child.tag == "tag:yaml.org,2002:null":
+            return text[:start] + " " + rest + text[end:]
+        if not isinstance(child, yaml.MappingNode):
+            raise ApiError(f"{'.'.join(path[:depth + 1])} must be a mapping")
+        node = child
+    return text
+
+
+def _day(value: Any, *, past: bool = False) -> str:
+    try:
+        day = date.fromisoformat(str(value))
+    except ValueError:
+        raise ApiError("Use a date like 2026-12-24") from None
+    if past and day > date.today():
+        raise ApiError("This date is in the future")
+    return day.isoformat()
 
 
 class App:
@@ -156,12 +198,12 @@ class App:
             conn.close()
 
     def checklist(self, s: Settings) -> list[dict[str, Any]]:
-        from ..tailoring.retrieval import is_placeholder, original
+        from ..tailoring.retrieval import is_placeholder, reusable
         pd = load_personal(s)
         basics = pd.profile.get("basics", {}) or {}
         exp = pd.profile.get("experience", []) or []
         bullets = [b for e in exp for b in e.get("bullets", []) or [] if not is_placeholder(b)]
-        answers = [a for a in pd.answers if original(a)]
+        answers = [a for a in pd.answers if reusable(a)]
         types = {a.get("question_type") for a in answers}
         stories = [x for x in pd.stories if not is_placeholder(x.get("action")) and not is_placeholder(x.get("result"))]
         words = sum(len(p.read_text(encoding="utf-8", errors="ignore").split())
@@ -192,14 +234,19 @@ class App:
         counts = self.status_counts(s)
         total = sum(counts.values())
         after_filter = total - counts.get("filtered_out", 0) - counts.get("new", 0)
+        interviewed = 0
+        if s.db_path.exists():
+            from ..db import JobDB
+            with JobDB(s.db_path) as db:          # reached an interview at any time, also when a rejection came later
+                interviewed = db.ever("interview", "offer")
         prepared = sum(counts.get(k, 0) for k in ("tailored", "applied", "interview", "offer", "rejected", "skipped"))
         applied = sum(counts.get(k, 0) for k in ("applied", "interview", "offer", "rejected"))
         funnel = [{"stage": "In database", "n": total}, {"stage": "Passed filters & scored", "n": after_filter},
                   {"stage": "Materials generated", "n": prepared}, {"stage": "Applied", "n": applied},
-                  {"stage": "Interview / offer", "n": counts.get("interview", 0) + counts.get("offer", 0)}]
+                  {"stage": "Interview / offer", "n": interviewed}]
         runs = self.bronze_runs(limit=1)
         return {"workspace": self.workspace_info(), "checklist": self.checklist(s), "counts": counts, "funnel": funnel,
-                "queue": len(self.queue()["rows"]), "latest_bronze": runs[0] if runs else None,
+                "follow_ups": self.follow_ups(s), "queue": len(self.queue()["rows"]), "latest_bronze": runs[0] if runs else None,
                 "rate_limit": self.rate_limit_state(s), "tasks": self.tasks.list(self.workspace)[:6],
                 "schedule": self.schedule_status(), "active_profile": s.get("active_model_profile") or ""}
 
@@ -438,8 +485,8 @@ class App:
         cloud_ok = (llm.get("cloud") or {}).get("backend") not in (None, "none") and not missing
         writing = (llm.get("cloud") or {}).get("model") if llm.get("writing_tier") == "cloud" and cloud_ok and not own_style else local_model
         loops = [{"from": "checks", "to": "tailor", "label": "Check fails → rewrite with the list of problems (up to max_retries times)"},
-                 {"from": "learn", "to": "tailor", "label": "Your edited finals → back into the answer bank as the base for next time"},
-                 {"from": "calibrate", "to": "score", "label": "Interview / rejection outcomes → suggested scoring weights and cutoff"}]
+                 {"from": "learn", "to": "tailor", "label": "Your edited finals → answer bank; once you confirm one, it can be the base for next time"},
+                 {"from": "calibrate", "to": "score", "label": "Interview / rejection outcomes → suggested scoring weights and cutoff, used once you accept them"}]
         edges = [e for e in edges if e not in (["checks", "tailor"], ["learn", "tailor"], ["calibrate", "score"])]
         ost = self.ollama_status(s)
 
@@ -694,14 +741,14 @@ class App:
         return list(_load_yaml(path).get(key, []) or []), path, path != real
 
     def answers(self) -> dict[str, Any]:
-        from ..tailoring.retrieval import is_placeholder, original
+        from ..tailoring.retrieval import is_placeholder, original, reusable
         items, path, example = self._bank("answer_bank", "answers")
         stories = load_personal(self.settings()).stories
         for a in items:
             a["_original"] = bool(original(a))
             a["_placeholder"] = is_placeholder(a.get("answer"))
             a["_words"] = len(str(a.get("answer") or "").split())
-        coverage = {t: sum(1 for a in items if a.get("question_type") == t and a["_original"]) for t in QUESTION_TYPES}
+        coverage = {t: sum(1 for a in items if a.get("question_type") == t and reusable(a)) for t in QUESTION_TYPES}
         return {"answers": items, "path": self._rel(path), "is_example": example, "readonly": self.readonly,
                 "types": QUESTION_TYPES, "common": COMMON_QUESTIONS, "coverage": coverage,
                 "stories": [{"id": x.get("id"), "title": x.get("title", "")} for x in stories]}
@@ -740,7 +787,7 @@ class App:
             if a.get("story_ids"):
                 row["story_ids"] = [str(x) for x in a["story_ids"]]
             row["approved"] = a.get("approved") is True
-            for k in ("source", "job_id", "learned_job_id", "company"):        # fields written by learn are kept as they are
+            for k in ("source", "job_id", "learned_job_id", "company", "role"):        # fields written by learn are kept as they are
                 if a.get(k):
                     row[k] = a[k]
             row["answer"] = str(a.get("answer") or "").strip() + "\n"
@@ -795,7 +842,7 @@ class App:
         """Only returns a draft to edit; nothing is written to the story bank and no model is called."""
         self._guard_write()
         from ..checks.facts import NUM_RE
-        from ..matching import COMMON_SKILLS, skill_groups
+        from ..matching import COMMON_SKILLS, find_mention, skill_groups
         from ..tailoring.retrieval import is_placeholder
         profile_path = self._inside(self.settings().data_dir / "profile.yaml", self.settings().data_dir)
         profile = _load_yaml(profile_path)
@@ -811,7 +858,8 @@ class App:
         def facts_in(b: str) -> list[str]:
             found = [m.group() for m in NUM_RE.finditer(b)]
             for term in sorted(tools):
-                found.extend(m.group() for m in re.finditer(rf"(?<![\w+]){re.escape(term)}(?![\w+])", b, re.I))
+                found.append(find_mention(b, term))
+            found = [x for x in found if x]
             return list(dict.fromkeys(found))
         # One bullet is one story: two bullets side by side would claim that one caused the other.
         pick = body.get("bullet")
@@ -942,7 +990,7 @@ class App:
         s = self.settings()
         conn = self._db(s)
         if not conn:
-            return {"jobs": [], "counts": {}, "statuses": STATUSES}
+            return {"jobs": [], "counts": {}, "statuses": STATUSES, "follow_ups": []}
         try:
             cols = {r[1] for r in conn.execute("PRAGMA table_info(jobs)")}
             comp = "components" if "components" in cols else "NULL AS components"
@@ -965,7 +1013,7 @@ class App:
                 except ValueError:
                     d["filter"] = None
                 rows.append(d)
-            return {"jobs": rows, "counts": self.status_counts(s), "statuses": STATUSES}
+            return {"jobs": rows, "counts": self.status_counts(s), "statuses": STATUSES, "follow_ups": self.follow_ups(s)}
         finally:
             conn.close()
 
@@ -1013,19 +1061,74 @@ class App:
             pkg = {"dir": self._rel(pdir), "files": files, "meta": meta}
         d["readonly"] = self.readonly
         d["package"] = pkg
+        from ..db import JobDB, follow_up_day
+        with JobDB(s.db_path) as db:
+            d["history"] = db.history(job_id)
+            d["follow_up_at"] = db.get(job_id)["follow_up_at"]
+        d["applied_at"] = next((e["at"][:10] for e in reversed(d["history"]) if e["status"] == "applied"), "")
+        d["follow_up_days"] = int(s.get("tracking.follow_up_days", 10) or 0)
+        d["follow_up"] = follow_up_day(d["status"], d["applied_at"], d["follow_up_at"], d["follow_up_days"])
         return d
 
-    def set_status(self, job_id: str, status: str) -> dict[str, Any]:
+    def set_status(self, job_id: str, status: str, at: str = "", note: str = "") -> dict[str, Any]:
         self._guard_write()
         if status not in STATUSES:
             raise ApiError(f"Unknown status {status}")
+        at = _day(at, past=True) if at else ""
         from ..db import JobDB
         s = self.settings()
         with JobDB(s.db_path) as db:
             if not db.get(job_id):
                 raise ApiError("Job not found", 404)
-            db.update(job_id, status=status)
+            db.update(job_id, status=status, at=at, note=str(note or "").strip()[:4000])
         return {"id": job_id, "status": status}
+
+    def edit_history(self, job_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Your own record of an application: notes, interviews, and corrected dates. Kept in the local database only."""
+        self._guard_write()
+        from ..db import JobDB
+        note = str(body["note"]).strip()[:4000] if body.get("note") is not None else None
+        at = _day(body["at"], past=True) if body.get("at") else None
+        with JobDB(self.settings().db_path) as db:
+            row = db.get(job_id)
+            if not row:
+                raise ApiError("Job not found", 404)
+            event = body.get("event")
+            if event is not None:
+                if type(event) is not int or not db.edit_event(job_id, event, at=at, note=note, remove=body.get("remove") is True):
+                    raise ApiError("This entry no longer exists; reload the page", 404)
+            elif body.get("kind") == "interview":
+                if row["status"] in ("interview", "offer", "rejected"):       # another round, or one before the outcome
+                    db.add_event(job_id, "interview", at or "", note or "")
+                else:
+                    db.update(job_id, status="interview", at=at or "", note=note or "")
+            elif body.get("kind") == "note":
+                if not note:
+                    raise ApiError("Write a note first")
+                db.add_event(job_id, None, at or "", note)
+            else:
+                raise ApiError("kind must be note or interview")
+            return {"history": db.history(job_id), "status": db.get(job_id)["status"]}
+
+    def set_follow_up(self, job_id: str, day: str | None) -> dict[str, Any]:
+        self._guard_write()
+        from ..db import JobDB
+        day = _day(day) if day else day
+        with JobDB(self.settings().db_path) as db:
+            if not db.get(job_id):
+                raise ApiError("Job not found", 404)
+            db.set_follow_up(job_id, day)
+        return {"follow_up_at": day}
+
+    def follow_ups(self, s: Settings | None = None) -> list[dict[str, Any]]:
+        """Applications to follow up on by today."""
+        s = s or self.settings()
+        if not s.db_path.exists():
+            return []
+        from ..db import JobDB
+        today = date.today().isoformat()
+        with JobDB(s.db_path) as db:
+            return [r for r in db.follow_ups(int(s.get("tracking.follow_up_days", 10) or 0)) if r["due"] <= today]
 
     def save_package_file(self, job_id: str, name: str, text: str) -> dict[str, Any]:
         self._guard_write()
@@ -1171,8 +1274,13 @@ class App:
                                   s.output_dir / "imports")
             if not sample.exists():
                 raise ApiError("Sample file not found", 404)
+            if self._is_fictional(sample, s) and body.get("allow_sample") is not True:
+                raise ApiError("These are fictional sample jobs: running them here would mix them with your real applications. "
+                               "Use the demo workspace instead")
         elif mode == "bronze":
             bronze = self._inside(self.root / str(body.get("bronze_run") or ""), s.output_dir / "bronze")
+            if not self.readonly and body.get("allow_sample") is not True and (_load_json(bronze / "manifest.json") or {}).get("mode") == "sample":
+                raise ApiError("This batch came from a sample file. Running it here would mix sample jobs with your real applications")
         elif mode == "urls":
             raw = body.get("urls") or []
             lines = [(n, u.strip()) for n, u in enumerate(raw.splitlines() if isinstance(raw, str) else raw, 1)
@@ -1189,6 +1297,7 @@ class App:
                 raise ApiError("At most 30 links per import")
             if self.readonly:
                 raise ApiError("Demo workspace is read-only: switch to “Main” to import by link", 403)
+            self._require_own_profile(s)
         elif mode != "live":
             raise ApiError("mode must be sample / bronze / urls / live")
         offline = bool(body.get("offline")) or profile == "offline"
@@ -1225,12 +1334,22 @@ class App:
         return {"task": self.tasks.submit("run", title + (f" · {profile}" if profile else ""), job,
                                           {k: v for k, v in body.items()}).id}
 
+    @staticmethod
+    def _require_own_profile(s: Settings) -> None:
+        from ..pipeline import require_own_profile
+        try:
+            require_own_profile(load_personal(s))
+        except ValueError as exc:
+            raise ApiError(str(exc)) from None
+
     def discover(self) -> dict[str, Any]:
         s = self.settings()
 
         def job(task):
             from ..discovery import collect
             jobs, path = collect(s)
+            manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
+            task.logs.extend("WARNING " + n for n in manifest.get("notices") or [])
             return json.loads((path / "manifest.json").read_text(encoding="utf-8")) | {"path": self._rel(path)}
         return {"task": self.tasks.submit("discover", "Fetch only (JobSpy + ATS)", job).id}
 
@@ -1255,6 +1374,27 @@ class App:
             path, result = run_calibration(s, ghost_days)
             return {"path": self._rel(path), **result}
         return {"task": self.tasks.submit("calibrate", "Score calibration", job).id}
+
+    def apply_calibration(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Write the suggested weights and cutoff into the settings file, after you agreed to them in the interface."""
+        self._guard_write()
+        latest = sorted((self.settings().output_dir / "calibration").glob("*/calibration.json"))
+        cal = _load_json(latest[-1]) if latest else None
+        sug = (cal or {}).get("suggestion") or {}
+        if not sug.get("enough_data") or not (sug.get("weights") or sug.get("min_score_to_tailor")):
+            raise ApiError("There is no suggestion to use yet")
+        if body.get("suggestion") != sug:
+            raise ApiError("The calibration changed since this page was opened; reload it first", 409)
+        text = (self.root / self.ws["config"]).read_text(encoding="utf-8")
+        for name, value in (sug.get("weights") or {}).items():
+            text = set_in_yaml(text, ["matching", "weights", name], f"{float(value):.2f}")
+        if sug.get("min_score_to_tailor"):
+            text = set_in_yaml(text, ["routing", "focus_min_score"], str(int(sug["min_score_to_tailor"])))
+        return self.save_config(text)
+
+    def _is_fictional(self, path: Path, s: Settings) -> bool:
+        from ..ats import is_import
+        return not self.readonly and not is_import(s.output_dir, path)
 
     def samples(self) -> list[str]:
         found = sorted(self._rel(p) for p in (self.root / "samples").rglob("*.json") if "jobs" in p.name)
@@ -1322,31 +1462,8 @@ class App:
         """Tick / untick "Include internship / co-op jobs": changes only the filters.include_internships line in the settings file; other content and comments stay."""
         self._guard_write()
         on = bool(body.get("enabled"))
-        path = self.root / self.ws["config"]
-        text = path.read_text(encoding="utf-8")
-        value = "true" if on else "false"
-        node = yaml.compose(text)
-        filters = next((v for k, v in node.value if k.value == "filters"), None)
-        if isinstance(filters, yaml.MappingNode):
-            current = next((v for k, v in filters.value if k.value == "include_internships"), None)
-            if current is not None:
-                start, end = current.start_mark.index, current.end_mark.index
-                text = text[:start] + value + text[end:]
-            elif filters.flow_style:
-                pos = filters.end_mark.index - 1
-                prefix = ", " if filters.value and not text[:pos].rstrip().endswith(",") else " "
-                text = text[:pos] + prefix + f"include_internships: {value}" + text[pos:]
-            else:
-                first = filters.value[0][0].start_mark
-                text = (text[:first.index] + f"include_internships: {value}\n"
-                        + " " * first.column + text[first.index:])
-        elif filters is None:
-            text = text.rstrip("\n") + f"\n\nfilters:\n  include_internships: {value}\n"
-        elif isinstance(filters, yaml.ScalarNode) and filters.tag == "tag:yaml.org,2002:null":
-            start, end = filters.start_mark.index, filters.end_mark.index
-            text = text[:start] + f" {{include_internships: {value}}}" + text[end:]
-        else:
-            raise ApiError("Filters must be a mapping")
+        text = (self.root / self.ws["config"]).read_text(encoding="utf-8")
+        text = set_in_yaml(text, ["filters", "include_internships"], "true" if on else "false")
         res = self.save_config(text)
         return {"enabled": on, **res}
 

@@ -14,6 +14,7 @@ from typing import Any
 
 from ..llm import LLMRouter
 from ..matching import COMMON_SKILLS, _mentions
+from ..skill_evidence import ALIASES
 
 NUM_RE = re.compile(r"(?<!\w)[$€£]?\d+(?:,\d{3})*(?:\.\d+)?(?:\s*(?:%|×|percent(?:age points?)?\b|million\b|billion\b|[kmx]\b|times\b|years?\b|projects?\b|people\b|engineers?\b|teams?\b|clients?\b|users?\b|reports?\b|rows?\b|months?\b|weeks?\b|days?\b|hours?\b|minutes?\b|seconds?\b|ms\b|gb\b|tb\b|fold\b|\+))?", re.I)
 
@@ -54,13 +55,42 @@ def allowed_text(profile: dict[str, Any], stories: list[dict[str, Any]], base: s
             _CLAIMS.clear()
         _CLAIMS[own] = skill_claims(profile, stories, present=own)
     claims = _CLAIMS[own]
-    return (own + "\n" + (base or "") + ("\nShown by evidence:\n" + "\n".join(claims) if claims else "")).lower()
+    return (own + "\n" + (base or "") + ("\nShown by evidence:\n" + "\n".join(claims) if claims else ""))
 
 
 _CLAIMS: dict[str, list[str]] = {}
 
 
-def rule_check(text: str, allowed: str, jd: str = "", *, number_text=None) -> list[str]:
+# Aliases that are broader than the skill: "statistical" or "forecasts" in a sentence is not a claim to know a tool.
+CONCEPTS = {"machine learning", "deep learning", "predictive modeling", "llm", "statistics", "a/b testing", "forecasting", "time series",
+            "data visualization", "data warehouse", "etl", "big data"}
+_ABOUT_ME = re.compile(r"\b(?:I|[Mm]y|[Mm]e)\b|^(?:Built|Wrote|Led|Made|Developed|Created|Designed|Implemented|Used|Trained|Automated)\b")
+_SLOT = re.compile(r"\b(?:in|with|using|used|use|via|through|on|learned|know)\s+(?=\S)", re.I)
+_NAME = re.compile(r"(?:[A-Z][\w.+#-]*|[a-z]+[A-Z][\w.+#-]*)(?:\s+[A-Z][\w.+#-]*)*")
+_NOT_TOOLS = set("""january february march april may june july august september october november december monday tuesday wednesday
+    thursday friday saturday sunday canada canadian ontario quebec alberta manitoba saskatchewan nova scotia british columbia toronto
+    vancouver montreal ottawa calgary edmonton waterloo mississauga markham america american north us usa uk europe new york california
+    boston seattle chicago san francisco i""".split())
+
+
+def named_tools(sentence: str) -> list[str]:
+    """Names in the place where a tool goes ("in Dagster", "with SQL, Kestra and FooDB"), for names no skill list knows."""
+    out = []
+    for slot in _SLOT.finditer(sentence):
+        rest = re.split(r"[;:!?]|\.(?:\s|$)|\s(?:for|to|at|from|by|because|when|where|that|which|so)\s", sentence[slot.end():])[0]
+        for part in re.split(r",\s*(?:and\s+|or\s+)?|\s+(?:and|or)\s+|/", rest):
+            m = _NAME.match(part.strip())
+            if m and not {w for w in re.findall(r"\w+", m.group().lower())} <= _NOT_TOOLS:
+                out.append(m.group().rstrip(".-"))
+    return list(dict.fromkeys(out))
+
+
+def _spellings(skill: str) -> list[str]:
+    return [skill] if skill in CONCEPTS else list(dict.fromkeys([skill, *ALIASES.get(skill, [])]))
+
+
+def rule_check(text: str, allowed: str, jd: str = "", *, number_text=None, names: str = "") -> list[str]:
+    """names: the employer and job title, which a sentence about you may mention."""
     problems = []
     allowed_nums = {_norm_num(m) for m in NUM_RE.findall(allowed)}
     for m in NUM_RE.findall((text or "") if number_text is None else number_text):
@@ -71,11 +101,25 @@ def rule_check(text: str, allowed: str, jd: str = "", *, number_text=None) -> li
         if n not in allowed_nums:
             problems.append(f"Number without a source: {m.strip()}")
 
-    t, jd_l = (text or "").lower(), (jd or "").lower()
+    text, jd = text or "", jd or ""
+    found = set()
     for s in COMMON_SKILLS:
-        if _mentions(t, s) and not _mentions(allowed, s):
-            src = " (from the JD)" if _mentions(jd_l, s) else ""
+        spelled = [x for x in _spellings(s) if _mentions(text, x)]
+        found.update(x.casefold() for x in _spellings(s))
+        if spelled and not any(_mentions(allowed, x) for x in _spellings(s)):
+            src = " (from the JD)" if any(_mentions(jd, x) for x in _spellings(s)) else ""
             problems.append(f"Skill without a source{src}: {s}")
+    # Tools no list knows: a name from the posting, or one written like a product (LangSmith), in a sentence about you
+    known = set(tokens(allowed)) | set(tokens(names))
+    for sentence in re.split(r"\n+|(?<=[.!?])\s+", text):
+        if not _ABOUT_ME.search(sentence):
+            continue
+        for name in named_tools(sentence):
+            from_jd = re.search(rf"(?<!\w){re.escape(name)}(?!\w)", jd) is not None
+            if name.casefold() in found or set(tokens(name)) <= known or not (from_jd or re.search(r"[a-z][A-Z]", name)):
+                continue
+            found.add(name.casefold())
+            problems.append(f"Skill without a source{' (from the JD)' if from_jd else ''}: {name}")
     return problems
 
 

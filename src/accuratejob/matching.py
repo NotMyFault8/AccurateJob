@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import re
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +27,31 @@ COMMON_SKILLS = [
     "forecasting", "time series", "demand planning", "regression", "data visualization",
     "stakeholder management", "predictive modeling", "hypothesis testing", "econometrics",
     "machine learning", "deep learning", "nlp", "llm", "mlops", "fastapi", "etl",
+    # languages
+    "go", "rust", "c#", "ruby", "php", "kotlin", "swift", "perl", "matlab", "sas", "spss", "stata", "vba", "dax", "html", "css",
+    # data engineering
+    "hive", "presto", "trino", "delta lake", "apache iceberg", "dagster", "prefect", "airbyte", "fivetran", "talend", "informatica",
+    "ssis", "kinesis", "pub/sub", "rabbitmq", "aws glue", "athena", "synapse", "microsoft fabric", "clickhouse", "duckdb",
+    "oracle", "sql server", "sqlite", "dynamodb", "cassandra", "redis", "elasticsearch", "neo4j", "great expectations", "data modeling",
+    # machine learning
+    "keras", "catboost", "statsmodels", "spacy", "nltk", "opencv", "hugging face", "langchain", "langgraph", "llamaindex",
+    "rag", "vector database", "pinecone", "openai", "mlflow", "kubeflow", "sagemaker", "vertex ai", "bedrock", "weights & biases",
+    "dask", "polars", "scipy", "matplotlib", "plotly", "streamlit", "computer vision", "reinforcement learning",
+    "recommender systems", "causal inference", "feature engineering", "generative ai",
+    # software and infrastructure
+    "react", "angular", "vue", "node.js", "next.js", "django", "flask", "spring boot", ".net", "graphql", "rest api", "microservices",
+    "linux", "powershell", "ansible", "helm", "jenkins", "github actions", "gitlab ci", "circleci", "cloudformation",
+    "prometheus", "grafana", "datadog", "splunk",
+    # analysis and business tools
+    "qlik", "metabase", "google analytics", "mixpanel", "salesforce", "sap", "jira", "alteryx",
 ]
+# Names that are also everyday words count as written ("in Go and Rust", not "go to market" or "react quickly"),
+# or in lower case between list separators ("python, go, sql").
+WRITTEN_AS = {
+    "go": r"Go(?!-)(?!\s+(?:to|through|live|beyond|ahead|back|above|over|into|for|out|the|with|from|on|by|further|deeper)\b)",
+    "rust": r"Rust(?!\s+[Bb]elt)", "swift": r"Swift", "react": r"React(?!\s+(?:to|quickly|fast)\b)",
+    "rag": r"RAG", "sap": r"SAP", "prefect": r"Prefect", "helm": r"Helm", "hive": r"Hive", "bedrock": r"Bedrock", "presto": r"Presto",
+}
 
 MIN_EVIDENCE = 3
 MIN_EVIDENCE_RULES = 5          # without a model the skill words carry most of the score, so a few hits must not look like a full match
@@ -70,10 +95,23 @@ PREFERRED = re.compile(r"\b(?:preferred|an asset|considered an asset|nice[- ]to[
 UNSCORED_KINDS = {"years", "soft"}
 
 
-def _mentions(text: str, term: str) -> bool:
-    term = term.casefold()
+@lru_cache(maxsize=4096)
+def _pattern(term: str) -> re.Pattern:
+    if term in WRITTEN_AS:
+        listed = rf"(?:^[\s-]*|(?<=[,:;/(|•])\s*){re.escape(term)}(?=\s*(?:[,;/)|]|$))"
+        return re.compile(rf"(?<![\w+])(?:{WRITTEN_AS[term]})(?![\w+])|{listed}", re.M)
     suffix = {"r": r"(?!\s*(?:&|and)\s*d\b)", "excel": r"(?!\s+(?:at|as)\b)"}.get(term, "")
-    return re.search(rf"(?<![\w+]){re.escape(term)}(?![\w+]){suffix}", text, re.I) is not None
+    return re.compile(rf"(?<![\w+]){re.escape(term)}(?![\w+]){suffix}", re.I)
+
+
+def find_mention(text: str, term: str) -> str:
+    """The term as the text writes it, or an empty string. Pass the text with its capital letters."""
+    m = _pattern(term.casefold()).search(text)
+    return m.group().strip(" -\t") if m else ""
+
+
+def _mentions(text: str, term: str) -> bool:
+    return bool(find_mention(text, term))
 
 
 def project_tech(profile: dict[str, Any]) -> list[str]:

@@ -76,7 +76,7 @@ ats:
     - {ats: ashby, board: ramp}
 ```
 
-**招聘网站**通过 JobSpy 搜索，默认只开 Indeed。只想用公司招聘页时，设 `discovery.sites: []`。
+**招聘网站**通过 JobSpy 搜索，默认只开 Indeed。只想用公司招聘页时，设 `discovery.sites: []`。没装 JobSpy 时会给出提示，并只读取公司招聘页。
 
 **LinkedIn 默认关闭。** 它的用户协议禁止自动抓取，你的 IP 可能被封。你可以自己把 `linkedin` 加进 `discovery.sites`，风险自负。
 
@@ -134,6 +134,13 @@ accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:12
 要让 Claude 在 `auto`、`hybrid` 或 `cloud` 下写作，把 `ANTHROPIC_API_KEY` 写进 `.env`。这需要 `anthropic` 包，上面的安装命令已包含（`cloud`）。可以在“流水线与运行”页选择配置档，也可以在设置里改 `active_model_profile`，或者在命令前加 `--profile local`。
 
 常用命令和各环节说明见[英文 README](README.md#commands)。
+
+### 投递记录
+
+职位页会按日期记录每一步（投递、面试、拒绝、offer）和备注，日期可以改；默认投递 10 天后提醒跟进（`tracking.follow_up_days`）。命令行用 `accuratejob mark ID 状态 [--date YYYY-MM-DD] [--note 文字]` 和 `accuratejob followups`。
+
+- 面试过的职位即使后来被拒，校准打分时也算进入过面试。建议的权重和分数线只有你点“采用这些值”才会写进配置。
+- 你改过的定稿会进入答案库。确认后可以作为其他职位的底稿，公司名和职位名会被替换；你自己写的通用文本仍然优先。定稿不会用来学习你的写作风格。
 
 ### 技能匹配
 

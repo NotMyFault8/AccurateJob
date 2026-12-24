@@ -32,8 +32,13 @@ A personal job search agent: collect jobs (ATS career pages + JobSpy) → filter
 - Interface: `ui/server.py` (standard library HTTP, token, Host check), `ui/api.py` (`App`: data and writes for every page), `ui/tasks.py` (background tasks; long loops call `cancel.check()` and wait with `cancel.sleep()`), `ui/static/` (plain JavaScript, no build step)
 - Standalone app: PyInstaller bundle. When frozen, `config.ROOT` is `~/Library/Application Support/AccurateJob`; `desktop.prepare_home` creates starting files there and never overwrites the user's
 
+- Tracking: `db.py` `status_history` (every step with date and note; going back to an earlier step undoes the later ones), `follow_ups`; `calibration.py` labels from the history, never from the current status alone
+
 ## Conventions
 
+- `retrieval.original` = text the user wrote (the only style evidence); `retrieval.reusable` = may be a base, including confirmed finals from `learn`, which go through `without_job` first.
+- Sample jobs are fictional: the main workspace runs them only after a yes (`allow_sample`). Files in `output/imports/` are real postings (`ats.is_import`).
+- New skill names go in `COMMON_SKILLS`; names that are also everyday words also need an entry in `WRITTEN_AS`. Pass text to `_mentions` with its capital letters.
 - License: PolyForm Noncommercial 1.0.0 (`LICENSE`). Don't call the project open source, and don't add code whose license forbids these terms.
 - The style profile and writing samples never go to a cloud model: `style.private_style` sends those writing tasks to the local model.
 - CI (`.github/workflows/ci.yml`) runs `ruff check` and the tests with the versions in `uv.lock`; run `uv lock` after changing dependencies.

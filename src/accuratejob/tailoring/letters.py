@@ -5,6 +5,7 @@ import re
 
 from ..checks import facts, run_checks
 from ..checks.grounding import ground_sentences, remove_unsupported
+from .retrieval import original
 from ..checks.style_metrics import words
 from ..matching import _mentions, evidence_units, skill_groups
 from ..models import TailoredAnswer
@@ -153,7 +154,7 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, sign, tra
     if habits:
         style = ""
         if rw.settings.get("voice.letter_exemplars", False):
-            examples = [a["answer"] for a in rw.bank.by_type("cover_letter")][:2]
+            examples = [a["answer"] for a in rw.bank.by_type("cover_letter") if original(a)][:2]
             if examples:
                 style += "\nStyle only, never facts:\n" + "\n\n".join(examples)
         system, prompt, anchors = commentary_prompt(f"{job.title} at {job.company}\n{job.description}",

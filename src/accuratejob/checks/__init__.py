@@ -23,7 +23,7 @@ def run_checks(text: str, *, base: str, corpus: list[str], profile: dict[str, An
         checked = "\n".join(s for s in style_metrics.sentences(text) if s not in own)
         number_text = None if number_text is None else "\n".join(
             s for s in style_metrics.sentences(number_text) if s not in own)
-    problems = facts.rule_check(checked, allowed, jd, number_text=number_text)
+    problems = facts.rule_check(checked, allowed, jd, number_text=number_text, names=employer.partition("\n")[0])
     if not text.strip():
         problems.append("Answer is empty")
     if llm is not None:

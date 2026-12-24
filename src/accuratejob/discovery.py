@@ -48,12 +48,17 @@ def _row_to_job(r: dict[str, Any]) -> Job:
     )
 
 
+class JobSpyMissing(RuntimeError):
+    pass
+
+
 def collect(settings: Settings, *, sample: Path | None = None, sleep=None):
     """One call per board/search, capturing raw rows and connector errors independently."""
     from .bronze import BronzeRun
 
     if sample is not None:
-        run = BronzeRun(settings.output_dir / "bronze", "sample")
+        from .ats import is_import
+        run = BronzeRun(settings.output_dir / "bronze", "import" if is_import(settings.output_dir, sample) else "sample")
         rows = json.loads(sample.read_text(encoding="utf-8"))
         if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
             raise ValueError("Sample must contain a list of job objects")
@@ -73,7 +78,16 @@ def collect(settings: Settings, *, sample: Path | None = None, sleep=None):
     run = BronzeRun(settings.output_dir / "bronze", "live")
     seen_rows: list[dict] = []
     if searches and sites:
-        seen_rows = _collect_jobspy(settings, cfg, searches, sites, run, sleep=sleep)
+        try:
+            seen_rows = _collect_jobspy(settings, cfg, searches, sites, run, sleep=sleep)
+        except JobSpyMissing as exc:
+            if not ats_on:
+                raise
+            notice = f"{exc}. Job sites were skipped; only company career pages were read"
+            log.warning(notice)
+            run.notices.append(notice)
+            for site in sites:
+                run.capture(site, {}, [], status="error", errors={"exception": str(exc)})
     if ats_on:
         _collect_ats(settings, ats_cfg, seen_rows, run, sleep=sleep)
     jobs = run.finish()
@@ -109,7 +123,7 @@ def _collect_jobspy(settings: Settings, cfg: dict, searches: list[dict], sites: 
     try:
         from jobspy import scrape_jobs
     except ImportError as e:
-        raise RuntimeError("JobSpy missing: install python-jobspy>=1.2,<2") from e
+        raise JobSpyMissing("JobSpy missing: install python-jobspy>=1.2,<2") from e
     from .throttle import Pacer, linkedin_pacing
 
     rl = dict(cfg.get("rate_limit", {}) or {})
@@ -178,8 +192,9 @@ def _collect_ats(settings: Settings, ats_cfg: dict, jobspy_rows: list[dict], run
     exclude = ats_cfg.get("title_exclude", settings.get("filters.title_exclude", [])) or []
     http = Http(min_interval_s=float(ats_cfg.get("min_interval_s", 1.5)), **({"sleep": sleep} if sleep else {}))
     fetcher = Fetcher(http, title_ok=title_matcher(kw, exclude), max_jobs=int(ats_cfg.get("max_jobs_per_board", 40)),
-                      search_terms=kw, max_pages=int(ats_cfg.get("max_pages", 3)))
-    counts = crawl(reg, fetcher, ats_cfg.get("locations_any", []) or [], run.capture)
+                      search_terms=kw, max_pages=int(ats_cfg.get("max_pages", 3)),
+                      locations_any=ats_cfg.get("locations_any", []) or [])
+    counts = crawl(reg, fetcher, fetcher.locations, run.capture)
     reg.save()
     log.info("ATS direct: %d boards (%d newly found), %d requests, results %s", len(reg.boards), len(reg.added), http.requests, counts)
 

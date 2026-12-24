@@ -244,6 +244,8 @@ def render_index(qdir: Path, rows: list[dict[str, Any]], summary: dict[str, Any]
         lines = [lines[0], ""]
     if summary.get("discovery_error"):
         lines.insert(2, "⚠️ This fetch returned no usable records; only the backlog was processed.")
+    if summary.get("discovery_notice"):
+        lines.insert(2, f"> ⚠️ {summary['discovery_notice']}\n")
     if (summary.get("models") or {}).get("notice"):
         lines.insert(2, f"> ⚠️ {summary['models']['notice']}\n")
     for tier, title in (("focus", "Focus (review each one)"), ("quick", "Quick (confirm, then submit)"), (None, "Untiered or older materials")):

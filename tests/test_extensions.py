@@ -326,7 +326,7 @@ def test_load_outcomes_from_db(tmp_path):
         db.insert_new(jobs)
         for j, st in zip(jobs, ["interview", "rejected", "applied", "scored"]):
             db.update(j.id, status=st, score=4, raw_score=0.7, components={"skills": 0.6})
-        db.conn.execute("UPDATE jobs SET updated_at='2020-01-01T00:00:00' WHERE id='id2'")
+        db.conn.execute("UPDATE status_history SET at='2020-01-01T00:00:00' WHERE job_id='id2'")
         db.conn.commit()
         assert db.get("id0")["outcome_at"]
     out = load_outcomes(db_path, ghost_days=30)

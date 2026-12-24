@@ -22,16 +22,16 @@ def fill(s, ids):
 def test_mark_takes_the_start_of_an_id(tmp_path, capsys):
     s = settings(tmp_path)
     fill(s, ["a1b2c3d4e5f6a7b8c9d0e1f2", "a1ffffffffffffffffffffff", "0123456789abcdef01234567"])
-    cli.cmd_mark(SimpleNamespace(job_id="a1b2c3", status="applied"), s)
+    cli.cmd_mark(SimpleNamespace(job_id="a1b2c3", status="applied", date=None, note=None), s)
     assert "Company 0 · Analyst 0 → applied" in capsys.readouterr().out
     with JobDB(s.db_path) as db:
         assert db.get("a1b2c3d4e5f6a7b8c9d0e1f2")["status"] == "applied"
         assert [r["id"] for r in db.find("0123")] == ["0123456789abcdef01234567"]
         assert db.find("a1%") == [] and db.find("") == []                 # LIKE wildcards are not ids
     with pytest.raises(SystemExit, match="matches several jobs"):
-        cli.cmd_mark(SimpleNamespace(job_id="a1", status="applied"), s)
+        cli.cmd_mark(SimpleNamespace(job_id="a1", status="applied", date=None, note=None), s)
     with pytest.raises(SystemExit, match="No job with an id starting 'zz'"):
-        cli.cmd_mark(SimpleNamespace(job_id="zz", status="applied"), s)
+        cli.cmd_mark(SimpleNamespace(job_id="zz", status="applied", date=None, note=None), s)
 
 
 def test_stats_prints_one_line_per_status(tmp_path, capsys):

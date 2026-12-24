@@ -213,113 +213,143 @@ def board_from_url(url: str, company: str = "") -> Board | None:
 
 
 # ---------------------------------------------------------------- connectors
+LIST_PAGES = 20
+
+
 class Fetcher:
     def __init__(self, http: Http, *, title_ok: Callable[[str], bool], max_jobs: int = 50,
-                 search_terms: list[str] | None = None, max_pages: int = 3):
+                 search_terms: list[str] | None = None, max_pages: int = 3, locations_any: list[str] | None = None):
         self.http, self.title_ok, self.max_jobs = http, title_ok, max_jobs
+        self.locations = list(locations_any or [])
         self.search_terms, self.max_pages = list(search_terms or []), max_pages
 
     def fetch(self, b: Board) -> list[dict[str, Any]]:
         return getattr(self, b.ats)(b)
 
-    def _take(self, items: Iterable[Any], title: Callable[[Any], str]) -> list[Any]:
-        out = [x for x in items if self.title_ok(title(x) or "")]
-        return out[: self.max_jobs]
+    def _take(self, items: Iterable[Any], title: Callable[[Any], str], build: Callable[[Any], dict],
+              place: Callable[[Any], dict | None] | None = None) -> list[dict]:
+        """Rows that match by title and location, at most max_jobs. The cap comes last: a large company's list can start
+        with a hundred jobs elsewhere before the first one in your area.
+        place: for connectors that need one request per job, the location already known from the list (None = not known),
+        so that only jobs that can match are opened; those known to match go first."""
+        picked = [x for x in items if self.title_ok(title(x) or "")]
+        if place and self.locations:
+            known = [(x, place(x)) for x in picked]
+            sure = [x for x, loc in known if loc is not None and location_ok(loc, self.locations)]
+            picked = (sure + [x for x, loc in known if loc is None])[: self.max_jobs * 3]
+        out = []
+        for x in picked:
+            if len(out) >= self.max_jobs:
+                break
+            r = build(x)
+            if location_ok(r, self.locations):
+                out.append(r)
+        return out
 
     # Greenhouse ---------------------------------------------------------------------------
     def greenhouse(self, b: Board) -> list[dict]:
         data = self.http.json(f"https://boards-api.greenhouse.io/v1/boards/{b.board}/jobs?content=true")
-        out = []
-        for j in self._take(data.get("jobs", []), lambda j: j.get("title")):
+        def build(j):
             loc = (j.get("location") or {}).get("name", "")
             offices = ", ".join(o.get("name", "") for o in j.get("offices") or [] if o.get("name"))
-            out.append(row(site="greenhouse", board=b.board, company=j.get("company_name") or b.company or b.board,
-                           title=j.get("title", ""), location=loc or offices, url=j.get("absolute_url", ""),
-                           description=html_to_text(j.get("content")), date_posted=_date(j.get("first_published") or j.get("updated_at")),
-                           ats_job_id=j.get("id", ""), requisition_id=j.get("requisition_id") or ""))
-        return out
+            return row(site="greenhouse", board=b.board, company=j.get("company_name") or b.company or b.board,
+                       title=j.get("title", ""), location=loc or offices, url=j.get("absolute_url", ""),
+                       description=html_to_text(j.get("content")), date_posted=_date(j.get("first_published") or j.get("updated_at")),
+                       ats_job_id=j.get("id", ""), requisition_id=j.get("requisition_id") or "")
+
+        return self._take(data.get("jobs", []), lambda j: j.get("title"), build)
 
     # Lever --------------------------------------------------------------------------------
     def lever(self, b: Board) -> list[dict]:
         host = "api.eu.lever.co" if b.region == "eu" else "api.lever.co"
         data = self.http.json(f"https://{host}/v0/postings/{b.board}?mode=json")
-        out = []
-        for j in self._take(data if isinstance(data, list) else [], lambda j: j.get("text")):
+        def build(j):
             cats = j.get("categories") or {}
             parts = [j.get("descriptionPlain") or html_to_text(j.get("description"))]
             for lst in j.get("lists") or []:
                 parts.append(f"{lst.get('text', '')}\n{html_to_text(lst.get('content'))}")
             parts.append(j.get("additionalPlain") or html_to_text(j.get("additional")))
             loc = cats.get("location") or ", ".join(cats.get("allLocations") or [])
-            out.append(row(site="lever", board=b.board, company=b.company or b.board, title=j.get("text", ""),
-                           location=loc, url=j.get("hostedUrl", ""), apply_url=j.get("applyUrl", ""),
-                           description="\n\n".join(p for p in parts if p).strip(), date_posted=_iso_ms(j.get("createdAt")),
-                           is_remote=(j.get("workplaceType") == "remote") or None, job_type=cats.get("commitment", ""),
-                           ats_job_id=j.get("id", "")))
-        return out
+            return row(site="lever", board=b.board, company=b.company or b.board, title=j.get("text", ""),
+                       location=loc, url=j.get("hostedUrl", ""), apply_url=j.get("applyUrl", ""),
+                       description="\n\n".join(p for p in parts if p).strip(), date_posted=_iso_ms(j.get("createdAt")),
+                       is_remote=(j.get("workplaceType") == "remote") or None, job_type=cats.get("commitment", ""),
+                       ats_job_id=j.get("id", ""))
+
+        return self._take(data if isinstance(data, list) else [], lambda j: j.get("text"), build)
 
     # Ashby --------------------------------------------------------------------------------
     def ashby(self, b: Board) -> list[dict]:
         data = self.http.json(f"https://api.ashbyhq.com/posting-api/job-board/{b.board}?includeCompensation=true")
-        out = []
         jobs = [j for j in data.get("jobs", []) if j.get("isListed", True)]
-        for j in self._take(jobs, lambda j: j.get("title")):
+        def build(j):
             sec = [a.get("location", "") for a in j.get("secondaryLocations") or [] if isinstance(a, dict)]
-            out.append(row(site="ashby", board=b.board, company=b.company or b.board, title=j.get("title", ""),
-                           location=_join(j.get("location"), *sec), url=j.get("jobUrl", ""), apply_url=j.get("applyUrl", ""),
-                           description=j.get("descriptionPlain") or html_to_text(j.get("descriptionHtml")),
-                           date_posted=_date(j.get("publishedAt")),
-                           is_remote=bool(j.get("isRemote")) or j.get("workplaceType") == "Remote" or None,
-                           job_type=j.get("employmentType", ""), ats_job_id=j.get("id", "")))
-        return out
+            return row(site="ashby", board=b.board, company=b.company or b.board, title=j.get("title", ""),
+                       location=_join(j.get("location"), *sec), url=j.get("jobUrl", ""), apply_url=j.get("applyUrl", ""),
+                       description=j.get("descriptionPlain") or html_to_text(j.get("descriptionHtml")),
+                       date_posted=_date(j.get("publishedAt")),
+                       is_remote=bool(j.get("isRemote")) or j.get("workplaceType") == "Remote" or None,
+                       job_type=j.get("employmentType", ""), ats_job_id=j.get("id", ""))
+
+        return self._take(jobs, lambda j: j.get("title"), build)
 
     # SmartRecruiters ----------------------------------------------------------------------
     def smartrecruiters(self, b: Board) -> list[dict]:
         base = f"https://api.smartrecruiters.com/v1/companies/{b.board}/postings"
-        data = self.http.json(f"{base}?limit=100")
-        out = []
-        for j in self._take(data.get("content", []), lambda j: j.get("name")):
+        jobs: list[dict] = []
+        for page in range(LIST_PAGES):          # 100 per page: large companies have many more
+            data = self.http.json(f"{base}?limit=100" + (f"&offset={page * 100}" if page else ""))
+            found = data.get("content") or []
+            jobs += found
+            if not found or len(jobs) >= int(data.get("totalFound") or 0):
+                break
+        def build(j):
             d = self.http.json(f"{base}/{j['id']}")
             secs = ((d.get("jobAd") or {}).get("sections") or {})
             desc = "\n\n".join(f"{s.get('title', '')}\n{html_to_text(s.get('text'))}".strip()
                                for k in ("companyDescription", "jobDescription", "qualifications", "additionalInformation")
                                if (s := secs.get(k)) and s.get("text"))
             loc = j.get("location") or {}
-            out.append(row(site="smartrecruiters", board=b.board, company=(j.get("company") or {}).get("name") or b.company or b.board,
-                           title=j.get("name", ""), location=_join(loc.get("city"), loc.get("region"), loc.get("country", "").upper()),
-                           url=d.get("postingUrl") or f"https://jobs.smartrecruiters.com/{b.board}/{j['id']}",
-                           apply_url=d.get("applyUrl", ""), description=desc, date_posted=_date(j.get("releasedDate")),
-                           is_remote=bool(loc.get("remote")) or None,
-                           job_type=(j.get("typeOfEmployment") or {}).get("label", ""), ats_job_id=j.get("id", ""),
-                           requisition_id=j.get("refNumber") or ""))
-        return out
+            return row(site="smartrecruiters", board=b.board, company=(j.get("company") or {}).get("name") or b.company or b.board,
+                       title=j.get("name", ""), location=_join(loc.get("city"), loc.get("region"), loc.get("country", "").upper()),
+                       url=d.get("postingUrl") or f"https://jobs.smartrecruiters.com/{b.board}/{j['id']}",
+                       apply_url=d.get("applyUrl", ""), description=desc, date_posted=_date(j.get("releasedDate")),
+                       is_remote=bool(loc.get("remote")) or None,
+                       job_type=(j.get("typeOfEmployment") or {}).get("label", ""), ats_job_id=j.get("id", ""),
+                       requisition_id=j.get("refNumber") or "")
+
+        def place(j):
+            loc = j.get("location") or {}
+            return {"location": _join(loc.get("city"), loc.get("region"), loc.get("country", "").upper()), "is_remote": bool(loc.get("remote"))}
+
+        return self._take(jobs, lambda j: j.get("name"), build, place)
 
     # Workable -----------------------------------------------------------------------------
     def workable(self, b: Board) -> list[dict]:
         data = self.http.json(f"https://apply.workable.com/api/v1/widget/accounts/{b.board}?details=true")
-        out = []
-        for j in self._take(data.get("jobs", []), lambda j: j.get("title")):
-            out.append(row(site="workable", board=b.board, company=data.get("name") or b.company or b.board,
-                           title=j.get("title", ""), location=_join(j.get("city"), j.get("state"), j.get("country")),
-                           url=j.get("url") or f"https://apply.workable.com/{b.board}/j/{j.get('shortcode')}/",
-                           apply_url=j.get("application_url", ""), description=html_to_text(j.get("description")),
-                           date_posted=_date(j.get("published_on") or j.get("created_at")),
-                           is_remote=bool(j.get("telecommuting")) or None, job_type=j.get("employment_type", ""),
-                           ats_job_id=j.get("shortcode", "")))
-        return out
+        def build(j):
+            return row(site="workable", board=b.board, company=data.get("name") or b.company or b.board,
+                       title=j.get("title", ""), location=_join(j.get("city"), j.get("state"), j.get("country")),
+                       url=j.get("url") or f"https://apply.workable.com/{b.board}/j/{j.get('shortcode')}/",
+                       apply_url=j.get("application_url", ""), description=html_to_text(j.get("description")),
+                       date_posted=_date(j.get("published_on") or j.get("created_at")),
+                       is_remote=bool(j.get("telecommuting")) or None, job_type=j.get("employment_type", ""),
+                       ats_job_id=j.get("shortcode", ""))
+
+        return self._take(data.get("jobs", []), lambda j: j.get("title"), build)
 
     # Recruitee ----------------------------------------------------------------------------
     def recruitee(self, b: Board) -> list[dict]:
         data = self.http.json(f"https://{b.board}.recruitee.com/api/offers/")
-        out = []
-        for j in self._take(data.get("offers", []), lambda j: j.get("title")):
+        def build(j):
             desc = "\n\n".join(html_to_text(j.get(k)) for k in ("description", "requirements") if j.get(k))
-            out.append(row(site="recruitee", board=b.board, company=j.get("company_name") or b.company or b.board,
-                           title=j.get("title", ""), location=j.get("location") or _join(j.get("city"), j.get("country")),
-                           url=j.get("careers_url", ""), apply_url=j.get("careers_apply_url", ""), description=desc,
-                           date_posted=_date(j.get("published_at")), is_remote=bool(j.get("remote")) or None,
-                           job_type=j.get("employment_type_code", ""), ats_job_id=j.get("id", "")))
-        return out
+            return row(site="recruitee", board=b.board, company=j.get("company_name") or b.company or b.board,
+                       title=j.get("title", ""), location=j.get("location") or _join(j.get("city"), j.get("country")),
+                       url=j.get("careers_url", ""), apply_url=j.get("careers_apply_url", ""), description=desc,
+                       date_posted=_date(j.get("published_at")), is_remote=bool(j.get("remote")) or None,
+                       job_type=j.get("employment_type_code", ""), ats_job_id=j.get("id", ""))
+
+        return self._take(data.get("offers", []), lambda j: j.get("title"), build)
 
     # Workday ------------------------------------------------------------------------------
     def workday(self, b: Board) -> list[dict]:
@@ -341,42 +371,50 @@ class Fetcher:
                 offset += 20
                 if not items or offset >= int(page.get("total") or 0):
                     break
-        out = []
-        for j in self._take(postings, lambda j: j.get("title")):
+        def build(j):
             d = self.http.json(f"{api}{j['externalPath']}")
             info = d.get("jobPostingInfo") or {}
-            out.append(row(site="workday", board=f"{tenant}/{site}",
-                           company=b.company or re.sub(r"^\d+\s+", "", (d.get("hiringOrganization") or {}).get("name") or "") or tenant,
-                           title=info.get("title") or j.get("title", ""),
-                           location=_join(info.get("location"), *(info.get("additionalLocations") or [])) or j.get("locationsText", ""),
-                           url=info.get("externalUrl") or f"{u.scheme}://{u.hostname}/{site}{j['externalPath']}",
-                           description=html_to_text(info.get("jobDescription")), date_posted=_date(info.get("startDate")),
-                           is_remote=(str(info.get("remoteType", "")).lower() == "fully remote") or None,
-                           job_type=info.get("timeType", ""), ats_job_id=info.get("jobReqId") or j["externalPath"],
-                           requisition_id=info.get("jobReqId") or ""))
-        return out
+            return row(site="workday", board=f"{tenant}/{site}",
+                       company=b.company or re.sub(r"^\d+\s+", "", (d.get("hiringOrganization") or {}).get("name") or "") or tenant,
+                       title=info.get("title") or j.get("title", ""),
+                       location=_join(info.get("location"), *(info.get("additionalLocations") or [])) or j.get("locationsText", ""),
+                       url=info.get("externalUrl") or f"{u.scheme}://{u.hostname}/{site}{j['externalPath']}",
+                       description=html_to_text(info.get("jobDescription")), date_posted=_date(info.get("startDate")),
+                       is_remote=(str(info.get("remoteType", "")).lower() == "fully remote") or None,
+                       job_type=info.get("timeType", ""), ats_job_id=info.get("jobReqId") or j["externalPath"],
+                       requisition_id=info.get("jobReqId") or "")
+
+        def place(j):
+            text = j.get("locationsText") or ""      # "3 Locations" and a missing text say nothing; the job page lists them
+            return None if not text or re.fullmatch(r"\d+\s+\D+", text.strip()) or "remote" in str(j.get("remoteType", "")).lower() \
+                else {"location": text}
+
+        return self._take(postings, lambda j: j.get("title"), build, place)
 
     # BambooHR -----------------------------------------------------------------------------
     def bamboohr(self, b: Board) -> list[dict]:
         base = f"https://{b.board}.bamboohr.com/careers"
         data = self.http.json(f"{base}/list")
-        out = []
-        for j in self._take(data.get("result", []), lambda j: j.get("jobOpeningName")):
+        def build(j):
             d = (self.http.json(f"{base}/{j['id']}/detail").get("result") or {}).get("jobOpening") or {}
             loc = j.get("location") or {}
-            out.append(row(site="bamboohr", board=b.board, company=b.company or b.board, title=j.get("jobOpeningName", ""),
-                           location=_join(loc.get("city"), loc.get("state"), loc.get("addressCountry")),
-                           url=d.get("jobOpeningShareUrl") or f"{base}/{j['id']}", description=html_to_text(d.get("description")),
-                           date_posted=_date(d.get("datePosted")), is_remote=bool(j.get("isRemote")) or None,
-                           job_type=j.get("employmentStatusLabel", ""), ats_job_id=j.get("id", "")))
-        return out
+            return row(site="bamboohr", board=b.board, company=b.company or b.board, title=j.get("jobOpeningName", ""),
+                       location=_join(loc.get("city"), loc.get("state"), loc.get("addressCountry")),
+                       url=d.get("jobOpeningShareUrl") or f"{base}/{j['id']}", description=html_to_text(d.get("description")),
+                       date_posted=_date(d.get("datePosted")), is_remote=bool(j.get("isRemote")) or None,
+                       job_type=j.get("employmentStatusLabel", ""), ats_job_id=j.get("id", ""))
+
+        def place(j):
+            loc = j.get("location") or {}
+            return {"location": _join(loc.get("city"), loc.get("state"), loc.get("addressCountry")), "is_remote": bool(j.get("isRemote"))}
+
+        return self._take(data.get("result", []), lambda j: j.get("jobOpeningName"), build, place)
 
     # Personio -----------------------------------------------------------------------------
     def personio(self, b: Board) -> list[dict]:
         root = ET.fromstring(self.http.text(f"https://{b.board}.jobs.personio.de/xml"))
         positions = root.findall(".//position")
-        out = []
-        for p in self._take(positions, lambda p: p.findtext("name")):
+        def build(p):
             desc = "\n\n".join(f"{d.findtext('name', '')}\n{html_to_text(d.findtext('value'))}"
                                for d in p.findall(".//jobDescription"))
             pid = p.findtext("id", "")
@@ -387,11 +425,15 @@ class Fetcher:
                     desc = html_to_text(ld[0].get("description")) if ld else html_section(page, "jobDescriptionItem")
                 except Exception as exc:
                     log.warning("personio detail failed %s: %s", pid, exc)
-            out.append(row(site="personio", board=b.board, company=p.findtext("subcompany") or b.company or b.board,
-                           title=p.findtext("name", ""), location=_join(p.findtext("office"), *[o.text for o in p.findall(".//additionalOffices/office")]),
-                           url=f"https://{b.board}.jobs.personio.de/job/{pid}", description=desc,
-                           date_posted=_date(p.findtext("createdAt")), job_type=p.findtext("employmentType", ""), ats_job_id=pid))
-        return out
+            return row(site="personio", board=b.board, company=p.findtext("subcompany") or b.company or b.board,
+                       title=p.findtext("name", ""), location=_join(p.findtext("office"), *[o.text for o in p.findall(".//additionalOffices/office")]),
+                       url=f"https://{b.board}.jobs.personio.de/job/{pid}", description=desc,
+                       date_posted=_date(p.findtext("createdAt")), job_type=p.findtext("employmentType", ""), ats_job_id=pid)
+
+        def place(p):
+            return {"location": _join(p.findtext("office"), *[o.text for o in p.findall(".//additionalOffices/office")])}
+
+        return self._take(positions, lambda p: p.findtext("name"), build, place)
 
     # Generic JSON-LD (iCIMS / Taleo / SuccessFactors / Jobvite / company sites ...) ----------
     def jsonld(self, b: Board) -> list[dict]:
@@ -418,7 +460,9 @@ class Fetcher:
             for jp in posts[:1]:
                 if not self.title_ok(jp.get("title", "")):
                     continue
-                out.append(_row_from_ld(jp, b, url))
+                r = _row_from_ld(jp, b, url)
+                if location_ok(r, self.locations):
+                    out.append(r)
         return out
 
 
@@ -812,6 +856,11 @@ def fetch_job_urls(urls: list[str], http: Http | None = None) -> tuple[list[dict
             errors.append({"url": u, "error": f"{type(exc).__name__}: {exc}"})
             log.warning("Import failed %s: %s", u, exc)
     return rows, errors
+
+
+def is_import(output_dir: Path, path: Path | str | None) -> bool:
+    """Jobs saved by save_import are real postings, although the pipeline reads them like a sample file."""
+    return path is not None and Path(path).resolve().parent == (Path(output_dir) / "imports").resolve()
 
 
 def save_import(output_dir: Path, rows: list[dict[str, Any]]) -> Path:

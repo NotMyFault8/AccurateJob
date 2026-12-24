@@ -22,6 +22,7 @@ from .matching import score_job, semantic_key
 from .model_profiles import cloud_failure_notice, model_mode
 from .models import ApplicationPackage
 from .profile_rules import derive_fields, stale_fields
+from .ats import is_import
 from .report import queue_dir, write_index, write_package
 from .tailoring import AnswerBank, tailor_job, cover_letter_from_facts
 from .routing import route
@@ -29,6 +30,13 @@ from .resume import tailor_resume
 from .tailoring.style import private_style
 
 log = logging.getLogger(__name__)
+
+
+def require_own_profile(pd) -> None:
+    """Real jobs are never prepared with the example identity."""
+    basics = pd.profile.get("basics", {}) or {}
+    if "profile" in pd.using_examples or not basics.get("first_name") or basics["first_name"] == "YOUR_FIRST_NAME":
+        raise ValueError("Fill in your own profile (accuratejob init) before running on real jobs; the example identity can't be used")
 
 
 def run(settings: Settings, *, sample: Path | None = None, offline: bool = False,
@@ -41,10 +49,9 @@ def run(settings: Settings, *, sample: Path | None = None, offline: bool = False
         raise ValueError("Choose sample or bronze_run, not both")
     if require_ollama and offline:
         raise ValueError("Cannot combine offline and require_ollama")
-    if sample is None:
-        basics = pd.profile.get("basics", {}) or {}
-        if "profile" in pd.using_examples or not basics.get("first_name") or basics["first_name"] == "YOUR_FIRST_NAME":
-            raise ValueError("Fill in your own profile (accuratejob init) before running on real jobs; the example identity can't be used")
+    real = sample is None or is_import(settings.output_dir, sample)      # jobs imported by link are read from a file but are real
+    if real:
+        require_own_profile(pd)
     llm = LLMRouter(settings, force_offline=offline, require_local=require_ollama)
     emb = Embedder(settings, force_offline=offline, require_local=require_ollama)
     log.info("Model: %s · embedding: %s", llm.describe(), emb.backend)
@@ -57,7 +64,7 @@ def run(settings: Settings, *, sample: Path | None = None, offline: bool = False
     if limit is not None and limit < 0:
         raise ValueError("limit must be nonnegative")
     resolver = None
-    if not offline and sample is None and settings.get("dedupe.resolve_web", True):
+    if not offline and real and settings.get("dedupe.resolve_web", True):
         from .identity import WebResolver
         resolver = WebResolver(max_fetches=int(settings.get("dedupe.max_web_fetches", 40)))
     with JobDB(settings.db_path) as db:
@@ -84,8 +91,12 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
             discovery_error = str(exc)
             jobs, bronze_path = [], None
             log.warning("Discovery unavailable, processing backlog: %s", exc)
+    notices = []
+    if bronze_path and sample is None and not bronze_run:
+        manifest = bronze_path / "manifest.json"
+        notices = (json.loads(manifest.read_text(encoding="utf-8")).get("notices") or []) if manifest.exists() else []
     if not jobs and sample is None and not db.pending(threshold):
-        raise RuntimeError(f"No usable jobs; inspect {bronze_path / 'manifest.json'}")
+        raise RuntimeError("\n".join([*notices, f"No usable jobs; inspect {bronze_path / 'manifest.json'}"]))
     fresh = db.insert_new(jobs, resolver=resolver,
                           window_days=int(settings.get("dedupe.fuzzy_window_days", 120)))
     pending = {j.id: j for j in db.pending(threshold)}
@@ -98,6 +109,8 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
     summary: dict[str, Any] = {"scraped": len(jobs), "new": len(fresh), "pending": len(pending), "bronze_run": str(bronze_path),
                                "merged": db.merges, "possible_duplicates": db.possible_dups,
                                "web_fetches": resolver.fetched if resolver else 0, "models": models}
+    if notices:
+        summary["discovery_notice"] = "\n".join(notices)
     if not jobs and not sample:
         summary["discovery_error"] = discovery_error or "No usable new listings"
     log.info("Fetched %d, new %d, to process %d", len(jobs), len(fresh), len(pending))

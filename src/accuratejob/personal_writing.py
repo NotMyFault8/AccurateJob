@@ -223,7 +223,7 @@ class PersonalWriter:
 
     def check(self, request, text, draft=None):
         evidence = request.source_text + "\n" + "\n".join(request.facts.values())
-        problems = rule_check(text, evidence.lower())
+        problems = rule_check(text, evidence)
         count = len(words(text))
         if count > request.max_words or count < int(request.target_words * .9):
             problems.append(f"Length {count} outside {int(request.target_words * .9)}–{request.max_words}")

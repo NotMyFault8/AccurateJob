@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 
 from ..matching import COMMON_SKILLS, _mentions
-from .facts import NUM_RE, STOP, _norm_num, _stem, tokens
+from .facts import NUM_RE, STOP, _norm_num, _stem, named_tools, tokens
 
 _BOUNDARY = re.compile(r"\n+|(?<=[.!?])\s+(?=\S)")
 _FIRST = re.compile(r"\b(?:i|my|me|we|our|mine)\b", re.I)
@@ -80,6 +80,7 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=()) -> list[d
 
     def support(sentence):
         words, nums, tools, neg = _features(sentence, vocabulary)
+        named = {w for name in named_tools(sentence) for w in tokens(name)} - set(tokens(employer))
         # Sharing most words doesn't allow turning "took part" into leading, doing it alone or winning an award.
         responsibilities = words & {"led", "manag", "own", "direct", "independently", "solely", "won", "supervis"}
         best, score = None, 0.0
@@ -87,6 +88,8 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=()) -> list[d
             if not words or not nums <= values or not tools <= known_tools or neg != negative:
                 continue
             if not responsibilities <= known:
+                continue
+            if not {_stem(w) for w in named} <= known | labels.get(fact, set()) | STOP:
                 continue
             ratio = len(words & known) / max(1, len(words - (labels.get(fact, set()) - known)))
             if ratio >= .60 and ratio > score:

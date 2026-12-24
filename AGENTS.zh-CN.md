@@ -33,9 +33,13 @@
 - 界面：`ui/server.py`（标准库 HTTP、令牌、Host 校验）、`ui/api.py`（`App`：所有页面的数据和写操作）、`ui/tasks.py`（后台任务；停止靠 `cancel.py`：长循环里调 `cancel.check()`，等待用 `cancel.sleep()`）、`ui/static/`（原生 JS 单页，无构建步骤）
 - 问答导入：`qa_import.py`（DOCX / TXT / Markdown → 问题 + 回答，原文照录；本人勾选后保存）；`docx_read.py` 是简历、写作样本和问答导入共用的 DOCX 读取，限制解压大小
 - 独立 App：PyInstaller 打包。打包运行时 `config.ROOT` 是 `~/Library/Application Support/AccurateJob`；`desktop.prepare_home` 在那里创建初始文件，不覆盖用户已有的文件
+- 投递记录：`db.py` 的 `status_history`（每一步的日期和备注；退回较早的状态会撤销后面的步骤）、`follow_ups`；`calibration.py` 按历史打标签，不只看当前状态
 
 ## 约定
 
+- `retrieval.original` = 用户自己写的文本（唯一的风格依据）；`retrieval.reusable` = 可作底稿，包括 `learn` 带回并已确认的定稿，使用前先经过 `without_job`。
+- 样本职位是虚构的：正式工作区要用户同意（`allow_sample`）才会运行。`output/imports/` 里的是真实职位（`ats.is_import`）。
+- 新技能名加到 `COMMON_SKILLS`；同时也是日常用词的，还要在 `WRITTEN_AS` 里加一条。传给 `_mentions` 的文本要保留大小写。
 - 许可证：PolyForm Noncommercial 1.0.0（`LICENSE`）。不要把项目称为“开源”，也不要加入许可证与此冲突的代码。
 - 风格档案和写作样本从不发给云端模型：`style.private_style` 会把这类写作任务交给本地模型。
 - CI（`.github/workflows/ci.yml`）用 `uv.lock` 里的版本运行 `ruff check` 和测试；改了依赖后运行 `uv lock`。

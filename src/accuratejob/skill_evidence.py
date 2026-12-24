@@ -99,6 +99,20 @@ ALIASES: dict[str, list[str]] = {
     "scikit-learn": ["scikit-learn", "sklearn"],
     "power bi": ["power bi", "powerbi"],
     "hugging face": ["hugging face", "huggingface"],
+    "go": ["go", "golang"],
+    "kubernetes": ["kubernetes", "k8s"],
+    "node.js": ["node.js", "nodejs", "node js"],
+    "react": ["react", "react.js", "reactjs"],
+    "vue": ["vue", "vue.js", "vuejs"],
+    "c#": ["c#", "csharp"],
+    "apache iceberg": ["apache iceberg", "iceberg"],
+    "sql server": ["sql server", "mssql"],
+    "data modeling": ["data modeling", "data modelling"],
+    "rag": ["rag", "retrieval-augmented generation", "retrieval augmented generation"],
+    "vector database": ["vector database", "vector databases", "vector db"],
+    "recommender systems": ["recommender systems", "recommender system", "recommendation systems", "recommendation system"],
+    "rest api": ["rest api", "rest apis", "restful apis", "restful api"],
+    "microservices": ["microservices", "microservice"],
 }
 
 EVIDENCE_SCHEMA = {
@@ -272,11 +286,8 @@ def _owned(term: str, groups: list[list[str]], table: EvidenceTable) -> list[str
 
 
 def _span(text: str, name: str) -> str | None:
-    from .matching import _mentions
-    if not _mentions(text, name):
-        return None
-    m = re.search(rf"(?<![\w+]){re.escape(name)}(?![\w+])", text, re.I)
-    return m.group() if m else name
+    from .matching import find_mention
+    return find_mention(text, name) or None
 
 
 def find(skill: str, units, groups, table: EvidenceTable):

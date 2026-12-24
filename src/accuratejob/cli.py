@@ -10,7 +10,8 @@
   experiment voice         compare the writing habits of letters in the queue
   style ban "PHRASE" ...    add phrases you never want to see to the banned list
   queue                    show today's review queue
-  mark <job_id> applied|skipped
+  mark <job_id> applied|skipped|interview|rejected|offer [--date YYYY-MM-DD] [--note TEXT]
+  followups                applications waiting for an answer and when to follow up
   learn <package_dir>      bring your edited answers back into the answer bank
   eval metrics | blind     evaluation
   stats                    number of jobs per status
@@ -110,8 +111,9 @@ def cmd_run(args, settings) -> None:
     shown["possible_duplicates"] = len(s.get("possible_duplicates") or [])
     print(json.dumps(shown, ensure_ascii=False, indent=2))
     notice = (s.get("models") or {}).get("notice")
-    if notice:
-        print(f"\n⚠️  {notice}")
+    for text in (s.get("discovery_notice"), notice):
+        if text:
+            print(f"\n⚠️  {text}")
     print(f"\nStart here in the morning: {s['index']}")
 
 
@@ -249,6 +251,28 @@ def cmd_queue(args, settings) -> None:
         print(render_index(qdir, rows, {}))
 
 
+def _past_day(text: str) -> str:
+    from datetime import date
+    try:
+        day = date.fromisoformat(text)
+    except ValueError:
+        sys.exit(f"Not a date: {text} (use YYYY-MM-DD)")
+    if day > date.today():
+        sys.exit(f"{text} is in the future")
+    return day.isoformat()
+
+
+def cmd_followups(args, settings) -> None:
+    from .db import JobDB
+
+    with JobDB(settings.db_path) as db:
+        rows = db.follow_ups(int(settings.get("tracking.follow_up_days", 10) or 0))
+    for r in rows:
+        print(f"{r['due']}  {r['id'][:8]}  {r['company']} · {r['title']}  ({r['status']}{', applied ' + r['applied_at'][:10] if r['applied_at'] else ''})")
+    if not rows:
+        print("Nothing to follow up")
+
+
 def cmd_mark(args, settings) -> None:
     from .db import JobDB
 
@@ -260,7 +284,8 @@ def cmd_mark(args, settings) -> None:
         sys.exit(f"{args.job_id!r} matches several jobs; use more of the id:\n"
                  + "\n".join(f"  {r['id']}  {r['company']} · {r['title']}" for r in found))
     row = found[0]
-    db.update(row["id"], status=args.status)
+    at = _past_day(args.date) if args.date else ""
+    db.update(row["id"], status=args.status, at=at, note=args.note or "")
     print(f"{row['company']} · {row['title']} → {args.status}")
 
 
@@ -445,6 +470,12 @@ def cmd_import_url(args, settings) -> None:
     """Import jobs by link: read the JSON-LD / microdata on the job page and save it in the sample format for run --sample."""
     from .ats import fetch_job_urls, save_import
 
+    if args.run:
+        from .pipeline import require_own_profile
+        try:
+            require_own_profile(load_personal(settings))       # before visiting any page
+        except ValueError as exc:
+            sys.exit(str(exc))
     rows, errors = fetch_job_urls(args.urls)
     for r in rows:
         print(f"- {r['company']} · {r['title']} · {r['location']} · {r['date_posted'] or "date unknown"} · {r['site']} · JD {len(r['description'])} characters")
@@ -559,7 +590,11 @@ def main(argv: list[str] | None = None) -> None:
     m = sub.add_parser("mark", help="set a job's status; the id can be its first characters")
     m.add_argument("job_id")
     m.add_argument("status", choices=["applied", "skipped", "interview", "rejected", "offer"])
+    m.add_argument("--date", help="when it happened, YYYY-MM-DD; default: today")
+    m.add_argument("--note", help="a remark kept in the job's history")
     m.set_defaults(fn=cmd_mark)
+
+    sub.add_parser("followups", help="applications waiting for an answer and when to follow up").set_defaults(fn=cmd_followups)
 
     lr = sub.add_parser("learn")
     lr.add_argument("package_dir")

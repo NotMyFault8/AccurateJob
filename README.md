@@ -88,7 +88,7 @@ ats:
     - {ats: ashby, board: ramp}
 ```
 
-**Job sites** are searched through JobSpy. Only Indeed is on by default. To use career pages only, set `discovery.sites: []`.
+**Job sites** are searched through JobSpy. Only Indeed is on by default. To use career pages only, set `discovery.sites: []`. If JobSpy isn't installed, a run says so and reads the career pages alone.
 
 **LinkedIn is off by default.** Its user agreement forbids automated scraping, and your IP address could be blocked. You can add `linkedin` to `discovery.sites`, at your own risk.
 
@@ -162,7 +162,8 @@ discover ─► dedupe ─► filter ─► score ─► tailor ─► check ─
 | Score | Skills, semantic similarity and an optional requirement check by a model |
 | Tailor | Sorts jobs into **focused** (full materials) and **quick apply** (resume choice, short letter if the form takes one) |
 | Check | Sources for facts, share of your wording kept, style similarity, clichés and length |
-| Learn | Your edited finals return to the answer bank; interview results help calibrate the scoring |
+| Track | Each job page keeps the steps of your application with dates and notes, and reminds you to follow up (10 days after applying by default, `tracking.follow_up_days`) |
+| Learn | Your edited finals go into the answer bank. Once you confirm one, it can be the base for other jobs, with the company and role swapped; your own general text still comes first. Interview results help calibrate the scoring, and suggested weights apply only when you accept them |
 
 ### Skill matching
 
@@ -185,7 +186,8 @@ Your profile is never expanded. Instead, each skill a posting asks for is expand
 | `accuratejob github fetch` | Read your public GitHub READMEs and suggest project sentences |
 | `accuratejob style build --offline` | Build your style profile |
 | `accuratejob queue` | Show today's queue |
-| `accuratejob mark ID STATUS` | Update an application's status |
+| `accuratejob mark ID STATUS [--date YYYY-MM-DD] [--note TEXT]` | Update an application's status |
+| `accuratejob followups` | List applications waiting for an answer |
 | `accuratejob learn FOLDER` | Learn from your edited final version |
 | `accuratejob calibrate` | Compare scores with interview outcomes |
 | `accuratejob setup-model [--pull TAG\|recommended] [--use NAME [--server URL]] [--install-ollama]` | See the model size that fits, install Ollama, download or switch the local model |
