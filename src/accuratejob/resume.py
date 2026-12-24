@@ -19,6 +19,7 @@ from typing import Any
 
 from .embeddings import Embedder
 from .matching import _mentions, skill_groups
+from .negation import asserted
 from .models import Job
 
 WEIGHTS = {"semantic": 0.6, "skills": 0.3, "highlight": 0.1}
@@ -95,14 +96,15 @@ def _skill_hits(text: str, jd: str, groups: list[list[str]]) -> list[str]:
     return [g[0] for g in groups if any(_mentions(text, a) for a in g) and any(_mentions(jd, a) for a in g)]
 
 
-def _rank(items: list[str], jd: str, emb: Embedder, groups: list[list[str]], boost: float = 0.0):
+def _rank(items: list[str], jd: str, emb: Embedder, groups: list[list[str]], boost: float = 0.0,
+          wanted: str | None = None):
     if not items:
         return []
     sims = emb.similarity([jd[:6000]], items)[0]
     lo, hi = float(min(sims)), float(max(sims))
     out = []
     for i, (text, sim) in enumerate(zip(items, sims)):
-        hits = _skill_hits(text, jd, groups)
+        hits = _skill_hits(asserted(text, "own"), jd if wanted is None else wanted, groups)
         sem = (float(sim) - lo) / (hi - lo) if hi > lo else 0.5     # relative within the role: only decides the order
         score = WEIGHTS["semantic"] * sem + WEIGHTS["skills"] * min(1.0, len(hits) / 2) + WEIGHTS["highlight"] * boost
         out.append({"text": text, "original_index": i, "score": round(score, 3), "similarity": round(float(sim), 3),
@@ -115,22 +117,23 @@ def tailor_resume(job: Job, profile: dict[str, Any], emb: Embedder, highlights: 
     lim = {**LIMITS, **{k: int(v) for k, v in (limits or {}).items() if k in LIMITS and v}}
     jd = f"{job.title}\n{job.description}"
     groups = skill_groups(profile)          # bullet matches: skills section + project tech
+    wanted = asserted(jd, "job", [a for g in groups for a in g])       # without skills the posting says it does not need
     hl = " ".join(highlights or []).casefold()
     sections = []
     for e in profile.get("experience", []) or []:
         bullets = [b for b in e.get("bullets", []) or [] if isinstance(b, str) and b.strip() and b.strip() not in {"...", "…"}]
         boost = 1.0 if hl and (str(e.get("company", "")).casefold() in hl or str(e.get("title", "")).casefold() in hl) else 0.0
-        ranked = _select(_rank(bullets, jd, emb, groups, boost), lim["max_bullets_per_role"])
+        ranked = _select(_rank(bullets, jd, emb, groups, boost, wanted), lim["max_bullets_per_role"])
         sections.append({"kind": "experience", "title": e.get("title", ""), "company": e.get("company", ""),
                          "dates": f"{e.get('start', '')} – {e.get('end', '')}".strip(" –"),
                          "bullets": ranked, "moved": [r["original_index"] for r in ranked] != list(range(len(ranked)))})
     projects = []
     for p in profile.get("projects", []) or []:
         bullets = [b for b in p.get("bullets", []) or [] if isinstance(b, str) and b.strip() and b.strip() not in {"...", "…"}]
-        ranked = _select(_rank(bullets, jd, emb, groups), lim["max_bullets_per_project"])
+        ranked = _select(_rank(bullets, jd, emb, groups, wanted=wanted), lim["max_bullets_per_project"])
         sim = max((r["similarity"] for r in ranked), default=0.0)
         tech = [str(t) for t in p.get("tech") or [] if str(t).strip()]
-        tech_hits = [t for t in tech if _mentions(jd, t)]
+        tech_hits = [t for t in tech if _mentions(wanted, t)]
         rel = round(sim * (1 + TECH_BONUS * min(len(tech_hits), TECH_CAP)), 3)
         projects.append({"kind": "project", "title": p.get("name") or p.get("title", ""), "bullets": ranked,
                          "tech": tech, "tech_hits": tech_hits, "similarity": sim, "relevance": rel,
@@ -138,10 +141,10 @@ def tailor_resume(job: Job, profile: dict[str, Any], emb: Embedder, highlights: 
     projects.sort(key=lambda p: -p["relevance"])
     for i, p in enumerate(projects):
         p["selected"] = i < lim["max_projects"]
-    jd_l = jd.casefold()
+    jd_l = wanted.casefold()
     groups = _aliases(profile)              # the skills line only sorts the skills section's own words: nothing is added to the resume
     hit = [(min((m.start() for a in g if (m := re.search(rf"(?<![\w+]){re.escape(a.casefold())}(?![\w+])", jd_l))), default=len(jd_l)), g[0])
-           for g in groups if any(_mentions(jd, a) for a in g)]
+           for g in groups if any(_mentions(wanted, a) for a in g)]
     skills = [s for _, s in sorted(hit)] + [g[0] for g in groups if g[0] not in {s for _, s in hit}]
     return {"sections": sections, "projects": projects, "skills_order": skills,
             "jd_skills": [s for _, s in sorted(hit)], "weights": WEIGHTS, "limits": lim}

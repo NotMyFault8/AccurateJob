@@ -291,14 +291,16 @@ def _span(text: str, name: str) -> str | None:
 
 
 def find(skill: str, units, groups, table: EvidenceTable):
-    """The most concrete place where you show this skill: a project, then a role, a story, and only then the skills line."""
+    """The most concrete place where you show this skill: a project, then a role, a story, and only then the skills line.
+    A line that says you don't have it ("no experience with Spark") shows nothing."""
+    from .negation import asserted
     names = _owned(skill, groups, table)
     for kind in SOURCE_ORDER:
         for unit in units:
             if unit[0] != kind:
                 continue
             for name in names:
-                hit = _span(unit[2], name)
+                hit = _span(asserted(unit[2], "own", names), name)
                 if hit:
                     return hit, unit
     return None
@@ -334,11 +336,12 @@ NICE_HEAD = re.compile(r"prefer|nice|bonus|asset|plus|desir", re.I)
 
 
 def priority(names: list[str], jd: str) -> str:
-    """must unless every mention sits in a nice-to-have sentence or under a nice-to-have heading."""
+    """must unless every mention sits in a nice-to-have sentence or under a nice-to-have heading. Negated mentions don't count."""
     from .matching import PREFERRED, _mentions
+    from .negation import asserted
     must = nice = False
     section_nice = False
-    for line in (jd or "").splitlines():
+    for line in asserted(jd, "job", names).splitlines():
         low = line.strip(" -•*#\t").casefold()
         if low.endswith(":") and len(low) < 60:
             section_nice = bool(NICE_HEAD.search(low))
@@ -353,12 +356,14 @@ def priority(names: list[str], jd: str) -> str:
 
 
 def jd_terms(jd: str, table: EvidenceTable) -> list[str]:
-    """Requirement terms the posting names (canonical names, in table order)."""
+    """Requirement terms the posting asks for (canonical names, in table order); "Java is not required" asks for nothing."""
     from .matching import _mentions
+    from .negation import asserted
+    jd = asserted(jd, "job", [n for t in table.terms() for n in table.names(canon(t))])
     out = []
     for term in table.terms():
         t = canon(term)
-        if t not in out and any(_mentions(jd or "", n) for n in table.names(t)):
+        if t not in out and any(_mentions(jd, n) for n in table.names(t)):
             out.append(t)
     return out
 

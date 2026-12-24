@@ -15,6 +15,7 @@ from .config import PersonalData, Settings
 from .embeddings import Embedder
 from .llm import LLMRouter
 from .models import Job, MatchReport
+from .negation import PLUS_CN
 
 # Used to find skills the JD asks for and you lack. Extend it for your target roles.
 COMMON_SKILLS = [
@@ -90,7 +91,7 @@ SOFT_REQ = re.compile(
     r"collaborat\w*|self[- ]starter|curio\w*|organi[sz]ed|organi[sz]ational|time management|multi-?task\w*|"
     r"adaptab\w*|fast[- ]paced|independently|proactive|motivated|learn\w* quickly|quickly learn\w*|"
     r"relationships?|influenc\w*|work ethic|ownership|growth mindset)\b", re.I)
-PREFERRED = re.compile(r"\b(?:preferred|an asset|considered an asset|nice[- ]to[- ]have|a plus|bonus|desirable|ideally)\b", re.I)
+PREFERRED = re.compile(r"\b(?:preferred|an asset|considered an asset|nice[- ]to[- ]have|a plus|bonus|desirable|ideally)\b|" + PLUS_CN, re.I)
 # These kinds don't count toward fit or the required-item cap: years are capped separately from the profile; soft skills can't be verified from a resume
 UNSCORED_KINDS = {"years", "soft"}
 
@@ -364,9 +365,11 @@ def _skill_backstop(req: str, units, groups: list[list[str]], table=None):
     8B models often miss this evidence (marking Snowflake unmet although it is in the skills line) or treat the skills line as direct proof.
     With an evidence table, skills the requirement names are also expanded (machine learning ← XGBoost): a "have" weight from a bullet
     or project counts as met; a related one only as partial, marked tier=related so writing never uses it."""
+    from .negation import asserted
     named = [a for g in groups for a in g if len(a) > 1 or a.isalpha()]
-    named = [a for a in dict.fromkeys(named) if _mentions(req, a)]
-    hits = [(sum(_mentions(u[2], a) for a in named), -i, u) for i, u in enumerate(units)
+    wanted = asserted(req, "job", named)
+    named = [a for a in dict.fromkeys(named) if _mentions(wanted, a)]
+    hits = [(sum(_mentions(asserted(u[2], "own", named), a) for a in named), -i, u) for i, u in enumerate(units)
             if u[0] in {"experience", "project", "story"}]
     best = max(hits, default=(0, 0, None))
     if best[0]:
@@ -396,13 +399,19 @@ def check_requirements(response, jd: str, source, *, profile: dict[str, Any] | N
     with years, year requirements are judged from the profile."""
     units = [("text", "", source)] if isinstance(source, str) else list(source)
     groups = [[a.casefold() for a in g] for g in skill_groups(profile)] if profile else []
+    from .negation import asserted
     checked, seen = [], set()
+    skills = list(dict.fromkeys([*COMMON_SKILLS, *(a for g in groups for a in g)]))
+    wanted = asserted(jd, "job", skills)
     jd_text, jd = jd, _normalized(jd)
     for row in (response or {}).get("requirements", [])[:8]:
         req = _normalized(row["requirement"])
         if not req or req in seen or req not in jd:
             continue
         seen.add(req)
+        named = [t for t in skills if _mentions(row["requirement"], t)]
+        if named and not any(_mentions(wanted, t) for t in named):
+            continue                    # the posting says it does not need this
         kind = requirement_kind(row["requirement"], row.get("kind"))
         priority = "nice" if is_preferred(row["requirement"], jd_text) else row["priority"]
         quote, unit = _quote_in(row["evidence"], units)
@@ -410,6 +419,9 @@ def check_requirements(response, jd: str, source, *, profile: dict[str, Any] | N
         via = None
         if kind == "degree" and unit and unit[0] not in {"education", "text"}:
             status = "unmet"
+        shown = [t for t in named if unit and _mentions(unit[2], t)]
+        if shown and not any(_mentions(asserted(unit[2], "own", skills), t) for t in shown):
+            status = "unmet"            # the quoted line says you don't have it
         if status == "unmet":
             quote, unit = None, None
         if status == "met" and unit and unit[0] in {"skills", "role"}:
