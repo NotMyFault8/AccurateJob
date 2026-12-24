@@ -20,6 +20,12 @@ from .ats import Board, board_from_url
 FILE = Path(__file__).with_name("companies.json")
 SIZES = ("large", "medium", "small")
 JOB_SITES = ("linkedin.com", "indeed.com", "glassdoor.com", "glassdoor.ca", "ziprecruiter.com", "monster.com")
+# Column names in lists other people (or agents) collect → ours. "region" there is where the company is, not Lever's EU region
+_NAMES = {"name": "company", "公司名": "company", "公司": "company", "规模": "size", "官网招聘页url": "careers", "官网招聘页": "careers",
+          "招聘页url": "careers", "careers_url": "careers", "career_url": "careers", "board_url": "url", "ats类型": "ats", "ats_type": "ats",
+          "确信度": "confidence", "置信度": "confidence", "地区": "place", "region": "place", "lever_region": "region"}
+_SIZE = {"大": "large", "中": "medium", "小": "small", "大型": "large", "中型": "medium", "小型": "small", "mid": "medium"}
+_UNSURE = {"low", "低"}
 _FIELDS = ("company", "ats", "board", "region", "url", "link_pattern", "size", "careers")
 
 
@@ -45,11 +51,18 @@ def read_rows(path: Path) -> list[dict[str, Any]]:
 
 def entry(row: dict[str, Any]) -> dict[str, Any]:
     """One row → a directory entry; ValueError says what is wrong with it."""
-    r = {str(k).strip().lower(): v.strip() if isinstance(v, str) else v for k, v in row.items() if k and v not in (None, "")}
-    company = str(r.get("company") or r.get("name") or "")
+    r = {}
+    for k, v in row.items():
+        k = str(k or "").strip().lower().replace(" ", "_")
+        v = v.strip() if isinstance(v, str) else v
+        if v not in (None, ""):
+            r[k if k == "region" and v == "eu" else _NAMES.get(k, k)] = v
+    company = str(r.get("company") or "")
     if not company:
         raise ValueError("no company name")
-    links = [str(r[k]) for k in ("url", "board_url", "careers", "careers_url") if r.get(k)]
+    if str(r.get("confidence", "")).lower() in _UNSURE:
+        raise ValueError("marked as low confidence; check it by hand")
+    links = [str(r[k]) for k in ("url", "careers") if r.get(k)]
     if any(is_job_site(u) for u in links):
         raise ValueError("links to a job site, not to the company")
     found = next((b for b in (board_from_url(u, company) for u in links) if b), None)
@@ -60,11 +73,14 @@ def entry(row: dict[str, Any]) -> dict[str, Any]:
         spec["ats"] = str(spec.get("ats", "")).lower()
     if any(urlsplit(u).scheme != "https" for u in links):
         raise ValueError("links must start with https://")
+    if spec.get("ats") in ("workday", "jsonld") and not spec.get("url"):
+        raise ValueError("the careers link is not a page this program can read")
     Board.from_cfg(spec)                                  # raises on an unsupported or incomplete board
     size = str(r.get("size") or "").lower()
+    size = _SIZE.get(size, size)
     if size and size not in SIZES:
         raise ValueError(f"size must be one of {', '.join(SIZES)}")
-    careers = str(r.get("careers") or r.get("careers_url") or "")
+    careers = str(r.get("careers") or "")
     out = {**spec, "company": company, "size": size, "careers": careers}
     return {k: out[k] for k in _FIELDS if out.get(k)}
 
@@ -77,7 +93,7 @@ def merge(rows: list[dict[str, Any]], path: Path = FILE) -> dict[str, Any]:
         try:
             e = entry(row)
         except (ValueError, TypeError) as exc:
-            problems.append(f"row {n} ({row.get('company') or row.get('name') or '?'}): {exc}")
+            problems.append(f"row {n} ({next((v for k, v in row.items() if _NAMES.get(str(k).strip().lower(), str(k).strip().lower()) == 'company'), '?')}): {exc}")
             continue
         have[Board.from_cfg(e).key] = e
     done = sorted(have.values(), key=lambda e: e["company"].casefold())

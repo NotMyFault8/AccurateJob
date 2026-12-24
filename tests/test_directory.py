@@ -36,6 +36,19 @@ def test_merge_reads_links_and_reports_what_it_leaves_out(tmp_path):
         directory.read_rows(tmp_path / "bad.json")
 
 
+def test_collected_lists_with_their_own_column_names(tmp_path):
+    path, listed = tmp_path / "companies.json", tmp_path / "list.csv"
+    listed.write_text("公司名,规模,地区,官网招聘页URL,ATS类型,确信度\n"
+                      "Acme,大,Canada,https://jobs.lever.co/acme,Lever,高\n"
+                      "Beta,中,US,https://beta.example/careers,Greenhouse,高\n"           # no board in the link: not guessed
+                      "Gamma,小,US,https://jobs.ashbyhq.com/gamma,Ashby,低\n"
+                      "Delta,大,US,https://delta.wd5.myworkdayjobs.com/en-US/Careers,Workday,高\n", encoding="utf-8-sig")
+    res = directory.merge(directory.read_rows(listed), path)
+    assert res["added"] == 2 and res["sizes"] == {"large": 2, "medium": 0, "small": 0}
+    assert res["problems"][0].startswith("row 2 (Beta)") and "low confidence" in res["problems"][1]
+    assert all("region" not in e and "place" not in e for e in directory.load(path))
+
+
 def test_a_run_reads_the_directory_unless_turned_off(tmp_path, monkeypatch):
     monkeypatch.setattr(directory, "load", lambda: [{"ats": "lever", "board": "acme", "company": "Acme"}, {"ats": "ashby", "board": "b", "company": "B"}])
     cfg = {"boards": [{"ats": "lever", "board": "acme", "company": "Mine"}]}

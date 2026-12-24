@@ -32,7 +32,7 @@ def test_table_is_complete_and_consistent():
 
 def test_source_is_in_english():
     """Chinese stays only where the program has to recognize Chinese text, and in the translation table."""
-    allowed = {"src/accuratejob/resume_parse.py", "src/accuratejob/learn.py", "src/accuratejob/qa_import.py",
+    allowed = {"src/accuratejob/resume_parse.py", "src/accuratejob/learn.py", "src/accuratejob/directory.py", "src/accuratejob/qa_import.py",
                "src/accuratejob/ui/static/i18n.zh.js", "src/accuratejob/ui/static/i18n.js",
                "src/accuratejob/ui/static/index.html"}
     files = [p for d in ("src", "scripts", "optimize", "config") for p in (ROOT / d).rglob("*")
