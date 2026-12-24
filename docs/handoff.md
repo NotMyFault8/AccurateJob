@@ -1,4 +1,4 @@
-# AccurateJob 交接摘要（2026-12-24，实验完成后更新）
+# AccurateJob 交接摘要（2026-12-24，AJ-028 后更新）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
@@ -19,6 +19,9 @@
 - 79b5c43、7e18625：公司名录的读取与导入（`directory.py`、`accuratejob ats merge 文件`），能识别中文列名，确信度低的行不导入。**名录目前是空的。**
 - 7c024a6：OpenAI 默认模型为 `gpt-6.1-terra`，自检不过时用 `gpt-6.2-sol`，已对照官方文档。
 - 否定句：`negation.py`。`asserted` 抹去被否定的技能名，`affirmed` / `kept` 去掉整个否定分句，“以下不要求：”标题下的列表整段不算。用在技能覆盖、模型清单（含学历）、语义相似度、简历排序和版本选择、硬过滤（“No PhD required”以前会直接淘汰职位；年限、安全许可同理）、写作事实检查（规则检查和求职信逐句核对）。测试：`tests/test_negation.py`、`tests/test_negation_followup.py`。没有覆盖的：模型事实检查（`llm_check`）仍靠模型读原文；从简历或 GitHub 导入技能时不看否定；中文的正面学历要求仍不会被识别成学历类；说法含糊或跨句的否定按原样保留。
+- **隐私（AJ-028，#4，8411ac3）**：“本地模型”必须真的在这台电脑上。唯一的关口是 `ollama_api.py` 的 `require_local`（`chat`、`embed` 都要过）：非 localhost 地址、`:cloud` / `-cloud` 标签、`/api/tags` 里带 `remote_host` 的别名，一律不发送任何文本。OpenAI 式服务器、向量、`personal_writing`、设置与下载也走同一判断。云端调用失败时不会退到这种模型，草稿保留用户原文。Iris 裁定：首版不支持局域网另一台电脑的 Ollama。识别不了：localhost 上的隧道或代理。
+- **向量地址（bug #20，7922925）**：LM Studio 等作本地模型时，Ollama 的地址由 `embeddings.host` 决定，默认 `localhost:11434`（`ollama_host`）。
+- **编造经历（AJ-028，#1 第 1–4 步，0c0126f 及其后的修正）**：`facts.py` 的 `hard_claims` / `missing_claims`（数字含英文单词写法、学历证书、职称、机构名）；`grounding.py` 的 `_kind` 对问候、意向句、过渡句、提问、打算句也查；回答与求职信一样逐句核对。Iris 裁定：重试后仍有无出处的说法，整份回答换回用户原文（`model="none"`，并注明没有采用哪一句）。只有程序自己查出的才触发替换；模型判定的“无依据”误报多，只提示人工复核。
 - CI 去重：push 只在 main 触发，分支靠 PR 触发，每个提交只跑一轮。以前的失败邮件都是 macOS 任务排队 15 分钟没有分到机器，不是测试失败。没有加“只改文档就跳过”：`paths-ignore` 按整个 PR 的差异判断，对本 PR 不起作用；部分 .md 会打包进应用；以后若设必需检查，被跳过的检查会一直等待。
 - 真实模型实验：结果在 `reports/experiments/`。三档留存率各 8 份材料，全部由模型写成，没有空回复；每档都只有 4 份通过自检，另外 4 份含“模型判定无依据”的内容。三档之间看不出差别，样本太小，不能据此调整 `min_retention`。运行用的是 36502ca 的代码，发布时把旧名 `offline` 改成了 `baseline`。
 
@@ -41,6 +44,7 @@ AJ-006A（事实可信性与资格判断）的规格，以及对 9fcddc6、79b5c
 B1、B2、B3 各自的内容以 AJ-012 原文为准，不要凭本文件推测。
 
 ## 未完成
+0. **#1 第 5 步（未做）**：让 `llm_check` 对每个编号的句子各给一个结论并附引文，由代码核对引文；缺结论就提示人工确认。没有它，不含数字、证书、职称、机构名的编造仍会通过，例如 “The board praised it.”、把 “product team” 换成 “executive board”。写完规则后另写的 28 句里，15 句假话拦住 8 句，13 句真话保留 12 句。已知漏网的例子在 `tests/test_invented_experience.py` 里标为预期失败（`miss`），修好后测试会提醒去掉标记。
 1. **停用 Indeed 默认来源，等名录导入后再做**，否则实时抓取几乎没有职位。LinkedIn 本来就默认关闭。
    - CSV 出现后：`accuratejob ats merge 文件.csv`，查看被排除的行，抽查若干招聘页能否读到职位。
    - 再把 `discovery.sites` 改为 `[]`，去掉 `discovery.py`、`settings_form.py`、`cli.py` 里 `["indeed"]` 的默认值，同步界面、两份 README 和测试。

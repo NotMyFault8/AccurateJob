@@ -16,6 +16,7 @@ _OUTCOME = re.compile(r"\b(?:reduced|improved|increased|helped|enabled|saved|dro
                       r"grew|raised|automated|optimized|optimised)\b", re.I)
 # W3: "what I would do in this job". It isn't about the past, but must not smuggle in experience.
 _PLAN = re.compile(r"^(?:I would|I[’']d|I want to|I[’']m curious|I am curious|I[’']ll|I will|I plan to|I hope to)\b", re.I)
+_STILL_PLAN = re.compile(r"\bI[’']d\b|\bwhat I (?:find|see|learn|notice)\b")      # "…, and I'd explain what I find"
 _PLAN_PAST = re.compile(r"\b(?:my|again|previously|already|before|as I (?:did|have)|have|had|used to|years?|"
                         r"did|was|were|helped)\b", re.I)
 _ACTION = re.compile(r"^(?:built|wrote|led|made|managed|developed|created|designed|implemented|used|trained|delivered|automated|presented)\b", re.I)
@@ -32,7 +33,7 @@ _INTENT = re.compile(r"^I(?:['’]m| am)? (?:applying|writing to apply) for\b", 
 _INTENT_WORDS = {"the", "a", "an", "your", "role", "position", "job", "opening", "at", "with", "in", "team", "on", "of"}
 
 
-def _kind(sentence, employer, signed, title="", posting="", sources=""):
+def _kind(sentence, employer, signed, title="", posting=""):
     """What a sentence is; whatever its form, it becomes a claim when it says something about you that the posting doesn't say."""
     form = _form(sentence, employer, signed)
     names = f"{employer} {title}"
@@ -78,7 +79,7 @@ def _form(sentence, employer, signed):
         return "question"
     if employer and sentence.casefold().startswith(employer.casefold() + " ") and not _FIRST.search(sentence):
         return "bridge"
-    if _PLAN.match(sentence) and not _PLAN_PAST.search(sentence) and not _FIRST.search(sentence[2:].replace("I’d", "")):
+    if _PLAN.match(sentence) and not _PLAN_PAST.search(sentence) and not _FIRST.search(_STILL_PLAN.sub("", sentence[2:])):
         return "plan"
     if re.match(r"^(?:this|that|these|those|the (?:work|project|reports?|model|dashboard|analysis|change))\b"
                 r".{0,55}\b(?:helped|reduced|improved|saved|increased|enabled|allowed|ensured|led|resulted|cut|raised|required|achieved)\b",

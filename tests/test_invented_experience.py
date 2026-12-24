@@ -139,6 +139,8 @@ FALSE_ANSWERS = [
     OWN + " I am a certified accountant.",
     OWN + " Spearheaded a company-wide migration.",
     OWN + " I managed the Google relationship.",
+    OWN + " I'd get to work on sensor data, and I'd already led that at a bank.",
+    OWN + " I'd explain what I built for the national bank.",
     OWN.replace("the product team", "the product team at Google"),
     OWN.replace("I wrote", "As a senior manager, I wrote"),
     OWN.replace("I checked", "My team of ten checked"),
@@ -164,6 +166,8 @@ def test_a_retry_that_drops_the_claim_is_kept(tmp_path):
     OWN, OWN.replace("Then I presented", "I then presented"), OWN.replace("different time zones", "two different time zones"),
     OWN.replace("Then I presented", "After that I presented"), OWN.replace("weekly report.", "weekly KPI report."),
     OWN + " I have one year of experience.",
+    OWN + " I'd get to work on sensor data, and I'd get to explain it to operations managers.",
+    OWN + " I’d get to work on sensor data, and I’d get to explain what I find to operations managers.",
     OWN.replace("KPI reports. I checked", "KPI reports, and I checked"),
 ])
 def test_an_edit_that_adds_nothing_is_kept(tmp_path, text):
