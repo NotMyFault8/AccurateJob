@@ -1,0 +1,45 @@
+"""Where one piece of writing may be sent. Decided before its prompt is built, and it only ever narrows:
+your chosen cloud service → a model on this computer → your own text. One Writing for each answer or letter, so two jobs never share a state."""
+from __future__ import annotations
+
+from typing import Any
+
+
+class Writing:
+    def __init__(self, llm, task: str):
+        self.llm, self.task = llm, task
+        goes_to = getattr(llm, "goes_to", None)
+        self.initial_backend = self.effective_backend = str(goes_to(task)) if goes_to else "local"
+        self.cloud = self.initial_backend == "cloud"
+        self.fallback_reason = ""
+
+    @property
+    def allowed_destinations(self) -> list[str]:
+        return ["cloud", "local"] if self.cloud else ["local"]
+
+    def complete(self, system: str, prompt: str, **options) -> tuple[str | None, str]:
+        """Like LLMRouter.complete. Once the cloud has failed, nothing of this piece goes there again: from then on the draft is
+        the local model's, and the remarks on it quote your materials."""
+        was_cloud = self.cloud
+        if self.initial_backend == "cloud" and not was_cloud:
+            options["local_only"] = True
+        text, model = self.llm.complete(self.task, system, prompt, **options)
+        if was_cloud and not self.llm.from_cloud(model):
+            self.cloud, self.effective_backend, self.fallback_reason = False, "local", "cloud_unavailable"
+        return text, model
+
+    def remarks(self, problems: list[str], *sent: str) -> list[str]:
+        """What the checks found, for the next attempt. The cloud gets the kind of problem; the quoted part only when it was in what it wrote or in the posting,
+        because the checks also quote your other materials."""
+        if not self.cloud:
+            return problems
+        known = " ".join(" ".join(sent).casefold().split())
+        out = []
+        for p in problems:
+            kind, colon, quote = p.partition(": ")
+            out.append(p if not colon or " ".join(quote.casefold().split()) in known else kind)
+        return list(dict.fromkeys(out))
+
+    def record(self) -> dict[str, Any]:
+        return {"initial_backend": self.initial_backend, "effective_backend": self.effective_backend,
+                "allowed_destinations": self.allowed_destinations, "fallback_reason": self.fallback_reason}

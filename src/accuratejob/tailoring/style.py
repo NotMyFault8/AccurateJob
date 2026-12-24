@@ -109,7 +109,7 @@ def build_style_profile(settings: Settings, pd: PersonalData, llm: LLMRouter,
 
 def private_style(style: dict[str, Any]) -> bool:
     """A profile learned from your writing samples stays on this computer, so only the local model may write with it."""
-    return bool(style and (style.get("habits") or style.get("stats") or style.get("description")))
+    return bool(style and (style.get("habits") or style.get("stats") or style.get("description") or style.get("signature_phrases")))
 
 
 def style_notes(style: dict[str, Any]) -> str:

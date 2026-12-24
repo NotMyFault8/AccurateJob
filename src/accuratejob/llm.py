@@ -338,7 +338,15 @@ class LLMRouter:
         """A program other than Ollama gets your writing samples and style profile only when your settings say so."""
         return not isinstance(self.local, OpenAILocalBackend) or self.local.read_style
 
-    def _pick(self, task: str) -> Backend:
+    def goes_to(self, task: str) -> str:
+        """Where this task would be sent now: cloud, local or none."""
+        be = self._pick(task)
+        return "cloud" if be is self.cloud and be.available() else "local" if be.available() else "none"
+
+    def from_cloud(self, label: str) -> bool:
+        return self.cloud.name != "none" and label.startswith(f"{self.cloud.name}:")
+
+    def _pick(self, task: str, local_only: bool = False) -> Backend:
         if task in STYLE_TASKS and not self.may_read_style():
             return Backend()
         if task in STYLE_TASKS | {"fact_check", "resume_parse", "skill_evidence"}:
@@ -346,7 +354,7 @@ class LLMRouter:
             if not isinstance(self.local, (OllamaBackend, OpenAILocalBackend)) or self.local.not_local():
                 return Backend()
             return self.local
-        if task in WRITING_TASKS and self.writing_tier == "cloud" and self.cloud.available():
+        if task in WRITING_TASKS and not local_only and self.writing_tier == "cloud" and self.cloud.available():
             return self.cloud
         if self.local.available():
             return self.local
@@ -363,8 +371,8 @@ class LLMRouter:
         }
 
     def complete(self, task: str, system: str, prompt: str, *, temperature: float = 0.3,
-                 escalate: bool = False) -> tuple[str | None, str]:
-        be = self._pick(task)
+                 escalate: bool = False, local_only: bool = False) -> tuple[str | None, str]:
+        be = self._pick(task, local_only)
         model = None
         if escalate and be is self.cloud and self.escalate_model:
             model = self.escalate_model

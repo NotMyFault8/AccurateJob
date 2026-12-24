@@ -463,8 +463,8 @@ CLOUD_LINES = [
     "  Claude: create a key at https://platform.claude.com        → ANTHROPIC_API_KEY in .env",
     "  OpenAI: create a key at https://platform.openai.com/api-keys → OPENAI_API_KEY in .env",
     "A Claude, ChatGPT or Codex subscription is not an API key: the API is billed separately.",
-    "Sent to the provider: the job posting and the answers, stories and facts a draft is based on.",
-    "Never sent: your style profile and writing samples. With a style profile, your local model writes everything.",
+    "Sent to the provider: the job posting, the one answer, or the resume bullets and education, that a draft is based on, and the stories you linked to that answer.",
+    "Never sent: your other answers, your profile, your style profile and writing samples. With a style profile, your local model writes everything.",
 ]
 
 
