@@ -28,6 +28,7 @@ import yaml
 
 from ..config import ROOT, Settings, _load_yaml, load_personal, load_settings, strip_template
 from ..llm import CLOUD, cloud_missing
+from ..privacy import hide_settings, hide_values, error_text, redact
 from ..model_profiles import apply_profile, availability, profiles
 from ..tailoring.style import private_style
 from .catalog import COMMON_QUESTIONS, QUESTION_TYPES, STORY_TAGS
@@ -271,17 +272,17 @@ class App:
 
     def _ollama_at(self, host: str, want: list[str]) -> dict[str, Any]:
         from .. import local_models as lm
-        from ..ollama_api import OllamaAPI, has_model
+        from ..ollama_api import NotLocal, OllamaAPI, has_model
         try:
             if reason := lm.not_local_reason(host):
-                raise ValueError(reason)
+                raise NotLocal(reason)
             if not self.probe_ollama:
                 return {"running": False, "host": host, "models": [], "missing": want, "error": "Not probed", "can_start": False}
             data = OllamaAPI(host).request("/api/tags", timeout=2)
             names = sorted(str(m.get("name") or m.get("model")) for m in data.get("models", []))
             return {"running": True, "host": host, "models": names, "missing": [m for m in want if not has_model(names, m)]}
         except Exception as exc:
-            return {"running": False, "host": lm.shown(host), "models": [], "missing": want, "error": str(exc)[:200],
+            return {"running": False, "host": lm.shown(host), "models": [], "missing": want, "error": error_text(exc)[:200],
                     "can_start": lm.is_loopback(host) and bool(lm.ollama_binary(self.root))}
 
     def start_ollama(self) -> dict[str, Any]:
@@ -319,7 +320,8 @@ class App:
         """System → Cloud writing: the services, whether a key is set (never the key itself), what is chosen."""
         s = self.settings()
         return {"services": [{"backend": k, **v, "missing": cloud_missing(k)} for k, v in CLOUD.items()],
-                "current": dict(s.get("llm.cloud") or {}), "writing_tier": s.get("llm.writing_tier"),
+                "current": {k: v for k in ("backend", "model", "escalate_model") if isinstance(v := s.get(f"llm.cloud.{k}"), str)},
+                "key_configured": cloud_missing(s.get("llm.cloud.backend") or "anthropic") != "key", "writing_tier": s.get("llm.writing_tier"),
                 "style_private": private_style(_load_yaml(s.data_dir / "style_profile.yaml")),
                 "env_file": str(self.root / ".env"), "readonly": self.readonly}
 
@@ -1512,7 +1514,7 @@ class App:
         if p.suffix not in READABLE_SUFFIX or not p.is_file():
             raise ApiError("Can't read this kind of file", 403)
         text = p.read_text(encoding="utf-8", errors="replace")
-        return {"path": self._rel(p), "text": text[-400_000:], "truncated": len(text) > 400_000}
+        return {"path": self._rel(p), "text": (hide_settings(text) if p.suffix in {".yaml", ".yml"} else redact(text) if p.suffix == ".log" else text)[-400_000:], "truncated": len(text) > 400_000}
 
     def logs(self) -> dict[str, Any]:
         s = self.settings()
@@ -1531,8 +1533,8 @@ class App:
     # ------------------------------------------------------------------ settings
     def config(self) -> dict[str, Any]:
         path = self.root / self.ws["config"]
-        return {"path": self.ws["config"], "text": path.read_text(encoding="utf-8"), "readonly": self.readonly,
-                "parsed": self.settings().raw}
+        return {"path": self.ws["config"], "text": hide_settings(path.read_text(encoding="utf-8")), "readonly": self.readonly,
+                "parsed": hide_values(self.settings().raw)}
 
     def internships(self) -> dict[str, Any]:
         return {"enabled": bool(self.settings().get("filters.include_internships", False)), "readonly": self.readonly}
@@ -1588,7 +1590,9 @@ class App:
         try:
             data = yaml.safe_load(text)
         except yaml.YAMLError as exc:
-            raise ApiError(f"YAML syntax error: {exc}")
+            raise ApiError(f"YAML syntax error: {hide_settings(str(exc))}")
+        if hide_values(data) != data:
+            raise ApiError("There is an API key or password in this file. Remove that line and put the key in the .env file")
         if not isinstance(data, dict):
             raise ApiError("Config must be a mapping")
         with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False, encoding="utf-8") as tmp:

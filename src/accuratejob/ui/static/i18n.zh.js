@@ -367,6 +367,7 @@ window.I18N_ZH = {
   "No model was used: scores come from rules and the materials are your own text, unchanged. It couldn't be checked where the local model {} runs, so nothing was sent to it and the anthropic package isn't installed. Set up a local model under System → Local model, or run accuratejob setup-model, then run again.": "这次没有用模型：分数来自规则，材料是你的原文，没有改动。无法核实本地模型 {} 在哪里运行，所以没有向它发送任何内容，也没有安装 anthropic 包。请在“系统 → 本地模型”里设置，或者运行 accuratejob setup-model，然后重新运行。",
   "No model was used: scores come from rules and the materials are your own text, unchanged. It couldn't be checked where the local model {} runs, so nothing was sent to it. Set up a local model under System → Local model, or run accuratejob setup-model, then run again.": "这次没有用模型：分数来自规则，材料是你的原文，没有改动。无法核实本地模型 {} 在哪里运行，所以没有向它发送任何内容。请在“系统 → 本地模型”里设置，或者运行 accuratejob setup-model，然后重新运行。",
   "It couldn't be checked where {} at {} runs, so nothing was sent to it": "无法核实 {}（{}）在哪里运行，所以没有向它发送任何内容",
+  "There is an API key or password in this file. Remove that line and put the key in the .env file": "这个文件里有 API key 或密码。请删掉那一行，把 key 放进 .env 文件",
   "Embeddings address": "向量服务地址",
   "Model missing": "缺少模型",
   "An address with a user name or password isn't used for a model on this computer": "带用户名或密码的地址不能用于本机模型",

@@ -34,7 +34,8 @@ from urllib.request import Request, build_opener
 import yaml
 
 from . import cancel
-from .ollama_api import OllamaAPI, chat_ollama_host, embedding_ollama_host, is_loopback, local_opener, not_local_reason, same_host, shown
+from .ollama_api import NotLocal, OllamaAPI, chat_ollama_host, embedding_ollama_host, is_loopback, local_opener, not_local_reason, same_host, shown
+from .privacy import error_text
 
 logger = logging.getLogger(__name__)
 
@@ -222,7 +223,7 @@ def detect(root: Path, host: str = "http://localhost:11434", opener=None, server
     out: dict[str, Any] = {"ollama": {"binary": ollama_binary(root), "host": host, "running": False, "models": []}, "servers": []}
     try:
         if reason := not_local_reason(host):
-            raise ValueError(reason)
+            raise NotLocal(reason)
         data = _get_json(host.rstrip("/") + "/api/tags", 2, opener)
         out["ollama"]["running"] = True
         for m in data.get("models", []):
@@ -235,7 +236,7 @@ def detect(root: Path, host: str = "http://localhost:11434", opener=None, server
                 "params": details.get("parameter_size", ""), "quant": details.get("quantization_level", ""),
                 "chat": not _is_embedding(name, details)})
     except Exception as exc:                       # not running, or not Ollama
-        out["ollama"]["error"] = str(exc)[:160]
+        out["ollama"]["error"] = error_text(exc)[:160]
     for name, url in servers:
         if not is_loopback(url):
             continue
@@ -277,7 +278,7 @@ def pull(host: str, model: str, progress: Callable[[str, int | None, int | None]
                 if line.get("status") == "success":
                     return
     except (OSError, ValueError) as exc:
-        raise SetupError(f"Ollama at {shown(host)} didn't answer while downloading {model}: {exc}") from exc
+        raise SetupError(f"Ollama at {shown(host)} didn't answer while downloading {model}: {error_text(exc)}") from None
     raise SetupError(f"The download of {model} stopped before it finished; try again")
 
 

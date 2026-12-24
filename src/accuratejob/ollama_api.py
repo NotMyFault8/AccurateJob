@@ -10,8 +10,11 @@ import re
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
+from .privacy import error_text
+
 
 class OllamaError(RuntimeError):
+    own_words = True                  # its messages are written here, never by a server
     for_user = True                   # shown as written, without a traceback
 
 
@@ -130,9 +133,10 @@ class OllamaAPI:
             with self.opener.open(req, timeout=timeout) as response:
                 data = json.load(response)
         except Exception as exc:
-            error = OllamaError(f"Ollama {endpoint} at {self.host}: {exc}")
+            error = OllamaError(f"Ollama {endpoint} at {self.host}: {error_text(exc)}")
+            error.http_status = getattr(exc, "code", None)
             error.no_such_page = getattr(exc, "code", 0) in {404, 405, 501}
-            raise error from exc
+            raise error from None            # the server's own text may repeat the request
         if not isinstance(data, dict) or data.get("error"):
             error = OllamaError(f"Invalid Ollama response for {endpoint}")
             # LM Studio answers a page it doesn't know with status 200 and this text

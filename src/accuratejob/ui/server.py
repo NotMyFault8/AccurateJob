@@ -25,12 +25,14 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from ..privacy import redact
 from .api import ApiError, App
 
 STATIC = Path(__file__).parent / "static"
 RESUME_UPLOAD = "/api/resume/parse"
 RAW_UPLOADS = {"/api/writing/upload", "/api/answers/import"}      # request body = the file itself
 MAX_BODY = 15 * 1024 * 1024
+
 log = logging.getLogger("accuratejob.ui")
 
 Route = tuple[str, re.Pattern, Callable[..., Any]]
@@ -207,15 +209,15 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(200, fn(match.groupdict(), query, body))
             return self._json(404, {"error": f"No such endpoint: {method} {url.path}"})
         except ApiError as exc:
-            return self._json(exc.status, {"error": str(exc)})
+            return self._json(exc.status, {"error": redact(exc)})
         except RuntimeError as exc:           # e.g. mutually exclusive tasks
-            return self._json(409, {"error": str(exc)})
+            return self._json(409, {"error": redact(exc)})
         except (ValueError, KeyError, TypeError) as exc:
             log.exception("bad request")
-            return self._json(400, {"error": f"{type(exc).__name__}: {exc}"})
+            return self._json(400, {"error": redact(f"{type(exc).__name__}: {exc}")})
         except Exception as exc:
             log.exception("server error")
-            return self._json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return self._json(500, {"error": redact(f"{type(exc).__name__}: {exc}")})
 
     def _static(self, path: str) -> None:
         if path in ("/", "/index.html"):

@@ -19,6 +19,7 @@ from typing import Any
 
 from .config import Settings
 from .ollama_api import NotLocal, OllamaAPI, OllamaError, Unidentified, UnusableReply, local_opener, not_local_reason, shown
+from .privacy import failure, error_text
 
 log = logging.getLogger(__name__)
 
@@ -72,7 +73,7 @@ class OllamaBackend(Backend):
             except Exception as exc:
                 if isinstance(exc, NotLocal):
                     self._why = str(exc)
-                log.warning("Ollama unavailable: %s", exc)
+                log.warning("Ollama unavailable: %s", error_text(exc))
                 self._ok = False
         return self._ok
 
@@ -126,7 +127,7 @@ class OpenAILocalBackend(Backend):
             if getattr(exc, "no_such_page", False):
                 return                           # LM Studio, llama.cpp or another program: the one your settings name
             self._unsure = f"It couldn't be checked where {model} at {shown(self.host)} runs, so nothing was sent to it"
-            raise Unidentified(f"{self._unsure}: {exc}") from exc
+            raise Unidentified(f"{self._unsure}: {error_text(exc)}") from None
 
     def available(self) -> bool:
         if self._ok is None:
@@ -140,7 +141,7 @@ class OpenAILocalBackend(Backend):
                 else:
                     log.warning("%s doesn't serve %s; it serves %s", self.host, self.model, sorted(ids))
             except Exception as exc:
-                log.warning("Local model server unavailable: %s", exc)
+                log.warning("Local model server unavailable: %s", error_text(exc))
                 self._ok = False
         return self._ok
 
@@ -177,7 +178,17 @@ def cloud_missing(backend: str = "anthropic") -> str:
 
 
 class CloudError(RuntimeError):
-    """The cloud model answered, but the text can't be used."""
+    """The cloud model answered, but the text can't be used. The message is written here; nothing the service says is repeated."""
+    own_words = True
+
+    def __init__(self, message: str, error_code: str = "unusable_reply", http_status: int | None = None):
+        super().__init__(message)
+        self.error_code, self.http_status = error_code, http_status
+
+
+def _why_stopped(value: Any) -> str:
+    """A service's reason for stopping, when it is one of those in its documentation."""
+    return value if value in {"max_tokens", "max_output_tokens", "content_filter", "tool_use", "pause_turn", "failed", "cancelled", "incomplete", "in_progress", "queued"} else "unknown reason"
 
 
 class AnthropicBackend(Backend):
@@ -205,9 +216,9 @@ class AnthropicBackend(Backend):
             system=system, messages=[{"role": "user", "content": prompt}],
         )
         if resp.stop_reason == "refusal":
-            raise CloudError("request declined")
+            raise CloudError("request declined", "declined")
         if resp.stop_reason not in {"end_turn", "stop_sequence"}:
-            raise CloudError(f"incomplete reply ({resp.stop_reason})")
+            raise CloudError(f"incomplete reply ({_why_stopped(resp.stop_reason)})")
         text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
         if not text.strip():
             raise CloudError("empty reply")
@@ -240,9 +251,10 @@ class OpenAIBackend(Backend):
             with urlopen(req, timeout=120, context=ssl_context()) as resp:
                 return json.load(resp)
         except HTTPError as exc:                  # the body may repeat the prompt, so only the status is kept
-            raise CloudError(f"HTTP {exc.code}") from None
+            raise CloudError(f"HTTP {exc.code}", "not_authorized" if exc.code in {401, 403} else "rate_limited" if exc.code == 429 else
+                             "bad_request" if exc.code < 500 else "provider_unavailable", exc.code) from None
         except URLError as exc:
-            raise CloudError(f"no connection ({type(exc.reason).__name__})") from None
+            raise CloudError(f"no connection ({type(exc.reason).__name__})", "provider_unavailable") from None
 
     def complete(self, system, prompt, *, json_schema=None, temperature=0.3, model=None):
         """temperature is ignored: reasoning models reject it. store=False: OpenAI doesn't keep the reply for later retrieval."""
@@ -251,10 +263,10 @@ class OpenAIBackend(Backend):
         data = self._post({"model": model or self.model, "instructions": system, "input": prompt,
                            "max_output_tokens": self.MAX_TOKENS, "store": False})
         if data.get("status") != "completed":
-            raise CloudError(f"incomplete reply ({(data.get('incomplete_details') or {}).get('reason') or data.get('status')})")
+            raise CloudError(f"incomplete reply ({_why_stopped((data.get('incomplete_details') or {}).get('reason') or data.get('status'))})")
         parts = [c for item in data.get("output") or [] if item.get("type") == "message" for c in item.get("content") or []]
         if any(c.get("type") == "refusal" for c in parts):
-            raise CloudError("request declined")
+            raise CloudError("request declined", "declined")
         text = "".join(c.get("text") or "" for c in parts if c.get("type") == "output_text")
         if not text.strip():
             raise CloudError("empty reply")
@@ -321,6 +333,7 @@ class LLMRouter:
         self.escalate_model = settings.get("llm.cloud.escalate_model")
         self.usage: dict[str, int] = {}
         self.task_usage: dict[str, int] = {}
+        self.failures: list[dict[str, Any]] = []    # every failed call, see privacy.failure
         self.cloud_failures: list[str] = []         # reasons, one per failed cloud call; the run reports them
         if require_local:
             self.cloud = Backend()
@@ -383,21 +396,26 @@ class LLMRouter:
         try:
             return self._write(be, task, system, prompt, temperature, model)
         except Exception as e:
-            log.warning("LLM call failed (%s/%s): %s", be.name, task, e)
+            self._failed(be, task, e)
             if self.require_local:
-                raise (UnusableReply if isinstance(e, UnusableReply) else OllamaError)(f"Required local inference failed for {task}: {e}") from e
+                raise (UnusableReply if isinstance(e, UnusableReply) else OllamaError)(f"Required local inference failed for {task}: {error_text(e)}") from None
             if be is not self.cloud:
                 return None, "error"
-            status = getattr(e, "status_code", None)
-            self.cloud_failures.append(str(e) if isinstance(e, CloudError) else f"{type(e).__name__}{f' {status}' if status else ''}")
+            self.cloud_failures.append(error_text(e))
         # The cloud failed: the local model writes this one, if there is one
         if self.local is be or not self.local.available():
             return None, "error"
         try:
             return self._write(self.local, task, system, prompt, temperature, None)
         except Exception as e:
-            log.warning("LLM call failed (%s/%s): %s", self.local.name, task, e)
+            self._failed(self.local, task, e)
             return None, "error"
+
+    def _failed(self, be: Backend, task: str, exc: Exception) -> None:
+        """Kept without the error's own text, which may quote the request or a key."""
+        row = failure(exc, be.name, task)
+        self.failures.append(row)
+        log.warning("Model call failed (%s/%s): %s [%s]", be.name, task, error_text(exc), row["error_code"])
 
     def _write(self, be: Backend, task: str, system: str, prompt: str, temperature: float, model: str | None) -> tuple[str | None, str]:
         options = {}
@@ -422,7 +440,7 @@ class LLMRouter:
             self._success(task, f"{be.name}:{getattr(be, 'model', '')}")
             return value
         except Exception as e:
-            log.warning("LLM JSON call failed (%s/%s): %s", be.name, task, e)
+            self._failed(be, task, e)
             if self.require_local:
-                raise OllamaError(f"Required local JSON inference failed for {task}: {e}") from e
+                raise OllamaError(f"Required local JSON inference failed for {task}: {error_text(e)}") from None
             return None

@@ -24,6 +24,8 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
 
+from .privacy import error_text
+
 log = logging.getLogger(__name__)
 
 HAVE, RELATED = 0.8, 0.3
@@ -236,7 +238,7 @@ class EvidenceTable:
         except Exception as exc:      # strict local mode raises; the caller decides, the table just has no model answer
             if getattr(self.llm, "require_local", False) is True:
                 raise
-            log.warning("Skill evidence for %r unavailable: %s", term, exc)
+            log.warning("Skill evidence for %r unavailable: %s", term, error_text(exc))
             _NO_ANSWER.add(miss)
             return None
         weights = _clean_weights(res["evidence"]) if isinstance(res, dict) and isinstance(res.get("evidence"), list) else {}

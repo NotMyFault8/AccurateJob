@@ -13,6 +13,7 @@ import numpy as np
 
 from .config import Settings
 from .ollama_api import OllamaAPI, OllamaError, embedding_ollama_host, not_local_reason
+from .privacy import error_text
 
 log = logging.getLogger(__name__)
 MAX_CHARS = 5500        # nomic-embed-text has a 2048-token context; English is about 3.5–4 characters per token, less with many numbers
@@ -47,8 +48,8 @@ class Embedder:
     def _fall_back(self, stage: str, exc: Exception) -> None:
         """TF-IDF takes over from here on, or strict mode stops."""
         if self.require_local:
-            raise OllamaError(f"Required embedding model {self.model} failed ({stage}): {exc}") from exc
-        log.warning("Ollama embeddings unavailable (%s); falling back to TF-IDF: %s", stage, exc)
+            raise OllamaError(f"Required embedding model {self.model} failed ({stage}): {error_text(exc)}") from None
+        log.warning("Ollama embeddings unavailable (%s); falling back to TF-IDF: %s", stage, error_text(exc))
         self.backend = "tfidf"
         self.fallbacks += 1
         self.fallback = {"stage": stage, "reason": {"config": "not_local" if self.host else "no_address", "start": "embedding_unavailable",

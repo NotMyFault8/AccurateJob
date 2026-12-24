@@ -48,13 +48,15 @@ import sys
 from pathlib import Path
 
 from .config import ROOT, load_personal, load_settings
+from .privacy import SafeFormatter, quiet_clients
 
 
 def _setup_logging(verbose: bool) -> None:
     logging.basicConfig(level=logging.DEBUG if verbose else logging.INFO,
                         format="%(asctime)s %(levelname)-7s %(message)s", datefmt="%H:%M:%S")
-    for noisy in ("httpx", "urllib3"):
-        logging.getLogger(noisy).setLevel(logging.WARNING)
+    for handler in logging.getLogger().handlers:
+        handler.setFormatter(SafeFormatter("%(asctime)s %(levelname)-7s %(message)s", "%H:%M:%S"))
+    quiet_clients()
 
 
 def cmd_init(args, settings) -> None:

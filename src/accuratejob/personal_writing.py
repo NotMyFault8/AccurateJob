@@ -13,6 +13,7 @@ import uuid
 
 from .config import load_settings
 from .ollama_api import OllamaAPI, chat_ollama_host, not_local_reason
+from .privacy import error_text
 from .checks.facts import rule_check
 from .checks.style_metrics import words
 
@@ -166,6 +167,10 @@ check whether conversion changed its meaning. Return JSON {"problems": [string]}
 An empty list means no detected issue, not proof of factual correctness."""
 
 
+class BadReply(ValueError):
+    own_words = True
+
+
 class PersonalWriter:
     def __init__(self, settings, models=None):
         self.store = VoiceStore(settings.output_dir / "personal_writing")
@@ -187,15 +192,15 @@ class PersonalWriter:
                 expanded = json.loads(self.models.call("content", CONTENT, payload))
                 missing = expanded["missing_information"]
                 if not isinstance(missing, list) or any(not isinstance(q, str) for q in missing):
-                    raise ValueError("Invalid content response")
+                    raise BadReply("Invalid content response")
                 draft = expanded["draft"]
                 if not isinstance(draft, str):
-                    raise ValueError("Invalid draft")
+                    raise BadReply("Invalid draft")
                 result["draft"] = draft
                 if missing:
                     result.update(status="needs_input", followup_questions=missing[:3])
                 elif not draft.strip():
-                    raise ValueError("Empty draft")
+                    raise BadReply("Empty draft")
                 else:
                     stage = "checking_content"
                     problems = self.check(request, draft)
@@ -208,7 +213,7 @@ class PersonalWriter:
                             text = self.models.call("voice", VOICE, dict(payload, draft=draft,
                                 samples=samples, preferences=self.store.preferences(request.register), variant=index + 1))
                             if not isinstance(text, str) or not text.strip():
-                                raise ValueError("Empty voice response")
+                                raise BadReply("Empty voice response")
                             stage = "checking_voice"
                             issues = self.check(request, text, draft)
                             result["candidates"].append(dict(candidate_id=uuid.uuid4().hex, text=text,
@@ -217,7 +222,7 @@ class PersonalWriter:
                             stage = "transforming"
                         result["status"] = "ready_for_review" if all(not c["problems"] for c in result["candidates"]) else "needs_review"
         except Exception as exc:
-            result.update(status="failed", failed_stage=stage, error=str(exc))
+            result.update(status="failed", failed_stage=stage, error=error_text(exc))
         result["record_path"] = str(save_record(self.store.root / "requests", result))
         return result
 
@@ -231,7 +236,7 @@ class PersonalWriter:
                              facts=request.facts, answer=text, draft=draft)))
         issues = checked.get("problems")
         if not isinstance(issues, list) or any(not isinstance(x, str) for x in issues):
-            raise ValueError("Invalid checker response")
+            raise BadReply("Invalid checker response")
         return list(dict.fromkeys(problems + issues))
 
 

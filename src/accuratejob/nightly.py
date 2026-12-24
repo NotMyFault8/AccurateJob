@@ -10,6 +10,8 @@ from __future__ import annotations
 import importlib.util
 import json
 import logging
+import os
+import re
 import subprocess
 import sys
 import time
@@ -19,6 +21,7 @@ from typing import Any, Callable
 
 from .config import Settings, load_personal, save_yaml
 from .model_profiles import apply_profile
+from .privacy import SECRET_NAME, redact
 
 log = logging.getLogger(__name__)
 TUNE_MIN_EDITS = 20
@@ -70,10 +73,12 @@ def _tune(settings: Settings) -> str:
         raise Skip(f"{n} of {TUNE_MIN_EDITS} edited answers so far")
     if not script.exists() or importlib.util.find_spec("dspy") is None:
         raise Skip('needs the optional package dspy: pip install -e ".[optimize]"')
-    r = subprocess.run([sys.executable, str(script)], cwd=settings.root, capture_output=True, text=True, timeout=TUNE_LIMIT_S)
+    r = subprocess.run([sys.executable, str(script)], cwd=settings.root, capture_output=True, text=True, timeout=TUNE_LIMIT_S,
+                       env={k: v for k, v in os.environ.items() if not SECRET_NAME.search(k)})        # it uses the local model, so it needs no key
     last = ((r.stdout if r.returncode == 0 else r.stderr).strip().splitlines() or [""])[-1]
-    if r.returncode:
-        raise RuntimeError(last or f"exit code {r.returncode}")
+    if r.returncode:                         # the kind of error only: its text may quote your answers
+        kind = re.match(r"[\w.]*(?:Error|Exception|Exit)\b", last)
+        raise RuntimeError(f"tuning stopped with exit code {r.returncode}" + (f" ({kind[0]})" if kind else ""))
     return last if last.startswith(("Skipped", "Tuning:")) else "done"
 
 
@@ -89,7 +94,7 @@ def _step(steps: list[dict[str, Any]], name: str, fn: Callable[[], Any]) -> Any:
         row.update(status="skipped", detail=str(exc))
     except (Exception, SystemExit) as exc:
         log.exception("Nightly step failed: %s", name)
-        row.update(status="failed", detail=f"{type(exc).__name__}: {exc}"[:500])
+        row.update(status="failed", detail=redact(f"{type(exc).__name__}: {exc}")[:500])
     row["seconds"] = round(time.monotonic() - start, 1)
     log.info("Nightly · %s: %s %s", name, row["status"], row["detail"])
     return result

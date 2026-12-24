@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .. import cancel
+from ..privacy import SafeFormatter, quiet_clients, redact
 
 class TaskFailed(RuntimeError):
     """A task stopped for a reason it explains itself; shown without a traceback. Other errors whose class sets
@@ -59,7 +60,7 @@ class _ThreadLogHandler(logging.Handler):
     def __init__(self, manager: "TaskManager"):
         super().__init__(logging.INFO)
         self.manager = manager
-        self.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s %(name)s · %(message)s", "%H:%M:%S"))
+        self.setFormatter(SafeFormatter("%(asctime)s %(levelname)-7s %(name)s · %(message)s", "%H:%M:%S"))
 
     def emit(self, record: logging.LogRecord) -> None:
         task = self.manager.by_thread.get(threading.get_ident())
@@ -84,6 +85,7 @@ class TaskManager:
         if root.level > logging.INFO or root.level == logging.NOTSET:
             root.setLevel(logging.INFO)
         root.addHandler(handler)
+        quiet_clients()
         self.handler = handler
 
     def busy(self) -> Task | None:
@@ -113,11 +115,11 @@ class TaskManager:
             t.status = "cancelled"
         except BaseException as exc:          # show SystemExit in the interface too
             if isinstance(exc, EXPECTED) or getattr(exc, "for_user", False):
-                t.error = str(exc) or type(exc).__name__      # a message written for you (a bad link, a missing file)
+                t.error = redact(exc) or type(exc).__name__      # a message written for you (a bad link, a missing file)
                 t.logs.append(t.error)
             else:
-                t.error = f"{type(exc).__name__}: {exc}"
-                t.logs.append(traceback.format_exc(limit=6))
+                t.error = redact(f"{type(exc).__name__}: {exc}")
+                t.logs.append(redact(traceback.format_exc(limit=6)))
             t.status = "failed"
         finally:
             t.finished = time.time()
