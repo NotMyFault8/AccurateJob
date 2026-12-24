@@ -9,7 +9,7 @@ AccurateJob 不是海投机器人。它只关心两件事：哪些职位值得�
 - **匹配**：硬条件过滤、技能覆盖、语义相似度，加上可选的 LLM 评分，合成 1–5 分并给出理由。
 - **定制**：挑选和排序简历 bullet，不改字；在你亲手写的回答上做最小改写。
 - **事实核查**：草稿里的数字、技能和说法都会对照你的资料和故事，没有出处的会删除或标出。
-- **本地优先**：打分、核查和写作由你电脑上的本地模型完成，资料不出电脑，用多少次都不花钱。界面会按你的电脑挑选合适的模型大小，并且可以帮你安装。填入 API key 后可以让 Claude 负责写作。完全没有模型时，才用规则兜底。
+- **本地优先**：打分、核查和写作由你电脑上的本地模型完成，资料不出电脑，用多少次都不花钱。界面会按你的电脑挑选合适的模型大小，并且可以帮你安装。填入 API key 且没有建风格档案时，可以让 Claude 负责写作。完全没有模型时，才用规则兜底。
 - **由你提交**：AccurateJob 从不代你提交申请。
 
 界面默认英文，点顶栏的“中文”按钮切换成中文。
@@ -28,7 +28,7 @@ AccurateJob 不是海投机器人。它只关心两件事：哪些职位值得�
 git clone https://github.com/NotMyFault8/AccurateJob.git
 cd AccurateJob
 python3.12 -m venv .venv
-.venv/bin/pip install -e ".[dev,scrape,ui]"
+.venv/bin/pip install -e ".[dev,scrape,ui,cloud]"
 .venv/bin/accuratejob ui --demo
 ```
 
@@ -88,11 +88,13 @@ AccurateJob 默认就要用模型。本地模型让资料留在你的电脑上�
 
 | 配置档 | 打分与核查 | 写作 | 向量 |
 |---|---|---|---|
-| `auto`（默认） | 你的本地模型 | 设置了 `ANTHROPIC_API_KEY` 时用 Claude Haiku，自检不过换 Sonnet；否则用本地模型 | nomic-embed-text |
+| `auto`（默认） | 你的本地模型 | 设置了 `ANTHROPIC_API_KEY` 时用 Claude Haiku，自检不过换 Sonnet*；否则用本地模型 | nomic-embed-text |
 | `local` | 你的本地模型 | 你的本地模型 | nomic-embed-text |
-| `hybrid` | 你的本地模型 | Claude Haiku，自检不过时换 Sonnet | nomic-embed-text |
-| `cloud` | 你的本地模型 | Claude Sonnet | nomic-embed-text |
+| `hybrid` | 你的本地模型 | Claude Haiku，自检不过时换 Sonnet* | nomic-embed-text |
+| `cloud` | 你的本地模型 | Claude Sonnet* | nomic-embed-text |
 | `offline`（兜底） | 仅规则 | 保留你的原文，标记需人工 | TF-IDF |
+
+\* **风格档案不会离开这台电脑。** 建了风格档案以后，无论选哪个配置档、有没有 API key，都由本地模型写作；没有本地模型时，草稿就是你的原文。以你自己写的开头起笔的求职信也一样。想让 Claude 写作，把 `data/style_profile.yaml` 移走即可。某次 Claude 调用失败时，那份草稿改由本地模型写，运行结果里会说明。
 
 `offline` 只用来兜底：没有模型可用时，运行照样能完成，用规则打分、保留你的原文，同时命令行、报告和每个职位页都会提示这次没有用模型。会读取你整份资料或写作样本的步骤（事实核查、简历解析、文风、技能权重）无论选哪个配置档，都只交给这台电脑上的模型。
 
@@ -129,7 +131,7 @@ accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:12
 - **llama.cpp**：`llama-server -m MODEL.gguf --port 8080`。
 - 只接受这台电脑上（localhost）的服务。向量仍然优先用 Ollama 的 `nomic-embed-text`，没有时用 TF-IDF。
 
-要让 Claude 在 `auto`、`hybrid` 或 `cloud` 下写作，把 `ANTHROPIC_API_KEY` 写进 `.env`。可以在“流水线与运行”页选择配置档，也可以在设置里改 `active_model_profile`，或者在命令前加 `--profile local`。
+要让 Claude 在 `auto`、`hybrid` 或 `cloud` 下写作，把 `ANTHROPIC_API_KEY` 写进 `.env`。这需要 `anthropic` 包，上面的安装命令已包含（`cloud`）。可以在“流水线与运行”页选择配置档，也可以在设置里改 `active_model_profile`，或者在命令前加 `--profile local`。
 
 常用命令和各环节说明见[英文 README](README.md#commands)。
 
@@ -149,7 +151,7 @@ accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:12
 - 只会连接你搜索的招聘网站和公司招聘页、GitHub（仅在你导入项目时），以及你选择的模型服务。只有在你要求安装本地模型时，才会从 GitHub 下载 Ollama，并通过 Ollama 下载模型。
 - 资料、回答、简历、写作样本、数据库和生成的材料都在 `data/` 和 `output/`。除模板外，Git 会忽略这两个目录。
 - 界面只监听 `127.0.0.1`，每次启动都会生成新令牌。
-- 使用 `hybrid`、`cloud`，或在设置了 API key 时使用 `auto`，写作所需的文字会发给 Anthropic API；`local` 和 `offline` 不会。
+- 使用 `hybrid`、`cloud`，或在设置了 API key 时使用 `auto`，写作所需的文字会发给 Anthropic API；风格档案和写作样本从不发送，有风格档案时什么都不发；`local` 和 `offline` 不会。
 - `samples/` 和 `reports/` 里的内容都属于虚构人物 Alex Demo，不能用于真实申请。
 
 ## 开发
@@ -158,4 +160,8 @@ accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:12
 .venv/bin/python -m pytest -q
 ```
 
-测试不联网，也不调用模型。代码地图和约定见 [AGENTS.zh-CN.md](AGENTS.zh-CN.md)。
+测试不联网，也不调用模型。每次推送和 PR，GitHub Actions 都会按 `uv.lock` 里的确切版本在 Linux 和 macOS 上运行测试（`uv sync --locked --extra dev --extra ui --extra scrape --extra cloud` 安装同一组依赖）。改了 `pyproject.toml` 里的依赖后，运行 `uv lock`。代码地图和约定见 [AGENTS.zh-CN.md](AGENTS.zh-CN.md)。
+
+## 许可证
+
+[PolyForm Noncommercial 1.0.0](LICENSE)。出于任何非商业目的，包括自己求职，都可以使用、学习、修改和分享 AccurateJob；不允许商用。因此本项目是“源码公开”，不是严格意义上的“开源”。

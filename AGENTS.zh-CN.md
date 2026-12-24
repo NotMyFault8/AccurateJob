@@ -36,6 +36,9 @@
 
 ## 约定
 
+- 许可证：PolyForm Noncommercial 1.0.0（`LICENSE`）。不要把项目称为“开源”，也不要加入许可证与此冲突的代码。
+- 风格档案和写作样本从不发给云端模型：`style.private_style` 会把这类写作任务交给本地模型。
+- CI（`.github/workflows/ci.yml`）用 `uv.lock` 里的版本运行 `ruff check` 和测试；改了依赖后运行 `uv lock`。
 - 测试全部离线：`.venv/bin/python -m pytest -q`。网络和模型都用假实现注入；不要在测试里联网。
 - `data/*.yaml`、`.env`、`output/` 是个人数据或运行产物，不要读进提示词以外的地方，不要提交。打进 App 的文件在 `scripts/build_app.py` 的 `STARTER` 里逐个列出。
 - 演示人物 Alex Demo（`samples/demo_data`）是虚构的，生成的材料不能当作真实申请。

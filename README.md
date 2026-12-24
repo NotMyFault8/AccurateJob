@@ -9,7 +9,7 @@ AccurateJob is not a mass-apply bot. It concentrates on two questions: which job
 - **Matching.** Hard filters, skill coverage, semantic similarity and an optional LLM score combine into a 1–5 rating, with reasons.
 - **Tailoring.** It picks and orders resume bullets without rewording them, and makes minimal edits to answers you wrote yourself.
 - **Fact checks.** Numbers, skills and claims in drafts are checked against your profile and stories. Anything without a source is removed or flagged.
-- **Local first.** A local model on your computer does the scoring, checks and writing, so your materials stay with you and nothing is paid per use. The interface picks a model size that fits your computer and can install it for you. Claude can take the writing step if you add an API key. Without any model, rules are used as a fallback.
+- **Local first.** A local model on your computer does the scoring, checks and writing, so your materials stay with you and nothing is paid per use. The interface picks a model size that fits your computer and can install it for you. Claude can take the writing step if you add an API key and have no style profile. Without any model, rules are used as a fallback.
 - **You submit.** AccurateJob never submits an application for you.
 
 The interface is in English by default; a button in the top bar switches it to Chinese.
@@ -28,7 +28,7 @@ Requires Python 3.12 or later.
 git clone https://github.com/NotMyFault8/AccurateJob.git
 cd AccurateJob
 python3.12 -m venv .venv
-.venv/bin/pip install -e ".[dev,scrape,ui]"
+.venv/bin/pip install -e ".[dev,scrape,ui,cloud]"
 .venv/bin/accuratejob ui --demo
 ```
 
@@ -100,11 +100,13 @@ AccurateJob is meant to work with a model. A local model keeps your materials on
 
 | Profile | Scoring and checks | Writing | Embeddings |
 |---|---|---|---|
-| `auto` (default) | Your local model | Claude Haiku, then Sonnet if checks fail, when `ANTHROPIC_API_KEY` is set; otherwise your local model | nomic-embed-text |
+| `auto` (default) | Your local model | Claude Haiku, then Sonnet if checks fail, when `ANTHROPIC_API_KEY` is set*; otherwise your local model | nomic-embed-text |
 | `local` | Your local model | Your local model | nomic-embed-text |
-| `hybrid` | Your local model | Claude Haiku, then Sonnet if checks fail | nomic-embed-text |
-| `cloud` | Your local model | Claude Sonnet | nomic-embed-text |
+| `hybrid` | Your local model | Claude Haiku, then Sonnet if checks fail* | nomic-embed-text |
+| `cloud` | Your local model | Claude Sonnet* | nomic-embed-text |
 | `offline` (fallback) | Rules only | Your original text, marked for review | TF-IDF |
+
+\* **A style profile never leaves this computer.** Once you build one, your local model writes under every profile, even with an API key; without a local model, drafts are then your own text. The same goes for letters that start with your own opening. To let Claude write, move `data/style_profile.yaml` away. If a Claude call fails, the local model writes that draft and the run says so.
 
 `offline` is only a fallback. When no model answers, a run still finishes with rule scores and your own text, and the command line, the report and each job page say that no model was used. Steps that read your whole profile or writing samples (fact checks, resume parsing, style, skill weights) only ever use a model on this computer, whatever the profile.
 
@@ -141,7 +143,7 @@ accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:12
 - **llama.cpp:** `llama-server -m MODEL.gguf --port 8080`.
 - Only servers on this computer (localhost) are accepted. Embeddings still come from Ollama's `nomic-embed-text` when it is there, otherwise TF-IDF.
 
-For Claude writing under `auto`, `hybrid` or `cloud`, put `ANTHROPIC_API_KEY` in `.env`. Choose a profile on the **Pipeline & runs** page, set `active_model_profile` in the settings, or pass `--profile local` to a command.
+For Claude writing under `auto`, `hybrid` or `cloud`, put `ANTHROPIC_API_KEY` in `.env`. This needs the `anthropic` package, which the install command above includes (`cloud`). Choose a profile on the **Pipeline & runs** page, set `active_model_profile` in the settings, or pass `--profile local` to a command.
 
 ## How it works
 
@@ -195,7 +197,7 @@ Your profile is never expanded. Instead, each skill a posting asks for is expand
 - It connects only to the job sites and career pages you search, GitHub if you import projects from it, and the model service you choose. When you ask it to set up a local model, it also downloads Ollama from GitHub and the model through Ollama.
 - Your profile, answers, resumes, writing samples, database and generated materials stay in `data/` and `output/`. Git ignores both, apart from the templates.
 - The interface listens only on `127.0.0.1` and needs a token created at each start.
-- With `hybrid` or `cloud`, or `auto` when an API key is set, the text needed for writing is sent to the Anthropic API. With `local` or `offline`, it is not.
+- With `hybrid` or `cloud`, or `auto` when an API key is set, the text needed for writing is sent to the Anthropic API. Your style profile and writing samples are never sent; with a style profile, nothing is. With `local` or `offline`, it is not.
 - Everything in `samples/` and `reports/` is about Alex Demo, who is fictional. Do not use it in a real application.
 
 ## Development
@@ -204,7 +206,7 @@ Your profile is never expanded. Instead, each skill a posting asks for is expand
 .venv/bin/python -m pytest -q
 ```
 
-The tests run without network access or models. [AGENTS.md](AGENTS.md) has a code map and the project's conventions.
+The tests run without network access or models. GitHub Actions runs them on Linux and macOS for every push and pull request, with the exact versions in `uv.lock` (`uv sync --locked --extra dev --extra ui --extra scrape --extra cloud` installs the same set). After changing dependencies in `pyproject.toml`, run `uv lock`. [AGENTS.md](AGENTS.md) has a code map and the project's conventions.
 
 ```
 config/             settings
@@ -216,3 +218,7 @@ scripts/            example run, macOS app, nightly schedule
 reports/            example output from the demo data
 tests/              offline test suite
 ```
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE). You may use, study, change and share AccurateJob for any noncommercial purpose, including your own job search. Commercial use is not allowed. This makes the project source-available, not open source in the strict sense.

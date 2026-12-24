@@ -34,6 +34,9 @@ A personal job search agent: collect jobs (ATS career pages + JobSpy) → filter
 
 ## Conventions
 
+- License: PolyForm Noncommercial 1.0.0 (`LICENSE`). Don't call the project open source, and don't add code whose license forbids these terms.
+- The style profile and writing samples never go to a cloud model: `style.private_style` sends those writing tasks to the local model.
+- CI (`.github/workflows/ci.yml`) runs `ruff check` and the tests with the versions in `uv.lock`; run `uv lock` after changing dependencies.
 - Tests run fully offline: `.venv/bin/python -m pytest -q`. Inject fakes for network and models.
 - `data/*.yaml`, `.env` and `output/` are personal data or run output: never commit them or use them outside prompts. Files that go into the app are listed one by one in `STARTER` (`scripts/build_app.py`).
 - The demo persona Alex Demo (`samples/demo_data`) is fictional. Never use its materials in a real application.
