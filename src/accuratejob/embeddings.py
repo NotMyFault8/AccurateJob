@@ -12,7 +12,7 @@ import logging
 import numpy as np
 
 from .config import Settings
-from .ollama_api import OllamaAPI, OllamaError, ollama_host
+from .ollama_api import OllamaAPI, OllamaError, embedding_ollama_host, not_local_reason
 
 log = logging.getLogger(__name__)
 MAX_CHARS = 5500        # nomic-embed-text has a 2048-token context; English is about 3.5–4 characters per token, less with many numbers
@@ -25,26 +25,39 @@ class Embedder:
         self.backend = "tfidf" if force_offline else settings.get("embeddings.backend", "tfidf")
         self.wanted = self.backend          # what settings asked for; backend is what is really used after a fallback
         self.model = settings.get("embeddings.model", "nomic-embed-text")
-        self.host = settings.get("embeddings.host") or ollama_host(settings)
-        self.api = OllamaAPI(self.host) if self.backend == "ollama" else None
-        if require_local:
-            if self.api is None or not self.api.is_loopback:
-                raise OllamaError("Strict local inference requires loopback Ollama embeddings")
-            self.api.require_model(self.model)
-        if self.backend == "ollama" and not self._ollama_ok():
-            if require_local:
-                raise OllamaError(f"Required embedding model failed: {self.model}")
-            log.warning("Ollama embeddings unavailable; falling back to TF-IDF")
-            self.backend = "tfidf"
+        self.host = embedding_ollama_host(settings)
+        self.fallback: dict[str, str] = {}   # {"stage": config | start | probe | encode, "reason": …} once TF-IDF has taken over
+        self.fallbacks = 0
+        self.api = None
+        if self.backend == "ollama":
+            stage = "config"
+            try:
+                if reason := not_local_reason(self.host, self.model):
+                    raise OllamaError(reason)
+                self.api = OllamaAPI(self.host)
+                stage = "start"
+                self.api.require_model(self.model)
+                stage = "probe"
+                self._validate_vectors(self.api.embed(self.model, ["ping"]), 1)
+            except Exception as exc:
+                self._fall_back(stage, exc)
+        elif require_local:
+            raise OllamaError("Strict local inference requires loopback Ollama embeddings")
 
-    def _ollama_ok(self) -> bool:
-        try:
-            self.api.require_model(self.model)
-            self._validate_vectors(self.api.embed(self.model, ["ping"]), 1)
-            return True
-        except Exception as exc:
-            log.warning("Ollama embeddings: %s", exc)
-            return False
+    def _fall_back(self, stage: str, exc: Exception) -> None:
+        """TF-IDF takes over from here on, or strict mode stops."""
+        if self.require_local:
+            raise OllamaError(f"Required embedding model {self.model} failed ({stage}): {exc}") from exc
+        log.warning("Ollama embeddings unavailable (%s); falling back to TF-IDF: %s", stage, exc)
+        self.backend = "tfidf"
+        self.fallbacks += 1
+        self.fallback = {"stage": stage, "reason": {"config": "not_local" if self.host else "no_address", "start": "embedding_unavailable",
+                                                    "probe": "bad_vectors", "encode": "embedding_failed"}[stage]}
+
+    def status(self) -> dict:
+        """What was asked for and what is really used, for the run summary."""
+        return {"requested_backend": self.wanted, "effective_backend": self.backend, "fallback_reason": self.fallback.get("reason", ""),
+                "fallback_stage": self.fallback.get("stage", ""), "fallback_count": self.fallbacks}
 
     @staticmethod
     def _validate_vectors(values, size):
@@ -75,10 +88,7 @@ class Embedder:
                 vecs = np.concatenate(batches, axis=0)
                 self.calls += len(batches)
             except Exception as exc:
-                if self.require_local:
-                    raise OllamaError(f"Required embedding inference failed: {exc}") from exc
-                log.warning("Embedding call failed; falling back to TF-IDF: %s", exc)
-                self.backend = "tfidf"
+                self._fall_back("encode", exc)
                 return self.encode(texts, fit_on)
         else:
             from sklearn.feature_extraction.text import TfidfVectorizer

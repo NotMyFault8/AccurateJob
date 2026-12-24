@@ -18,7 +18,7 @@ import re
 from typing import Any
 
 from .config import Settings
-from .ollama_api import NotLocal, OllamaAPI, OllamaError, UnusableReply, not_local_reason
+from .ollama_api import NotLocal, OllamaAPI, OllamaError, UnusableReply, local_opener, not_local_reason
 
 log = logging.getLogger(__name__)
 
@@ -46,7 +46,10 @@ class OllamaBackend(Backend):
 
     def __init__(self, model: str, host: str):
         self.model, self.host = model, host
-        self.api = OllamaAPI(host)
+        try:
+            self.api = OllamaAPI(host)
+        except ValueError:                       # no usable address; _why says so
+            self.api = None
         self._ok: bool | None = None
         self._why = not_local_reason(host, model)
 
@@ -56,6 +59,8 @@ class OllamaBackend(Backend):
     def available(self) -> bool:
         if self._ok is None:
             try:
+                if self._why:
+                    raise NotLocal(self._why)
                 self.api.require_model(self.model)
                 self._ok = True
             except Exception as exc:
@@ -66,6 +71,8 @@ class OllamaBackend(Backend):
         return self._ok
 
     def complete(self, system, prompt, *, json_schema=None, temperature=0.3, model=None, max_tokens=None):
+        if self._why:
+            raise NotLocal(self._why)
         return self.api.chat(model or self.model, system, prompt, json_schema, temperature, max_tokens=max_tokens)
 
 
@@ -75,9 +82,8 @@ class OpenAILocalBackend(Backend):
     name = "openai_local"
 
     def __init__(self, model: str, host: str):
-        from urllib.request import ProxyHandler, build_opener
         self.model, self.host = model, host.rstrip("/")
-        self.opener = build_opener(ProxyHandler({}))
+        self.opener = local_opener()
         self._ok: bool | None = None
         self._why = not_local_reason(host, model)
 
@@ -292,8 +298,8 @@ class LLMRouter:
         if require_local:
             self.cloud = Backend()
             self.writing_tier = "local"
-            if not isinstance(self.local, OllamaBackend) or not self.local.api.is_loopback:
-                raise OllamaError("Strict local inference requires an Ollama backend on loopback")
+            if not isinstance(self.local, OllamaBackend) or self.local.not_local():
+                raise OllamaError("Strict local inference requires an Ollama backend on loopback. " + self.local.not_local())
             self.local.api.require_model(self.local.model)
             self.local._ok = True
 

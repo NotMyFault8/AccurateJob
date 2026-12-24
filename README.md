@@ -142,7 +142,7 @@ accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:12
 - **LM Studio:** load a model and start the local server (Developer → Start server).
 - **llama.cpp:** `llama-server -m MODEL.gguf --port 8080`.
 - The local model must run on this computer: only `localhost` addresses are accepted, for Ollama too, and Ollama's cloud models (`…:cloud`, `…-cloud`) are refused, because they send your text to its servers. If the settings name such a model, nothing is sent to it and the run says so. A tunnel or proxy on localhost that passes text on to another machine can't be detected.
-- Embeddings still come from Ollama's `nomic-embed-text` when it is there (at `embeddings.host`, by default `http://localhost:11434`), otherwise TF-IDF.
+- Embeddings still come from Ollama's `nomic-embed-text` when it is there, otherwise TF-IDF. Its address is `embeddings.host`. Without that setting it is the Ollama that runs your chat model, or `http://localhost:11434` when another program such as LM Studio is the local model. Chat and embeddings can use two Ollama addresses; both are started, checked and filled separately, and both must be on this computer.
 
 ### Write with Claude or OpenAI, using your own key
 

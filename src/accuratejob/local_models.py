@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import platform
 import re
@@ -28,12 +29,14 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlsplit
-from urllib.request import ProxyHandler, Request, build_opener
+from urllib.request import Request, build_opener
 
 import yaml
 
 from . import cancel
-from .ollama_api import OllamaAPI, is_loopback, not_local_reason, ollama_host
+from .ollama_api import OllamaAPI, chat_ollama_host, embedding_ollama_host, is_loopback, local_opener, not_local_reason, same_host, shown
+
+logger = logging.getLogger(__name__)
 
 # Sizes are what Ollama's library lists for these tags (approximate); the real size shows while downloading.
 OPTIONS: list[dict[str, Any]] = [
@@ -115,7 +118,7 @@ def options_for(info: dict[str, Any]) -> list[dict[str, Any]]:
 
 # ---------------------------------------------------------------- what is already here
 def _get_json(url: str, timeout: float, opener=None) -> Any:
-    opener = opener or build_opener(ProxyHandler({}))
+    opener = opener or local_opener()
     with opener.open(Request(url, headers={"Accept": "application/json"}), timeout=timeout) as resp:
         return json.load(resp)
 
@@ -136,6 +139,20 @@ def ollama_up(host: str, timeout: float = 2) -> bool:
         return False
 
 
+# What a program needs to run, and nothing else: your keys and tokens stay out of Ollama's environment and of whatever it logs
+_ENV = re.compile(r"PATH|HOME|USER|LOGNAME|SHELL|LANG|LANGUAGE|LC_\w+|TZ|TMPDIR|TMP|TEMP|SYSTEMROOT|WINDIR|SYSTEMDRIVE|COMSPEC|PATHEXT|APPDATA|LOCALAPPDATA|PROGRAMDATA|"
+                  r"PROGRAMFILES.*|USERPROFILE|LD_LIBRARY_PATH|DYLD_\w+|XDG_\w+|SSL_CERT_(?:FILE|DIR)|(?:CUDA|NVIDIA|HSA|ROCR|HIP|GPU|GGML|OLLAMA|VK|OMP)_\w+", re.I)
+_PROXY = re.compile(r"(?:https?|all|no)_proxy", re.I)
+_SECRET = re.compile(r"key|token|secret|passw|credential|auth", re.I)
+
+
+def _child_env() -> dict[str, str]:
+    env = {k: v for k, v in os.environ.items() if _ENV.fullmatch(k) and not _SECRET.search(k)}
+    # model downloads may need the proxy; its user name and password are left out
+    env |= {k: re.sub(r"(^|//)[^/@]*@", r"\1", v) for k, v in os.environ.items() if _PROXY.fullmatch(k)}
+    return env
+
+
 def serve_ollama(root: Path, host: str = "http://localhost:11434", log: Path | None = None) -> subprocess.Popen | None:
     """Start an installed Ollama: the copy in .runtime/ (its models in .runtime/models), otherwise the one installed on
     this computer, with its usual model folder. Only on a loopback address. None when there is no program to start."""
@@ -145,33 +162,54 @@ def serve_ollama(root: Path, host: str = "http://localhost:11434", log: Path | N
     binary = str(own) if own.exists() else ollama_binary(root)
     if not binary:
         return None
-    env = {**os.environ, "OLLAMA_NO_CLOUD": "1", "OLLAMA_HOST": f"127.0.0.1:{urlsplit(host).port or 11434}"}
+    env = {**_child_env(), "OLLAMA_NO_CLOUD": "1", "OLLAMA_HOST": f"127.0.0.1:{urlsplit(host).port or 11434}"}
     if own.exists():
         env.update(HOME=str(root / ".runtime"), OLLAMA_MODELS=str(root / ".runtime" / "models"))
     log = log or root / "output" / "logs" / "ollama.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     with log.open("ab") as fh:
-        return subprocess.Popen([binary, "serve"], env=env, stdout=fh, stderr=fh, cwd=root)
+        try:
+            return subprocess.Popen([binary, "serve"], env=env, stdout=fh, stderr=fh, cwd=root)
+        except OSError as exc:
+            logger.warning("Ollama didn't start: %s", type(exc).__name__)       # the message could quote the environment
+            return None
 
 
-def ensure_ollama(settings, log: Path | None = None, wait: float = 10) -> subprocess.Popen | None:
-    """When the settings use Ollama on this computer and it isn't answering, start the installed program and wait for it.
-    Returns the process it started (the caller stops it), or None: not needed, nothing to start, or it didn't come up."""
-    host = ollama_host(settings)
-    uses = settings.get("llm.local.backend") == "ollama" or settings.get("embeddings.backend") == "ollama"
-    if not uses or not is_loopback(host) or ollama_up(host):
-        return None
-    proc = serve_ollama(settings.root, host, log)
-    if proc is None:
-        return None
-    end = time.monotonic() + wait
-    while time.monotonic() < end and proc.poll() is None:
-        time.sleep(0.25)
-        if ollama_up(host, 1):
-            return proc
-    if proc.poll() is None:
-        proc.terminate()
-    return None
+def ollama_hosts(settings) -> list[str]:
+    """The addresses where the settings use Ollama: for the chat model, for the embeddings, or one for both."""
+    hosts = [chat_ollama_host(settings)] if settings.get("llm.local.backend") == "ollama" else []
+    if settings.get("embeddings.backend") == "ollama" and not any(same_host(h, embedding_ollama_host(settings)) for h in hosts):
+        hosts.append(embedding_ollama_host(settings))
+    return hosts
+
+
+class Started(list):
+    """The Ollama programs this run started, stopped together."""
+    def terminate(self) -> None:
+        for proc in self:
+            proc.terminate()
+
+
+def ensure_ollama(settings, log: Path | None = None, wait: float = 10) -> Started | None:
+    """When the settings use Ollama on this computer and it isn't answering, start the installed program and wait for it,
+    once for each address. Returns what it started (the caller stops it), or None: not needed, nothing to start, or it didn't come up."""
+    started = Started()
+    for host in ollama_hosts(settings):
+        if not is_loopback(host) or ollama_up(host):
+            continue
+        proc = serve_ollama(settings.root, host, log)
+        if proc is None:
+            continue
+        end = time.monotonic() + wait
+        while time.monotonic() < end and proc.poll() is None:
+            time.sleep(0.25)
+            if ollama_up(host, 1):
+                started.append(proc)
+                break
+        else:
+            if proc.poll() is None:
+                proc.terminate()
+    return started or None
 
 
 def _is_embedding(name: str, details: dict | None = None) -> bool:
@@ -239,7 +277,7 @@ def pull(host: str, model: str, progress: Callable[[str, int | None, int | None]
                 if line.get("status") == "success":
                     return
     except (OSError, ValueError) as exc:
-        raise SetupError(f"Ollama at {host} didn't answer while downloading {model}: {exc}") from exc
+        raise SetupError(f"Ollama at {shown(host)} didn't answer while downloading {model}: {exc}") from exc
     raise SetupError(f"The download of {model} stopped before it finished; try again")
 
 

@@ -311,7 +311,7 @@ def test_ensure_ollama_starts_only_when_needed(tmp_path, monkeypatch):
     monkeypatch.setattr(lm, "serve_ollama", lambda root, host, log=None: procs.append(FakeProc([], {})) or procs[-1])
     s = Settings({"llm": {"local": {"backend": "ollama", "host": "http://localhost:11434"}}, "embeddings": {"backend": "tfidf"}}, root=tmp_path)
     proc = lm.ensure_ollama(s)
-    assert proc is procs[0] and not proc.terminated
+    assert proc == procs and not procs[0].terminated
     assert lm.ensure_ollama(s) is None and len(procs) == 1                # already answering: nothing started
     off = Settings({"llm": {"local": {"backend": "none"}}, "embeddings": {"backend": "tfidf"}}, root=tmp_path)
     up["v"] = False

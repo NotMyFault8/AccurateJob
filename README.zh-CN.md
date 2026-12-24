@@ -136,7 +136,7 @@ accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:12
 - **LM Studio**：加载一个模型，启动本地服务器（Developer → Start server）。
 - **llama.cpp**：`llama-server -m MODEL.gguf --port 8080`。
 - 本地模型必须在这台电脑上运行：只接受 `localhost` 地址，Ollama 也一样；Ollama 的云端模型（`…:cloud`、`…-cloud`）会把你的文本发到它的服务器，所以不接受。如果设置里写了这样的模型，什么都不会发给它，运行结果里会说明。localhost 上的隧道或代理如果把文本转给别的机器，程序无法识别。
-- 向量仍然优先用 Ollama 的 `nomic-embed-text`（地址由 `embeddings.host` 设置，默认 `http://localhost:11434`），没有时用 TF-IDF。
+- 向量仍然优先用 Ollama 的 `nomic-embed-text`，没有时用 TF-IDF。地址由 `embeddings.host` 设置；没设置时，用运行对话模型的那个 Ollama；本地模型由 LM Studio 等其他程序提供时，用 `http://localhost:11434`。对话和向量可以用两个 Ollama 地址，会分别启动、检测和下载模型，但都必须在本机。
 
 ### 用你自己的 key 让 Claude 或 OpenAI 写作
 

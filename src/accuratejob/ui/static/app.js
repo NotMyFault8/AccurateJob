@@ -307,6 +307,11 @@ async function refreshTopbar() {
     foot.append(h("div", {}, "Settings file: ", h("code", {}, ws.config)), h("div", {}, "Data folder: ", h("code", {}, String(ws.data_dir).replace(/\/?$/, "/"))));
   } catch (e) { /* stay quiet when the server has stopped */ }
 }
+// A second Ollama, when the embeddings have an address of their own
+function embeddingServer(o) {
+  const e = (o.servers || []).find(x => x.use === "embeddings");
+  return e ? { "Embeddings address": h("span", {}, e.host, " ", badge(e.running ? (e.missing.length ? "Model missing" : "Running") : "Not running", e.running && !e.missing.length ? "good" : "bad")) } : {};
+}
 async function refreshOllama() {
   try {
     const sys = await api("/api/system");
@@ -1350,7 +1355,7 @@ async function localModelPane() {
     h("td", { class: "small" }, o.quality)));
   const ol = d.ollama;
   const ollamaCard = card("Ollama program", badge(ol.running ? "Running" : d.binary ? "Installed, not running" : "Not installed", ol.running ? "good" : "bad"),
-    kv({ "Address": ol.host, "Program": d.binary || "—", "Downloaded models": (ol.models || []).join(", ") || "—" }),
+    kv({ "Address": ol.host, "Program": d.binary || "—", "Downloaded models": (ol.models || []).join(", ") || "—", ...embeddingServer(ol) }),
     h("div", { class: "btns", style: { marginTop: "10px" } },
       !d.binary && d.can_install ? h("button", { class: "primary", disabled: ro, onclick: () => {
         if (!confirm("Download Ollama (about 1–2 GB) from its official GitHub releases into this app's .runtime folder? The file is checked against the release's SHA-256 list. Nothing else is installed.")) return;
@@ -1432,7 +1437,7 @@ PAGES.system = async (sub) => {
       const out = h("div", {});
       return h("div", {}, h("div", { class: "grid g2" },
         card("Local model (Ollama)", badge(o.running ? "Running" : "Not running", o.running ? "good" : "bad"),
-          kv({ "Address": o.host, "Installed models": o.models.join(", ") || "—", "Missing": o.missing.join(", ") || "None", ...(o.error ? { "Error": o.error } : {}) }),
+          kv({ "Address": o.host, "Installed models": o.models.join(", ") || "—", "Missing": o.missing.join(", ") || "None", ...embeddingServer(o), ...(o.error ? { "Error": o.error } : {}) }),
           h("div", { class: "btns", style: { marginTop: "10px" } }, !o.running && o.can_start ? h("button", { class: "primary", onclick: async () => { await act(() => api("/api/ollama/start", { body: {} }), r => r.running ? "Ollama started" : "Startup timed out; see output/logs/ollama_ui.log"); refreshOllama(); route(); } }, "Start Ollama") : null,
             o.started_by_ui ? h("button", { onclick: async () => { await act(() => api("/api/ollama/stop", { body: {} }), "Stopped"); refreshOllama(); route(); } }, "Stop") : null,
             h("button", { onclick: async () => { const r = await act(() => api("/api/models/check")); out.innerHTML = ""; out.append(h("pre", { class: "console" }, jsonText(r))); } }, "Check profile availability")), out),

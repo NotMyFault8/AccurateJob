@@ -12,7 +12,7 @@ from pathlib import Path
 import uuid
 
 from .config import load_settings
-from .ollama_api import OllamaAPI, not_local_reason, ollama_host
+from .ollama_api import OllamaAPI, chat_ollama_host, not_local_reason
 from .checks.facts import rule_check
 from .checks.style_metrics import words
 
@@ -129,7 +129,7 @@ class LocalModels:
         for role in ("content", "voice"):
             cfg = settings.get(f"personal_writing.{role}", {})
             model = cfg.get("model", settings.get("llm.local.model", "qwen3:8b"))
-            api = OllamaAPI(cfg.get("host", ollama_host(settings)))
+            api = OllamaAPI(cfg.get("host", chat_ollama_host(settings)))
             if reason := not_local_reason(api.host, model):
                 raise ValueError(f"Personal writing needs a model on this computer: {reason}")
             self.roles[role] = api

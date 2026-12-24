@@ -19,7 +19,7 @@ from .embeddings import Embedder
 from .filters import apply_filters
 from .llm import LLMRouter
 from .matching import score_job, semantic_key
-from .model_profiles import cloud_failure_notice, model_mode
+from .model_profiles import EMBED_STOPPED, cloud_failure_notice, embedding_stopped, model_mode
 from .models import ApplicationPackage
 from .profile_rules import derive_fields, stale_fields
 from .ats import is_import
@@ -148,6 +148,7 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
             scored.append((job, f, m, plan))
             summary["routes"][tier] += 1
             summary["unscored"] += m.model_failed
+    embedding_stopped(models, emb)
     if scored:
         from .calibration import calibrate_semantic
         calibrate_semantic(db.conn, settings.output_dir)
@@ -209,6 +210,9 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
                 plan["reminders"].append("Check the cover letter's facts, opening and motivation yourself")
         else:
             plan["letter_state"] = "None"
+        embedding_stopped(models, emb)
+        if models.get("notice") and EMBED_STOPPED in models["notice"] and EMBED_STOPPED not in pkg.model_notice:
+            pkg.model_notice = "\n".join(x for x in (pkg.model_notice, EMBED_STOPPED) if x)
         failed = cloud_failure_notice(llm.cloud_failures[failed_before:], llm.cloud.name)
         pkg.model_notice = "\n".join(x for x in (pkg.model_notice, failed) if x)      # one line each: the interface translates by line
         pkg.warnings += [f"Outdated profile info · {s}" for s in stale]
@@ -231,7 +235,9 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
     summary["homogeneity"] = {t: homogeneity(v) for t, v in by_type.items() if len(v) > 1}
     summary["llm_usage"] = dict(llm.usage)
     summary["llm_tasks"] = dict(llm.task_usage)
+    embedding_stopped(models, emb)
     summary["embedding_backend"] = emb.backend
+    summary["embeddings"] = emb.status()
     summary["embedding_calls"] = emb.calls
     summary["stale"] = stale
     idx = write_index(qdir, rows, summary)

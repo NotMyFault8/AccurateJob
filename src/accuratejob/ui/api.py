@@ -112,7 +112,7 @@ class App:
         self.probe_ollama = probe_ollama          # off in tests: don't connect to the local Ollama
         self.tasks = TaskManager(root / "output" / "ui_tasks.jsonl")
         self.tasks.scope = self.workspace
-        self.ollama_proc: subprocess.Popen | None = None
+        self.ollama_procs: list[subprocess.Popen] = []
 
     # ------------------------------------------------------------------ workspaces
     @property
@@ -252,35 +252,50 @@ class App:
 
     # ------------------------------------------------------------------ system
     def ollama_status(self, s: Settings | None = None) -> dict[str, Any]:
+        """The Ollama that runs the chat model and the one that makes the embeddings; usually the same. servers has one row for each address,
+        the other fields sum them up: running = all of them answer, models = what the chat one has, missing = what any of them lacks."""
         s = s or self.settings()
-        from ..ollama_api import NotLocal, OllamaAPI, not_local_reason, ollama_host
-        host = ollama_host(s)
-        want = [m for m in {s.get("llm.local.model", "qwen3:8b") if s.get("llm.local.backend") == "ollama" else "",
-                            s.get("embeddings.model", "nomic-embed-text") if s.get("embeddings.backend") == "ollama" else ""} if m]
-        if not self.probe_ollama:
-            return {"running": False, "host": host, "models": [], "missing": want, "error": "Not probed", "can_start": False}
+        from ..ollama_api import chat_ollama_host, embedding_ollama_host, same_host
+        chat, embed = chat_ollama_host(s), embedding_ollama_host(s)
+        want_chat = [s.get("llm.local.model", "qwen3:8b")] if s.get("llm.local.backend") == "ollama" else []
+        want_embed = [s.get("embeddings.model", "nomic-embed-text")] if s.get("embeddings.backend") == "ollama" else []
+        if not want_embed or same_host(chat, embed):
+            servers = [self._ollama_at(chat, want_chat + want_embed)]
+        else:
+            servers = [{**self._ollama_at(chat, want_chat), "use": "chat"}, {**self._ollama_at(embed, want_embed), "use": "embeddings"}]
+        first, down = servers[0], [x for x in servers if not x["running"]]
+        out = {"running": not down, "host": first["host"], "models": first["models"], "missing": [m for x in servers for m in x["missing"]], "servers": servers}
+        if down:
+            out.update(error=down[0]["error"], can_start=any(x["can_start"] for x in down))
+        return {**out, "started_by_ui": any(p.poll() is None for p in self.ollama_procs)}
+
+    def _ollama_at(self, host: str, want: list[str]) -> dict[str, Any]:
+        from .. import local_models as lm
+        from ..ollama_api import OllamaAPI
         try:
-            if reason := not_local_reason(host):
-                raise NotLocal(reason)
+            if reason := lm.not_local_reason(host):
+                raise ValueError(reason)
+            if not self.probe_ollama:
+                return {"running": False, "host": host, "models": [], "missing": want, "error": "Not probed", "can_start": False}
             data = OllamaAPI(host).request("/api/tags", timeout=2)
             names = sorted(str(m.get("name") or m.get("model")) for m in data.get("models", []))
-            missing = [m for m in want if m not in names and f"{m}:latest" not in names]
-            return {"running": True, "host": host, "models": names, "missing": missing,
-                    "started_by_ui": self.ollama_proc is not None and self.ollama_proc.poll() is None}
+            return {"running": True, "host": host, "models": names, "missing": [m for m in want if m not in names and f"{m}:latest" not in names]}
         except Exception as exc:
-            from .. import local_models as lm
-            return {"running": False, "host": host, "models": [], "missing": want, "error": str(exc)[:200],
+            return {"running": False, "host": lm.shown(host), "models": [], "missing": want, "error": str(exc)[:200],
                     "can_start": lm.is_loopback(host) and bool(lm.ollama_binary(self.root))}
 
     def start_ollama(self) -> dict[str, Any]:
-        if self.ollama_status()["running"]:
-            return self.ollama_status()
+        """Starts Ollama at each address that the settings use and that doesn't answer."""
         from .. import local_models as lm
-        s = self.settings()
-        proc = lm.serve_ollama(self.root, lm.ollama_host(s), self.root / "output/logs/ollama_ui.log")
-        if proc is None:
+        waiting = [x["host"] for x in self.ollama_status()["servers"] if not x["running"]]
+        if not waiting:
+            return self.ollama_status()
+        started = [p for host in waiting if (p := lm.serve_ollama(self.root, host, self.root / "output/logs/ollama_ui.log"))]
+        if not started:
+            if lm.ollama_binary(self.root):
+                raise ApiError("Ollama didn't start; see output/logs/ollama_ui.log", 500)
             raise ApiError("Ollama isn't installed on this computer: install it under System → Local model, or from ollama.com", 404)
-        self.ollama_proc = proc
+        self.ollama_procs += started
         for _ in range(40):
             time.sleep(0.25)
             st = self.ollama_status()
@@ -322,7 +337,7 @@ class App:
     def local_model_detect(self) -> dict[str, Any]:
         from .. import local_models as lm
         s = self.settings()
-        host = lm.ollama_host(s)
+        host = lm.chat_ollama_host(s)
         if not self.probe_ollama:
             return {"ollama": {"binary": lm.ollama_binary(self.root), "host": host, "running": False, "models": [], "error": "Not probed"},
                     "servers": []}
@@ -350,7 +365,7 @@ class App:
         if not model:
             raise ApiError("Choose a model to download")
         s = self.settings()
-        host = lm.ollama_host(s)
+        chat, embed = lm.chat_ollama_host(s), lm.embedding_ollama_host(s)
 
         def job(task):
             if not self.ollama_status(s)["running"]:
@@ -358,8 +373,8 @@ class App:
                     raise TaskFailed("Ollama isn't running and isn't installed here: install it first (button above), or start your own Ollama")
                 task.logs.append("Starting Ollama…")
                 self.start_ollama()
-            have = set(self.ollama_status(s).get("models") or [])
-            for name in [model] + ([lm.EMBED_MODEL["model"]] if body.get("with_embeddings", True) else []):
+            for name, host in [(model, chat)] + ([(lm.EMBED_MODEL["model"], embed)] if body.get("with_embeddings", True) else []):
+                have = self._ollama_at(host, [])["models"]
                 if name in have or f"{name}:latest" in have:
                     task.logs.append(f"{name} is already downloaded")
                     continue
@@ -373,7 +388,7 @@ class App:
                 task.logs.append(f"Downloading {name} through Ollama…")
                 lm.pull(host, name, progress)
             if body.get("use", True):
-                self.use_local_model({"backend": "ollama", "model": model, "host": host})
+                self.use_local_model({"backend": "ollama", "model": model, "host": chat})
                 task.logs.append(f"Saved: the local model is now {model}")
             return {"model": model, "used": bool(body.get("use", True))}
         return {"task": self.tasks.submit("pull_model", f"Download {model}", job, {"model": model}).id}
@@ -400,13 +415,14 @@ class App:
         return {"task": self.tasks.submit("install_ollama", "Install Ollama", job, {}).id}
 
     def stop_ollama(self) -> dict[str, Any]:
-        if self.ollama_proc and self.ollama_proc.poll() is None:
-            self.ollama_proc.terminate()
-            try:
-                self.ollama_proc.wait(5)
-            except subprocess.TimeoutExpired:
-                self.ollama_proc.kill()
-        self.ollama_proc = None
+        for proc in self.ollama_procs:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+        self.ollama_procs = []
         return self.ollama_status()
 
     def schedule_status(self) -> dict[str, Any]:

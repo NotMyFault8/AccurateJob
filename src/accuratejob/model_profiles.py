@@ -187,6 +187,18 @@ def model_mode(llm, emb, style_private: bool = False) -> dict[str, Any]:
     return out
 
 
+EMBED_STOPPED = "The embedding model stopped working during the run, so semantic match used TF-IDF from then on."
+
+
+def embedding_stopped(models: dict[str, Any], emb) -> None:
+    """model_mode looked at the start of the run. When the embedding model failed after that, the result has to say so too."""
+    if getattr(emb, "backend", "") == "tfidf" and models.get("embeddings") not in (None, "tfidf"):
+        models["embeddings"] = "tfidf"
+        models["notice"] = "\n".join(x for x in (models.get("notice"), EMBED_STOPPED) if x)
+        if models.get("mode") == "model":
+            models["mode"] = "partial"
+
+
 def cloud_failure_notice(failures: list[str], backend: str = "anthropic") -> str:
     """Shown when the cloud model was asked to write and calls failed (llm.LLMRouter.cloud_failures)."""
     if not failures:

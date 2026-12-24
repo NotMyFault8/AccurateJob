@@ -6,8 +6,9 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from urllib.parse import urlsplit
-from urllib.request import Request, build_opener, ProxyHandler
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 
 class OllamaError(RuntimeError):
@@ -31,24 +32,63 @@ def context_size(system: str, prompt: str, reply: int = REPLY_TOKENS) -> int:
     return next((n for n in CONTEXT_SIZES if n >= need), CONTEXT_SIZES[-1])
 
 
-def ollama_host(settings) -> str:
-    """Where Ollama is. llm.local.host is another program's address when LM Studio or a similar server is the local model."""
-    local = settings.get("llm.local.host") if settings.get("llm.local.backend") != "openai_local" else ""
-    return local or settings.get("embeddings.host") or "http://localhost:11434"
+DEFAULT_HOST = "http://localhost:11434"
+
+
+def chat_ollama_host(settings) -> str:
+    """Where the Ollama for chat models is. When the local model is served by another program (LM Studio), or there is none,
+    this is where an Ollama chat model would go: the Ollama that makes the embeddings."""
+    host, backend = settings.get("llm.local.host"), settings.get("llm.local.backend")
+    if backend == "ollama" or host and not backend:
+        return host or DEFAULT_HOST
+    return settings.get("embeddings.host") or DEFAULT_HOST
+
+
+def embedding_ollama_host(settings) -> str:
+    """Where the Ollama for embeddings is: embeddings.host; else the Ollama that runs the chat model; else the usual address.
+    Never the address of LM Studio or another program."""
+    return settings.get("embeddings.host") or chat_ollama_host(settings)
+
+
+def same_host(a: str, b: str) -> bool:
+    """localhost and 127.0.0.1 with the same port are one Ollama."""
+    return a.rstrip("/") == b.rstrip("/") or is_loopback(a) and is_loopback(b) and (urlsplit(a).port or 11434) == (urlsplit(b).port or 11434)
 
 
 def is_loopback(host: str) -> bool:
-    return urlsplit(host).hostname in {"localhost", "127.0.0.1", "::1"}
+    """An http(s) address on this computer, without a user name or password in it."""
+    try:
+        url = urlsplit(str(host or ""))
+        url.port                                 # raises when it is no number
+    except ValueError:
+        return False
+    return url.scheme in {"http", "https"} and url.hostname in {"localhost", "127.0.0.1", "::1"} and url.username is None and url.password is None
+
+
+def shown(host: str) -> str:
+    """An address for messages: without the user name and password someone may have put in it."""
+    return re.sub(r"//[^/@]*@", "//", str(host or ""))
 
 
 def not_local_reason(host: str, model: str = "") -> str:
     """Why this model doesn't run on this computer; "" when, as far as its address and name tell, it does."""
     if not is_loopback(host):
-        return f"{host} isn't on this computer (localhost)"
+        return f"{shown(host)} isn't on this computer (localhost)" if "@" not in str(host) else "An address with a user name or password isn't used for a model on this computer"
     tag = model.lower().rpartition(":")[2] if ":" in model else ""
     if tag == "cloud" or tag.endswith("-cloud"):
         return f"{model} is an Ollama cloud model; it doesn't run on this computer"
     return ""
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    """A program on this computer has no reason to send its callers elsewhere, and what they send is private."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None                              # urllib then raises the HTTP error
+
+
+def local_opener():
+    """For requests to model programs on this computer: no system proxy, no redirects. Downloads from the internet don't use it."""
+    return build_opener(ProxyHandler({}), _NoRedirect)
 
 
 def _full_name(model: str) -> str:
@@ -62,18 +102,21 @@ class NotLocal(OllamaError):
 
 
 class OllamaAPI:
-    """Prompts and texts go out only through chat() and embed(), and both refuse a model that isn't on this computer."""
+    """Every request goes through request(), which refuses an address that isn't on this computer.
+    Prompts and texts go out only through chat() and embed(), and both also refuse a model that runs elsewhere."""
     def __init__(self, host: str):
         url = urlsplit(host)
         if url.scheme not in {"http", "https"} or not url.hostname or url.username or url.password or url.path not in {"", "/"} or url.query or url.fragment:
             raise ValueError("Invalid Ollama host URL")
         self.host = host.rstrip("/")
         self.is_loopback = is_loopback(host)
-        self.opener = build_opener(ProxyHandler({})) if self.is_loopback else build_opener()
+        self.opener = local_opener()
         self._reasons: dict[str, bool] = {}
         self._local: set[str] = set()
 
     def request(self, endpoint: str, payload: dict | None = None, timeout: int = 120) -> dict:
+        if reason := not_local_reason(self.host):
+            raise NotLocal(reason)
         body = json.dumps(payload).encode() if payload is not None else None
         req = Request(self.host + endpoint, data=body, headers={"Content-Type": "application/json", "Accept":"application/json"})
         try:

@@ -412,22 +412,22 @@ def cmd_setup_model(args, settings) -> None:
             print("Ollama works; runs and the interface start it when they need it" if st.get("running")
                   else "Installed, but it didn't start; see output/logs/ollama_ui.log")
         if args.pull:
-            if not lm.ollama_up(lm.ollama_host(settings)):
+            chat, embed = lm.chat_ollama_host(settings), lm.embedding_ollama_host(settings)
+            if not all(lm.ollama_up(h) for h in (chat, embed)):
                 if not lm.ollama_binary(settings.root):
                     raise SystemExit("Ollama isn't installed: run accuratejob setup-model --install-ollama, or install it from ollama.com")
                 st = app.start_ollama()
                 print("Started Ollama" if st.get("running") else "Ollama didn't start; see output/logs/ollama_ui.log")
             info = lm.machine(settings.root)
             model = lm.recommend(info)["model"] if args.pull == "recommended" else args.pull
-            host = lm.ollama_host(settings)
-            for name in [model, lm.EMBED_MODEL["model"]]:
+            for name, host in ((model, chat), (lm.EMBED_MODEL["model"], embed)):
                 print(f"Downloading {name} through Ollama at {host}…")
                 lm.pull(host, name, _bar(name))
                 print()
             args.use = args.use or model
         if args.use:
             r = app.use_local_model({"backend": "openai_local" if args.server else "ollama", "model": args.use,
-                                     "host": args.server or lm.ollama_host(settings)})
+                                     "host": args.server or lm.chat_ollama_host(settings)})
             print(f"Saved in {r['saved']}: local model {args.use}" + (f" (backup {r['backup']})" if r["backup"] else ""))
             if args.use not in lm.RECOMMENDED:
                 print(f"⚠️  {lm.OTHER_MODEL_NOTICE}")
@@ -441,7 +441,7 @@ def cmd_setup_model(args, settings) -> None:
             flag = "→" if o["recommended"] else (" " if o["fits"] else "×")
             need = f"{o['min_ram_gb']} GB+ memory" if o["min_ram_gb"] else "any memory"
             print(f" {flag} {o['label']:13s} {o['model']:15s} {o['download_gb']:4.1f} GB  {need:15s} {o['quality']}")
-        found = lm.detect(settings.root, lm.ollama_host(settings))
+        found = lm.detect(settings.root, lm.chat_ollama_host(settings))
         ol = found["ollama"]
         print(f"\nOllama: {'running at ' + ol['host'] if ol['running'] else 'not running'}"
               + (f" · program {ol['binary']}" if ol["binary"] else " · not installed"))
