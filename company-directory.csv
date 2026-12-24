@@ -108,7 +108,7 @@ Cohere,中,加拿大/美国,https://jobs.ashbyhq.com/Cohere,Ashby,确信
 BlackBerry,中,加拿大,https://bb.wd3.myworkdayjobs.com/BlackBerry,Workday,确信
 OpenText,大,加拿大/美国,https://www.opentext.com/about/careers,Workday,待验证
 Kinaxis,中,加拿大/美国,https://www.kinaxis.com/en/careers,自建,待验证
-Magnet Forensics,中,加拿大/美国,https://www.magnetforensics.com/careers-at-magnet/,其他,待验证
+Magnet Forensics,中,加拿大/美国,https://jobs.lever.co/magnetforensics,Lever,确信（官网招聘页链接Lever；API返回有效职位；解析器识别直链）
 D2L,中,加拿大/美国,https://www.d2l.com/careers/jobs/,Workday,待验证
 Red Hat,大,美国/加拿大/全球,https://redhat.wd5.myworkdayjobs.com/jobs,Workday,确信
 lululemon,大,加拿大/美国/全球,https://careers.lululemon.com/,Workday,待验证
@@ -139,7 +139,7 @@ Wayfair,大,美国/加拿大,https://careers.wayfair.com/,待验证,待验证
 DoorDash,大,美国/加拿大,https://careers.doordash.com/,Greenhouse,待验证
 Instacart,中,美国/加拿大,https://www.instacart.careers/,待验证,待验证
 Air Canada,大,加拿大/美国,https://careers.aircanada.com/ca/en,其他,确信（官网招聘站由Phenom People提供；解析器不支持）
-Cineplex,中,加拿大,https://jobs.cineplex.com/,待验证,待验证
+Cineplex,中,加拿大,https://cineplex.wd3.myworkdayjobs.com/Cineplex,Workday,确信（官网Career页跳转Workday；ATS职位API返回86个职位；项目解析器识别直链）
 Compass Group Canada,大,加拿大/美国,https://www.compass-canada.com/careers,待验证,待验证（该加拿大职业页当前404；集团招聘入口未确认加拿大ATS）
 Mayo Clinic,大,美国,https://jobs.mayoclinic.org/,待验证,待验证
 Cleveland Clinic,大,美国,https://jobs.clevelandclinic.org/,待验证,待验证
@@ -454,3 +454,16 @@ Spaceium,小,加拿大（安大略省）,https://boards.greenhouse.io/spaceium,G
 TobogganLabs,小,加拿大（魁北克省）,https://boards.greenhouse.io/tobogganlabs,Greenhouse,确信（ATS职位API返回9个职位；项目解析器识别直链）
 General Magic,小,加拿大（安大略省）,https://jobs.ashbyhq.com/generalmagic,Ashby,确信（ATS职位API返回6个职位；项目解析器识别直链）
 Botpress,小,加拿大（魁北克省）,https://apply.workable.com/botpress/,Workable,确信（ATS职位API返回3个加拿大职位；公司名与API一致，解析器识别直链）
+Fellow,小,加拿大（安大略省）,https://jobs.ashbyhq.com/fellowai,Ashby,确信（官网招聘页链接Ashby；API返回加拿大Ottawa职位）
+Solink,小,加拿大（安大略省）,https://jobs.ashbyhq.com/solink,Ashby,确信（官网招聘页嵌入Ashby；API返回加拿大Ottawa职位）
+Flashfood,小,加拿大（安大略省）,https://boards.greenhouse.io/flashfood,Greenhouse,确信（官网招聘页嵌入Greenhouse；API返回加拿大/美国远程职位）
+FISPAN,小,加拿大（不列颠哥伦比亚省）,https://fispan.bamboohr.com/careers,BambooHR,确信（官网招聘页链接BambooHR；API可用但当前无公开职位）
+FundThrough,小,加拿大（安大略省）,https://fundthrough.bamboohr.com/careers,BambooHR,确信（官网招聘页链接BambooHR；API可用但当前无公开职位）
+Giatec Scientific,小,加拿大（安大略省）,https://giatecscientific.bamboohr.com/careers/list,BambooHR,确信（官网招聘页嵌入BambooHR；API返回Ottawa职位）
+SWTCH Energy,小,加拿大（安大略省）,https://apply.workable.com/swtch-energy,Workable,确信（官网招聘页链接Workable；API返回加拿大职位）
+BioRender,小,加拿大（安大略省）,https://jobs.ashbyhq.com/biorender-inc,Ashby,确信（官网招聘页嵌入Ashby；API返回职位）
+SideFX,小,加拿大（安大略省）,https://sidefx.bamboohr.com/careers/list,BambooHR,确信（官网招聘页嵌入BambooHR；API返回Toronto人才库条目）
+Miovision,中,加拿大（安大略省）,https://jobs.ashbyhq.com/miovision,Ashby,确信（官网招聘页嵌入Ashby；API返回职位）
+KOHO,中,加拿大,https://jobs.ashbyhq.com/koho,Ashby,确信（官网招聘页链接Ashby；API返回加拿大职位）
+Loopio,中,加拿大（安大略省）,https://jobs.ashbyhq.com/loopio,Ashby,确信（官网招聘页嵌入Ashby；API返回Toronto职位）
+Auvik,中,加拿大（安大略省）,https://boards.greenhouse.io/auviknetworks,Greenhouse,确信（官网招聘页嵌入Greenhouse；API返回加拿大职位）
