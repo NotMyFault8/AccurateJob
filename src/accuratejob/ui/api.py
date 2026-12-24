@@ -28,7 +28,7 @@ import yaml
 
 from ..config import ROOT, Settings, _load_yaml, load_personal, load_settings, strip_template
 from ..llm import CLOUD, cloud_missing
-from ..privacy import hide_settings, hide_values, error_text, redact
+from ..privacy import error_text, has_secret, hide_settings, hide_values, redact
 from ..model_profiles import apply_profile, availability, profiles
 from ..tailoring.style import private_style
 from .catalog import COMMON_QUESTIONS, QUESTION_TYPES, STORY_TAGS
@@ -1591,7 +1591,7 @@ class App:
             data = yaml.safe_load(text)
         except yaml.YAMLError as exc:
             raise ApiError(f"YAML syntax error: {hide_settings(str(exc))}")
-        if hide_values(data) != data:
+        if has_secret(data):
             raise ApiError("There is an API key or password in this file. Remove that line and put the key in the .env file")
         if not isinstance(data, dict):
             raise ApiError("Config must be a mapping")
