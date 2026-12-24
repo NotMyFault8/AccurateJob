@@ -45,10 +45,10 @@ class Opener:
 
 # ---------------------------------------------------------------- sizes for this machine
 @pytest.mark.parametrize("ram,disk,expected", [
-    (32, 200, "qwen3:8b-q8_0"), (15.7, 200, "qwen3:8b-q8_0"),      # a "16 GB" machine reports a little less
+    (32, 200, "qwen3:8b"), (9.2, 200, "qwen3:8b"),      # a "10 GB" machine reports a little less
     (12, 200, "qwen3:8b"), (8, 200, "qwen3:4b-instruct"), (4, 200, "qwen3:1.7b"),
     (32, 5, "qwen3:4b-instruct"),                                            # not enough disk for the bigger ones
-    (None, None, "qwen3:8b-q8_0"),
+    (None, None, "qwen3:8b"),
 ])
 def test_recommendation_follows_memory_and_disk(ram, disk, expected):
     assert lm.recommend({"ram_gb": ram, "free_disk_gb": disk})["model"] == expected
@@ -209,7 +209,6 @@ def test_local_model_replaces_the_model_of_every_profile():
     for name in ("auto", "local", "hybrid", "cloud"):
         p = apply_profile(s, name)
         assert p.get("llm.local") == {"backend": "openai_local", "model": "llama-3.1-8b-instruct", "host": "http://127.0.0.1:1234"}
-    assert apply_profile(s, "offline").get("llm.local.backend") == "none"
     raw["active_model_profile"] = ""
     assert apply_profile(Settings(raw, root=Path(".")), None).get("llm.local.model") == "llama-3.1-8b-instruct"
 
@@ -250,6 +249,7 @@ def test_ui_local_model_page_and_choice(app, root):
     assert app.local_model_detect()["ollama"]["error"] == "Not probed"            # tests never probe this machine
     r = app.use_local_model({"backend": "ollama", "model": "qwen3:4b"})
     assert r["backup"] and r["current"]["model"] == "qwen3:4b"
+    assert "qwen3:8b" in d["recommended"] and "not guaranteed" in d["other_notice"] and "qwen3:4b" not in d["recommended"]
     assert yaml.safe_load((root / "config/settings.yaml").read_text())["local_model"]["model"] == "qwen3:4b"
 
 
@@ -333,7 +333,7 @@ def test_cli_run_starts_and_stops_ollama(tmp_path, monkeypatch, capsys):
     proc = FakeProc([], {})
     monkeypatch.setattr(local_models, "ensure_ollama", lambda settings: proc)
     monkeypatch.setattr(pipeline, "run", lambda settings, **kw: {"index": "output/index.md", "models": {"notice": ""}})
-    args = SimpleNamespace(sample=None, offline=False, no_tailor=False, limit=None, rescore=False, refresh_llm=False,
+    args = SimpleNamespace(sample=None, no_tailor=False, limit=None, rescore=False, refresh_llm=False,
                            bronze_run=None, require_ollama=False)
     cli.cmd_run(args, Settings({}, root=tmp_path))
     assert "Started Ollama for this run" in capsys.readouterr().out and proc.terminated

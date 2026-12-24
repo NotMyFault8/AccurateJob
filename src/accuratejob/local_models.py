@@ -3,8 +3,8 @@
 A local model keeps your materials on this machine and costs nothing per call, so it is the default; rules are only the fallback.
 
   machine()         memory, disk, chip: enough to suggest a model size
-  OPTIONS           model sizes, from 8B 8-bit (best) down to 1.7B (rough, but still private and free)
-  recommend()       the largest option that fits this machine's memory and free disk
+  OPTIONS           model sizes, the recommended 8B first, then smaller ones for computers it does not fit
+  recommend()       qwen3:8b, or the largest smaller option when memory or free disk is short
   detect()          Ollama (program, server, installed models) and other local servers that speak the OpenAI API
                     (LM Studio, llama.cpp, Jan, vLLM), probed on this machine only (loopback)
   pull()            download a model through your own Ollama (/api/pull), with progress
@@ -37,15 +37,18 @@ from .ollama_api import OllamaAPI
 
 # Sizes are what Ollama's library lists for these tags (approximate); the real size shows while downloading.
 OPTIONS: list[dict[str, Any]] = [
-    {"model": "qwen3:8b-q8_0", "label": "8B · 8-bit", "download_gb": 8.9, "min_ram_gb": 16,
-     "quality": "Best quality. Needs about 16 GB of memory"},
     {"model": "qwen3:8b", "label": "8B · 4-bit", "download_gb": 5.2, "min_ram_gb": 10,
-     "quality": "Nearly the same quality at about half the size"},
+     "quality": "Recommended. AccurateJob is designed for this model"},
+    {"model": "qwen3:8b-q8_0", "label": "8B · 8-bit", "download_gb": 8.9, "min_ram_gb": 16,
+     "quality": "The same model, slightly more precise, at nearly twice the size"},
     {"model": "qwen3:4b-instruct", "label": "4B · 4-bit", "download_gb": 2.5, "min_ram_gb": 6,
      "quality": "Lower quality: requirement checks miss more, writing is plainer"},
     {"model": "qwen3:1.7b", "label": "1.7B · 4-bit", "download_gb": 1.4, "min_ram_gb": 0,
      "quality": "Lowest quality, for older machines. Still private and free"},
 ]
+RECOMMENDED = {"qwen3:8b", "qwen3:8b-q8_0"}
+OTHER_MODEL_NOTICE = ("AccurateJob recommends qwen3:8b. You can use any other local model, but the quality of its scores, checks "
+                      "and writing is not guaranteed: read every draft with extra care.")
 EMBED_MODEL = {"model": "nomic-embed-text", "download_gb": 0.3}
 
 # Other programs that run models locally and answer the OpenAI chat API (/v1/models, /v1/chat/completions)
@@ -92,7 +95,7 @@ def _fits(ram: float | None, opt: dict[str, Any]) -> bool:
 
 
 def recommend(info: dict[str, Any], options: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-    """The largest option that fits: memory first, then free disk (model + embeddings + 1 GB to spare)."""
+    """The first option that fits: memory first, then free disk (model + embeddings + 1 GB to spare)."""
     options = options or OPTIONS
     ram, disk = info.get("ram_gb"), info.get("free_disk_gb")
     for opt in options:
@@ -107,7 +110,7 @@ def recommend(info: dict[str, Any], options: list[dict[str, Any]] | None = None)
 def options_for(info: dict[str, Any]) -> list[dict[str, Any]]:
     best = recommend(info)["model"]
     ram = info.get("ram_gb")
-    return [{**o, "fits": _fits(ram, o), "recommended": o["model"] == best} for o in OPTIONS]
+    return [{**o, "fits": _fits(ram, o), "recommended": o["model"] == best, "guaranteed": o["model"] in RECOMMENDED} for o in OPTIONS]
 
 
 # ---------------------------------------------------------------- what is already here
@@ -325,15 +328,30 @@ def set_local_model(text: str, choice: dict[str, Any]) -> str:
         raise SetupError("A local model needs a backend (ollama or openai_local) and a model name")
     if value.get("host") and not is_loopback(value["host"]) and value["backend"] == "openai_local":
         raise SetupError("Other model servers must run on this computer (localhost)")
+    return _set_top(text, "local_model", value, "Your local model (System → Local model, or accuratejob setup-model). It replaces the local model of every profile")
+
+
+def set_cloud_model(text: str, choice: dict[str, Any]) -> str:
+    """Settings text with cloud_model set to choice ({backend, model?, escalate_model?}). The API key never goes in here."""
+    from .llm import CLOUD
+    value = {k: str(choice[k]).strip() for k in ("backend", "model", "escalate_model") if choice.get(k)}
+    if value.get("backend") not in CLOUD:
+        raise SetupError(f"Cloud writing needs one of: {', '.join(CLOUD)}")
+    if any(re.match(r"sk-", v) for v in value.values()):
+        raise SetupError("That looks like an API key, not a model name. Keys go in the .env file")
+    return _set_top(text, "cloud_model", value, "Who writes in the cloud (System → Cloud writing, or accuratejob setup-cloud). Your API key stays in .env")
+
+
+def _set_top(text: str, key: str, value: dict[str, str], comment: str) -> str:
     flow = yaml.safe_dump(value, default_flow_style=True, sort_keys=False, width=10**6).strip()
     node = yaml.compose(text) if text.strip() else None
     if isinstance(node, yaml.MappingNode):
         for k, v in node.value:
-            if k.value == "local_model":
+            if k.value == key:
                 block = isinstance(v, yaml.MappingNode) and not v.flow_style and v.value    # ends at the next key's line
-                return text[:k.start_mark.index] + "local_model: " + flow + ("\n" if block else "") + text[v.end_mark.index:]
+                return text[:k.start_mark.index] + f"{key}: " + flow + ("\n" if block else "") + text[v.end_mark.index:]
     sep = "" if text.endswith("\n") or not text else "\n"
-    return text + sep + "\n# Your local model (System → Local model, or accuratejob setup-model). It replaces the local model of every profile\nlocal_model: " + flow + "\n"
+    return text + sep + f"\n# {comment}\n{key}: {flow}\n"
 
 
 def guide_lines() -> list[str]:

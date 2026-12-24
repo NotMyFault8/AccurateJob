@@ -104,7 +104,7 @@ def test_interface_exports_from_the_demo(root):
     from accuratejob.ui.api import ApiError, App
     app = App(root, workspace="demo", probe_ollama=False)
     try:
-        app.tasks.wait(app.run_pipeline({"mode": "sample", "sample": "samples/jobs.json", "offline": True})["task"])
+        app.tasks.wait(app.run_pipeline({"mode": "sample", "sample": "samples/jobs.json"})["task"])
         jid = next(r["id"] for r in app.queue()["rows"] if r["tier"] == "focus")
         out = app.export_file(jid, {"kind": "resume", "format": "docx"})
         assert base64.b64decode(out["data"])[:2] == b"PK" and out["name"].startswith("Alex_Demo_Resume_") and "/export/" in out["path"]

@@ -34,9 +34,9 @@ def state_file(settings: Settings) -> Path:
 
 
 def night_settings(settings: Settings) -> Settings:
-    if settings.get("nightly.allow_cloud", False) or settings.get("active_model_profile") in ("offline", "local"):
+    if settings.get("nightly.allow_cloud", False) or settings.get("active_model_profile") == "local":
         return settings
-    if settings.get("active_model_profile") in ("auto", "hybrid", "cloud"):
+    if settings.get("active_model_profile") in ("auto", "hybrid", "cloud", "offline"):
         return apply_profile(settings, "local")
     # your own profile, or the llm section of the settings: keep its models, without the cloud
     raw = json.loads(json.dumps(settings.raw, default=str))

@@ -51,6 +51,8 @@ def routes(app: App) -> list[Route]:
     add("POST", "/api/ollama/start", lambda m, q, b: app.start_ollama())
     add("POST", "/api/ollama/stop", lambda m, q, b: app.stop_ollama())
     add("GET", "/api/local-model", lambda m, q, b: app.local_model())
+    add("GET", "/api/cloud-model", lambda m, q, b: app.cloud_model())
+    add("POST", "/api/cloud-model/use", lambda m, q, b: app.use_cloud_model(b))
     add("POST", "/api/local-model/detect", lambda m, q, b: app.local_model_detect())
     add("POST", "/api/local-model/use", lambda m, q, b: app.use_local_model(b))
     add("POST", "/api/local-model/pull", lambda m, q, b: app.pull_local_model(b))

@@ -2,15 +2,15 @@
 
 A profile only overrides the llm and embeddings sections of settings; everything else stays:
 
-  auto      the default: every model you have. Local Ollama scores, checks and writes; Claude writes if ANTHROPIC_API_KEY is set
+  auto      the default: every model you have. Local Ollama scores, checks and writes; Claude or OpenAI writes if its API key is set
             and there is no style profile (that never leaves this computer, so with one the local model writes).
             Whatever is missing falls back (no local model → rules + TF-IDF), and every run says so (model_mode)
-  offline   no model: rules + TF-IDF. Only a fallback, or for a fast, reproducible test run; writing returns your own text, marked for review
   local     local Ollama: qwen3:8b for scoring / writing / fact checks, nomic-embed-text for embeddings. No cloud requests
-  hybrid    scoring, extraction and checks are local; writing (open questions, cover letters) uses Claude Haiku, then Sonnet on failure
-  cloud     like hybrid, but writing always uses Sonnet (quality ceiling baseline)
+  hybrid    scoring, extraction and checks are local; writing (open questions, cover letters) uses the smaller cloud model, then the stronger one on failure
+  cloud     like hybrid, but writing always uses the stronger cloud model
 
 model_profiles in settings.yaml can override or add profiles; active_model_profile sets the default;
+cloud_model in the settings picks Claude (default) or OpenAI for every profile that writes in the cloud.
 `accuratejob --profile local run ...` switches for one command. `accuratejob models` lists them all with availability.
 
 Routing of tasks to model tiers isn't here: see llm.py (WRITING_TASKS use writing_tier, the rest use local).
@@ -19,30 +19,31 @@ Routing of tasks to model tiers isn't here: see llm.py (WRITING_TASKS use writin
 from __future__ import annotations
 
 import copy
+import logging
 from typing import Any
 
 from .config import Settings
+from .llm import CLOUD
+
+log = logging.getLogger(__name__)
 
 _LOCAL = {"backend": "ollama", "model": "qwen3:8b", "host": "http://localhost:11434"}
 _EMB_LOCAL = {"backend": "ollama", "model": "nomic-embed-text"}
 
 BUILTIN: dict[str, dict[str, Any]] = {
-    "auto": {"description": "Every model you have: local Ollama for scoring, checks and writing; Claude writes if an API key is set. "
+    "auto": {"description": "Every model you have: a local model for scoring, checks and writing; Claude or OpenAI writes if its API key is set. "
                             "Rules only as a fallback, with a notice",
              "llm": {"local": _LOCAL, "cloud": {"backend": "anthropic", "model": "claude-haiku-5-5",
                                                 "escalate_model": "claude-sonnet-5-5"}, "writing_tier": "cloud"},
              "embeddings": _EMB_LOCAL},
-    "offline": {"description": "No model, only a fallback: rule scores + TF-IDF, and your own text unchanged",
-                "llm": {"local": {"backend": "none"}, "cloud": {"backend": "none"}, "writing_tier": "local"},
-                "embeddings": {"backend": "tfidf"}},
     "local": {"description": "Local Ollama: qwen3:8b + nomic-embed-text (no cloud requests)",
               "llm": {"local": _LOCAL, "cloud": {"backend": "none"}, "writing_tier": "local"},
               "embeddings": _EMB_LOCAL},
-    "hybrid": {"description": "Local scoring/checks + cloud Haiku writing, escalating to Sonnet on failure",
+    "hybrid": {"description": "Local scoring/checks + cloud writing, with the stronger cloud model when checks fail",
                "llm": {"local": _LOCAL, "cloud": {"backend": "anthropic", "model": "claude-haiku-5-5",
                                                   "escalate_model": "claude-sonnet-5-5"}, "writing_tier": "cloud"},
                "embeddings": _EMB_LOCAL},
-    "cloud": {"description": "Local scoring/checks + cloud Sonnet writing (quality ceiling baseline)",
+    "cloud": {"description": "Local scoring/checks + writing by the stronger cloud model",
               "llm": {"local": _LOCAL, "cloud": {"backend": "anthropic", "model": "claude-sonnet-5-5"},
                       "writing_tier": "cloud"},
               "embeddings": _EMB_LOCAL},
@@ -66,8 +67,11 @@ def apply_profile(settings: Settings, name: str | None) -> Settings:
     """Returns a new Settings with the llm / embeddings sections replaced by the profile's. An empty name uses active_model_profile."""
     name = name or settings.get("active_model_profile")
     if not name:
-        return Settings(raw=_with_local_model(copy.deepcopy(settings.raw)), root=settings.root) if settings.get("local_model") else settings
+        return Settings(raw=_with_your_models(copy.deepcopy(settings.raw)), root=settings.root) if settings.get("local_model") or settings.get("cloud_model") else settings
     table = profiles(settings)
+    if name == "offline" and name not in table:           # removed in the public version; old settings files still name it
+        log.warning("The offline profile was removed; using auto")
+        name = "auto"
     if name not in table:
         raise ValueError(f"Unknown model profile {name!r}; choose from {', '.join(table)}")
     raw = copy.deepcopy(settings.raw)
@@ -75,19 +79,29 @@ def apply_profile(settings: Settings, name: str | None) -> Settings:
     raw["llm"] = copy.deepcopy(p.get("llm", raw.get("llm", {})))
     raw["embeddings"] = copy.deepcopy(p.get("embeddings", raw.get("embeddings", {})))
     raw["active_model_profile"] = name
-    return Settings(raw=_with_local_model(raw), root=settings.root)
+    return Settings(raw=_with_your_models(raw), root=settings.root)
 
 
-def _with_local_model(raw: dict) -> dict:
-    """local_model (chosen under System → Local model or with accuratejob setup-model) replaces the local model of
-    every profile that uses one; offline stays offline."""
-    mine = raw.get("local_model") or {}
-    local = (raw.get("llm") or {}).get("local") or {}
-    if not isinstance(mine, dict) or not mine.get("model") or local.get("backend") in (None, "none"):
-        return raw
-    raw["llm"]["local"] = {**local, **{k: mine[k] for k in ("backend", "model", "host") if mine.get(k)}}
-    if mine.get("backend") == "openai_local" and not mine.get("host"):
-        raw["llm"]["local"]["host"] = "http://127.0.0.1:1234"
+def _with_your_models(raw: dict) -> dict:
+    """local_model (System → Local model, accuratejob setup-model) and cloud_model (System → Cloud writing,
+    accuratejob setup-cloud) replace the models of every profile that uses one."""
+    llm = raw.get("llm") or {}
+    mine, local = raw.get("local_model") or {}, llm.get("local") or {}
+    if isinstance(mine, dict) and mine.get("model") and local.get("backend") not in (None, "none"):
+        llm["local"] = {**local, **{k: mine[k] for k in ("backend", "model", "host") if mine.get(k)}}
+        if mine.get("backend") == "openai_local" and not mine.get("host"):
+            llm["local"]["host"] = "http://127.0.0.1:1234"
+    mine, cloud = raw.get("cloud_model") or {}, llm.get("cloud") or {}
+    if isinstance(mine, dict) and mine and cloud.get("backend") not in (None, "none"):
+        backend = mine.get("backend") or cloud["backend"]
+        if backend not in CLOUD:
+            raise ValueError(f"cloud_model.backend must be one of {', '.join(CLOUD)}, not {backend!r}")
+        known = CLOUD[backend]
+        strong = mine.get("escalate_model") or mine.get("model") or known["escalate_model"]
+        if "escalate_model" in cloud:
+            llm["cloud"] = {"backend": backend, "model": mine.get("model") or known["model"], "escalate_model": strong}
+        else:                                      # the cloud profile always writes with the stronger model
+            llm["cloud"] = {"backend": backend, "model": strong}
     return raw
 
 
@@ -121,14 +135,13 @@ def availability(settings: Settings, name: str) -> dict[str, Any]:
     return status
 
 
-STYLE_STAYS_LOCAL = "your style profile stays on this computer, so the local model writes the drafts, not Claude"
-OFFLINE_NOTICE = "No model was used: scores come from rules and the materials are your own text, unchanged."
+NO_MODEL_NOTICE = "No model was used: scores come from rules and the materials are your own text, unchanged."
 
 
-def model_mode(llm, emb, chose_offline: bool = False, style_private: bool = False) -> dict[str, Any]:
+def model_mode(llm, emb, style_private: bool = False) -> dict[str, Any]:
     """What a run really used, so a silent fallback to rules never looks like a model result.
-    style_private: there is a style profile, which never leaves this computer, so Claude can't write with it.
-    mode: model (everything it asked for answered) | partial (some fell back) | offline (no model at all)."""
+    style_private: there is a style profile, which never leaves this computer, so no cloud model can write with it.
+    mode: model (everything it asked for answered) | partial (some fell back) | none (no model at all)."""
     writes_in_cloud = getattr(llm, "writing_tier", "") == "cloud"
     local = llm.local.available() if getattr(llm.local, "name", "none") != "none" else None
     cloud = llm.cloud.available() if getattr(llm.cloud, "name", "none") != "none" else None
@@ -137,26 +150,26 @@ def model_mode(llm, emb, chose_offline: bool = False, style_private: bool = Fals
     out: dict[str, Any] = {"local": local, "cloud": cloud, "embeddings": semantic,
                            "local_model": getattr(llm.local, "model", ""), "cloud_model": getattr(llm.cloud, "model", "")}
     missing = getattr(llm.cloud, "missing", lambda: "key")() if cloud is False else ""
-    no_cloud = {"key": "there is no ANTHROPIC_API_KEY", "package": "the anthropic package isn't installed"}.get(missing, "")
+    service = CLOUD.get(getattr(llm.cloud, "name", ""), CLOUD["anthropic"])
+    no_cloud = {"key": f"there is no {service['key']}", "package": "the anthropic package isn't installed"}.get(missing, "")
     if not local and not cloud:
-        out["mode"] = "offline"
-        how = ("You chose the offline profile." if chose_offline else
-               f"The local model {getattr(llm.local, 'model', '') or ''} isn't reachable"
-               + (f" and {no_cloud}." if no_cloud else "."))
-        fix = "" if chose_offline else " Set up a local model under System → Local model, or run accuratejob setup-model, then run again."
-        out["notice"] = f"{OFFLINE_NOTICE} {how}{fix}".replace("  ", " ").strip()
+        out["mode"] = "none"
+        name = getattr(llm.local, "model", "")
+        how = (f"The local model {name} isn't reachable" if name else "No local model is set") + (f" and {no_cloud}." if no_cloud else ".")
+        out["notice"] = (f"{NO_MODEL_NOTICE} {how} Set up a local model under System → Local model, "
+                         "or run accuratejob setup-model, then run again.")
         return out
     gaps, info = [], ""
     if local is False:
         gaps.append("the local model isn't reachable, so scoring and fact checks used rules")
     if cloud and writes_in_cloud and style_private:
         if local:
-            info = STYLE_STAYS_LOCAL
+            info = f"your style profile stays on this computer, so the local model writes the drafts, not {service['label']}"
         else:
             gaps.append("your style profile stays on this computer, so without a local model the drafts are your own text")
     elif missing == "key" and writes_in_cloud:
-        info = "no ANTHROPIC_API_KEY, so the local model wrote the drafts"
-    elif missing == "package" and writes_in_cloud:       # a key is set, so Claude was expected
+        info = f"no {service['key']}, so the local model wrote the drafts"
+    elif missing == "package" and writes_in_cloud:       # a key is set, so Claude was expected (OpenAI needs no package)
         gaps.append("the anthropic package isn't installed, so Claude wrote nothing")
     if semantic == "tfidf" and want_emb:
         gaps.append("the embedding model is missing, so semantic match used TF-IDF")
@@ -166,9 +179,9 @@ def model_mode(llm, emb, chose_offline: bool = False, style_private: bool = Fals
     return out
 
 
-def cloud_failure_notice(failures: list[str]) -> str:
-    """Shown when Claude was asked to write and calls failed (llm.LLMRouter.cloud_failures)."""
+def cloud_failure_notice(failures: list[str], backend: str = "anthropic") -> str:
+    """Shown when the cloud model was asked to write and calls failed (llm.LLMRouter.cloud_failures)."""
     if not failures:
         return ""
-    return (f"Claude calls failed: {len(failures)} ({failures[-1]}). The local model wrote those drafts, "
+    return (f"{CLOUD.get(backend, CLOUD['anthropic'])['label']} calls failed: {len(failures)} ({failures[-1]}). The local model wrote those drafts, "
             "or your own text was kept.")

@@ -13,6 +13,7 @@ from accuratejob.config import Settings
 from accuratejob.llm import AnthropicBackend, CloudError, LLMRouter
 from accuratejob.tailoring.style import private_style
 from test_model_default import demo  # noqa: F401  (fixture)
+from test_ui import app, root  # noqa: F401  (fixtures)
 
 anthropic = pytest.importorskip("anthropic")
 
@@ -98,3 +99,63 @@ def test_a_run_reports_failed_calls(create, demo, monkeypatch):  # noqa: F811
     assert n and f"Claude calls failed: {n} (AuthenticationError 401)" in summary["models"]["notice"]
     reports = [p.read_text(encoding="utf-8") for p in Path(summary["index"]).parent.glob("*/report.md")]
     assert any("Claude calls failed" in x for x in reports)
+
+
+# ---------------------------------------------------------------- OpenAI
+def openai_reply(text="Hello there.", status="completed", kind="output_text"):
+    return {"status": status, "incomplete_details": {"reason": "max_output_tokens"} if status == "incomplete" else None,
+            "output": [{"type": "reasoning", "summary": []}, {"type": "message", "content": [{"type": kind, "text": text}]}]}
+
+
+def openai_router():
+    r = LLMRouter(Settings({"llm": {"cloud": {"backend": "openai", "model": "small", "escalate_model": "strong"}, "writing_tier": "cloud"}}, root=Path(".")))
+    r.local.available, r.local.complete, r.local.name = (lambda: True), Mock(return_value="Local draft."), "ollama"
+    return r
+
+
+def test_openai_writes_with_your_key(monkeypatch):
+    r = openai_router()
+    assert not r.cloud.available() and llm_mod.cloud_missing("openai") == "key"
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    r.cloud._post = Mock(return_value=openai_reply())
+    assert r.complete("rewrite", "sys", "prompt") == ("Hello there.", "openai:small")
+    assert r.complete("rewrite", "sys", "prompt", escalate=True)[1] == "openai:strong"
+    sent = r.cloud._post.call_args.args[0]
+    assert sent["store"] is False and "temperature" not in sent and (sent["instructions"], sent["input"]) == ("sys", "prompt")
+    r.cloud._post.reset_mock()
+    r.complete("voice_letter", "style", "samples")                    # private tasks never reach it
+    r.complete("fact_check", "s", "p")
+    r.cloud._post.assert_not_called()
+
+
+@pytest.mark.parametrize("bad,why", [(openai_reply("Half", "incomplete"), "max_output_tokens"), (openai_reply("  "), "empty"),
+                                     (openai_reply(kind="refusal"), "declined"), ({"status": "failed"}, "failed")])
+def test_unusable_openai_replies_fall_back(monkeypatch, bad, why):
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    r = openai_router()
+    r.cloud._post = Mock(return_value=bad)
+    assert r.complete("rewrite", "sys", "prompt")[0] == "Local draft." and why in r.cloud_failures[0]
+
+
+def test_openai_errors_carry_no_text(monkeypatch):
+    import io
+    from urllib.error import HTTPError
+    monkeypatch.setenv("OPENAI_API_KEY", "secret-key")
+
+    def refuse(req, **kw):
+        assert req.full_url == "https://api.openai.com/v1/responses" and req.get_header("Authorization") == "Bearer secret-key"
+        raise HTTPError(req.full_url, 401, "no", {}, io.BytesIO(b"secret-key prompt"))
+    monkeypatch.setattr("urllib.request.urlopen", refuse)
+    r = openai_router()
+    assert r.complete("rewrite", "sys", "prompt")[0] == "Local draft." and r.cloud_failures == ["HTTP 401"]
+
+
+def test_choosing_the_cloud_service(app, root):  # noqa: F811
+    from accuratejob.ui.api import ApiError
+    d = app.cloud_model()
+    assert [s["missing"] for s in d["services"]] == ["key", "key"] and d["current"]["backend"] == "anthropic"
+    r = app.use_cloud_model({"backend": "openai"})
+    assert r["backup"] and r["current"]["backend"] == "openai" and app.settings().get("llm.cloud.backend") == "openai"
+    for bad in ({"backend": "other"}, {"backend": "openai", "model": "sk-abc"}):
+        with pytest.raises(ApiError):
+            app.use_cloud_model(bad)

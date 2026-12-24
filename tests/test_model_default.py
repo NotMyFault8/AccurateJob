@@ -1,4 +1,4 @@
-"""A model is the default; offline is only a fallback, and a run that fell back says so (model_profiles.model_mode).
+"""A model is the default, there is no profile without one, and a run that fell back to rules says so (model_profiles.model_mode).
 Fake backends only; nothing connects to Ollama or the network."""
 from __future__ import annotations
 
@@ -9,7 +9,8 @@ import pytest
 import yaml
 
 from accuratejob.config import Settings
-from accuratejob.model_profiles import OFFLINE_NOTICE, apply_profile, model_mode, profiles
+from accuratejob.llm import CLOUD
+from accuratejob.model_profiles import NO_MODEL_NOTICE, apply_profile, model_mode, profiles
 from test_ui import app, root  # noqa: F401  (fixtures)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,7 +34,7 @@ def test_auto_is_the_default_and_uses_every_model():
     s = apply_profile(Settings(raw, root=ROOT), None)
     assert s.get("llm.local.backend") == "ollama" and s.get("llm.cloud.backend") == "anthropic"
     assert s.get("llm.writing_tier") == "cloud" and s.get("embeddings.backend") == "ollama"
-    assert list(profiles(s))[0] == "auto" and "fallback" in profiles(s)["offline"]["description"]
+    assert list(profiles(s))[0] == "auto" and "offline" not in profiles(s)
 
 
 def test_all_models_answer():
@@ -46,15 +47,31 @@ def test_no_api_key_is_not_a_fallback():
     assert m["mode"] == "model" and m["notice"] == "" and "local model wrote the drafts" in m["info"]
 
 
-def test_nothing_reachable_is_offline_with_a_fix():
+def test_nothing_reachable_is_named_with_a_fix():
     m = model_mode(router(backend("ollama", False, "qwen3:8b"), backend("anthropic", False)), emb("tfidf"))
-    assert m["mode"] == "offline" and m["notice"].startswith(OFFLINE_NOTICE)
+    assert m["mode"] == "none" and m["notice"].startswith(NO_MODEL_NOTICE)
     assert "qwen3:8b isn't reachable and there is no ANTHROPIC_API_KEY" in m["notice"] and "System → Local model" in m["notice"]
 
 
-def test_chosen_offline_still_says_so():
-    m = model_mode(router(), emb("tfidf", "tfidf"), chose_offline=True)
-    assert m["mode"] == "offline" and m["notice"] == f"{OFFLINE_NOTICE} You chose the offline profile."
+def test_an_old_offline_setting_becomes_auto():
+    s = Settings({"active_model_profile": "offline"}, root=ROOT)
+    assert apply_profile(s, None).get("active_model_profile") == "auto"
+    assert "No local model is set." in model_mode(router(), emb("tfidf", "tfidf"))["notice"]
+
+
+def test_your_cloud_model_replaces_the_one_of_every_profile():
+    s = Settings({"cloud_model": {"backend": "openai"}}, root=ROOT)
+    assert apply_profile(s, "hybrid").get("llm.cloud") == {"backend": "openai", **{k: CLOUD["openai"][k] for k in ("model", "escalate_model")}}
+    assert apply_profile(s, "cloud").get("llm.cloud") == {"backend": "openai", "model": CLOUD["openai"]["escalate_model"]}
+    assert apply_profile(s, "local").get("llm.cloud.backend") == "none"
+    mine = Settings({"cloud_model": {"backend": "anthropic", "model": "my-model"}}, root=ROOT)
+    assert apply_profile(mine, "auto").get("llm.cloud") == {"backend": "anthropic", "model": "my-model", "escalate_model": "my-model"}
+    with pytest.raises(ValueError, match="cloud_model.backend"):
+        apply_profile(Settings({"cloud_model": {"backend": "x"}}, root=ROOT), "auto")
+    m = model_mode(router(backend("ollama", True, "qwen3:8b"), backend("openai", False)), emb())
+    assert "no OPENAI_API_KEY" in m["info"]
+    m = model_mode(router(backend("ollama", True, "qwen3:8b"), backend("openai", True)), emb(), style_private=True)
+    assert "not OpenAI" in m["info"]
 
 
 def test_partial_fallbacks_are_named():
@@ -70,7 +87,7 @@ def test_a_key_without_the_package_is_named():
     m = model_mode(router(backend("ollama", True, "qwen3:8b"), cloud), emb())
     assert m["mode"] == "partial" and "anthropic package isn't installed" in m["notice"] and "API_KEY" not in m["notice"]
     m = model_mode(router(backend("ollama", False, "qwen3:8b"), cloud), emb("tfidf"))
-    assert m["mode"] == "offline" and "and the anthropic package isn't installed." in m["notice"]
+    assert m["mode"] == "none" and "and the anthropic package isn't installed." in m["notice"]
 
 
 def test_style_profile_keeps_writing_local():
@@ -85,31 +102,31 @@ def test_run_form_says_why_claude_does_not_write(app, root, monkeypatch):  # noq
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
     style = root / "data/style_profile.yaml"
     style.unlink(missing_ok=True)
-    monkeypatch.setattr("accuratejob.ui.api.cloud_missing", lambda: "")
+    monkeypatch.setattr("accuratejob.ui.api.cloud_missing", lambda *a: "")
     arch = app.architecture()
     assert "claude" in arch["profile_chips"]["hybrid"]["writing"] and not any(arch["profile_notes"].values())
     style.write_text("stats: {words: 900}\n", encoding="utf-8")
     arch = app.architecture()
     assert "claude" not in arch["profile_chips"]["hybrid"]["writing"]
     assert "style profile" in arch["profile_notes"]["hybrid"] and not arch["profile_notes"]["local"]
-    monkeypatch.setattr("accuratejob.ui.api.cloud_missing", lambda: "package")
+    monkeypatch.setattr("accuratejob.ui.api.cloud_missing", lambda *a: "package")
     assert "isn't installed" in app.architecture()["profile_notes"]["auto"]
 
 
-def test_offline_run_is_marked_everywhere(demo, capsys):
+def test_run_without_a_model_is_marked_everywhere(demo, capsys):
     """Demo workspace, no model reachable: the summary, every report and the queue README carry the notice."""
     from accuratejob.pipeline import run
     from test_core import ROOT as R
     summary = run(demo, sample=R / "samples/jobs.json", offline=True)
-    assert summary["models"]["mode"] == "offline" and summary["models"]["notice"].startswith(OFFLINE_NOTICE)
+    assert summary["models"]["mode"] == "none" and summary["models"]["notice"].startswith(NO_MODEL_NOTICE)
     index = Path(summary["index"]).read_text(encoding="utf-8")
-    assert f"> ⚠️ {OFFLINE_NOTICE}" in index
+    assert f"> ⚠️ {NO_MODEL_NOTICE}" in index
     reports = list(Path(summary["index"]).parent.glob("*/report.md"))
-    assert reports and all(f"> ⚠️ {OFFLINE_NOTICE}" in p.read_text(encoding="utf-8") for p in reports)
+    assert reports and all(f"> ⚠️ {NO_MODEL_NOTICE}" in p.read_text(encoding="utf-8") for p in reports)
 
 
 def test_letter_reminder_matches_the_letter(demo):
-    """Offline, the letter is your own general letter: the plan says to adapt it, not that it is unfinished."""
+    """Without a model, the letter is your own general letter: the plan says to adapt it, not that it is unfinished."""
     import json
     from accuratejob.pipeline import run
     from test_core import ROOT as R
@@ -126,9 +143,7 @@ def test_letter_reminder_matches_the_letter(demo):
 def test_ui_run_form_follows_the_chosen_profile(app):
     arch = app.architecture()
     chips = arch["profile_chips"]
-    assert {"auto", "offline", "local"} <= set(chips)
-    assert chips["offline"] == {"local": "None", "writing": "Your own text", "embeddings": "TF-IDF", "needs_local": False,
-                                "local_ok": False}
+    assert {"auto", "local"} <= set(chips) and "offline" not in chips
     assert chips["local"]["needs_local"] and chips["local"]["local_ok"] is False          # not probed in tests → not running
     assert arch["local_state"]["running"] is False
 

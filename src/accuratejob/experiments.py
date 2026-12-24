@@ -1,6 +1,6 @@
 """Experiment: metrics of different model profiles × min_retention values on the same jobs.
 
-  accuratejob experiment --jobs samples/jobs.json --profiles offline,local --retention 0.6,0.7,0.8
+  accuratejob experiment --jobs samples/jobs.json --profiles baseline,local --retention 0.6,0.7,0.8
 
 - Jobs come from a sample JSON or a verified Bronze batch (--bronze-run); no fetching, no database writes, nothing added to the review queue
 - Scoring runs once per profile (it doesn't depend on min_retention); tailoring runs once per (profile, retention) pair
@@ -8,7 +8,7 @@
 - Output in output/experiments/<time>/: report.md (people), results.json / results.csv (machines), drafts/ (every draft)
 
 Metrics:
-  scoring  distribution by score, rank agreement with offline (Spearman), time
+  scoring  distribution by score, rank agreement with baseline (Spearman), time
   writing  retention, style similarity, check pass rate, share needing review, avg attempts, words, homogeneity across companies, time, model calls
 """
 
@@ -35,6 +35,7 @@ from .model_profiles import apply_profile, availability, with_overrides
 from .models import Job
 
 log = logging.getLogger(__name__)
+BASELINE = "baseline"                # no model: rule scores and your own text, only to compare the profiles with
 UNSOURCED = ("Number without a source", "Skill without a source", "LLM judged unsupported")
 
 
@@ -76,16 +77,16 @@ def run_experiment(settings: Settings, jobs: list[Job], profiles: list[str], ret
                                "profiles": {}, "runs": [], "personal_data_examples": pd.using_examples}
     scores_by_profile: dict[str, dict[str, float]] = {}
     for name in profiles:
-        s = apply_profile(settings, name)
-        ready = availability(settings, name)
+        baseline = name == BASELINE
+        s = settings if baseline else apply_profile(settings, name)
+        ready = {"ready": True} if baseline else availability(settings, name)
         results["profiles"][name] = {"availability": ready}
         if not ready["ready"]:
             log.warning("Profile %s unavailable, skipped: %s", name, ready)
             results["profiles"][name]["skipped"] = True
             continue
-        offline = name == "offline"
-        llm = LLMRouter(s, force_offline=offline)
-        emb = Embedder(s, force_offline=offline)
+        llm = LLMRouter(s, force_offline=baseline)
+        emb = Embedder(s, force_offline=baseline)
         t0 = time.time()
         scored = []
         for j in passed:
@@ -102,28 +103,28 @@ def run_experiment(settings: Settings, jobs: list[Job], profiles: list[str], ret
         results["profiles"][name]["models"] = {"local": getattr(llm.local, "model", None), "cloud": getattr(llm.cloud, "model", None) if llm.cloud.available() else None,
                                                "embeddings": emb.model if emb.backend == "ollama" else emb.backend}
         for i, ret in enumerate(retentions):
-            row = _tailor_grid(with_overrides(s, {"tailoring.min_retention": ret}), pd, name, ret, chosen, offline, out)
+            row = _tailor_grid(with_overrides(s, {"tailoring.min_retention": ret}), pd, name, ret, chosen, baseline, out)
             if i == 0 and row["answers"] and not row["written_by_model"]:
                 # your own text comes back unchanged, whatever the limit: one row instead of the same numbers again
                 results["runs"].append({**row, "min_retention": None})
                 break
             results["runs"].append(row)
-    base = scores_by_profile.get("offline")
+    base = scores_by_profile.get(BASELINE)
     for name, sc in scores_by_profile.items():
-        if base and name != "offline":
+        if base and name != BASELINE:
             ids = [i for i in sc if i in base]
-            results["profiles"][name]["spearman_vs_offline"] = _spearman([sc[i] for i in ids], [base[i] for i in ids])
+            results["profiles"][name]["spearman_vs_baseline"] = _spearman([sc[i] for i in ids], [base[i] for i in ids])
     (out / "results.json").write_text(json.dumps(results, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
     _write_csv(out / "results.csv", results["runs"])
     (out / "report.md").write_text(render_report(results, out), encoding="utf-8")
     return out
 
 
-def _tailor_grid(s: Settings, pd, name: str, ret: float, chosen, offline: bool, out: Path) -> dict[str, Any]:
+def _tailor_grid(s: Settings, pd, name: str, ret: float, chosen, baseline: bool, out: Path) -> dict[str, Any]:
     from .tailoring import AnswerBank, tailor_job
 
-    llm = LLMRouter(s, force_offline=offline)
-    emb = Embedder(s, force_offline=offline)
+    llm = LLMRouter(s, force_offline=baseline)
+    emb = Embedder(s, force_offline=baseline)
     bank = AnswerBank(pd.answers, pd.stories, emb)
     t0 = time.time()
     items, by_type = [], {}
@@ -182,18 +183,18 @@ def render_report(res: dict[str, Any], out: Path) -> str:
     ran = [n for n, p in res["profiles"].items() if not p.get("skipped")]
     L = [f"# Experiment · {out.name}", "",
          *(["**No model took part.** These numbers only show the baseline: rule scores and the applicant's own text, unchanged. "
-            "They say nothing about how well a model writes.", ""] if ran == ["offline"] else []),
+            "They say nothing about how well a model writes.", ""] if ran == [BASELINE] else []),
          f"{res['jobs_total']} jobs, {res['jobs_passed_filter']} passed filters."
          + (f" Profile uses example files: {res['personal_data_examples']}" if res["personal_data_examples"] else ""), ""]
     if res["filtered"]:
         L += ["Filtered out: ", *[f"- {f['company']} · {f['title']}: {'; '.join(f['reasons'])}" for f in res["filtered"]], ""]
-    L += ["## Model profile", "", "| profile | Available | Models | Scoring time | Rank agreement with offline | Score |", "|---|---|---|---|---|---|"]
+    L += ["## Model profile", "", "| profile | Available | Models | Scoring time | Rank agreement with baseline | Score |", "|---|---|---|---|---|---|"]
     for name, p in res["profiles"].items():
         sc = p.get("scoring", {})
         dist = ", ".join(f"{j['company'][:14]}={j['score']}" for j in sc.get("jobs", []))
         models = ", ".join(f"{k} {v}" for k, v in (p.get("models") or {}).items() if v) or "—"
         L.append(f"| {name} | {"No " + json.dumps(p['availability']) if p.get('skipped') else "Yes"} | {models} | "
-                 f"{sc.get('seconds', '—')}s | {_fmt(p.get('spearman_vs_offline'))} | {dist or '—'} |")
+                 f"{sc.get('seconds', '—')}s | {_fmt(p.get('spearman_vs_baseline'))} | {dist or '—'} |")
     L += ["", "## Scores per job", "",
           "| Job | Mode | Skills | Semantic | Model | Met / partly / not met | Years short | Weighted | Final |",
           "|---|---|---:|---:|---:|---|---:|---:|---:|"]
@@ -223,7 +224,7 @@ def render_report(res: dict[str, Any], out: Path) -> str:
     L += ["", "## How to read this", "",
           "- Checks passed counts what the automatic checks found. Needs review also counts drafts a person must read anyway: your unchanged text, and every answer extended with a style profile.",
           "- min_retention only matters where a model rewrites your text. With \"any\" no model wrote, so the limit had nothing to act on. With a style profile, answers keep all your sentences and gain new ones, so only letters can differ.",
-          "- offline uses the base text as is, as the baseline. Different modes may send different numbers of jobs to the writing stage.",
+          "- baseline is not a model profile: it uses the base text as is, to compare with. Different modes may send different numbers of jobs to the writing stage.",
           "- min_retention is the minimum retention required. When comparing actual retention and pass rates, also look at the number of answers and the manual review.",
           "- Homogeneity is the highest similarity between answers to the same question type at different companies. With few samples it says little about writing quality.",
           "- Drafts are kept in drafts/ in the original run folder. The published summaries are results.json and results.csv.", ""]

@@ -9,7 +9,7 @@ AccurateJob 不是海投机器人。它只关心两件事：哪些职位值得�
 - **匹配**：硬条件过滤、技能覆盖、语义相似度，加上可选的 LLM 评分，合成 1–5 分并给出理由。
 - **定制**：挑选和排序简历 bullet，不改字；在你亲手写的回答上做最小改写。
 - **事实核查**：草稿里的数字、技能和说法都会对照你的资料和故事，没有出处的会删除或标出。
-- **本地优先**：打分、核查和写作由你电脑上的本地模型完成，资料不出电脑，用多少次都不花钱。界面会按你的电脑挑选合适的模型大小，并且可以帮你安装。填入 API key 且没有建风格档案时，可以让 Claude 负责写作。完全没有模型时，才用规则兜底。
+- **本地优先**：打分、核查和写作由你电脑上的本地模型完成，资料不出电脑，用多少次都不花钱。界面会按你的电脑挑选合适的模型大小，并且可以帮你安装。填入自己的 API key 且没有建风格档案时，可以让 Claude 或 OpenAI 负责写作。完全没有模型时，才用规则兜底。
 - **由你提交**：AccurateJob 从不代你提交申请。
 
 界面默认英文，点顶栏的“中文”按钮切换成中文。
@@ -32,9 +32,15 @@ python3.12 -m venv .venv
 .venv/bin/accuratejob ui --demo
 ```
 
-浏览器会打开 http://127.0.0.1:8765，使用虚构人物 Alex Demo 的数据。先看看效果不需要模型或账号：进入“流水线与运行”，保持样例职位，选择 `offline` 配置档，点运行即可。要使用模型，见[模型](#模型)。
+浏览器会打开 http://127.0.0.1:8765，使用虚构人物 Alex Demo 的数据。先看看效果：进入“流水线与运行”，保持样例职位，点运行即可。想看到真正的草稿，请先[安装本地模型](#安装本地模型)；没有模型时运行也能完成，并会说明这次没有用模型。
 
 六个样例职位展示各种结果：三个高匹配职位会生成回答和求职信，一个走快投，两个被过滤。在待投递队列里打开 **Kingfisher Bikeshare** 就能看到材料。不用模型时，材料是 Alex 的原文加上公司名和职位名，并标记需人工；接入模型后还会按职位描述改写。
+
+在命令行做同样的运行：
+
+```bash
+.venv/bin/accuratejob --config samples/demo_settings.yaml run --sample samples/jobs.json
+```
 
 ## macOS App
 
@@ -88,27 +94,26 @@ AccurateJob 默认就要用模型。本地模型让资料留在你的电脑上�
 
 | 配置档 | 打分与核查 | 写作 | 向量 |
 |---|---|---|---|
-| `auto`（默认） | 你的本地模型 | 设置了 `ANTHROPIC_API_KEY` 时用 Claude Haiku，自检不过换 Sonnet*；否则用本地模型 | nomic-embed-text |
+| `auto`（默认） | 你的本地模型 | 设置了 API key 时用你的云端模型*；否则用本地模型 | nomic-embed-text |
 | `local` | 你的本地模型 | 你的本地模型 | nomic-embed-text |
-| `hybrid` | 你的本地模型 | Claude Haiku，自检不过时换 Sonnet* | nomic-embed-text |
-| `cloud` | 你的本地模型 | Claude Sonnet* | nomic-embed-text |
-| `offline`（兜底） | 仅规则 | 保留你的原文，标记需人工 | TF-IDF |
+| `hybrid` | 你的本地模型 | 你的云端模型：先用较小的，自检不过时换更强的* | nomic-embed-text |
+| `cloud` | 你的本地模型 | 你的云端模型：始终用更强的* | nomic-embed-text |
 
-\* **风格档案不会离开这台电脑。** 建了风格档案以后，无论选哪个配置档、有没有 API key，都由本地模型写作；没有本地模型时，草稿就是你的原文。以你自己写的开头起笔的求职信也一样。想让 Claude 写作，把 `data/style_profile.yaml` 移走即可。某次 Claude 调用失败时，那份草稿改由本地模型写，运行结果里会说明。
+\* **风格档案不会离开这台电脑。** 建了风格档案以后，无论选哪个配置档、有没有 API key，都由本地模型写作；没有本地模型时，草稿就是你的原文。以你自己写的开头起笔的求职信也一样。想让云端模型写作，把 `data/style_profile.yaml` 移走即可。某次云端调用失败时，那份草稿改由本地模型写，运行结果里会说明。
 
-`offline` 只用来兜底：没有模型可用时，运行照样能完成，用规则打分、保留你的原文，同时命令行、报告和每个职位页都会提示这次没有用模型。会读取你整份资料或写作样本的步骤（事实核查、简历解析、文风、技能权重）无论选哪个配置档，都只交给这台电脑上的模型。
+没有“不用模型”的配置档。万一没有模型可用，运行照样能完成，用规则打分、保留你的原文，同时命令行、报告和每个职位页都会提示这次没有用模型。会读取你整份资料或写作样本的步骤（事实核查、简历解析、文风、技能权重）无论选哪个配置档，都只交给这台电脑上的模型。
 
 ### 安装本地模型
 
 在界面里打开“系统与设置 → 本地模型”，或者在终端运行 `accuratejob setup-model`。两者都会显示内存、可用磁盘、适合的模型大小，以及已经装好的内容。
 
 1. **安装 Ollama**：点“安装 Ollama”（或 `accuratejob setup-model --install-ollama`），会从 [github.com/ollama/ollama](https://github.com/ollama/ollama/releases) 下载最新版本，用该版本公布的 SHA-256 校验，再解压到 `.runtime/`（App 里是数据文件夹）。不会装到系统目录，模型也放在 `.runtime/models`。支持 macOS 和 Linux（x86-64 与 ARM）。也可以自己从 [ollama.com](https://ollama.com/download) 安装。
-2. **选择大小**：推荐的那一档会标出来。
+2. **选择大小**：**推荐 Qwen3 8B**，AccurateJob 按它设计。更小的几档留给运行不了它的电脑：
 
    | 规格 | Ollama 标签 | 下载 | 内存 | 质量 |
    |---|---|---|---|---|
-   | 8B · 8-bit | `qwen3:8b-q8_0` | 8.9 GB | 16 GB 以上 | 最好 |
-   | 8B · 4-bit | `qwen3:8b` | 5.2 GB | 10 GB 以上 | 几乎一样，体积约一半 |
+   | 8B · 4-bit | `qwen3:8b` | 5.2 GB | 10 GB 以上 | **推荐** |
+   | 8B · 8-bit | `qwen3:8b-q8_0` | 8.9 GB | 16 GB 以上 | 同一个模型，精度略高 |
    | 4B · 4-bit | `qwen3:4b-instruct` | 2.5 GB | 6 GB 以上 | 核对要求时漏得更多，写作更平淡 |
    | 1.7B · 4-bit | `qwen3:1.7b` | 1.4 GB | 不限 | 适合较旧的电脑，同样私密、免费 |
 
@@ -118,6 +123,8 @@ AccurateJob 默认就要用模型。本地模型让资料留在你的电脑上�
 已安装但没在运行的 Ollama，运行流水线时会自动启动；命令行运行结束后会再把它关掉。
 
 ### 使用电脑上已有的模型
+
+> **使用其他模型不保证生成质量。** 你可以选用任何本地模型，但 AccurateJob 按 Qwen3 8B 设计。换用其他模型时，打分、核查和写作都可能变差，请格外仔细地检查每份草稿。
 
 点“检测”（或不带参数运行 `accuratejob setup-model`），会列出 Ollama 里的模型，以及其他本地模型程序在常用端口上提供的模型：LM Studio（1234）、llama.cpp 的 `llama-server`（8080）、Jan（1337）、vLLM（8000）。点“使用这个”，或者在命令行指定：
 
@@ -131,9 +138,50 @@ accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:12
 - **llama.cpp**：`llama-server -m MODEL.gguf --port 8080`。
 - 只接受这台电脑上（localhost）的服务。向量仍然优先用 Ollama 的 `nomic-embed-text`，没有时用 TF-IDF。
 
-要让 Claude 在 `auto`、`hybrid` 或 `cloud` 下写作，把 `ANTHROPIC_API_KEY` 写进 `.env`。这需要 `anthropic` 包，上面的安装命令已包含（`cloud`）。可以在“流水线与运行”页选择配置档，也可以在设置里改 `active_model_profile`，或者在命令前加 `--profile local`。
+### 用你自己的 key 让 Claude 或 OpenAI 写作
 
-常用命令和各环节说明见[英文 README](README.md#commands)。
+这一步是可选的。AccurateJob 没有自己的账号系统或服务器：API key 由你提供，服务商按用量向你收费。**Claude、ChatGPT 或 Codex 的订阅不等于 API key**，API 单独计费。
+
+1. 创建 key：[Claude](https://platform.claude.com) 或 [OpenAI](https://platform.openai.com/api-keys)。
+2. 写进 `.env`，然后重新启动 AccurateJob：
+
+   ```
+   ANTHROPIC_API_KEY=…
+   OPENAI_API_KEY=…
+   ```
+3. 默认使用 Claude。想用 OpenAI，在“系统与设置 → 云端写作”里选择，或运行 `accuratejob setup-cloud --use openai`。
+
+| 服务 | 初稿 | 自检不过时，以及 `cloud` 配置档 |
+|---|---|---|
+| Claude | `claude-haiku-5-5` | `claude-sonnet-5-5` |
+| OpenAI | `gpt-5.4-mini` | `gpt-5.4` |
+
+在同一个地方也可以指定其他模型（`--model`、`--strong-model`）。只会发送职位描述，以及草稿所依据的回答、故事和事实。打分、事实核查和简历读取始终使用本地模型。
+
+### 选择配置档
+
+可以在“流水线与运行”页选择配置档，也可以在设置里改 `active_model_profile`，或者在命令前加 `--profile local`。
+
+## 工作流程
+
+```
+找职位 ─► 去重 ─► 过滤 ─► 打分 ─► 定制 ─► 自检 ─► 待投递队列 ─► 你来提交
+                          ▲       ▲                              │
+                          │       └── 你改过的定稿 ──────────────┤
+                          └── 面试 / 拒绝结果 ───────────────────┘
+```
+
+| 环节 | 做什么 |
+|---|---|
+| 找职位 | 读取公司在常见招聘系统上的公开招聘页，并搜索你启用的招聘网站（限速，被限流后冷却）。也可以按链接导入单个职位 |
+| 去重 | 合并不同网站上的同一个职位。拿不准的保持分开，并列出来给你看 |
+| 过滤 | 按经验、职位名、地点和工作许可的规则 |
+| 打分 | 技能、语义相似度，以及由模型逐条核对的职位要求（可选） |
+| 定制 | 把职位分成**精投**（全套材料）和**快投**（选好简历；表单收求职信时附一封短信） |
+| 自检 | 事实来源、保留你原话的比例、文风相似度、套话和长度 |
+| 导出 | 把按职位排好的简历和改好的求职信导出为 Word 或 PDF：单栏、文字可选中、都是你的原话。`resume.sections` 设置各部分的顺序 |
+| 跟踪 | 职位页按日期记录投递的每一步和备注，并提醒你跟进（默认投递 10 天后，`tracking.follow_up_days`） |
+| 学习 | 你改过的定稿进入答案库。确认后可以作为其他职位的底稿，公司名和职位名会被替换；你自己写的通用文本仍然优先。面试结果用来校准打分，建议的权重只有你接受后才生效 |
 
 ### 投递记录
 
@@ -152,7 +200,7 @@ accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:12
 
 ### 每晚自动运行
 
-默认关闭。在 macOS 上运行 `python scripts/schedule.py install`，每天 02:17 会执行 `accuratejob nightly`（`remove` 停用）；在 Linux 上，这个命令会给出一行 cron 配置。夜间运行会按需启动已安装的 Ollama，或使用你选的本地模型服务，更新风格档案，再跑流水线。某个可选步骤失败时会继续往下跑，“系统”页会显示每一步的结果。默认只用本地模型，设 `nightly.allow_cloud: true` 才会用 Claude。改过 20 条回答后，还可以自动调优底稿的选取方式，需要先装可选包：`pip install -e ".[optimize]"`。
+默认关闭。在 macOS 上运行 `python scripts/schedule.py install`，每天 02:17 会执行 `accuratejob nightly`（`remove` 停用）；在 Linux 上，这个命令会给出一行 cron 配置。夜间运行会按需启动已安装的 Ollama，或使用你选的本地模型服务，更新风格档案，再跑流水线。某个可选步骤失败时会继续往下跑，“系统”页会显示每一步的结果。默认只用本地模型，设 `nightly.allow_cloud: true` 才会用云端模型。改过 20 条回答后，还可以自动调优底稿的选取方式，需要先装可选包：`pip install -e ".[optimize]"`。
 
 ### 清理
 
@@ -168,13 +216,36 @@ accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:12
 - **相关**只用于打分：不会成为求职信的依据，草稿里如果声称会这项技能，事实核查照样标出来。
 - 权重由本地模型对每个词生成一次，缓存在 `output/cache/evidence/`；没有模型时用内置表。`matching.evidence_weights` 可以覆盖任何词。
 
+## 命令
+
+| 命令 | 用途 |
+|---|---|
+| `accuratejob ui [--demo] [--native]` | 打开界面 |
+| `accuratejob run [--sample 文件] [--limit N]` | 运行流水线 |
+| `accuratejob import-url 链接… [--run]` | 按链接导入职位 |
+| `accuratejob resume import 文件… [--save]` | 解析并合并简历 |
+| `accuratejob github fetch` | 读取你公开的 GitHub README，建议项目描述 |
+| `accuratejob style build --offline` | 构建风格档案 |
+| `accuratejob queue` | 查看今天的队列 |
+| `accuratejob mark ID 状态 [--date YYYY-MM-DD] [--note 文字]` | 更新投递状态 |
+| `accuratejob followups` | 列出还在等回复的投递 |
+| `accuratejob export ID [--format docx\|pdf\|both]` | 把一个职位的简历和求职信导出为 Word / PDF |
+| `accuratejob clean [--older-than 30] [--apply]` | 列出旧的原始批次、模型分析缓存、日志和备份；加 `--apply` 才删除 |
+| `accuratejob check-open` | 检查待处理的职位是否还开放 |
+| `accuratejob nightly` | 无人值守的运行，供定时任务使用 |
+| `accuratejob learn 文件夹` | 从你改过的定稿中学习 |
+| `accuratejob calibrate` | 用面试结果对照打分 |
+| `accuratejob setup-model [--pull 标签\|recommended] [--use 名称 [--server 地址]] [--install-ollama]` | 查看适合的模型大小，安装 Ollama，下载或切换本地模型 |
+| `accuratejob setup-cloud [--use anthropic\|openai] [--model 名称]` | 用自己的 API key 做云端写作：说明和选择服务 |
+| `accuratejob models --check` | 检查哪些模型配置档可用 |
+
 ## 隐私
 
 - **不收集任何使用数据。** 没有遥测、统计、崩溃上报或更新检查，维护者看不到谁在用、怎么用，只能看到 GitHub 自带的仓库访问和克隆数。
 - 只会连接你搜索的招聘网站和公司招聘页、GitHub（仅在你导入项目时），以及你选择的模型服务。只有在你要求安装本地模型时，才会从 GitHub 下载 Ollama，并通过 Ollama 下载模型。
 - 资料、回答、简历、写作样本、数据库和生成的材料都在 `data/` 和 `output/`。除模板外，Git 会忽略这两个目录。
 - 界面只监听 `127.0.0.1`，每次启动都会生成新令牌。
-- 使用 `hybrid`、`cloud`，或在设置了 API key 时使用 `auto`，写作所需的文字会发给 Anthropic API；风格档案和写作样本从不发送，有风格档案时什么都不发；`local` 和 `offline` 不会。
+- 使用 `hybrid`、`cloud`，或在设置了 API key 时使用 `auto`，写作所需的文字会发给你选择的服务（Anthropic 或 OpenAI）；风格档案和写作样本从不发送，有风格档案时什么都不发；使用 `local` 时什么都不发。
 - `samples/` 和 `reports/` 里的内容都属于虚构人物 Alex Demo，不能用于真实申请。
 
 ## 开发
@@ -184,6 +255,17 @@ accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:12
 ```
 
 测试不联网，也不调用模型。每次推送和 PR，GitHub Actions 都会按 `uv.lock` 里的确切版本在 Linux 和 macOS 上运行测试（`uv sync --locked --extra dev --extra ui --extra scrape --extra cloud` 安装同一组依赖）。改了 `pyproject.toml` 里的依赖后，运行 `uv lock`。代码地图和约定见 [AGENTS.zh-CN.md](AGENTS.zh-CN.md)。
+
+```
+config/             设置
+data/               你的文件（Git 里只有模板）
+samples/            演示人物和虚构职位
+src/accuratejob/    流水线、匹配、定制、自检和界面
+docs/images/        截图
+scripts/            样例运行、macOS App、夜间定时
+reports/            演示数据的样例输出
+tests/              测试，不联网、不调用模型
+```
 
 ## 许可证
 

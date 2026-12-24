@@ -35,7 +35,7 @@ def test_from_jobs_to_files_and_records(run):
     sample = ROOT / "samples/jobs.json"
     with pytest.raises(SystemExit, match="No jobs yet"):
         run("stats")
-    out = run("run", "--sample", sample, "--offline")
+    out = run("run", "--sample", sample)
     summary = json.loads(out[out.index("{"):out.index("\n}") + 2])
     assert summary["tailored"] >= 2 and "No model was used" in out and "Start here in the morning" in out
     assert "tailored" in run("stats") and "Kingfisher" in run("queue")
@@ -58,7 +58,7 @@ def test_from_jobs_to_files_and_records(run):
     assert "calibration.json" in run("calibrate")
 
     batch = next((run.root / "out/bronze").iterdir())
-    assert '"new": 0' in run("run", "--bronze-run", batch, "--offline", "--no-tailor")
+    assert '"new": 0' in run("run", "--bronze-run", batch, "--no-tailor")
     assert "Bronze:" in run("discover", "--sample", sample)
 
 
@@ -79,9 +79,14 @@ def test_companies_and_models(run):
         run("ats", "test", "lever")
     out = run("models", "--check", active_model_profile="auto", embeddings={"backend": "tfidf"},
               local_model={"backend": "ollama", "model": "m", "host": "http://127.0.0.1:1"})
-    assert "✅ offline" in out and "❌ local" in out
+    assert "offline" not in out and "❌ local" in out
     with pytest.raises(SystemExit):
         cli.main(["no-such-command"])
+
+
+def test_setup_cloud_explains_your_own_key(run):
+    out = run("setup-cloud")
+    assert "YOUR OWN API key" in out and "no OPENAI_API_KEY" in out and "is not an API key" in out
 
 
 def test_style_and_expand_with_a_local_model(run):
@@ -104,7 +109,7 @@ def test_style_and_expand_with_a_local_model(run):
 
 
 def test_experiment_arguments(run):
-    out = run("experiment", "--jobs", ROOT / "samples/jobs.json", "--profiles", "offline", "--publish", run.root / "pub")
+    out = run("experiment", "--jobs", ROOT / "samples/jobs.json", "--profiles", "baseline", "--publish", run.root / "pub")
     assert "No model took part" in out and {p.name for p in (run.root / "pub").iterdir()} == {"REPORT.md", "results.json", "results.csv"}
     for bad in ([], ["voice", "--jobs", "x"], ["--sample-file", "x"]):
         with pytest.raises(SystemExit):

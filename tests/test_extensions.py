@@ -339,7 +339,7 @@ def test_load_outcomes_from_db(tmp_path):
 def test_model_profiles_apply_and_override():
     s = Settings(raw={"llm": {"writing_tier": "cloud"}, "model_profiles": {"local": {"llm": {"local": {"model": "qwen3:14b"}}},
                                                                           "tiny": {"description": "x", "llm": {"local": {"backend": "none"}}}}})
-    assert {"offline", "local", "hybrid", "cloud", "tiny"} <= set(profiles(s))
+    assert {"local", "hybrid", "cloud", "tiny"} <= set(profiles(s)) and "offline" not in profiles(s)
     loc = apply_profile(s, "local")
     assert loc.get("llm.local.model") == "qwen3:14b" and loc.get("llm.local.backend") == "ollama"
     assert loc.get("llm.writing_tier") == "local" and s.get("llm.writing_tier") == "cloud"     # the original object is unchanged
@@ -349,15 +349,15 @@ def test_model_profiles_apply_and_override():
     assert with_overrides(s, {"tailoring.min_retention": 0.8}).get("tailoring.min_retention") == 0.8
 
 
-def test_offline_experiment_grid(tmp_path):
+def test_baseline_experiment_grid(tmp_path):
     from accuratejob.experiments import load_jobs, run_experiment
     s = with_overrides(load_settings(ROOT / "samples/demo_settings.yaml"), {"paths.output_dir": str(tmp_path)})
-    out = run_experiment(s, load_jobs(ROOT / "samples/jobs.json"), ["offline"], [0.6, 0.8], out_root=tmp_path)
+    out = run_experiment(s, load_jobs(ROOT / "samples/jobs.json"), ["baseline"], [0.6, 0.8], out_root=tmp_path)
     res = json.loads((out / "results.json").read_text())
     assert [r["min_retention"] for r in res["runs"]] == [None]          # the limit has nothing to act on without a model
     assert all(r["mean_retention"] == 1.0 and r["needs_review_rate"] == 1.0 for r in res["runs"])
     assert res["jobs_passed_filter"] == 4 and len(res["filtered"]) == 2
-    assert (out / "report.md").read_text().count("| offline | any |") == 1 and (out / "results.csv").exists()
+    assert (out / "report.md").read_text().count("| baseline | any |") == 1 and (out / "results.csv").exists()
     assert list((out / "drafts").glob("*.json"))
 
 

@@ -1,7 +1,8 @@
 """Tiered LLM calls.
 
 - local : a local Ollama model (scoring, extraction, question prediction); free
-- cloud : Anthropic API (writing: open questions, cover letters); pay per use, falls back to local without a key or when a call fails
+- cloud : the Claude or OpenAI API with your own key (writing: open questions, cover letters); you pay the provider per use.
+          Falls back to local without a key or when a call fails
 - none  : no model. Every call returns None and the caller uses rules / templates (for offline tests)
 
 Callers only use LLMRouter.complete(task, ...) / complete_json(...) and never deal with the backend.
@@ -109,15 +110,22 @@ class OpenAILocalBackend(Backend):
         return re.sub(r"^\s*<think>.*?</think>\s*", "", text, flags=re.S).strip()
 
 
-def cloud_missing() -> str:
-    """What Claude still needs on this computer: "key", "package" or "" when it is ready."""
-    if not os.environ.get("ANTHROPIC_API_KEY"):
+# The cloud services that can write, each with your own API key: name shown, key in .env, everyday and stronger model
+CLOUD = {
+    "anthropic": {"label": "Claude", "key": "ANTHROPIC_API_KEY", "model": "claude-haiku-5-5", "escalate_model": "claude-sonnet-5-5"},
+    "openai": {"label": "OpenAI", "key": "OPENAI_API_KEY", "model": "gpt-5.4-mini", "escalate_model": "gpt-5.4"},
+}
+
+
+def cloud_missing(backend: str = "anthropic") -> str:
+    """What cloud writing still needs on this computer: "key", "package" or "" when it is ready."""
+    if not os.environ.get(CLOUD.get(backend, CLOUD["anthropic"])["key"]):
         return "key"
-    return "" if importlib.util.find_spec("anthropic") else "package"
+    return "" if backend == "openai" or importlib.util.find_spec("anthropic") else "package"
 
 
 class CloudError(RuntimeError):
-    """Claude answered, but the text can't be used."""
+    """The cloud model answered, but the text can't be used."""
 
 
 class AnthropicBackend(Backend):
@@ -154,12 +162,61 @@ class AnthropicBackend(Backend):
         return text
 
 
+class OpenAIBackend(Backend):
+    """OpenAI's Responses API, over the standard library."""
+    name = "openai"
+    URL = "https://api.openai.com/v1/responses"
+    MAX_TOKENS = 8000                 # reasoning counts toward this limit
+
+    def __init__(self, model: str):
+        self.model = model
+
+    def missing(self) -> str:
+        return cloud_missing("openai")
+
+    def available(self) -> bool:
+        return not self.missing()
+
+    def _post(self, payload: dict) -> dict:
+        from urllib.error import HTTPError, URLError
+        from urllib.request import Request, urlopen
+
+        from .ats import ssl_context
+        req = Request(self.URL, data=json.dumps(payload).encode(), headers={
+            "Content-Type": "application/json", "Authorization": f"Bearer {os.environ.get('OPENAI_API_KEY', '')}"})
+        try:
+            with urlopen(req, timeout=120, context=ssl_context()) as resp:
+                return json.load(resp)
+        except HTTPError as exc:                  # the body may repeat the prompt, so only the status is kept
+            raise CloudError(f"HTTP {exc.code}") from None
+        except URLError as exc:
+            raise CloudError(f"no connection ({type(exc.reason).__name__})") from None
+
+    def complete(self, system, prompt, *, json_schema=None, temperature=0.3, model=None):
+        """temperature is ignored: reasoning models reject it. store=False: OpenAI doesn't keep the reply for later retrieval."""
+        if json_schema:
+            prompt += "\n\nReturn ONLY a JSON object matching this schema:\n" + json.dumps(json_schema)
+        data = self._post({"model": model or self.model, "instructions": system, "input": prompt,
+                           "max_output_tokens": self.MAX_TOKENS, "store": False})
+        if data.get("status") != "completed":
+            raise CloudError(f"incomplete reply ({(data.get('incomplete_details') or {}).get('reason') or data.get('status')})")
+        parts = [c for item in data.get("output") or [] if item.get("type") == "message" for c in item.get("content") or []]
+        if any(c.get("type") == "refusal" for c in parts):
+            raise CloudError("request declined")
+        text = "".join(c.get("text") or "" for c in parts if c.get("type") == "output_text")
+        if not text.strip():
+            raise CloudError("empty reply")
+        return text
+
+
 def _make(cfg: dict[str, Any], kind: str) -> Backend:
     backend = (cfg or {}).get("backend", "none")
     if backend == "ollama":
         return OllamaBackend(cfg.get("model", "qwen3:8b"), cfg.get("host", "http://localhost:11434"))
     if backend == "anthropic":
         return AnthropicBackend(cfg.get("model", "claude-haiku-5-5"))
+    if backend == "openai":
+        return OpenAIBackend(cfg.get("model") or CLOUD["openai"]["model"])
     if backend == "openai_local" and kind == "local":
         return OpenAILocalBackend(cfg.get("model", ""), cfg.get("host", "http://127.0.0.1:1234"))
     return Backend()
@@ -204,7 +261,7 @@ class LLMRouter:
         self.escalate_model = settings.get("llm.cloud.escalate_model")
         self.usage: dict[str, int] = {}
         self.task_usage: dict[str, int] = {}
-        self.cloud_failures: list[str] = []         # reasons, one per failed Claude call; the run reports them
+        self.cloud_failures: list[str] = []         # reasons, one per failed cloud call; the run reports them
         if require_local:
             self.cloud = Backend()
             self.writing_tier = "local"
@@ -241,7 +298,7 @@ class LLMRouter:
                  escalate: bool = False) -> tuple[str | None, str]:
         be = self._pick(task)
         model = None
-        if escalate and isinstance(be, AnthropicBackend) and self.escalate_model:
+        if escalate and be is self.cloud and self.escalate_model:
             model = self.escalate_model
         if not be.available():
             if self.require_local:
@@ -257,7 +314,7 @@ class LLMRouter:
                 return None, "error"
             status = getattr(e, "status_code", None)
             self.cloud_failures.append(str(e) if isinstance(e, CloudError) else f"{type(e).__name__}{f' {status}' if status else ''}")
-        # Claude failed: the local model writes this one, if there is one
+        # The cloud failed: the local model writes this one, if there is one
         if self.local is be or not self.local.available():
             return None, "error"
         try:

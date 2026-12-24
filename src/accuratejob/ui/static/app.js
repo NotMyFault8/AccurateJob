@@ -428,7 +428,7 @@ PAGES.pipeline = async () => {
 
   // run panel
   const out = h("div", {});
-  const PROFILES = ["auto", "local", "hybrid", "cloud", "offline"].filter(p => arch.profile_chips?.[p]);
+  const PROFILES = ["auto", "local", "hybrid", "cloud"].filter(p => arch.profile_chips?.[p]);
   const demo = !!intern.readonly;       // sample jobs belong in the demo workspace: in Main they would sit among your real applications
   const f = { mode: demo ? "sample" : "live", sample: samples.samples[0] || "samples/jobs.json", bronze_run: bronze.runs[0]?.path || "",
     profile: PROFILES.includes(arch.active_profile) ? arch.active_profile : "auto", limit: "", no_tailor: false, rescore: false, refresh_llm: false, urls: "" };
@@ -449,10 +449,9 @@ PAGES.pipeline = async () => {
     add(chipBox, [badge(`Scoring/checks: ${c.local || "None"}`, "info"), badge(`Writing: ${c.writing || "—"}`, "info"), badge(`Embeddings: ${c.embeddings || "—"}`, "info")]);
     writeNote.textContent = arch.profile_notes?.[f.profile] || "";
     writeNote.classList.toggle("hidden", !writeNote.textContent);
-    const off = f.profile === "offline" || (c.needs_local && !c.local_ok && c.writing === c.local);
+    const off = c.needs_local && !c.local_ok && c.writing === c.local;
     modelWarn.classList.toggle("hidden", !off && c.local_ok !== false);
-    modelWarn.textContent = f.profile === "offline" ? "Offline is only a fallback: no model is used, so scores come from rules and the materials are your own text, unchanged."
-      : off ? "The local model isn't running, so this run would fall back to rule scores and your own text. Set it up under System → Local model."
+    modelWarn.textContent = off ? "The local model isn't running, so this run would fall back to rule scores and your own text. Set it up under System → Local model."
       : "The local model isn't running: scoring and fact checks would use rules. Set it up under System → Local model.";
   };
   const profSel = h("select", { onchange: e => { f.profile = e.target.value; showModels(); } },
@@ -479,7 +478,7 @@ PAGES.pipeline = async () => {
     await startTask(api("/api/discover", { body: {} }), out, { title: "Fetch only" });
   } }, "Fetch only"), runBtn),
     h("div", { class: "form-grid" }, h("label", { class: "field" }, "Job source", modeSel, modeHint), sampleField, bronzeField, urlsField,
-      h("label", { class: "field" }, "Model profile", profSel, h("span", { class: "hint" }, "auto uses every model you have: the local model, and Claude for writing if an API key is set and there is no style profile. offline is only a fallback")),
+      h("label", { class: "field" }, "Model profile", profSel, h("span", { class: "hint" }, "auto uses every model you have: the local model, and Claude or OpenAI for writing if you set its API key and there is no style profile")),
       h("label", { class: "field" }, "Max jobs to tailor", h("input", { type: "number", min: 0, placeholder: "Config default", oninput: e => f.limit = e.target.value }))),
     h("div", { class: "btns", style: { marginTop: "10px" } },
       h("label", { class: "inline" }, h("input", { type: "checkbox", onchange: e => f.no_tailor = e.target.checked }), "Score only, no tailoring"),
@@ -1310,10 +1309,10 @@ PAGES.reports = async () => {
       const label = r => r.min_retention == null ? r.profile : `${r.profile} · ${r.min_retention}`;
       const skipped = Object.entries(exp.profiles).filter(([, v]) => v.skipped).map(([k]) => k);
       return h("div", {}, skipped.length ? h("div", { class: "hint-row warn" }, `Skipped (unavailable): ${skipped.join(", ")}`) : null,
-        runs.every(r => r.profile === "offline") ? h("div", { class: "hint-row warn" }, "No model took part: these numbers are only the baseline, your own text unchanged. Tick local below and run it to compare.") : null,
+        runs.every(r => ["baseline", "offline"].includes(r.profile)) ? h("div", { class: "hint-row warn" }, "No model took part: these numbers are only the baseline, your own text unchanged. Tick local below and run it to compare.") : null,
         h("div", { class: "grid g2", style: { marginTop: "10px" } },
-          card("Check pass rate", null, barChart(runs.map((r, i) => ({ label: label(r), value: r.pass_rate, color: PALETTE[["offline", "local", "hybrid", "cloud"].indexOf(r.profile) % PALETTE.length] })), { max: 1, fmtv: fmt.pct })),
-          card("Avg retention (higher = closer to your words)", null, barChart(runs.map(r => ({ label: label(r), value: r.mean_retention, color: PALETTE[["offline", "local", "hybrid", "cloud"].indexOf(r.profile) % PALETTE.length] })), { max: 1, fmtv: v => fmt.n(v, 2) })),
+          card("Check pass rate", null, barChart(runs.map((r, i) => ({ label: label(r), value: r.pass_rate, color: PALETTE[["baseline", "local", "hybrid", "cloud"].indexOf(r.profile) % PALETTE.length] })), { max: 1, fmtv: fmt.pct })),
+          card("Avg retention (higher = closer to your words)", null, barChart(runs.map(r => ({ label: label(r), value: r.mean_retention, color: PALETTE[["baseline", "local", "hybrid", "cloud"].indexOf(r.profile) % PALETTE.length] })), { max: 1, fmtv: v => fmt.n(v, 2) })),
           card("Style similarity", null, barChart(runs.map(r => ({ label: label(r), value: r.mean_style_similarity, color: PALETTE[3] })), { max: 1, fmtv: v => fmt.n(v, 2) })),
           card("Score comparison (each profile on the same jobs)", null, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Job"), Object.keys(exp.profiles).filter(p => !exp.profiles[p].skipped).map(p => h("th", {}, p)))),
             h("tbody", {}, (Object.values(exp.profiles).find(v => v.scoring)?.scoring.jobs || []).map(j => h("tr", {}, h("td", { class: "small" }, `${j.company} · ${j.title}`),
@@ -1345,8 +1344,8 @@ PAGES.reports = async () => {
   const show = i => { cur = i; [...tabs.children].forEach((b, k) => b.classList.toggle("on", k === i)); pane.innerHTML = ""; pane.append(T[i][1]()); };
   T.forEach(([label], i) => tabs.append(h("button", { onclick: () => show(i) }, label)));
   show(0);
-  const prof = { offline: true, local: false }, ret = { "0.6": true, "0.7": true, "0.8": true };
-  const runExp = card("Run comparison experiment", null, h("div", { class: "btns" }, h("span", { class: "muted small" }, "profile"), ["offline", "local", "hybrid", "cloud"].map(p => h("label", { class: "inline" }, h("input", { type: "checkbox", checked: prof[p], onchange: e => prof[p] = e.target.checked }), p)),
+  const prof = { baseline: true, local: false }, ret = { "0.6": true, "0.7": true, "0.8": true };
+  const runExp = card("Run comparison experiment", null, h("div", { class: "btns" }, h("span", { class: "muted small" }, "profile"), ["baseline", "local", "hybrid", "cloud"].map(p => h("label", { class: "inline" }, h("input", { type: "checkbox", checked: prof[p], onchange: e => prof[p] = e.target.checked }), p)),
     h("span", { class: "muted small", style: { marginLeft: "12px" } }, "min_retention"), Object.keys(ret).map(r => h("label", { class: "inline" }, h("input", { type: "checkbox", checked: ret[r], onchange: e => ret[r] = e.target.checked }), r)),
     h("button", { class: "primary", onclick: () => startTask(api("/api/experiment", { body: { profiles: Object.keys(prof).filter(k => prof[k]), retention: Object.keys(ret).filter(k => ret[k]).map(Number) } }), out, { title: "Comparison experiment", onDone: () => toast("Experiment done; results are in output/experiments/", "good") }) }, "Run")),
     h("div", { class: "small muted", style: { marginTop: "6px" } }, "Uses the sample jobs in samples/jobs.json; local takes about 1–2 min per grid cell."), out);
@@ -1362,10 +1361,10 @@ async function localModelPane() {
   const gb = v => v == null ? "—" : `${fmt.n(v, 1)} GB`;
   let pick = (d.options.find(o => o.recommended) || d.options[0]).model;
   const cur = d.current.backend === "none" ? "None" : `${d.current.model} (${d.current.backend === "ollama" ? "Ollama" : d.current.host})`;
-  const useModel = async (body) => { await act(() => api("/api/local-model/use", { body }), r => `Saved: the local model is now ${body.model}` + (r.backup ? ` (settings backed up at ${r.backup})` : "")); route(); };
+  const useModel = async (body) => { await act(() => api("/api/local-model/use", { body }), r => `Saved: the local model is now ${body.model}` + (d.recommended.includes(body.model) ? "" : ". Quality is not guaranteed with this model") + (r.backup ? ` (settings backed up at ${r.backup})` : "")); route(); };
   const rows = d.options.map(o => h("tr", {},
     h("td", {}, h("input", { type: "radio", name: "lm-size", checked: o.model === pick, disabled: ro, onchange: () => pick = o.model })),
-    h("td", {}, h("b", {}, o.label), " ", o.recommended ? badge("Recommended for this computer", "good") : !o.fits ? badge("Too big for this memory", "warn") : null),
+    h("td", {}, h("b", {}, o.label), " ", o.recommended ? badge(o.guaranteed ? "Recommended for this computer" : "Largest that fits this computer", o.guaranteed ? "good" : "warn") : !o.fits ? badge("Too big for this memory", "warn") : null),
     h("td", { class: "mono small" }, o.model), h("td", {}, `${fmt.n(o.download_gb, 1)} GB`), h("td", {}, o.min_ram_gb ? `${o.min_ram_gb} GB+` : "Any"),
     h("td", { class: "small" }, o.quality)));
   const ol = d.ollama;
@@ -1395,6 +1394,7 @@ async function localModelPane() {
   };
   return h("div", {},
     h("div", { class: "callout", style: { marginBottom: "14px" } }, "A local model keeps your materials on this computer and costs nothing per use. Without one, runs fall back to rule scores and your own text."),
+    h("div", { class: "hint-row warn", style: { marginBottom: "14px" } }, d.other_notice),
     h("div", { class: "grid g2" },
       card("This computer", null, kv({ "Memory": gb(m.ram_gb), "Free disk": gb(m.free_disk_gb), "Chip": m.apple_silicon ? "Apple silicon (uses its GPU)" : `${m.system} ${m.arch}`, "CPU cores": m.cpus ?? "—", "Local model now": raw(cur) })),
       ollamaCard),
@@ -1410,6 +1410,39 @@ async function localModelPane() {
       h("li", {}, "Only programs on this computer (localhost) are used. Embeddings still come from Ollama's nomic-embed-text when it is there, otherwise TF-IDF."),
       h("li", {}, "In a terminal: ", h("code", {}, "accuratejob setup-model"), " shows the same information and can download, install and switch."))));
 }
+// System → Cloud writing: your own API key, what it costs, what is sent. The key itself is only ever read from .env.
+async function cloudModelPane() {
+  const d = await api("/api/cloud-model"), ro = d.readonly;
+  const KEY_PAGE = { anthropic: "https://platform.claude.com", openai: "https://platform.openai.com/api-keys" };
+  let pick = d.current.backend in KEY_PAGE ? d.current.backend : "anthropic";
+  const same = b => d.current.backend === b;
+  const model = h("input", { type: "text", disabled: ro }), strong = h("input", { type: "text", disabled: ro });
+  const fill = () => { const s = d.services.find(x => x.backend === pick);
+    model.value = same(pick) && d.current.model || s.model; strong.value = same(pick) && d.current.escalate_model || s.escalate_model; };
+  fill();
+  const save = async () => { await act(() => api("/api/cloud-model/use", { body: { backend: pick, model: model.value.trim(), escalate_model: strong.value.trim() } }),
+    r => "Saved" + (r.backup ? ` (settings backed up at ${r.backup})` : "")); route(); };
+  return h("div", {},
+    h("div", { class: "callout", style: { marginBottom: "14px" } }, "Cloud writing is optional. It uses your own API key, and the provider bills you for each use. AccurateJob has no account or server of its own."),
+    d.style_private ? h("div", { class: "hint-row info", style: { marginBottom: "14px" } }, "You have a style profile, which never leaves this computer, so your local model writes everything and no cloud model is used.") : null,
+    card("Who writes", null,
+      h("table", {}, h("tbody", {}, d.services.map(s => h("tr", {},
+        h("td", {}, h("input", { type: "radio", name: "cloud-svc", checked: s.backend === pick, disabled: ro, onchange: () => { pick = s.backend; fill(); } })),
+        h("td", {}, h("b", {}, raw(s.label))), h("td", { class: "mono small" }, raw(s.key)),
+        h("td", {}, s.missing === "key" ? badge("No key", "warn") : s.missing === "package" ? badge("Key set, package missing", "warn") : badge("Key set", "good")),
+        h("td", {}, h("a", { href: KEY_PAGE[s.backend], target: "_blank", rel: "noreferrer" }, "Get a key")))))),
+      h("label", { class: "field" }, "Model for the first draft", model),
+      h("label", { class: "field" }, "Stronger model, used when checks fail", strong),
+      h("div", { class: "btns", style: { marginTop: "10px" } }, h("button", { class: "primary", disabled: ro, onclick: save }, "Save"))),
+    card("Set your key", null, h("ol", { class: "small" },
+      h("li", {}, "Create an API key on the provider's page and add billing there. A Claude, ChatGPT or Codex subscription is not an API key: the API is billed separately."),
+      h("li", {}, "Put it in this file, one line per key, for example OPENAI_API_KEY=…:", " ", h("code", {}, raw(d.env_file))),
+      h("li", {}, "Restart AccurateJob. The key is never shown here, saved in the settings or written to logs."))),
+    card("What is sent", null, h("ul", { class: "small" },
+      h("li", {}, "Sent to the provider you chose: the job posting, and the answers, stories and resume facts a draft is based on."),
+      h("li", {}, "Never sent: your style profile and writing samples. Scoring, fact checks and resume reading always use your local model."),
+      h("li", {}, "Nothing is sent under the local profile, or when no key is set."))));
+}
 PAGES.system = async (sub) => {
   const tabs = h("div", { class: "tabs" }), pane = h("div", {});
   const T = [
@@ -1422,7 +1455,7 @@ PAGES.system = async (sub) => {
           h("div", { class: "btns", style: { marginTop: "10px" } }, !o.running && o.can_start ? h("button", { class: "primary", onclick: async () => { await act(() => api("/api/ollama/start", { body: {} }), r => r.running ? "Ollama started" : "Startup timed out; see output/logs/ollama_ui.log"); refreshOllama(); route(); } }, "Start Ollama") : null,
             o.started_by_ui ? h("button", { onclick: async () => { await act(() => api("/api/ollama/stop", { body: {} }), "Stopped"); refreshOllama(); route(); } }, "Stop") : null,
             h("button", { onclick: async () => { const r = await act(() => api("/api/models/check")); out.innerHTML = ""; out.append(h("pre", { class: "console" }, jsonText(r))); } }, "Check profile availability")), out),
-        card("Environment", null, kv({ Python: s.python, "Platform": s.platform, "Project folder": s.root, "ANTHROPIC_API_KEY": s.anthropic_key ? "Set" : "Not set (hybrid / cloud unavailable)",
+        card("Environment", null, kv({ Python: s.python, "Platform": s.platform, "Project folder": s.root, ...Object.fromEntries(Object.entries(s.cloud_keys).map(([k, v]) => [k, v ? "Set" : "Not set"])),
           "Dependencies": h("div", { class: "chips" }, Object.entries(s.packages).map(([k, v]) => badge(k, v ? "good" : "bad"))) })),
         card("Model profile", s.active_profile ? badge(`Current: ${s.active_profile}`, "info") : badge("Current: from llm config", ""), h("table", {}, h("thead", {}, h("tr", {}, ["profile", "Chat model", "Writing tier", "Embeddings", "Notes"].map(x => h("th", {}, x)))),
           h("tbody", {}, Object.entries(s.profiles).map(([k, v]) => h("tr", {}, h("td", {}, h("b", {}, k)), h("td", { class: "mono small" }, v.chat), h("td", {}, v.writing || "—"), h("td", {}, v.embeddings || "—"), h("td", { class: "small" }, v.description)))))),
@@ -1431,6 +1464,7 @@ PAGES.system = async (sub) => {
           h("pre", { class: "console" }, s.schedule.installed ? s.schedule.remove : s.schedule.install || "python scripts/schedule.py install"), nightResult(s.schedule.last)), cleanCard()));
     }],
     ["Local model", "local", localModelPane],
+    ["Cloud writing", "cloud", cloudModelPane],
     ["Config files", "config", async () => {
       const c = await api("/api/config");
       const ta = h("textarea", { class: "code", disabled: c.readonly, oninput: () => state.dirty = true }); ta.value = c.text;

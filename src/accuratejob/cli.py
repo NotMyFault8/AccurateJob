@@ -2,7 +2,7 @@
 
   init                     copy the example data files and create .env
   doctor                   check the environment (Ollama / API key / JobSpy / personal data)
-  run [--sample F] [--offline] [--no-tailor] [--limit N]
+  run [--sample F] [--no-tailor] [--limit N]
                            run the full pipeline once
   nightly                  the same unattended, for a schedule: local models only, optional steps may fail
   style add FILE           clean and save a writing sample
@@ -22,6 +22,7 @@
   eval metrics | blind     evaluation
   stats                    number of jobs per status
   models                   list model profiles and availability (--profile NAME before any command switches for that run)
+  setup-cloud              cloud writing with your own Claude or OpenAI API key
   setup-model              local model: what fits this computer, what is installed; --pull / --use / --install-ollama
   ats list | ats test <ats> <board|url>
                            ATS direct: list known boards / test-fetch one company's careers page
@@ -68,7 +69,7 @@ def cmd_init(args, settings) -> None:
     env = ROOT / ".env"
     if not env.exists():
         shutil.copy(ROOT / ".env.example", env)
-        print("Created: .env  ← add ANTHROPIC_API_KEY if you want the cloud writing tier")
+        print("Created: .env  ← add your own ANTHROPIC_API_KEY or OPENAI_API_KEY if you want cloud writing (accuratejob setup-cloud)")
 
 
 def cmd_doctor(args, settings) -> None:
@@ -102,11 +103,11 @@ def cmd_run(args, settings) -> None:
     from .local_models import ensure_ollama
     from .pipeline import run
 
-    started = None if args.offline else ensure_ollama(settings)     # an installed Ollama that isn't running; stopped after the run
+    started = ensure_ollama(settings)     # an installed Ollama that isn't running; stopped after the run
     if started:
         print("Started Ollama for this run")
     try:
-        s = run(settings, sample=Path(args.sample) if args.sample else None, offline=args.offline,
+        s = run(settings, sample=Path(args.sample) if args.sample else None,
                 tailor=not args.no_tailor, limit=args.limit, rescore=args.rescore, refresh_llm=args.refresh_llm,
                 bronze_run=Path(args.bronze_run) if args.bronze_run else None, require_ollama=args.require_ollama)
     finally:
@@ -437,6 +438,8 @@ def cmd_setup_model(args, settings) -> None:
             r = app.use_local_model({"backend": "openai_local" if args.server else "ollama", "model": args.use,
                                      "host": args.server or settings.get("llm.local.host", "http://localhost:11434")})
             print(f"Saved in {r['saved']}: local model {args.use}" + (f" (backup {r['backup']})" if r["backup"] else ""))
+            if args.use not in lm.RECOMMENDED:
+                print(f"⚠️  {lm.OTHER_MODEL_NOTICE}")
         if args.install_ollama or args.pull or args.use:
             return
         info = lm.machine(settings.root)
@@ -462,6 +465,39 @@ def cmd_setup_model(args, settings) -> None:
     finally:
         app.stop_ollama()                     # only an Ollama this command started; runs start it again when needed
         app.tasks.close()
+
+
+CLOUD_LINES = [
+    "Cloud writing is optional. It uses YOUR OWN API key, and the provider bills you for each use.",
+    "  Claude: create a key at https://platform.claude.com        → ANTHROPIC_API_KEY in .env",
+    "  OpenAI: create a key at https://platform.openai.com/api-keys → OPENAI_API_KEY in .env",
+    "A Claude, ChatGPT or Codex subscription is not an API key: the API is billed separately.",
+    "Sent to the provider: the job posting and the answers, stories and facts a draft is based on.",
+    "Never sent: your style profile and writing samples. With a style profile, your local model writes everything.",
+]
+
+
+def cmd_setup_cloud(args, settings) -> None:
+    """Which cloud service writes, whether its key is set, and what using it means."""
+    from .llm import CLOUD, cloud_missing
+    from .ui.api import ApiError, App
+    if args.use:
+        app = App(settings.root, cli_settings=settings)
+        try:
+            r = app.use_cloud_model({"backend": args.use, "model": args.model or "", "escalate_model": args.strong_model or ""})
+        except ApiError as exc:
+            raise SystemExit(str(exc)) from exc
+        finally:
+            app.tasks.close()
+        print(f"Saved in {r['saved']}: {CLOUD[args.use]['label']} writes in the cloud")
+        settings.raw["llm"] = {**(settings.raw.get("llm") or {}), "cloud": r["current"]}
+    print("\n".join(CLOUD_LINES) + "\n")
+    now = settings.get("llm.cloud.backend", "none")
+    for name, c in CLOUD.items():
+        state = {"key": f"no {c['key']} in .env", "package": "key set, but the anthropic package is missing", "": "key set"}[cloud_missing(name)]
+        print(f" {'→' if name == now else ' '} {name:10s} {c['label']:7s} {state}")
+    print(f"\nModels now: {settings.get('llm.cloud.model') or '—'}, then {settings.get('llm.cloud.escalate_model') or 'the same'} when checks fail."
+          "\nChange: accuratejob setup-cloud --use anthropic|openai [--model NAME] [--strong-model NAME]")
 
 
 def _bar(label: str):
@@ -608,7 +644,7 @@ def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="accuratejob", description="Personal job search agent: overnight matching + tailored applications")
     p.add_argument("-v", "--verbose", action="store_true")
     p.add_argument("--config", help="path to settings.yaml")
-    p.add_argument("--profile", help="model profile: auto (default) | local | hybrid | cloud | offline (fallback) | custom (see accuratejob models)")
+    p.add_argument("--profile", help="model profile: auto (default) | local | hybrid | cloud | custom (see accuratejob models)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("init").set_defaults(fn=cmd_init)
@@ -619,7 +655,6 @@ def main(argv: list[str] | None = None) -> None:
     inputs.add_argument("--bronze-run", help="Replay verified Bronze Clean run without scraping again")
     inputs.add_argument("--sample", help="use jobs from a local JSON file instead of fetching, e.g. samples/jobs.json")
     r.add_argument("--require-ollama", action="store_true", help="Require real local chat and embedding; forbid fallback")
-    r.add_argument("--offline", action="store_true", help="call no models (rule scores + TF-IDF, your text unchanged); only a fallback")
     r.add_argument("--no-tailor", action="store_true", help="Score only, no tailoring")
     r.add_argument("--limit", type=int)
     r.add_argument("--refresh-llm", action="store_true", help="re-extract requirements, refresh the cache and rescore unfinished jobs")
@@ -698,6 +733,11 @@ def main(argv: list[str] | None = None) -> None:
     sm.add_argument("--yes", action="store_true", help="don't ask before installing")
     mo.set_defaults(fn=cmd_models)
     sm.set_defaults(fn=cmd_setup_model)
+    sc = sub.add_parser("setup-cloud", help="cloud writing with your own Claude or OpenAI API key: what it means, choose the service")
+    sc.add_argument("--use", choices=["anthropic", "openai"])
+    sc.add_argument("--model", help="model for the first draft (default: the service's smaller model)")
+    sc.add_argument("--strong-model", help="model used when checks fail, and by the cloud profile")
+    sc.set_defaults(fn=cmd_setup_cloud)
 
     a = sub.add_parser("ats")
     a.add_argument("action", choices=["list", "test"])
@@ -717,7 +757,7 @@ def main(argv: list[str] | None = None) -> None:
     src = x.add_mutually_exclusive_group()
     src.add_argument("--jobs", help="sample JSON")
     src.add_argument("--bronze-run")
-    x.add_argument("--profiles", default="offline,local")
+    x.add_argument("--profiles", default="baseline,local", help="model profiles to compare; baseline = no model, your own text")
     x.add_argument("--retention", default="0.6,0.7,0.8")
     x.add_argument("--limit", type=int, help="max jobs to tailor per group")
     x.add_argument("--publish", help="copy REPORT.md / results.json / results.csv to this folder (e.g. reports/experiments)")

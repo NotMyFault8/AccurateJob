@@ -60,10 +60,10 @@ def test_voice_review_needs_something_to_compare(cfg, capsys):
 
 
 def test_experiment_without_a_model_says_so_once(cfg):
-    out = experiments.run_experiment(cfg, experiments.load_jobs(ROOT / "samples/jobs.json"), ["offline"], [.6, .7, .8])
+    out = experiments.run_experiment(cfg, experiments.load_jobs(ROOT / "samples/jobs.json"), ["baseline"], [.6, .7, .8])
     res, text = json.loads((out / "results.json").read_text()), (out / "report.md").read_text()
     assert len(res["runs"]) == 1 and res["runs"][0]["min_retention"] is None and res["runs"][0]["written_by_model"] == 0
-    assert "**No model took part.**" in text and "| offline | any |" in text
+    assert "**No model took part.**" in text and "| baseline | any |" in text
 
 
 def test_experiment_with_a_model_compares_every_limit(cfg):
@@ -78,4 +78,4 @@ def test_experiment_with_a_model_compares_every_limit(cfg):
     assert res["profiles"]["mine"]["models"] == {"local": "qwen3:8b", "cloud": None, "embeddings": "nomic-embed-text"}
     assert "No model took part" not in text and "local qwen3:8b" in text
     with pytest.raises(ValueError):
-        experiments.run_experiment(cfg, [], ["offline"], [1.5])
+        experiments.run_experiment(cfg, [], ["baseline"], [1.5])

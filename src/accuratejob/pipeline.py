@@ -42,6 +42,7 @@ def require_own_profile(pd) -> None:
 def run(settings: Settings, *, sample: Path | None = None, offline: bool = False,
         tailor: bool = True, limit: int | None = None, rescore: bool = False,
         bronze_run: Path | None = None, require_ollama: bool = False, refresh_llm: bool = False) -> dict[str, Any]:
+    """offline=True calls no model at all: only for tests and the baseline, never offered to users."""
     pd = load_personal(settings)
     if pd.using_examples:
         log.warning("Still using example files for: %s (copy to .yaml and fill in)", ", ".join(pd.using_examples))
@@ -55,8 +56,7 @@ def run(settings: Settings, *, sample: Path | None = None, offline: bool = False
     llm = LLMRouter(settings, force_offline=offline, require_local=require_ollama)
     emb = Embedder(settings, force_offline=offline, require_local=require_ollama)
     log.info("Model: %s · embedding: %s", llm.describe(), emb.backend)
-    models = model_mode(llm, emb, chose_offline=offline or settings.get("active_model_profile") == "offline",
-                        style_private=private_style(pd.style))
+    models = model_mode(llm, emb, style_private=private_style(pd.style))
     if models.get("notice"):
         log.warning(models["notice"])
     elif models.get("info"):
@@ -206,7 +206,7 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
                 plan["reminders"].append("Check the cover letter's facts, opening and motivation yourself")
         else:
             plan["letter_state"] = "None"
-        failed = cloud_failure_notice(llm.cloud_failures[failed_before:])
+        failed = cloud_failure_notice(llm.cloud_failures[failed_before:], llm.cloud.name)
         pkg.model_notice = "\n".join(x for x in (pkg.model_notice, failed) if x)      # one line each: the interface translates by line
         pkg.warnings += [f"Outdated profile info · {s}" for s in stale]
         d = write_package(pkg, qdir)
@@ -214,7 +214,7 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
             generated += int(tailor)
 
     if llm.cloud_failures:
-        failed = cloud_failure_notice(llm.cloud_failures)
+        failed = cloud_failure_notice(llm.cloud_failures, llm.cloud.name)
         log.warning(failed)
         models["notice"] = "\n".join(x for x in (models.get("notice"), failed) if x)
         if models.get("mode") == "model":

@@ -337,14 +337,14 @@ def test_manual_status_wins_during_scoring(cfg, monkeypatch):
 def test_experiment_limits_and_draft_names(cfg):
     from accuratejob.experiments import load_jobs, run_experiment
     jobs = load_jobs(ROOT / "samples/jobs.json")
-    out = run_experiment(cfg, jobs, ["offline"], [0.7], limit=0)
+    out = run_experiment(cfg, jobs, ["baseline"], [0.7], limit=0)
     assert json.loads((out / "results.json").read_text())["runs"][0]["jobs"] == 0
     assert not list((out / "drafts").iterdir())
     with pytest.raises(ValueError):
-        run_experiment(cfg, jobs, ["offline"], [0.7], limit=-1)
+        run_experiment(cfg, jobs, ["baseline"], [0.7], limit=-1)
     with pytest.raises(ValueError):
-        run_experiment(cfg, jobs, ["offline"], [float("nan")])
-    out = run_experiment(cfg, jobs, ["offline"], [0.701, 0.709], limit=1)
+        run_experiment(cfg, jobs, ["baseline"], [float("nan")])
+    out = run_experiment(cfg, jobs, ["baseline"], [0.701, 0.709], limit=1)
     assert len(list((out / "drafts").iterdir())) == 1       # no model wrote, so one limit is enough (names per limit: test_evaluation)
 
 

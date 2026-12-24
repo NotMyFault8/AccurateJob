@@ -27,7 +27,7 @@ from typing import Any
 import yaml
 
 from ..config import ROOT, Settings, _load_yaml, load_personal, load_settings, strip_template
-from ..llm import cloud_missing
+from ..llm import CLOUD, cloud_missing
 from ..model_profiles import apply_profile, availability, profiles
 from ..tailoring.style import private_style
 from .catalog import COMMON_QUESTIONS, QUESTION_TYPES, STORY_TAGS
@@ -296,7 +296,26 @@ class App:
                 "current": {k: s.get(f"llm.local.{k}", "") for k in ("backend", "model", "host")},
                 "chosen": s.get("local_model") or {}, "ollama": self.ollama_status(s),
                 "binary": lm.ollama_binary(self.root), "can_install": bool(lm._asset_patterns(info["system"], info["arch"])),
-                "readonly": self.readonly}
+                "other_notice": lm.OTHER_MODEL_NOTICE, "recommended": sorted(lm.RECOMMENDED), "readonly": self.readonly}
+
+    def cloud_model(self) -> dict[str, Any]:
+        """System → Cloud writing: the services, whether a key is set (never the key itself), what is chosen."""
+        s = self.settings()
+        return {"services": [{"backend": k, **v, "missing": cloud_missing(k)} for k, v in CLOUD.items()],
+                "current": dict(s.get("llm.cloud") or {}), "writing_tier": s.get("llm.writing_tier"),
+                "style_private": private_style(_load_yaml(s.data_dir / "style_profile.yaml")),
+                "env_file": str(self.root / ".env"), "readonly": self.readonly}
+
+    def use_cloud_model(self, body: dict[str, Any]) -> dict[str, Any]:
+        from .. import local_models as lm
+        self._guard_write()
+        path = self.root / self.ws["config"]
+        try:
+            text = lm.set_cloud_model(path.read_text(encoding="utf-8") if path.exists() else "", body)
+        except lm.SetupError as exc:
+            raise ApiError(str(exc)) from exc
+        backup = self._backup_and_write(path, text)
+        return {"saved": self._rel(path), "backup": backup, "current": self.cloud_model()["current"]}
 
     def local_model_detect(self) -> dict[str, Any]:
         from .. import local_models as lm
@@ -408,7 +427,7 @@ class App:
                 (("python-jobspy", "jobspy"), ("pypdf", "pypdf"), ("anthropic", "anthropic"), ("dspy", "dspy"),
                  ("scikit-learn", "sklearn"), ("beautifulsoup4", "bs4"))}
         return {"python": sys.version.split()[0], "platform": platform.platform(), "root": str(self.root),
-                "packages": pkgs, "anthropic_key": bool(os.environ.get("ANTHROPIC_API_KEY")),
+                "packages": pkgs, "cloud_keys": {c["key"]: bool(os.environ.get(c["key"])) for c in CLOUD.values()},
                 "ollama": self.ollama_status(s), "schedule": self.schedule_status(),
                 "profiles": {k: {"description": v.get("description", ""),
                                  "writing": (v.get("llm") or {}).get("writing_tier", ""),
@@ -482,7 +501,8 @@ class App:
                  ["resume", "queue"], ["queue", "learn"], ["learn", "tailor"], ["queue", "calibrate"], ["calibrate", "score"]]
         llm = s.get("llm", {}) or {}
         local_model = (llm.get("local") or {}).get("model", "—") if (llm.get("local") or {}).get("backend") != "none" else "None"
-        missing = cloud_missing()
+        service = CLOUD.get((llm.get("cloud") or {}).get("backend"), CLOUD["anthropic"])
+        missing = cloud_missing((llm.get("cloud") or {}).get("backend") or "anthropic")
         own_style = private_style(_load_yaml(s.data_dir / "style_profile.yaml"))
         cloud_ok = (llm.get("cloud") or {}).get("backend") not in (None, "none") and not missing
         writing = (llm.get("cloud") or {}).get("model") if llm.get("writing_tier") == "cloud" and cloud_ok and not own_style else local_model
@@ -502,13 +522,13 @@ class App:
                     "local_ok": bool(local) and ost["running"] and local not in ost.get("missing", [])}
 
         def note(p: dict[str, Any]) -> str:
-            """Why Claude won't write under a profile that would use it."""
+            """Why the cloud won't write under a profile that would use it."""
             lc = p.get("llm") or {}
             if lc.get("writing_tier") != "cloud" or (lc.get("cloud") or {}).get("backend") in (None, "none") or missing == "key":
                 return ""
             if missing == "package":
                 return "ANTHROPIC_API_KEY is set, but the anthropic package isn't installed, so Claude can't write. Run: .venv/bin/pip install -e \".[cloud]\""
-            return "Your style profile stays on this computer, so the local model writes the drafts, not Claude." if own_style else ""
+            return f"Your style profile stays on this computer, so the local model writes the drafts, not {service['label']}." if own_style else ""
         return {"stages": stages, "edges": edges, "loops": loops, "counts": c, "writing_model": writing,
                 "profile_chips": {name: chips(p) for name, p in profiles(s).items()},
                 "active_profile": s.get("active_model_profile") or "",
@@ -1351,13 +1371,12 @@ class App:
             self._require_own_profile(s)
         elif mode != "live":
             raise ApiError("mode must be sample / bronze / urls / live")
-        offline = bool(body.get("offline")) or profile == "offline"
         limit = body.get("limit")
         limit = int(limit) if limit not in (None, "") else None
 
         def job(task):
             from ..pipeline import run
-            st = self.ollama_status(s) if not offline and self.probe_ollama else {"running": True}
+            st = self.ollama_status(s) if self.probe_ollama else {"running": True}
             if not st["running"] and st.get("can_start"):
                 task.logs.append("Starting Ollama…")
                 try:
@@ -1373,7 +1392,7 @@ class App:
                     raise TaskFailed("No jobs imported: " + "; ".join(e["error"] for e in errors))
                 src = save_import(s.output_dir, rows)
                 task.logs.append(f"Imported {len(rows)} jobs, saved in {self._rel(src)}; {len(errors)} failed")
-            summary = run(s, sample=src, offline=offline, tailor=not body.get("no_tailor"), limit=limit,
+            summary = run(s, sample=src, tailor=not body.get("no_tailor"), limit=limit,
                           rescore=bool(body.get("rescore")) or mode == "urls", bronze_run=bronze,
                           refresh_llm=bool(body.get("refresh_llm")))
             if mode == "urls":
@@ -1407,7 +1426,7 @@ class App:
     def experiment(self, body: dict[str, Any]) -> dict[str, Any]:
         s = self.settings()
         jobs_file = self._inside(self.root / (body.get("jobs") or "samples/jobs.json"), self.root / "samples")
-        profiles_ = [p for p in (body.get("profiles", ["offline"])) if p]
+        profiles_ = [p for p in (body.get("profiles", ["baseline"])) if p]
         rets = [float(x) for x in (body.get("retention", [0.7]))]
 
         def job(task):

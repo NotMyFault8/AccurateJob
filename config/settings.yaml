@@ -118,7 +118,7 @@ queue:                               # src/accuratejob/postings.py
   expire_days: 30                    # drop waiting jobs not seen again for this long; 0 = never. Jobs with materials are only marked
 
 nightly:                             # accuratejob nightly, off until you schedule it (README, "Every night")
-  allow_cloud: false                 # true: the night may also write with Claude, which costs money while nobody watches
+  allow_cloud: false                 # true: the night may also write with your cloud model, which costs money while nobody watches
 
 tracking:
   follow_up_days: 10                 # remind you to follow up this many days after applying; 0 = only dates you set yourself
@@ -134,14 +134,17 @@ tailoring:
   predict_questions: 4               # open questions predicted per job
 
 # ---------- Model profiles (src/accuratejob/model_profiles.py) ----------
-# Built in: auto | offline | local | hybrid | cloud (see accuratejob models). Setting one overrides the llm / embeddings sections below;
+# Built in: auto | local | hybrid | cloud (see accuratejob models). Setting one overrides the llm / embeddings sections below;
 # accuratejob --profile local ... switches for one command. Empty = use the two sections below.
-# auto (default): every model you have — the local model scores, checks and writes, Claude writes if ANTHROPIC_API_KEY is set.
-# offline is only a fallback: when no model answers, runs still finish with rule scores and your own text, and say so.
+# auto (default): every model you have — the local model scores, checks and writes, Claude or OpenAI writes if its API key is in .env.
+# When no model answers, runs still finish with rule scores and your own text, and say so.
 active_model_profile: auto
 model_profiles: {}                   # override or add, e.g. {local: {llm: {local: {model: "qwen3:14b"}}}}
 
 # ---------- Model tiers ----------
+# Two optional choices replace the models of every profile (System → Local model / Cloud writing write them for you):
+#   local_model: {backend: ollama, model: "qwen3:8b", host: "http://localhost:11434"}   # another model: quality is not guaranteed
+#   cloud_model: {backend: openai}                    # or anthropic (default); optional: model, escalate_model
 llm:
   # Local tier: scoring, extraction, question prediction (free)
   local:
@@ -150,14 +153,14 @@ llm:
     host: http://localhost:11434
   # Cloud tier: writing tasks (open questions, cover letters). Falls back to the local tier without an API key
   cloud:
-    backend: anthropic               # anthropic | none
+    backend: anthropic               # anthropic | openai | none
     model: claude-haiku-5-5
     escalate_model: claude-sonnet-5-5   # used when checks keep failing
   # tier for writing tasks: cloud | local
   writing_tier: cloud
 
 embeddings:
-  backend: ollama                    # ollama | tfidf (tfidf needs no model and works offline)
+  backend: ollama                    # ollama | tfidf (tfidf needs no model)
   model: nomic-embed-text
 
 # ---------- Output ----------
