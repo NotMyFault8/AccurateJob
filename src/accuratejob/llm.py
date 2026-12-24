@@ -17,7 +17,7 @@ import re
 from typing import Any
 
 from .config import Settings
-from .ollama_api import OllamaAPI, OllamaError
+from .ollama_api import OllamaAPI, OllamaError, UnusableReply
 
 log = logging.getLogger(__name__)
 
@@ -105,7 +105,7 @@ class OpenAILocalBackend(Backend):
         choice = (self._call("/v1/chat/completions", payload).get("choices") or [{}])[0]
         text = (choice.get("message") or {}).get("content")
         if choice.get("finish_reason") == "length" or not isinstance(text, str) or not text.strip():
-            raise OllamaError("The local model server returned incomplete or empty text")
+            raise UnusableReply("The local model server returned incomplete or empty text")
         return re.sub(r"^\s*<think>.*?</think>\s*", "", text, flags=re.S).strip()
 
 
@@ -252,7 +252,7 @@ class LLMRouter:
         except Exception as e:
             log.warning("LLM call failed (%s/%s): %s", be.name, task, e)
             if self.require_local:
-                raise OllamaError(f"Required local inference failed for {task}: {e}") from e
+                raise (UnusableReply if isinstance(e, UnusableReply) else OllamaError)(f"Required local inference failed for {task}: {e}") from e
             if be is not self.cloud:
                 return None, "error"
             status = getattr(e, "status_code", None)

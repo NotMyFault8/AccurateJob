@@ -120,7 +120,7 @@ GOOD_BUT_ONE_INVENTION = (DRAFT + " However, a report is only useful when people
 def llm_returning(*texts):
     llm = Mock()
     llm.writing_tier = "local"
-    llm.complete.side_effect = [(t, "fake") for t in texts]
+    llm.complete.side_effect = [t if isinstance(t, Exception) else (t, "fake") for t in texts]
     llm.complete_json.return_value = None
     return llm
 
@@ -231,7 +231,7 @@ def test_overused_habits_are_penalized_and_reported():
 
 def test_local_only_and_truncated_output_is_rejected(tmp_path):
     from accuratejob.llm import LLMRouter
-    from accuratejob.ollama_api import OllamaError
+    from accuratejob.ollama_api import UnusableReply
     settings = Settings({"llm": {"local": {"backend": "ollama", "host": "http://example.org"}}}, root=tmp_path)
     router = LLMRouter(settings)
     router.cloud = Mock()
@@ -246,7 +246,7 @@ def test_local_only_and_truncated_output_is_rejected(tmp_path):
     router.local.api.request = Mock(return_value={"done": True, "done_reason": "length",
                                                   "message": {"content": "Partial text"}})
     router.require_local = True
-    with pytest.raises(OllamaError, match="cut off at its limit"):
+    with pytest.raises(UnusableReply, match="cut off at its limit"):
         router.complete("voice_letter", "style", "text")
     assert router.local.api.request.call_args.args[1]["options"]["num_predict"] == 768
 
@@ -286,7 +286,7 @@ def test_experiment_aggregates_only(tmp_path, monkeypatch):
     (data / "sample.md").write_text(SAMPLE)
     pd = PersonalData(profile={"experience": [{"title": "Analyst", "company": "Northwind", "bullets": BULLETS}]})
     monkeypatch.setattr(exp, "load_personal", lambda settings: pd)
-    model = llm_returning(*([DRAFT] * 3))
+    model = llm_returning(exp.UnusableReply("cut off"), *([DRAFT] * 3))   # an unusable reply is asked for once more
     monkeypatch.setattr(exp, "LLMRouter", lambda settings, require_local: model)
     for day in ("1", "2"):
         p = tmp_path / "output/queue" / day / "job"
@@ -297,7 +297,7 @@ def test_experiment_aggregates_only(tmp_path, monkeypatch):
     dest = exp.run_voice(Settings({}, root=tmp_path))
     results = json.loads((dest / "results.json").read_text())
     assert results["jobs"] == 1 and set(results["groups"]) == {"A", "B", "C"}
-    assert model.complete.call_count == 3
+    assert model.complete.call_count == 4
     for file in dest.iterdir():
         assert "Northwind" not in file.read_text() and "libraries" not in file.read_text()
 

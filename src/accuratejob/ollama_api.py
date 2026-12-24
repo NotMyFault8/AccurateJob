@@ -14,6 +14,10 @@ class OllamaError(RuntimeError):
     for_user = True                   # shown as written, without a traceback
 
 
+class UnusableReply(OllamaError):
+    """The model did answer, but the text can't be used: cut off, empty, only reasoning, or out of context. Asking again may help."""
+
+
 CONTEXT_SIZES = (8192, 16384, 32768)
 REPLY_TOKENS = 2048
 REASONING_TOKENS = 4096             # extra room for models that always reason before they answer
@@ -81,18 +85,20 @@ class OllamaAPI:
             payload["think"] = True              # kept apart from the answer, in message.thinking
         elif model.split(":")[0].startswith("qwen3"):
             payload["think"] = False
-        data = self.request("/api/chat", payload, timeout=900 if reasons else 300)
+        data = self.request("/api/chat", payload, timeout=900 if reasons else 600 if (max_tokens or 0) > 1024 else 300)   # 2,048 tokens take over 5 minutes on a plain CPU
         content = (data.get("message") or {}).get("content")
         if isinstance(content, str) and "</think>" in content:
             content = content.rpartition("</think>")[2]
         if data.get("done_reason") == "length":
-            raise OllamaError(f"{model} was cut off at its limit of {data.get('eval_count') or 'the allowed'} tokens")
+            raise UnusableReply(f"{model} was cut off at its limit of {data.get('eval_count') or 'the allowed'} tokens")
+        if isinstance(content, str) and content.lstrip().startswith("<think>"):
+            raise UnusableReply(f"{model} returned only reasoning and no answer")   # never closed, so where an answer would start is unknown
         if data.get("done") is not True or not isinstance(content, str) or not content.strip():
-            raise OllamaError(f"{model} returned " + ("only reasoning and no answer" if (data.get("message") or {}).get("thinking") else "no text"))
+            raise UnusableReply(f"{model} returned " + ("only reasoning and no answer" if (data.get("message") or {}).get("thinking") else "no text"))
         used = int(data.get("prompt_eval_count") or 0) + int(data.get("eval_count") or 0)
         if used >= num_ctx:
             # Ollama defaults to a 4096-token context and silently drops the first part (system prompt included) when exceeded, so the output can't be trusted
-            raise OllamaError(f"Ollama chat overflowed its context ({used} ≥ {num_ctx} tokens)")
+            raise UnusableReply(f"Ollama chat overflowed its context ({used} ≥ {num_ctx} tokens)")
         return content.strip()
 
     def embed(self, model, texts):
