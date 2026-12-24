@@ -4,7 +4,7 @@ import json
 import pytest
 
 from accuratejob import directory
-from accuratejob.ats import Board, registry_for
+from accuratejob.ats import Board, board_from_url, registry_for
 from accuratejob.config import Settings
 
 
@@ -14,21 +14,24 @@ def test_the_shipped_directory_is_valid():
     assert len({Board.from_cfg(r).key for r in rows}) == len(rows)
 
 
-def test_merge_reads_links_and_reports_what_it_leaves_out(tmp_path):
+OK = {"confidence": "确信"}
+
+
+def test_merge_reads_links_and_writes_nothing_while_a_row_is_left_out(tmp_path):
     path = tmp_path / "companies.json"
-    res = directory.merge([
-        {"company": "Acme", "careers_url": "https://boards.greenhouse.io/acme", "size": "Small"},
-        {"name": "Acme again", "ats": "Greenhouse", "board": "ACME"},                 # the same board
-        {"company": "Beta", "ats": "lever", "board": "beta", "careers": "https://beta.example/careers"},
-        {"company": "Gamma", "url": "https://www.linkedin.com/company/gamma"},
-        {"company": "Delta", "careers": "https://delta.example/jobs"},                # no readable board
-        {"company": "Eps", "ats": "workday"}, {"careers": "https://boards.greenhouse.io/x"},
-        {"company": "Zeta", "ats": "ashby", "board": "z", "size": "huge"},
-    ], path)
-    assert res["added"] == res["total"] == 2 and len(res["problems"]) == 5 and "job site" in res["problems"][0]
-    assert [e["company"] for e in directory.load(path)] == ["Acme again", "Beta"]
+    good = [{**OK, "company": "Acme", "careers_url": "https://boards.greenhouse.io/acme", "size": "Small"},
+            {**OK, "company": "Beta", "ats": "lever", "board": "beta", "careers": "https://beta.example/careers"}]
+    bad = [{**OK, "company": "Gamma", "url": "https://www.linkedin.com/company/gamma"},
+           {**OK, "company": "Delta", "careers": "https://delta.example/jobs"},                # no readable board
+           {**OK, "company": "Eps", "ats": "workday"}, {**OK, "careers": "https://boards.greenhouse.io/x"},
+           {**OK, "company": "Zeta", "ats": "ashby", "board": "z", "size": "huge"}]
+    res = directory.merge([*good, *bad], path)
+    assert res["added"] == 2 and len(res["problems"]) == 5 and "job site" in res["problems"][0]
+    assert not res["written"] and not path.exists()
+    res = directory.merge(good, path)
+    assert res["written"] and res["total"] == 2 and [e["company"] for e in directory.load(path)] == ["Acme", "Beta"]
     listed = tmp_path / "more.csv"
-    listed.write_text("company,url,size\nEta,https://jobs.ashbyhq.com/eta,medium\n", encoding="utf-8")
+    listed.write_text("company,url,size,confidence\nEta,https://jobs.ashbyhq.com/eta,medium,high\n", encoding="utf-8")
     res = directory.merge(directory.read_rows(listed), path)
     assert (res["added"], res["total"], res["sizes"]["medium"]) == (1, 3, 1)
     with pytest.raises(ValueError):
@@ -37,16 +40,17 @@ def test_merge_reads_links_and_reports_what_it_leaves_out(tmp_path):
 
 
 def test_collected_lists_with_their_own_column_names(tmp_path):
-    path, listed = tmp_path / "companies.json", tmp_path / "list.csv"
+    listed = tmp_path / "list.csv"
     listed.write_text("公司名,规模,地区,官网招聘页URL,ATS类型,确信度\n"
                       "Acme,大,Canada,https://jobs.lever.co/acme,Lever,高\n"
                       "Beta,中,US,https://beta.example/careers,Greenhouse,高\n"           # no board in the link: not guessed
                       "Gamma,小,US,https://jobs.ashbyhq.com/gamma,Ashby,低\n"
                       "Delta,大,US,https://delta.wd5.myworkdayjobs.com/en-US/Careers,Workday,高\n", encoding="utf-8-sig")
-    res = directory.merge(directory.read_rows(listed), path)
+    rows = directory.read_rows(listed)
+    res = directory.merge(rows, tmp_path / "companies.json", dry_run=True)
     assert res["added"] == 2 and res["sizes"] == {"large": 2, "medium": 0, "small": 0}
     assert res["problems"][0].startswith("row 2 (Beta)") and "low confidence" in res["problems"][1]
-    assert all("region" not in e and "place" not in e for e in directory.load(path))
+    assert all("region" not in directory.entry(r) and "place" not in directory.entry(r) for r in (rows[0], rows[3]))
 
 
 def test_a_run_reads_the_directory_unless_turned_off(tmp_path, monkeypatch):
@@ -64,13 +68,130 @@ def test_a_row_nobody_has_verified_stays_out_even_with_a_readable_link(word, tmp
     row = {"company": "Acme", "careers_url": "https://jobs.lever.co/acme"}
     res = directory.merge([{**row, "confidence": word}], tmp_path / "companies.json")
     assert res["added"] == 0 and "not verified yet" in res["problems"][0]
-    for fine in ("确信", "高", "High", "medium", "中", "", None):
+    for fine in ("确信", "高", "High", "medium", "中"):
         assert directory.entry({**row, "confidence": fine})["board"] == "acme"
+
+
+def test_a_row_that_says_nothing_about_its_confidence_stays_out(tmp_path):
+    row = {"company": "Acme", "careers_url": "https://jobs.lever.co/acme"}
+    for r in (row, {**row, "confidence": ""}, {**row, "confidence": None}, {**row, "确信度": "  "}):
+        with pytest.raises(ValueError, match="no confidence"):
+            directory.entry(r)
+    with pytest.raises(ValueError, match="says more than the word"):               # a remark isn't the agreed word
+        directory.entry({**row, "confidence": "确信（官网招聘页链接Ashby；API当前返回0职位）"})
+
+
+@pytest.mark.parametrize("change, why", [
+    ({"company": "Other Inc"}, "already used by Acme"), ({"size": "large"}, "size"), ({"careers": "https://acme.example/jobs"}, "careers")])
+def test_nothing_is_overwritten_silently(change, why, tmp_path):
+    path = tmp_path / "companies.json"
+    row = {**OK, "company": "Acme", "ats": "lever", "board": "acme", "size": "small", "careers": "https://acme.example/careers"}
+    directory.merge([row], path)
+    before = path.read_bytes()
+    res = directory.merge([{**row, **change}, {**OK, "company": "New", "ats": "lever", "board": "new"}], path)      # against the file
+    assert not res["written"] and why in res["problems"][0] and path.read_bytes() == before
+    assert why in directory.merge([row, {**row, **change}], tmp_path / "none.json")["problems"][0]                 # within one list
+    assert not (tmp_path / "none.json").exists()
+    assert directory.merge([row], path)["added"] == 0 and path.read_bytes() == before                             # the same again: fine
+
+
+@pytest.mark.parametrize("row", [
+    {"ats": "Greenhouse", "careers_url": "https://jobs.ashbyhq.com/acme"},                                        # says one ATS, links to another
+    {"ats": "ashby", "board": "other", "careers_url": "https://jobs.ashbyhq.com/acme"},
+    {"url": "https://jobs.lever.co/acme", "careers": "https://jobs.lever.co/other"}])
+def test_a_row_that_contradicts_itself_stays_out(row):
+    with pytest.raises(ValueError, match="contradict"):
+        directory.entry({**OK, "company": "Acme", **row})
+
+
+def test_a_failed_write_leaves_the_old_file(tmp_path, monkeypatch):
+    path = tmp_path / "companies.json"
+    directory.merge([{**OK, "company": "Acme", "ats": "lever", "board": "acme"}], path)
+    before = path.read_bytes()
+    monkeypatch.setattr(directory.os, "replace", lambda *a: (_ for _ in ()).throw(OSError("disk")))
+    with pytest.raises(OSError):
+        directory.merge([{**OK, "company": "Beta", "ats": "lever", "board": "beta"}], path)
+    assert path.read_bytes() == before and [p.name for p in tmp_path.iterdir()] == ["companies.json"]
+
+
+def test_only_exactly_the_approved_companies_are_published(tmp_path):
+    path = tmp_path / "companies.json"
+    rows = [{**OK, "company": "Acme", "careers_url": "https://jobs.lever.co/acme"}, {**OK, "company": "Beta", "careers_url": "https://jobs.lever.co/beta"},
+            {"company": "Gamma", "careers_url": "https://jobs.lever.co/gamma", "confidence": "待验证"}]
+    approved = [{"company": r["company"], "careers_url": r["careers_url"]} for r in rows]
+    res = directory.merge(rows, path, approved=approved[:2], dry_run=True)
+    assert res["ready"] and not res["written"] and res["added"] == 2 and not path.exists()
+    assert "not verified yet" in res["problems"][0]                                                               # reported, but nobody approved it
+    for wrong, why in ((approved, "Gamma: approved, but"), (approved[:1], "Beta: not approved"),
+                       ([approved[0], {**approved[1], "company": "Betta"}], "approved as Betta")):
+        res = directory.merge(rows, path, approved=wrong)
+        assert not res["written"] and not res["ready"] and any(why in x for x in res["differences"]) and not path.exists()
+    assert directory.merge(rows, path, approved=approved[:2])["written"] and len(directory.load(path)) == 2
+    with pytest.raises(ValueError, match="approved list"):
+        directory.merge(rows, path, approved=[{"company": "Acme", "careers_url": "https://acme.example"}])
+
+
+def test_the_command_says_what_it_would_do(tmp_path, monkeypatch, capsys):
+    from accuratejob import cli
+    path, listed, approved = tmp_path / "companies.json", tmp_path / "list.csv", tmp_path / "ok.csv"
+    listed.write_text("company,careers_url,confidence\nAcme,https://jobs.lever.co/acme,确信\nBeta,https://jobs.lever.co/beta,待验证\n", encoding="utf-8")
+    approved.write_text("company,careers_url\nAcme,https://jobs.lever.co/acme\n", encoding="utf-8")
+    monkeypatch.setattr(directory, "FILE", path)
+
+    def ats(*args):
+        monkeypatch.setattr("sys.argv", ["accuratejob", "ats", "merge", *map(str, args)])
+        cli.main()
+        return capsys.readouterr().out
+    assert "Nothing written (dry run)" in ats(listed, "--approved", approved, "--dry-run") and not path.exists()
+    with pytest.raises(SystemExit):
+        ats(listed)
+    assert not path.exists()
+    assert "1 added" in ats(listed, "--approved", approved) and [e["company"] for e in directory.load(path)] == ["Acme"]
 
 
 def test_one_workday_site_in_two_languages_is_one_board(tmp_path):
     base = "https://acme.wd5.myworkdayjobs.com"
     path = tmp_path / "companies.json"
-    res = directory.merge([{"company": "Acme", "careers_url": f"{base}{p}"} for p in ("/en-US/Careers", "/Careers", "/fr-CA/careers/")], path)
+    res = directory.merge([{**OK, "company": "Acme", "careers_url": f"{base}{p}"} for p in ("/en-US/Careers", "/Careers", "/fr-CA/careers/")], path)
     assert res["added"] == res["total"] == 1
-    assert directory.merge([{"company": "Acme", "careers_url": f"{base}/en-US/Interns"}], path)["total"] == 2     # another site of the same company
+    assert directory.merge([{**OK, "company": "Acme", "careers_url": f"{base}/en-US/Interns"}], path)["total"] == 2     # another site of the same company
+
+
+WD = "https://acme.wd5.myworkdayjobs.com"
+
+
+@pytest.mark.parametrize("path", ["/Careers", "/en-US/Careers", "/en-us/Careers", "/fr-CA/Careers/", "/EN-us/Careers?q=data", "/en-us/Careers/job/Toronto/X_R1"])
+def test_the_workday_site_that_is_asked_is_the_one_that_identifies_the_board(path):
+    from accuratejob.ats import Fetcher
+    asked = []
+
+    class H:
+        def json(self, url, body=None):
+            asked.append(url)
+            return {"jobPostings": [], "total": 0}
+    b = Board.from_cfg({"ats": "workday", "url": WD + path})
+    Fetcher(H(), title_ok=lambda t: True).fetch(b)
+    assert asked == [f"{WD}/wday/cxs/acme/Careers/jobs"] and b.key == Board.from_cfg({"ats": "workday", "url": f"{WD}/Careers"}).key
+    assert board_from_url(WD + path).key == b.key
+
+
+@pytest.mark.parametrize("url", [WD, f"{WD}/", f"{WD}/en-US", f"{WD}/en-us/", f"{WD}/fr-CA?x=1", f"{WD}/wday/cxs/acme/Careers/jobs",
+                                 "https://acme.wd5.myworkdayjobs.com.evil.example/Careers", "https://acme.example/Careers"])
+def test_a_workday_link_without_a_site_is_refused_not_guessed(url, tmp_path):
+    with pytest.raises(ValueError, match="Workday"):
+        Board.from_cfg({"ats": "workday", "url": url})
+    assert board_from_url(url) is None
+    with pytest.raises(ValueError):
+        directory.entry({**OK, "company": "Acme", "ats": "Workday", "careers_url": url})
+
+
+def test_a_board_that_cannot_be_read_does_not_stop_the_others(tmp_path):
+    from accuratejob.ats import crawl
+    s = Settings({"ats": {"directory": False, "boards": [{"ats": "workday", "url": f"{WD}/en-US"}, "x", {"ats": "lever", "board": "acme"}]}}, root=tmp_path)
+    reg, seen = registry_for(s), []
+
+    class F:
+        def fetch(self, b):
+            return [{"location": "Toronto"}]
+    crawl(reg, F(), [], lambda ats, params, rows, **k: seen.append((ats, k["status"], str(k.get("errors") or ""))))
+    assert list(reg.boards) == ["lever:acme"] and [x[1] for x in seen] == ["error", "error", "ok"] and "Workday" in seen[0][2]

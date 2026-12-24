@@ -163,6 +163,43 @@ def row(*, site: str, board: str, company: str, title: str, location: str, url: 
 
 
 # ---------------------------------------------------------------- board specs
+_WORKDAY_HOST = re.compile(r"\.wd\d+\.myworkdayjobs\.com$", re.I)
+
+
+@dataclass(frozen=True)
+class WorkdaySite:
+    """What a Workday link points to. The board's identity, the requests and the checks of single jobs all read links here."""
+    host: str
+    name: str                     # as written in the link
+    rest: str = ""                # what follows the site: "/job/Toronto-ON/Data-Analyst_R1"
+
+    @property
+    def url(self) -> str:
+        return f"https://{self.host}/{self.name}"
+
+    @property
+    def tenant(self) -> str:
+        return self.host.split(".")[0]
+
+    @property
+    def api(self) -> str:
+        return f"https://{self.host}/wday/cxs/{self.tenant}/{self.name}"
+
+
+def workday_site(url: str) -> WorkdaySite:
+    """/en-US/Careers, /en-us/Careers and /Careers are one site. A link with only a language, or none of them, names no site."""
+    u = urlsplit(str(url or "").strip())
+    host = (u.hostname or "").lower()
+    if u.scheme.lower() not in ("http", "https") or not re.fullmatch(r"[\w-]+\.wd\d+\.myworkdayjobs\.com", host):
+        raise ValueError("Workday needs a link like https://<tenant>.wdN.myworkdayjobs.com/<site>")
+    parts = [p for p in u.path.split("/") if p]
+    if parts and re.fullmatch(r"[a-z]{2}-[a-z]{2}", parts[0], re.I):
+        parts = parts[1:]
+    if not parts or parts[0].lower() == "wday" or not re.fullmatch(r"[\w-]+", parts[0]):
+        raise ValueError(f"This Workday link doesn't name a career site: {url}")
+    return WorkdaySite(host, parts[0], "".join(f"/{p}" for p in parts[1:]))
+
+
 @dataclass
 class Board:
     ats: str
@@ -176,18 +213,18 @@ class Board:
 
     @property
     def key(self) -> str:
-        name = (self.board or self.url).lower()
-        if self.ats == "workday":                    # /en-US/Careers and /Careers are the same site
-            name = re.sub(r"(myworkdayjobs\.com)/[a-z]{2}-[a-z]{2}(?=/[^/?])", r"\1", name).rstrip("/")
-        return f"{self.ats}:{name}"
+        name = workday_site(self.url).url if self.ats == "workday" else self.board or self.url
+        return f"{self.ats}:{name.lower()}"
 
     @classmethod
     def from_cfg(cls, c: dict[str, Any]) -> "Board":
+        if not isinstance(c, dict):
+            raise ValueError(f"Not a company entry: {c!r}")
         if c.get("ats") not in SUPPORTED:
             raise ValueError(f"Unsupported ATS {c.get('ats')!r}; choose one of {SUPPORTED}")
         b = cls(**{k: c[k] for k in ("ats", "board", "company", "region", "url", "urls", "link_pattern", "source") if k in c})
-        if b.ats == "workday" and not b.url:
-            raise ValueError("workday board needs url: https://<tenant>.wdN.myworkdayjobs.com/<site>")
+        if b.ats == "workday":
+            workday_site(b.url)
         if b.ats == "jsonld" and not (b.url or b.urls):
             raise ValueError("jsonld board needs url (listing page) or urls (job pages)")
         if b.ats not in ("workday", "jsonld") and not b.board:
@@ -217,6 +254,10 @@ def board_from_url(url: str, company: str = "") -> Board | None:
         if not m:
             continue
         if ats == "workday":
+            try:
+                workday_site(m.group(1))
+            except ValueError:
+                return None
             return Board("workday", url=m.group(1), company=company, source="auto")
         if ats == "lever":
             return Board("lever", board=m.group(2), region="eu" if m.group(1) else "", company=company, source="auto")
@@ -368,10 +409,8 @@ class Fetcher:
 
     # Workday ------------------------------------------------------------------------------
     def workday(self, b: Board) -> list[dict]:
-        u = urlsplit(b.url)
-        tenant = u.hostname.split(".")[0]
-        site = [p for p in u.path.split("/") if p and not re.fullmatch(r"[a-z]{2}-[A-Z]{2}", p)][0]
-        api = f"{u.scheme}://{u.hostname}/wday/cxs/{tenant}/{site}"
+        site = workday_site(b.url)
+        api = site.api
         # Large companies often have thousands of Workday jobs: search by keyword, at most max_pages pages each, to avoid 429s
         postings, seen = [], set()
         for term in self.search_terms or [""]:
@@ -389,11 +428,11 @@ class Fetcher:
         def build(j):
             d = self.http.json(f"{api}{j['externalPath']}")
             info = d.get("jobPostingInfo") or {}
-            return row(site="workday", board=f"{tenant}/{site}",
-                       company=b.company or re.sub(r"^\d+\s+", "", (d.get("hiringOrganization") or {}).get("name") or "") or tenant,
+            return row(site="workday", board=f"{site.tenant}/{site.name}",
+                       company=b.company or re.sub(r"^\d+\s+", "", (d.get("hiringOrganization") or {}).get("name") or "") or site.tenant,
                        title=info.get("title") or j.get("title", ""),
                        location=_join(info.get("location"), *(info.get("additionalLocations") or [])) or j.get("locationsText", ""),
-                       url=info.get("externalUrl") or f"{u.scheme}://{u.hostname}/{site}{j['externalPath']}",
+                       url=info.get("externalUrl") or f"{site.url}{j['externalPath']}",
                        description=html_to_text(info.get("jobDescription")), date_posted=_date(info.get("startDate")),
                        is_remote=(str(info.get("remoteType", "")).lower() == "fully remote") or None,
                        job_type=info.get("timeType", ""), ats_job_id=info.get("jobReqId") or j["externalPath"],
@@ -571,12 +610,14 @@ class BoardRegistry:
 
     def __init__(self, configured: list[dict[str, Any]], state_path: Path, auto_discover: bool = True,
                  max_auto: int = 60, directory: list[dict[str, Any]] | None = None):
-        self.boards = {b.key: b for b in (Board.from_cfg(c) for c in configured or [])}
+        self.boards: dict[str, Board] = {}
+        self.problems: list[dict[str, str]] = []     # entries that can't be read; they don't stop the others
+        for c in configured or []:
+            self._add(c, "config")
         self.state_path, self.auto, self.max_auto = state_path, auto_discover, max_auto
         self.added: list[str] = []
         for c in directory or []:                    # your own entry for the same board wins
-            b = Board.from_cfg({**c, "source": "directory"})
-            self.boards.setdefault(b.key, b)
+            self._add(c, "directory")
         if auto_discover:
             for c in self._load():
                 try:
@@ -584,6 +625,13 @@ class BoardRegistry:
                 except ValueError:
                     continue
                 self.boards.setdefault(b.key, b)
+
+    def _add(self, c: Any, source: str) -> None:
+        try:
+            b = Board.from_cfg({**c, "source": source} if isinstance(c, dict) else c)
+            self.boards.setdefault(b.key, b)
+        except (ValueError, TypeError, AttributeError) as exc:
+            self.problems.append({"ats": str(c.get("ats") if isinstance(c, dict) else "?"), "entry": str(c), "source": source, "error": str(exc)})
 
     def _load(self) -> list[dict]:
         try:
@@ -622,6 +670,9 @@ def crawl(registry: BoardRegistry, fetcher: Fetcher, locations_any: list[str],
           capture: Callable[..., None]) -> dict[str, int]:
     """Fetch board by board, filter by location and pass the rows to capture (BronzeRun.capture)."""
     counts = {}
+    for p in registry.problems:
+        log.warning("This company can't be read: %s (%s)", p["entry"], p["error"])
+        capture(p["ats"], {"board": p["entry"], "source": p["source"]}, [], status="error", errors={"exception": p["error"]})
     for b in registry.boards.values():
         params = {"ats": b.ats, "board": b.board or b.url, "company": b.company, "source": b.source}
         try:
@@ -636,7 +687,6 @@ def crawl(registry: BoardRegistry, fetcher: Fetcher, locations_any: list[str],
 
 
 # ---------------------------------------------------------------- importing a single job link
-_WORKDAY_HOST = re.compile(r"\.wd\d+\.myworkdayjobs\.com$", re.I)
 
 
 def clean_job_url(url: str) -> str:

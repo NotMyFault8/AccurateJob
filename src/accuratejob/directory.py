@@ -1,21 +1,25 @@
 """The company directory: official career pages that come with the program (companies.json), so a first run has places to look.
 
-Each entry: {"company", "ats", "board" or "url", "size": "large" | "medium" | "small", "careers": the company's own careers page}.
+Each entry: {"company", "ats", "board" or "url", "size": "large" | "medium" | "small", "careers": the company's own careers page,
+"confidence": "verified" | "medium"}.
 Only boards that ats.py can read through a public job API or the employer's own page belong here, never job sites.
 
   load()    the entries as board settings for ats.BoardRegistry (setting: ats.directory)
   merge()   add a list from someone else (JSON or CSV): each row is turned into a board, checked and deduplicated.
-            Nothing is guessed: a row without a readable board is reported and left out.
+            Nothing is guessed: a row without a readable board, or that nobody has confirmed, is reported and left out.
+            The file is replaced as a whole or not at all, and an entry is never overwritten: to change one, edit the file.
 """
 from __future__ import annotations
 
 import csv
 import json
+import os
+import re
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from .ats import Board, board_from_url
+from .ats import Board, board_from_url, workday_site
 
 FILE = Path(__file__).with_name("companies.json")
 SIZES = ("large", "medium", "small")
@@ -26,7 +30,9 @@ _NAMES = {"name": "company", "公司名": "company", "公司": "company", "规�
           "确信度": "confidence", "置信度": "confidence", "地区": "place", "region": "place", "lever_region": "region"}
 _SIZE = {"大": "large", "中": "medium", "小": "small", "大型": "large", "中型": "medium", "小型": "small", "mid": "medium"}
 _UNSURE = {"low", "低"}
-_SURE = {"high", "medium", "mid", "verified", "高", "中", "确信", "已验证"}      # any other word means nobody has confirmed the row
+# any other word, or none, means nobody has confirmed the row
+_SURE = {"high": "verified", "verified": "verified", "高": "verified", "确信": "verified", "已验证": "verified",
+         "medium": "medium", "mid": "medium", "中": "medium"}
 _FIELDS = ("company", "ats", "board", "region", "url", "link_pattern", "size", "careers")
 
 
@@ -50,57 +56,150 @@ def read_rows(path: Path) -> list[dict[str, Any]]:
     return rows
 
 
-def entry(row: dict[str, Any]) -> dict[str, Any]:
-    """One row → a directory entry; ValueError says what is wrong with it."""
+def _normalize(row: dict[str, Any]) -> dict[str, Any]:
     r = {}
     for k, v in row.items():
         k = str(k or "").strip().lower().replace(" ", "_")
         v = v.strip() if isinstance(v, str) else v
         if v not in (None, ""):
             r[k if k == "region" and v == "eu" else _NAMES.get(k, k)] = v
+    return r
+
+
+def _confidence(r: dict[str, Any]) -> str:
+    """The agreed word that somebody confirmed the row; ValueError for anything else, nothing included."""
+    said = str(r.get("confidence", "")).lower()
+    if not said:
+        raise ValueError("no confidence given; nobody has confirmed this row")
+    if said in _UNSURE:
+        raise ValueError("marked as low confidence; check it by hand")
+    if said not in _SURE:
+        word = next((w for w in _SURE if re.match(rf"{re.escape(w)}\s*[（(]", said)), "")
+        raise ValueError(f"the confidence says more than the word {word!r}; check the remark: {said}" if word
+                         else f"not verified yet (confidence: {said})")
+    return _SURE[said]
+
+
+def _company(r: dict[str, Any]) -> dict[str, Any]:
+    """Company, board and size of a row, whoever confirmed it or not."""
     company = str(r.get("company") or "")
     if not company:
         raise ValueError("no company name")
-    confidence = str(r.get("confidence", "")).lower()
-    if confidence in _UNSURE:
-        raise ValueError("marked as low confidence; check it by hand")
-    if confidence and confidence not in _SURE:
-        raise ValueError(f"not verified yet (confidence: {confidence})")
     links = [str(r[k]) for k in ("url", "careers") if r.get(k)]
     if any(is_job_site(u) for u in links):
         raise ValueError("links to a job site, not to the company")
-    found = next((b for b in (board_from_url(u, company) for u in links) if b), None)
-    if found:                                             # the link itself is the best evidence
-        spec = {k: v for k, v in vars(found).items() if v and k != "source"}
-    else:
-        spec = {k: r[k] for k in ("ats", "board", "region", "url", "link_pattern") if r.get(k)}
-        spec["ats"] = str(spec.get("ats", "")).lower()
     if any(urlsplit(u).scheme != "https" for u in links):
         raise ValueError("links must start with https://")
-    if spec.get("ats") in ("workday", "jsonld") and not spec.get("url"):
+    found = [b for b in (board_from_url(u, company) for u in links) if b]
+    said = str(r.get("ats", "")).lower()
+    if found:                                             # the link itself is the best evidence
+        b = found[0]
+        if (len({x.key for x in found}) > 1 or said not in ("", b.ats)
+                or b.board and str(r.get("board") or b.board).lower() != b.board.lower()):
+            raise ValueError("the link, the ATS and the board contradict each other")
+        spec = {k: v for k, v in vars(b).items() if v and k != "source"}
+    else:
+        spec = {k: r[k] for k in ("ats", "board", "region", "url", "link_pattern") if r.get(k)}
+        spec["ats"] = said
+    if spec["ats"] in ("workday", "jsonld") and not spec.get("url"):
         raise ValueError("the careers link is not a page this program can read")
-    Board.from_cfg(spec)                                  # raises on an unsupported or incomplete board
+    board = Board.from_cfg(spec)                          # raises on an unsupported or incomplete board
+    if board.ats == "workday":
+        spec["url"] = workday_site(board.url).url
     size = str(r.get("size") or "").lower()
     size = _SIZE.get(size, size)
     if size and size not in SIZES:
         raise ValueError(f"size must be one of {', '.join(SIZES)}")
     careers = str(r.get("careers") or "")
+    if board_from_url(careers):                           # the board again, not a page of its own
+        careers = ""
     out = {**spec, "company": company, "size": size, "careers": careers}
     return {k: out[k] for k in _FIELDS if out.get(k)}
 
 
-def merge(rows: list[dict[str, Any]], path: Path = FILE) -> dict[str, Any]:
-    """Add rows to the directory file. Returns how many are new, and the problems by row."""
-    have = {Board.from_cfg(e).key: e for e in load(path)} if path.exists() else {}
-    before, problems = len(have), []
+def entry(row: dict[str, Any]) -> dict[str, Any]:
+    """One row → a directory entry; ValueError says what is wrong with it."""
+    r = _normalize(row)
+    out = _company(r)
+    return {**out, "confidence": _confidence(r)}
+
+
+def _key(e: dict[str, Any]) -> str:
+    return Board.from_cfg(e).key
+
+
+def _clash(old: dict[str, Any], new: dict[str, Any]) -> str:
+    """Why two entries for one board can't both be right; "" when they say the same."""
+    if old["company"].casefold() != new["company"].casefold():
+        return f"this board is already used by {old['company']}"
+    differs = [k for k in ("size", "careers", "region", "link_pattern", "confidence") if old.get(k) != new.get(k)]
+    return f"another entry for this board has a different {', '.join(differs)}" if differs else ""
+
+
+def _approved(rows: list[dict[str, Any]]) -> dict[str, str]:
+    """Board → company of the list somebody approved. It has to be readable as a whole."""
+    out: dict[str, str] = {}
     for n, row in enumerate(rows, 1):
         try:
-            e = entry(row)
+            e = _company(_normalize(row))
         except (ValueError, TypeError) as exc:
-            problems.append(f"row {n} ({next((v for k, v in row.items() if _NAMES.get(str(k).strip().lower(), str(k).strip().lower()) == 'company'), '?')}): {exc}")
+            raise ValueError(f"approved list, row {n}: {exc}") from None
+        if out.setdefault(_key(e), e["company"]).casefold() != e["company"].casefold():
+            raise ValueError(f"approved list, row {n}: this board is already used by {out[_key(e)]}")
+    return out
+
+
+def _write(path: Path, entries: list[dict[str, Any]]) -> None:
+    """The whole new file or the old one, never half of it."""
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        with tmp.open("w", encoding="utf-8") as f:
+            f.write(json.dumps({"companies": entries}, ensure_ascii=False, indent=1) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def merge(rows: list[dict[str, Any]], path: Path | None = None, *, approved: list[dict[str, Any]] | None = None,
+          dry_run: bool = False) -> dict[str, Any]:
+    """Add rows to the directory file: all of them or nothing.
+
+    Without an approved list, a single row left out stops the write. With one, the rows that pass the checks must be exactly
+    the approved companies; other rows may be left out. Two entries that disagree about a board always stop it.
+    """
+    path = path or FILE
+    listed = load(path) if path.exists() else []
+    have = {_key(e): e for e in listed}
+    if len(have) != len(listed):
+        raise ValueError(f"{path.name} lists a board twice")
+    before, problems, refused, clashes, passed = len(have), [], {}, 0, {}
+    for n, row in enumerate(rows, 1):
+        r, key = _normalize(row), ""
+        try:
+            e = _company(r)
+            key = _key(e)
+            e["confidence"] = _confidence(r)
+            if key in have and (why := _clash(have[key], e)):
+                clashes += 1
+                raise ValueError(why)
+        except (ValueError, TypeError) as exc:
+            problems.append(f"row {n} ({r.get('company', '?')}): {exc}")
+            refused[key] = str(exc)
             continue
-        have[Board.from_cfg(e).key] = e
-    done = sorted(have.values(), key=lambda e: e["company"].casefold())
-    path.write_text(json.dumps({"companies": done}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    return {"added": len(have) - before, "total": len(have), "problems": problems,
-            "sizes": {s: sum(e.get("size") == s for e in done) for s in SIZES}}
+        passed[key] = have.setdefault(key, e)
+    differences = []
+    if approved is not None:
+        want = _approved(approved)
+        differences = [f"{name}: approved, but {refused.get(k, 'not in the list')}" for k, name in want.items() if k not in passed]
+        differences += [f"{e['company']}: not approved" for k, e in passed.items() if k not in want]
+        differences += [f"{e['company']}: approved as {want[k]}" for k, e in passed.items()
+                        if k in want and want[k].casefold() != e["company"].casefold()]
+    ready = not clashes and not (problems if approved is None else differences)
+    done = sorted(have.values(), key=lambda e: (e["company"].casefold(), _key(e)))
+    write = ready and not dry_run
+    if write and done != listed:
+        _write(path, done)
+    return {"added": len(have) - before, "total": len(have), "problems": problems, "differences": differences,
+            "sizes": {s: sum(e.get("size") == s for e in done) for s in SIZES}, "ready": ready, "written": write}

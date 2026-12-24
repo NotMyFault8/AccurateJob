@@ -36,9 +36,17 @@ _API = [
      lambda m: f"https://api.{m[1] or ''}lever.co/v0/postings/{m[2]}/{m[3]}"),
     (re.compile(r"^https?://(?:jobs|careers)\.smartrecruiters\.com/([\w-]+)/(\d{6,})", re.I),
      lambda m: f"https://api.smartrecruiters.com/v1/companies/{m[1]}/postings/{m[2]}"),
-    (re.compile(r"^https?://(([\w-]+)\.wd\d+\.myworkdayjobs\.com)/(?:[a-z]{2}-[A-Z]{2}/)?([\w-]+)(/job/[^?#]+)", re.I),
-     lambda m: f"https://{m[1]}/wday/cxs/{m[2]}/{m[3]}{re.sub(r'/apply.*$', '', m[4])}"),
 ]
+
+
+def _api(url: str) -> str:
+    """The public API address of one posting; "" when its job system has none."""
+    from .ats import workday_site
+    try:
+        site = workday_site(url)
+        return site.api + re.sub(r"/apply(?:/.*)?$", "", site.rest) if re.match(r"/job/.", site.rest) else ""
+    except ValueError:
+        return next((make(m) for pat, make in _API if (m := pat.match(url))), "")
 
 
 def page_state(html: str, final: str = "", today: date | None = None) -> tuple[str, str]:
@@ -62,7 +70,7 @@ def check_posting(urls: list[str], http) -> tuple[str, str]:
         if urlsplit(url).scheme not in {"http", "https"} or is_aggregator(host):
             continue
         cancel.check()
-        api = next((make(m) for pat, make in _API if (m := pat.match(url))), "")
+        api = _api(url)
         try:
             if api:
                 data = json.loads(http.open(api, retries=0)[1])

@@ -522,10 +522,19 @@ def cmd_ats(args, settings) -> None:
     if args.action == "merge":
         from . import directory
         if len(args.target) != 1:
-            sys.exit("Usage: accuratejob ats merge FILE (JSON or CSV: company, careers link or ats + board, size)")
-        res = directory.merge(directory.read_rows(Path(args.target[0])))
-        print("\n".join(res["problems"]))
+            sys.exit("Usage: accuratejob ats merge FILE [--approved FILE] [--dry-run] (JSON or CSV: company, careers link or ats + board, size, confidence)")
+        try:
+            res = directory.merge(directory.read_rows(Path(args.target[0])), dry_run=args.dry_run,
+                                  approved=directory.read_rows(Path(args.approved)) if args.approved else None)
+        except (OSError, ValueError) as exc:
+            sys.exit(f"Nothing written: {exc}")
+        print("\n".join([*res["problems"], *(f"! {d}" for d in res["differences"])]))
         print(f"{res['added']} added, {res['total']} companies in the directory, sizes {res['sizes']}, {len(res['problems'])} rows left out")
+        if not res["ready"]:
+            sys.exit("Nothing written: " + ("the rows that pass aren't exactly the approved companies" if res["differences"] else
+                                            "rows were left out. Correct or remove them, or name the approved companies with --approved FILE"))
+        if not res["written"]:
+            print("Nothing written (dry run)")
         return
     if not args.target or len(args.target) != 2:
         sys.exit("Usage: accuratejob ats test <ats> <board or url>")
@@ -752,6 +761,8 @@ def main(argv: list[str] | None = None) -> None:
     a.add_argument("target", nargs="*")
     a.add_argument("-n", type=int, default=5)
     a.add_argument("--all", action="store_true", help="don't filter by title keywords")
+    a.add_argument("--approved", metavar="FILE", help="merge: write only if the rows that pass are exactly these companies")
+    a.add_argument("--dry-run", action="store_true", help="merge: check and report, write nothing")
     a.set_defaults(fn=cmd_ats)
 
     c = sub.add_parser("calibrate")

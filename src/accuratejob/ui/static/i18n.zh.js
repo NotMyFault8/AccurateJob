@@ -1575,4 +1575,8 @@ window.I18N_ZH = {
   "This part of the settings file is empty": "设置文件的这一部分是空的",
   "Tuning: {} → {} points; the new settings are used from now on": "调优：{} → {} 分；以后使用新设置",
   "Tuning: {} → {} points; the current settings stay": "调优：{} → {} 分；保留当前设置",
+  "Not a company entry: {}": "不是有效的公司条目：{}",
+  "This company can't be read: {} ({})": "无法读取这家公司：{}（{}）",
+  "Workday needs a link like https://<tenant>.wdN.myworkdayjobs.com/<site>": "Workday 需要这样的链接：https://<租户>.wdN.myworkdayjobs.com/<站点>",
+  "This Workday link doesn't name a career site: {}": "这个 Workday 链接没有写明招聘站点：{}",
 };
