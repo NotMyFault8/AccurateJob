@@ -7,8 +7,8 @@ A weight says how far having that one skill shows the requirement is met (1.0 = 
 The coverage of a requirement is the highest weight among the skills you have; weights are never added up.
 Tiers: ≥ 0.8 have, 0.3–0.8 related, < 0.3 gap. Required and nice-to-have skills are weighted separately in the score.
 
-Your profile is never changed: the expansion only reads it. "Related" counts toward the score and nothing else;
-only "have" lets a letter or answer name the skill (see claim_lines and checks.facts).
+Your profile is never changed: the expansion only reads it. All of this counts toward the score and nothing else:
+what a letter or answer may say you did is decided by checks.facts.skill_permission, from your own words.
 
 Weights come from the local model, once per requirement term, cached by term in output/cache/evidence/.
 Without a model the built-in table below is used; matching.evidence_weights in settings.yaml overrides both.
@@ -403,17 +403,3 @@ def trace(row: dict[str, Any]) -> str:
         return head + " no evidence in your profile"
     return f"{head} ← {row['via']} {row['weight']:.2f} (from {source_label(row['source'], row['section'])})"
 
-
-def claim_lines(units, groups, table: EvidenceTable, present: str = "") -> list[str]:
-    """Skills a letter may name because you show them at the "have" level, although you never wrote the word itself.
-    Related skills are left out on purpose: they count toward the score only."""
-    from .matching import _mentions
-    out = []
-    for term in table.terms():
-        t = canon(term)
-        if any(_mentions(present, n) for n in table.names(t)):
-            continue
-        row = cover(t, units, groups, table)
-        if row["tier"] == "have" and row["via"]:
-            out.append(f"{t} (shown by {row['via']} in {source_label(row['source'], row['section'])})")
-    return list(dict.fromkeys(out))

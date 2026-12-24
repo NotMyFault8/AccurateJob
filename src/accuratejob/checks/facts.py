@@ -10,6 +10,7 @@ LLM layer (optional): the local model lists unsupported claims about the candida
 from __future__ import annotations
 
 import re
+from enum import Enum
 from typing import Any
 
 from ..llm import LLMRouter
@@ -56,16 +57,6 @@ def _norm_num(s: str) -> str:
     return cur + value + unit
 
 
-def skill_claims(profile: dict[str, Any], stories: list[dict[str, Any]], present: str = "") -> list[str]:
-    """Skills you show at the "have" level without writing the word (machine learning ← XGBoost in a project): a letter may name them.
-    Related evidence (0.3–0.8) is never a claim, so naming such a skill is still flagged."""
-    from ..config import PersonalData
-    from ..matching import evidence_units, skill_groups
-    from ..skill_evidence import EvidenceTable, claim_lines
-    pd = PersonalData(profile=profile or {}, stories=[s for s in stories or [] if isinstance(s, dict)])
-    return claim_lines(evidence_units(pd), skill_groups(pd.profile), EvidenceTable(), present=present)
-
-
 def years_line(profile: dict[str, Any]) -> str:
     """The years of experience you entered yourself, as a line that may be cited."""
     years = ((profile or {}).get("target") or {}).get("years_of_experience")
@@ -77,16 +68,7 @@ def allowed_text(profile: dict[str, Any], stories: list[dict[str, Any]], base: s
 
     kept = {k:profile[k] for k in ("education","experience","skills","projects") if k in profile}
     own = yaml.safe_dump(kept, allow_unicode=True, width=1000000) + "\n" + yaml.safe_dump(stories, allow_unicode=True, width=1000000)
-    own += "\n" + years_line(profile)
-    if own not in _CLAIMS:              # checks run for every answer and draft: the evidence lines depend only on your materials
-        if len(_CLAIMS) > 32:
-            _CLAIMS.clear()
-        _CLAIMS[own] = skill_claims(profile, stories, present=own)
-    claims = _CLAIMS[own]
-    return (own + "\n" + (base or "") + ("\nShown by evidence:\n" + "\n".join(claims) if claims else ""))
-
-
-_CLAIMS: dict[str, list[str]] = {}
+    return own + "\n" + years_line(profile) + "\n" + (base or "")
 
 
 # Aliases that are broader than the skill: "statistical" or "forecasts" in a sentence is not a claim to know a tool.
@@ -117,6 +99,21 @@ def _spellings(skill: str) -> list[str]:
     return [skill] if skill in CONCEPTS else list(dict.fromkeys([skill, *ALIASES.get(skill, [])]))
 
 
+class Permission(Enum):
+    """Whether a text may say that you have a skill. Decided by your own words only: matching weights, related skills and a model's "met" have no say."""
+    ALLOW = "allow"                # you wrote it, in this or an equivalent spelling
+    DENY = "deny"                  # you wrote that you don't have it
+    UNKNOWN = "unknown"            # you wrote nothing about it
+
+
+def skill_permission(skill: str, allowed: str, shown: str | None = None) -> Permission:
+    """allowed: your materials. shown: the same without what they deny (worked out here when left out)."""
+    names = _spellings(skill)
+    if any(_mentions(asserted(allowed, "own", names) if shown is None else shown, x) for x in names):
+        return Permission.ALLOW
+    return Permission.DENY if any(_mentions(allowed, x) for x in names) else Permission.UNKNOWN
+
+
 _ALL_SPELLINGS = tuple(dict.fromkeys(x for s in COMMON_SKILLS for x in _spellings(s)))
 
 
@@ -141,8 +138,10 @@ def rule_check(text: str, allowed: str, jd: str = "", *, number_text=None, names
     for s in COMMON_SKILLS:
         spelled = [x for x in _spellings(s) if _mentions(text, x)]
         found.update(x.casefold() for x in _spellings(s))
-        source = shown if any(_mentions(claimed, x) for x in spelled) else allowed
-        if spelled and not any(_mentions(source, x) for x in _spellings(s)):
+        if not spelled:
+            continue
+        may = skill_permission(s, allowed, shown)
+        if may is Permission.UNKNOWN or may is Permission.DENY and any(_mentions(claimed, x) for x in spelled):
             src = " (from the JD)" if any(_mentions(jd, x) for x in _spellings(s)) else ""
             problems.append(f"Skill without a source{src}: {s}")
     # Tools no list knows: a name from the posting, or one written like a product (LangSmith), in a sentence about you
@@ -263,6 +262,7 @@ def literally_supported(claim: str, allowed: str, min_cover: float = 0.85) -> bo
     if not wanted:
         return False
     # YAML strings are kept unwrapped by allowed_text; split at sentence/field boundaries.
+    from .relations import mismatch
     for sentence in re.split(r"[\n;]+|(?<=[.!?])\s+", allowed):
         if neg(claim) != neg(sentence):
             continue
@@ -270,7 +270,7 @@ def literally_supported(claim: str, allowed: str, min_cover: float = 0.85) -> bo
             continue
         source = content(sentence)
         # Keep word order and require complete coverage, avoiding bag-of-words role swaps.
-        if any(source[i:i + len(wanted)] == wanted for i in range(len(source) - len(wanted) + 1)):
+        if any(source[i:i + len(wanted)] == wanted for i in range(len(source) - len(wanted) + 1)) and not mismatch(claim, sentence):
             return True
     return False
 

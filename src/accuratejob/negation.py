@@ -42,9 +42,11 @@ JOB_AFTER = re.compile(
 JOB_CN_NONE = re.compile(rf"(?:没有|没|无){CN_FILL}$")                       # needs "经验也可以" after the skill
 JOB_CN_NONE_AFTER = re.compile(rf"(?:{CN_NOUN})?\s*(?:的人)?\s*(?:也|亦|都)?\s*(?:可以|可|行|欢迎|没关系|没问题|要求)")
 
+OWN_DID = (r"(?:used|worked|learn(?:ed|t)|tried|wrote|written|touched|built|deployed|run|ran|managed|led|developed|designed|created|implemented|"
+           r"maintained|administered|operated|shipped|coded|programmed|studied|done|owned|configured|taught)")
 OWN_BEFORE = re.compile(
-    rf"(?:\b(?:have|has|had)(?:\s+not|n['’]{{1,2}}t|\s+never)(?:\s+(?:yet|really|actually))?\s+(?:used|worked|learn(?:ed|t)|tried|written|touched)"
-    rf"|\bnever\s+(?:used|worked|learn(?:ed|t)|tried|wrote|written|touched)"
+    rf"(?:\b(?:have|has|had)(?:\s+not|n['’]{{1,2}}t|\s+never)(?:\s+(?:yet|really|actually))?\s+{OWN_DID}"
+    rf"|\bnever\s+{OWN_DID}|\bneither(?:\s+{OWN_DID})?"
     rf"|\b(?:do|does|did){NOT}\s+(?:know|have|use|work)"
     rf"|\bnot\s+(?:yet\s+)?(?:familiar|experienced|proficient|skilled)|\bunfamiliar|\black(?:s|ed|ing)?|\bwithout\s+(?:using|any)"
     rf"|\bno(?=\s+(?:\S+\s+){{0,3}}{NOUN}\b)){FILL}$"
@@ -55,7 +57,7 @@ OWN_NO_AFTER = re.compile(rf"\s+{NOUN}\b|{CN_NOUN}", re.I)
 OWN_AFTER = re.compile(rf"(?:\s+{NOUN})*\s*[:：–—-]\s*(?:none\b|no\s+{NOUN}|never\s+used|无(?:经验)?\s*$|没有|不会)", re.I)
 
 # The alternative a sentence turns down: "Python, not Java", "Python rather than Java". "Not just Java" doesn't end here
-TURNED_DOWN = re.compile(r"(?:[,(–—-]\s*(?:and\s+|but\s+)?not|\brather\s+than|\binstead\s+of|\bas\s+opposed\s+to)(?:\s+(?:in|with|using|on|for))?\s+$|(?:而不是|而非)\s*$", re.I)
+TURNED_DOWN = re.compile(r"(?:(?:[,(–—-]\s*(?:and\s+|but\s+)?|\bbut\s+)not|\brather\s+than|\binstead\s+of|\bas\s+opposed\s+to)(?:\s+(?:in|with|using|on|for))?\s+$|(?:而不是|而非)\s*$", re.I)
 
 WANTED_AFTER = re.compile(rf"(?:\s+{NOUN})*\s+(?:is|are)\s+(?:also\s+)?(?:{NEEDED}|preferred)", re.I)
 WANTED_BEFORE = re.compile(r"\b(?:need|must\s+have|must\s+know|must|require[sd]?:?|strong|solid|proficient\s+in)\s+$", re.I)

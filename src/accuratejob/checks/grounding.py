@@ -6,6 +6,7 @@ import re
 from ..matching import COMMON_SKILLS, _mentions
 from ..negation import asserted
 from .facts import NUM_RE, STOP, _norm_num, _numbers, _stem, missing_claims, named_tools, tokens, words_to_digits
+from .relations import mismatch
 
 _BOUNDARY = re.compile(r"\n+|(?<=[.!?])\s+(?=\S)")
 _FIRST = re.compile(r"\b(?:i|my|me|we|our|mine)\b", re.I)
@@ -141,7 +142,7 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=(), title="",
             if not {_stem(w) for w in named} <= known | labels.get(fact, set()) | STOP:
                 continue
             ratio = len(words & known) / max(1, len(words - (labels.get(fact, set()) - known)))
-            if ratio >= .60 and ratio > score:
+            if ratio >= .60 and ratio > score and not mismatch(sentence, fact, skills):
                 best, score = fact, ratio
         return best
 
