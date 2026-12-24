@@ -5,7 +5,7 @@ BMO,大,加拿大,https://jobs.bmo.com/ca/en,其他,确信（解析器不支持�
 CIBC,大,加拿大,https://cibc.wd3.myworkdayjobs.com/search,Workday,确信
 Scotiabank,大,加拿大,https://jobs.scotiabank.com/,其他,确信（解析器不支持；平台：SAP SuccessFactors）
 Manulife,大,加拿大,https://www.manulife.com/en/careers.html,其他,待验证
-Sun Life,大,加拿大,https://www.sunlife.ca/en/careers/,Workday,待验证
+Sun Life,大,加拿大,https://sunlife.wd3.myworkdayjobs.com/Experienced-Jobs,Workday,确信
 American Express,大,美国,https://careers.americanexpress.com/,其他,确信（解析器不支持；平台：Oracle Recruiting Cloud）
 Capital One,大,美国,https://capitalone.wd12.myworkdayjobs.com/Capital_One,Workday,确信
 Fidelity Investments,大,美国,https://jobs.fidelity.com/en/,待验证,待验证
@@ -22,7 +22,7 @@ Boeing,大,美国,https://boeing.wd1.myworkdayjobs.com/en-US/EXTERNAL_CAREERS,Wo
 Caterpillar,大,美国,https://cat.wd5.myworkdayjobs.com/CaterpillarCareers,Workday,确信
 General Motors,大,美国,https://search-careers.gm.com/,Workday,待验证
 Ford,大,美国,https://www.careers.ford.com/,其他,待验证
-Magna,大,加拿大,https://www.magna.com/careers,Workday,待验证
+Magna,大,加拿大,https://www.magna.com/careers,Workday,确信（平台：Workday；官网入口指向 myworkdaysite.com，当前解析器不支持该 host）
 Enbridge,大,加拿大,https://enbridge.wd3.myworkdayjobs.com/enbridge_careers,Workday,确信
 Rogers,大,加拿大,https://jobs.rogers.com/,其他,确信（解析器不支持；平台：SAP SuccessFactors）
 TELUS,大,加拿大,https://jobs.telus.com/,其他,确信（解析器不支持；平台：SAP SuccessFactors）
@@ -89,7 +89,7 @@ Oracle,大,美国/全球,https://careers.oracle.com/en/sites/jobsearch,其他,�
 Salesforce,大,美国/全球,https://www.salesforce.com/company/careers/jobs/,自建,待验证
 IBM,大,美国/加拿大/全球,https://www.ibm.com/careers,自建,待验证
 Cisco,大,美国/加拿大/全球,https://careers.cisco.com,其他,待验证
-Intel,大,美国/加拿大/全球,https://jobs.intel.com/en,Workday,待验证
+Intel,大,美国/加拿大/全球,https://intel.wd1.myworkdayjobs.com/External,Workday,确信
 ServiceNow,大,美国/加拿大,https://careers.servicenow.com,Workday,待验证
 Uber,大,美国/加拿大/全球,https://jobs.uber.com/en/,Greenhouse,待验证
 Meta,大,美国/全球,https://www.metacareers.com,自建,待验证
@@ -110,7 +110,7 @@ OpenText,大,加拿大/美国,https://www.opentext.com/about/careers,Workday,待
 Kinaxis,中,加拿大/美国,https://www.kinaxis.com/en/careers,自建,待验证
 Magnet Forensics,中,加拿大/美国,https://www.magnetforensics.com/careers-at-magnet/,其他,待验证
 D2L,中,加拿大/美国,https://www.d2l.com/careers/jobs/,Workday,待验证
-Red Hat,大,美国/加拿大/全球,https://www.redhat.com/en/jobs,Workday,待验证
+Red Hat,大,美国/加拿大/全球,https://redhat.wd5.myworkdayjobs.com/jobs,Workday,确信
 lululemon,大,加拿大/美国/全球,https://careers.lululemon.com/,Workday,待验证
 Aritzia,中,加拿大/美国,https://aritzia.wd3.myworkdayjobs.com/External,Workday,确信
 Indigo,中,加拿大,https://www.indigo.ca/pages/careers,待验证,待验证
@@ -177,7 +177,7 @@ Jabil,大,美国/全球,https://jabil.wd5.myworkdayjobs.com/en-US/Jabil_Careers,
 Emerson,大,美国/全球,https://www.emerson.com/en/corporate/careers,其他,待验证
 Honeywell,大,美国/全球,https://careers.honeywell.com/en/sites/Honeywell,其他,待验证
 Siemens,大,德国/全球,https://jobs.siemens.com/en_US/externaljobs/redirect,其他,待验证
-Suncor,大,加拿大,https://www.suncor.com/en-ca/careers,Workday,待验证
+Suncor,大,加拿大,https://suncor.wd1.myworkdayjobs.com/Suncor_External,Workday,确信
 Canadian Natural Resources,大,加拿大,https://www.cnrl.com/careers/careers-with-canadian-natural/,其他,待验证
 Hydro-Québec,大,加拿大,https://emploi.hydroquebec.com/,其他,待验证
 NextEra Energy,大,美国,https://www.nexteraenergy.com/careers.html,待验证,待验证
@@ -320,12 +320,12 @@ Coast Hotels,中,加拿大/美国,https://coasthotels.com/careers,待验证,待�
 Groupe Germain,中,加拿大,https://groupegermain.com/en/careers,待验证,待验证
 InnVest Hotels,中,加拿大,https://innvest.ca/careers,待验证,待验证
 Silver Hotel Group,中,加拿大,https://www.silverhotelgroup.com/careers,待验证,待验证
-Fairmont Hotels & Resorts,大,加拿大/全球,https://careers.accor.com,Workday,待验证
+Fairmont Hotels & Resorts,大,加拿大/全球,https://careers.accor.com,其他,确信（解析器不支持；平台：Accor Attrax）
 AMD,大,美国加州（全球）,https://careers.amd.com/,其他,待验证
-Arm,大,英国剑桥（全球）,https://careers.arm.com/,Workday,待验证
+Arm,大,英国剑桥（全球）,https://careers.arm.com/,其他,确信（解析器不支持；平台：iCIMS）
 Broadcom,大,美国加州（全球）,https://careers.broadcom.com/,待验证,待验证
-Dell Technologies,大,美国德克萨斯（全球）,https://jobs.dell.com/,Workday,待验证
-Hewlett Packard Enterprise,大,美国德克萨斯（全球）,https://careers.hpe.com/,Workday,待验证
+Dell Technologies,大,美国德克萨斯（全球）,https://jobs.dell.com/,其他,确信（解析器不支持；平台：Oracle Recruiting Cloud）
+Hewlett Packard Enterprise,大,美国德克萨斯（全球）,https://careers.hpe.com/,其他,确信（解析器不支持；平台：Phenom People）
 HP Inc.,大,美国加州（全球）,https://jobs.hp.com/,待验证,待验证
 Lenovo,大,中国北京（全球）,https://jobs.lenovo.com/,待验证,待验证
 NetApp,大,美国加州（全球）,https://careers.netapp.com/,待验证,待验证
