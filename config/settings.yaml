@@ -42,6 +42,7 @@ discovery:
 # Others (iCIMS, Taleo, SuccessFactors, Jobvite, company sites) use jsonld to read the schema.org JobPosting on the page.
 ats:
   enabled: true
+  directory: true                    # also read the company directory that comes with AccurateJob (src/accuratejob/companies.json)
   auto_discover: true                # when a JobSpy result's apply link points to an ATS, remember the company and read it directly from then on
   state_file: output/state/ats_boards.json
   max_auto_boards: 60

@@ -182,11 +182,9 @@ def _collect_jobspy(settings: Settings, cfg: dict, searches: list[dict], sites: 
 
 
 def _collect_ats(settings: Settings, ats_cfg: dict, jobspy_rows: list[dict], run, *, sleep=None) -> None:
-    from .ats import BoardRegistry, Fetcher, Http, crawl, title_matcher
+    from .ats import Fetcher, Http, crawl, registry_for, title_matcher
 
-    reg = BoardRegistry(ats_cfg.get("boards", []) or [], settings.root / ats_cfg.get("state_file", "output/state/ats_boards.json"),
-                        auto_discover=bool(ats_cfg.get("auto_discover", True)),
-                        max_auto=int(ats_cfg.get("max_auto_boards", 60)))
+    reg = registry_for(settings)
     reg.learn_from_rows(jobspy_rows)
     kw = ats_cfg.get("title_keywords") or [s["term"] for s in settings.get("discovery.searches", []) or []]
     exclude = ats_cfg.get("title_exclude", settings.get("filters.title_exclude", [])) or []

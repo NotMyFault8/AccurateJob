@@ -172,7 +172,7 @@ class Board:
     url: str = ""                 # workday careers page URL / jsonld list page
     urls: list[str] = field(default_factory=list)   # jsonld: job pages given directly
     link_pattern: str = ""        # jsonld: regex for job links on the list page
-    source: str = "config"        # config | auto
+    source: str = "config"        # config | directory | auto
 
     @property
     def key(self) -> str:
@@ -567,10 +567,13 @@ class BoardRegistry:
     """Boards from settings + auto-discovered boards (saved in output/state/ats_boards.json)."""
 
     def __init__(self, configured: list[dict[str, Any]], state_path: Path, auto_discover: bool = True,
-                 max_auto: int = 60):
+                 max_auto: int = 60, directory: list[dict[str, Any]] | None = None):
         self.boards = {b.key: b for b in (Board.from_cfg(c) for c in configured or [])}
         self.state_path, self.auto, self.max_auto = state_path, auto_discover, max_auto
         self.added: list[str] = []
+        for c in directory or []:                    # your own entry for the same board wins
+            b = Board.from_cfg({**c, "source": "directory"})
+            self.boards.setdefault(b.key, b)
         if auto_discover:
             for c in self._load():
                 try:
@@ -601,6 +604,15 @@ class BoardRegistry:
         autos = [{k: v for k, v in vars(b).items() if v and k != "source"} for b in self.boards.values() if b.source == "auto"]
         self.state_path.parent.mkdir(parents=True, exist_ok=True)
         self.state_path.write_text(json.dumps({"boards": autos}, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def registry_for(settings) -> BoardRegistry:
+    """The boards a run reads: your own, the company directory (ats.directory) and those found through apply links."""
+    from .directory import load
+    cfg = settings.get("ats", {}) or {}
+    return BoardRegistry(cfg.get("boards", []) or [], settings.root / cfg.get("state_file", "output/state/ats_boards.json"),
+                         auto_discover=bool(cfg.get("auto_discover", True)), max_auto=int(cfg.get("max_auto_boards", 60)),
+                         directory=load() if cfg.get("directory", True) else [])
 
 
 def crawl(registry: BoardRegistry, fetcher: Fetcher, locations_any: list[str],

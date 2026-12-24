@@ -1303,10 +1303,10 @@ class App:
 
     def ats_boards(self) -> dict[str, Any]:
         s = self.settings()
-        from ..ats import SUPPORTED, BoardRegistry
+        from ..ats import SUPPORTED, registry_for
         cfg = s.get("ats", {}) or {}
         try:
-            reg = BoardRegistry(cfg.get("boards", []) or [], self.root / cfg.get("state_file", "output/state/ats_boards.json"))
+            reg = registry_for(s)
             boards = [{"key": b.key, "ats": b.ats, "board": b.board or b.url, "company": b.company, "source": b.source}
                       for b in reg.boards.values()]
         except ValueError as exc:

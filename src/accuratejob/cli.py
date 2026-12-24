@@ -510,14 +510,22 @@ def _bar(label: str):
 
 
 def cmd_ats(args, settings) -> None:
-    from .ats import Board, BoardRegistry, Fetcher, Http, title_matcher
+    from .ats import Board, Fetcher, Http, registry_for, title_matcher
 
     cfg = settings.get("ats", {}) or {}
     if args.action == "list":
-        reg = BoardRegistry(cfg.get("boards", []) or [], settings.root / cfg.get("state_file", "output/state/ats_boards.json"))
+        reg = registry_for(settings)
         for b in reg.boards.values():
-            print(f"{b.source:6s} {b.ats:15s} {b.board or b.url}  {b.company}")
+            print(f"{b.source:9s} {b.ats:15s} {b.board or b.url}  {b.company}")
         print(f"{len(reg.boards)} boards; ats.enabled={bool(cfg.get('enabled'))}")
+        return
+    if args.action == "merge":
+        from . import directory
+        if len(args.target) != 1:
+            sys.exit("Usage: accuratejob ats merge FILE (JSON or CSV: company, careers link or ats + board, size)")
+        res = directory.merge(directory.read_rows(Path(args.target[0])))
+        print("\n".join(res["problems"]))
+        print(f"{res['added']} added, {res['total']} companies in the directory, sizes {res['sizes']}, {len(res['problems'])} rows left out")
         return
     if not args.target or len(args.target) != 2:
         sys.exit("Usage: accuratejob ats test <ats> <board or url>")
@@ -740,7 +748,7 @@ def main(argv: list[str] | None = None) -> None:
     sc.set_defaults(fn=cmd_setup_cloud)
 
     a = sub.add_parser("ats")
-    a.add_argument("action", choices=["list", "test"])
+    a.add_argument("action", choices=["list", "test", "merge"], help="merge: add a list of companies to the directory that ships with the program")
     a.add_argument("target", nargs="*")
     a.add_argument("-n", type=int, default=5)
     a.add_argument("--all", action="store_true", help="don't filter by title keywords")
