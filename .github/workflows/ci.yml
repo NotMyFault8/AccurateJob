@@ -28,6 +28,6 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install uv
-      - run: uv sync --locked --extra dev --extra ui --extra scrape --extra cloud
+      - run: uv sync --locked --extra dev --extra ui --extra cloud
       - run: uv run --no-sync ruff check src scripts optimize tests
       - run: uv run --no-sync python -m pytest -q -rs

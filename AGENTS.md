@@ -2,7 +2,7 @@
 
 English · [简体中文](AGENTS.zh-CN.md)
 
-A personal job search agent: collect jobs (ATS career pages + JobSpy) → filter → score → order resume bullets per job → minimal edits to the user's own answers and cover letter → self-check → review queue. A person always submits.
+A personal job search agent: collect jobs (company career pages) → filter → score → order resume bullets per job → minimal edits to the user's own answers and cover letter → self-check → review queue. A person always submits.
 
 ## Read first
 
@@ -25,7 +25,7 @@ A personal job search agent: collect jobs (ATS career pages + JobSpy) → filter
 ## Code map (src/accuratejob/)
 
 - `pipeline.py` runs the stages; `cli.py` is the command line; `routing.py` decides the tier, cover letter field, submission channel and resume file (never submits)
-- Discovery: `discovery.py` (JobSpy + merge), `throttle.py` (spacing, backoff, cooldown), `ats.py` (10 ATS connectors, board discovery, single job links through `fetch_job_url`: JSON-LD → microdata), `bronze.py` (immutable raw batches), `directory.py` + `companies.json` (company directory shipped with the program: official pages only; `accuratejob ats merge FILE` adds a list), `identity.py` + `db.py` (dedupe across sites)
+- Discovery: `discovery.py` (one run over the companies), `ats.py` (10 ATS connectors, `workday_site` = the only reading of Workday links, single job links through `fetch_job_url`: JSON-LD → microdata), `bronze.py` (immutable raw batches), `directory.py` + `companies.json` (company directory shipped with the program: official pages only; `accuratejob ats merge FILE [--approved FILE] [--dry-run]` adds a list, all or nothing: only rows with a confidence word, no overwriting), `identity.py` + `db.py` (dedupe across sites)
 - Matching: `filters.py` (hard rules), `matching.py` (skills + embeddings + LLM → 1–5; skills come from `skill_groups` = skills + project `tech`), `skill_evidence.py` (JD skill → evidence skills with weights; highest weight, have ≥ 0.8 / related / gap; related never reaches writing), `negation.py` (`asserted` blanks out skills a text only denies: "Java is not required" in a posting, "no experience with Spark" in your materials; unclear wording keeps the skill; `affirmed` / `kept` drop whole denied clauses and "Not required:" lists for semantic similarity, degrees, years and the hard filters), `calibration.py` (interview / rejection outcomes)
 - Tailoring: `resume.py` (orders and selects bullets, never rewords), `tailoring/` (retrieval, style, rewriting, predicted questions; `fill_job` fills `[company]` and `[role]` without a model), `checks/` (facts, retention, style, clichés)
 - Models: `model_profiles.py` (auto is the default; local / hybrid / cloud. There is no profile without a model; when none answers, rules are the fallback and `model_mode` gives the notice. `local_model` and `cloud_model` in the settings replace the models of every profile), `llm.py` (task → model; Ollama or an OpenAI-style server on localhost; `CLOUD` lists the cloud services, Claude and OpenAI, used only with the user's own key), `embeddings.py`, `local_models.py` (size by memory and disk, detecting Ollama / LM Studio / llama.cpp / Jan / vLLM on localhost, installing Ollama from its GitHub release with a SHA-256 check into `.runtime/`, pulling models, starting an installed Ollama for a run)
@@ -44,7 +44,7 @@ A personal job search agent: collect jobs (ATS career pages + JobSpy) → filter
 
 ## Conventions
 
-- Requests to other sites go through `ats.Http` with its real program name and a pause per host. Never imitate a browser, and never visit LinkedIn links.
+- Requests to other sites go through `ats.Http` with its real program name and a pause per host. Never imitate a browser. Job sites (`identity.is_job_site`: LinkedIn, Indeed ...) are never asked: `Http` refuses them before each request and at each redirect; don't add a way around it or a scraper.
 - `retrieval.original` = text the user wrote (the only style evidence); `retrieval.reusable` = may be a base, including confirmed finals from `learn`, which go through `without_job` first.
 - Sample jobs are fictional: the main workspace runs them only after a yes (`allow_sample`). Files in `output/imports/` are real postings (`ats.is_import`).
 - New skill names go in `COMMON_SKILLS`; names that are also everyday words also need an entry in `WRITTEN_AS`. Pass text to `_mentions` with its capital letters.
@@ -56,7 +56,7 @@ A personal job search agent: collect jobs (ATS career pages + JobSpy) → filter
 - `data/*.yaml`, `.env` and `output/` are personal data or run output: never commit them or use them outside prompts. Files that go into the app are listed one by one in `STARTER` (`scripts/build_app.py`).
 - The demo persona Alex Demo (`samples/demo_data`) is fictional. Never use its materials in a real application.
 - Facts come only from `data/profile.yaml`, `story_bank.yaml` and `answer_bank.yaml`. No change may let a model add experience, skills or numbers.
-- No telemetry, analytics or update checks of any kind. LinkedIn stays out of the default `discovery.sites`.
+- No telemetry, analytics or update checks of any kind. Jobs come only from the user's own companies and the company directory.
 - The nightly schedule (launchd) is **off** by default; `python scripts/schedule.py install` turns it on.
 - Interface writes go through `App._guard_write` (the demo is read-only) and `App._backup_and_write` (backup, then atomic replace); endpoints that read files use `App._inside`. Render outside text only with `textContent` / `h()`, never by joining innerHTML (`md()` escapes first).
 - English is the source language for code, comments and interface text. Each new interface text needs a Chinese entry in `ui/static/i18n.zh.js` (`tests/test_i18n.py` finds missing ones). Update the `.zh-CN.md` copy together with each document.

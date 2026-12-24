@@ -2,7 +2,7 @@
 
 [English](AGENTS.md) · 简体中文
 
-个人求职 Agent：抓职位（ATS 招聘页 + JobSpy）→ 过滤 → 打分 → 按职位排简历 bullet → 在本人原话上最小改写开放题和求职信 → 自检 → 早上的待审队列。提交永远由人完成。
+个人求职 Agent：抓职位（公司招聘页）→ 过滤 → 打分 → 按职位排简历 bullet → 在本人原话上最小改写开放题和求职信 → 自检 → 早上的待审队列。提交永远由人完成。
 
 ## 先读这些
 
@@ -25,7 +25,7 @@
 ## 代码地图（src/accuratejob/）
 
 - `pipeline.py` 编排；`cli.py` 命令入口；`routing.py` 投递分档（精投 / 快投、求职信栏、提交渠道、选哪份简历；从不自动提交）
-- 发现：`discovery.py`（JobSpy + 汇总）、`throttle.py`（间隔、退避、熔断冷却）、`ats.py`（10 种 ATS 连接器 + 自动发现 board + 单个职位链接导入 `fetch_job_url`：JSON-LD → microdata）、`bronze.py`（不可变原始批次）、`directory.py` + `companies.json`（随程序附带的公司名录，只收官方招聘页；`accuratejob ats merge 文件` 可并入名单）、`identity.py` + `db.py`（跨站去重）
+- 发现：`discovery.py`（对各公司跑一轮）、`ats.py`（10 种 ATS 连接器；Workday 链接只由 `workday_site` 解析；单个职位链接导入 `fetch_job_url`：JSON-LD → microdata）、`bronze.py`（不可变原始批次）、`directory.py` + `companies.json`（随程序附带的公司名录，只收官方招聘页；`accuratejob ats merge 文件 [--approved 文件] [--dry-run]` 可并入名单：要么全部写入要么不写，只收写明确信度的行，不覆盖已有条目）、`identity.py` + `db.py`（跨站去重）
 - 匹配：`filters.py`（硬条件）、`matching.py`（技能 + 向量 + LLM → 1–5 分；技能表用 `skill_groups` = skills + 项目 `tech`）、`skill_evidence.py`（JD 技能 → 证据技能 + 权重；取最高权重，≥ 0.8 会 / 相关 / 缺口；相关不进写作）、`negation.py`（`asserted` 抹去只被否定的技能：JD 里的“不需要 X”、材料里的“没有 X 经验”；说法不明确时保留该技能；`affirmed` / `kept` 去掉整个否定分句和“以下不要求：”列表，供语义相似度、学历、年限和硬过滤使用）、`calibration.py`（用面试/拒绝结果校准）
 - 定制：`resume.py`（bullet 排序与取舍：每段条数上限、同一件事只留一条，其余列为备选；不改字）、`tailoring/`（检索、风格、改写、预判问题；`fill_job` 不用模型填入 `[company]` 和 `[role]`）、`checks/`（事实、保留率、风格、套话）
 - 模型：`model_profiles.py`（默认 auto；还有 local / hybrid / cloud；没有“不用模型”的配置档，模型都连不上时用规则兜底，由 `model_mode` 给出提示；设置里的 `local_model` 和 `cloud_model` 会替换所有配置档的模型）、`llm.py`（任务 → 模型层路由；Ollama 或 localhost 上兼容 OpenAI 接口的服务；`CLOUD` 列出云端服务 Claude 和 OpenAI，只用用户自己的 key）、`embeddings.py`、`local_models.py`（按内存和磁盘选大小；检测 localhost 上的 Ollama / LM Studio / llama.cpp / Jan / vLLM；从 GitHub 发布页下载 Ollama、SHA-256 校验后装进 `.runtime/`；下载模型；运行时启动已安装的 Ollama）
@@ -45,7 +45,7 @@
 
 ## 约定
 
-- 对外部网站的请求一律走 `ats.Http`：使用真实的程序名，并按域名间隔。不要伪装成浏览器，也不要访问 LinkedIn 链接。
+- 对外部网站的请求一律走 `ats.Http`：使用真实的程序名，并按域名间隔。不要伪装成浏览器。招聘网站（`identity.is_job_site`：LinkedIn、Indeed 等）一律不访问：`Http` 在每次请求前和每次跳转时都会拒绝；不要绕过它，也不要加抓取库。
 - `retrieval.original` = 用户自己写的文本（唯一的风格依据）；`retrieval.reusable` = 可作底稿，包括 `learn` 带回并已确认的定稿，使用前先经过 `without_job`。
 - 样本职位是虚构的：正式工作区要用户同意（`allow_sample`）才会运行。`output/imports/` 里的是真实职位（`ats.is_import`）。
 - 新技能名加到 `COMMON_SKILLS`；同时也是日常用词的，还要在 `WRITTEN_AS` 里加一条。传给 `_mentions` 的文本要保留大小写。
@@ -56,7 +56,7 @@
 - `data/*.yaml`、`.env`、`output/` 是个人数据或运行产物，不要读进提示词以外的地方，不要提交。打进 App 的文件在 `scripts/build_app.py` 的 `STARTER` 里逐个列出。
 - 演示人物 Alex Demo（`samples/demo_data`）是虚构的，生成的材料不能当作真实申请。
 - 事实只来自 `data/profile.yaml`、`story_bank.yaml`、`answer_bank.yaml`；任何改动都不能让模型新增经历、技能或数字。
-- 不加任何遥测、统计或更新检查。默认的 `discovery.sites` 不包含 LinkedIn。
+- 不加任何遥测、统计或更新检查。职位只来自用户自己的公司和公司名录。
 - 定时任务（launchd）默认**关闭**；需要时 `python scripts/schedule.py install`。
 - 界面里的写操作都要经过 `App._guard_write`（演示工作区只读）和 `App._backup_and_write`（先备份再原子替换）；新增读文件的接口必须用 `App._inside` 限定目录。前端渲染外部文本只用 `textContent` / `h()`，不要拼 innerHTML（`md()` 已先转义）。
 - 代码、注释和界面文案以英文为准。新增界面文案时，在 `ui/static/i18n.zh.js` 补一条中文（`tests/test_i18n.py` 会查漏）。改文档时同步更新 `.zh-CN.md`。

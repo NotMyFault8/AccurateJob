@@ -1,4 +1,4 @@
-"""Edit search terms, company pages and filters in the settings file from a form.
+"""Edit company pages and filters in the settings file from a form.
 
 Only the changed values are replaced in the text, so every other line and comment stays. The result is parsed again and must equal
 the old settings with exactly these values changed; otherwise nothing is written and the file has to be edited by hand.
@@ -13,12 +13,8 @@ import yaml
 
 from .config import Settings
 
-SITES = ["indeed", "glassdoor", "google", "zip_recruiter"]      # LinkedIn stays a decision you make in the file itself
 # form field → place in the settings file, default when it's missing
 FIELDS: dict[str, tuple[tuple[str, ...], Any]] = {
-    "sites": (("discovery", "sites"), ["indeed"]),
-    "searches": (("discovery", "searches"), []),
-    "hours_old": (("discovery", "hours_old"), 24),
     "ats_enabled": (("ats", "enabled"), False),
     "boards": (("ats", "boards"), []),
     "title_keywords": (("ats", "title_keywords"), []),
@@ -50,29 +46,6 @@ def _words(value: Any) -> list[str]:
     out = list(dict.fromkeys(s for x in value if (s := " ".join(str(x).split()))))
     if len(out) > 300 or any(len(x) > 120 for x in out):
         raise FormError("A list can have up to 300 lines of up to 120 characters")
-    return out
-
-
-def _searches(value: Any) -> list[dict[str, Any]]:
-    if not isinstance(value, list) or len(value) > 50:
-        raise FormError("Use up to 50 searches")
-    out = []
-    for row in value:
-        if not isinstance(row, dict) or not (term := " ".join(str(row.get("term") or "").split())):
-            raise FormError("Each search needs a search term")
-        new = {**row, "term": term}                          # keeps options the form doesn't show, such as results
-        if place := " ".join(str(row.get("location") or "").split()):
-            new["location"] = place
-        else:
-            new.pop("location", None)
-        if row.get("remote"):
-            new["remote"] = True
-        else:
-            new.pop("remote", None)
-        if any(not isinstance(v, (str, int, float, bool)) for v in new.values()):
-            raise FormError("Edit this search in the settings file: it has options the form can't show")
-        if new not in out:
-            out.append(new)
     return out
 
 
@@ -110,7 +83,7 @@ def _number(value: Any, low: int, high: int, name: str) -> int:
     return value
 
 
-def check(form: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
+def check(form: dict[str, Any]) -> dict[str, Any]:
     """The validated values of the fields in the form."""
     if unknown := set(form) - set(FIELDS):
         raise FormError(f"Unknown fields: {', '.join(sorted(unknown))}")
@@ -118,17 +91,8 @@ def check(form: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
     for name, value in form.items():
         if name in WORDS:
             out[name] = _words(value)
-        elif name == "searches":
-            out[name] = _searches(value)
         elif name == "boards":
             out[name] = _boards(value)
-        elif name == "sites":
-            allowed = [*SITES, *(x for x in current["sites"] if x not in SITES)]        # what the file already has may stay
-            if not isinstance(value, list) or any(x not in allowed for x in value):
-                raise FormError(f"Choose job sites from: {', '.join(allowed)}")
-            out[name] = list(dict.fromkeys(value))
-        elif name == "hours_old":
-            out[name] = _number(value, 1, 24 * 60, "Posted within the last hours")
         elif name == "max_years_required":
             out[name] = _number(value, 0, 50, "Most years of experience")
         elif type(value) is not bool:

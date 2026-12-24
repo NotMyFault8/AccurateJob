@@ -93,7 +93,7 @@ def _backend_messages() -> set[str]:
     """Messages the interface shows: errors, warnings, problems, plan lines and report text."""
     out = set()
     shown = ["ui/api.py", "ui/tasks.py", "ui/server.py", "ui/catalog.py", "routing.py", "filters.py", "report.py", "resume.py",
-             "qa_import.py", "docx_read.py", "resume_parse.py", "github_import.py", "pipeline.py", "learn.py", "ats.py", "matching.py",
+             "qa_import.py", "docx_read.py", "resume_parse.py", "github_import.py", "pipeline.py", "learn.py", "ats.py", "discovery.py", "matching.py",
              "profile_rules.py", "checks/__init__.py", "checks/grounding.py", "tailoring/__init__.py", "checks/facts.py", "tailoring/rewriter.py", "tailoring/letters.py", "tailoring/voice.py"]
     for name in shown:
         tree = ast.parse((STATIC.parents[1] / name).read_text(encoding="utf-8"))

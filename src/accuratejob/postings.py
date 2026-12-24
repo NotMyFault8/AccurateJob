@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 
 from . import cancel
 from .db import AGED, JobDB
-from .identity import is_aggregator
+from .identity import is_aggregator, is_job_site
 
 log = logging.getLogger(__name__)
 
@@ -67,7 +67,7 @@ def check_posting(urls: list[str], http) -> tuple[str, str]:
     """The first employer link that gives a clear answer decides."""
     for url in dict.fromkeys(u for u in urls if u):
         host = urlsplit(url).hostname or ""
-        if urlsplit(url).scheme not in {"http", "https"} or is_aggregator(host):
+        if urlsplit(url).scheme not in {"http", "https"} or is_aggregator(host) or is_job_site(url):
             continue
         cancel.check()
         api = _api(url)

@@ -1,8 +1,6 @@
 # Demo settings: run the whole pipeline with the fictional "Alex Demo" profile and samples/jobs.json.
 # accuratejob --config samples/demo_settings.yaml run --sample samples/jobs.json
 
-discovery: {}
-
 filters:
   max_years_required: 3
   include_internships: true          # the demo data has internships; keep them so they can be shown

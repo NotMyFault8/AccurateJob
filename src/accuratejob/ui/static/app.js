@@ -373,11 +373,10 @@ PAGES.overview = async () => {
     h("div", { class: "legend", style: { flexDirection: "column", gap: "4px" } }, counts.map(c => h("span", {}, h("i", { style: { background: c.color } }), `${c.label} ${c.value}`))))
     : empty("No job data yet. Run the sample in “Pipeline & runs”.", h("button", { class: "primary", onclick: () => location.hash = "#/pipeline" }, "Go run it")));
   const lb = d.latest_bronze;
-  const cooling = Object.entries(d.rate_limit.state || {}).filter(([, v]) => v.cooling);
   const stats = h("div", { class: "grid g4" },
     card(null, null, h("div", { class: "stat" }, d.queue), h("div", { class: "stat-label" }, "To apply (ready / to tailor)"), h("a", { href: "#/queue" }, "Open queue ›")),
     card(null, null, h("div", { class: "stat" }, lb ? lb.clean_count : "—"), h("div", { class: "stat-label" }, lb ? `Latest batch: ${STATE_LABEL[lb.status] || lb.status} · ${MODE_LABEL[lb.mode] || lb.mode}` : "No collection batches yet"), h("a", { href: "#/discovery" }, "Data collection ›")),
-    card(null, null, h("div", { class: "stat" }, cooling.length ? cooling.map(([k]) => k).join(", ") : "None"), h("div", { class: "stat-label" }, "Sites cooling down (rate-limit guard)"), h("a", { href: "#/discovery" }, "Rate limits ›")),
+    card(null, null, h("div", { class: "stat" }, d.boards), h("div", { class: "stat-label" }, "Companies read on each run"), h("a", { href: "#/discovery" }, "Data collection ›")),
     card(null, null, h("div", { class: "stat" }, d.schedule.installed ? "On" : "Off"), h("div", { class: "stat-label" }, `Nightly schedule ${d.schedule.time || ""}`), h("a", { href: "#/system" }, "System ›")));
   const tasks = card("Recent tasks", h("a", { href: "#/system/tasks" }, "All ›"), d.tasks.length ? h("table", {}, h("tbody", {}, d.tasks.map(t =>
     h("tr", {}, h("td", {}, stateBadge(t.status)), h("td", {}, t.title), h("td", { class: "muted" }, `${t.seconds}s`))))) : h("div", { class: "muted" }, "No tasks run since the UI started"));
@@ -433,7 +432,7 @@ PAGES.pipeline = async () => {
   const f = { mode: demo ? "sample" : "live", sample: samples.samples[0] || "samples/jobs.json", bronze_run: bronze.runs[0]?.path || "",
     profile: PROFILES.includes(arch.active_profile) ? arch.active_profile : "auto", limit: "", no_tailor: false, rescore: false, refresh_llm: false, urls: "" };
   const MODES = { sample: ["Sample or imported jobs", "Jobs from a file; nothing is fetched"], bronze: ["Replay a batch", "A batch collected earlier; nothing is fetched"],
-    urls: ["Job links", "Visits only the job pages you paste"], live: ["Live fetch", "Career pages and job sites in your settings"] };
+    urls: ["Job links", "Visits only the job pages you paste"], live: ["Live fetch", "Your companies and the company directory"] };
   const modeHint = h("span", { class: "hint" });
   const modeSel = h("select", { onchange: e => { f.mode = e.target.value; sync(); } }, Object.entries(MODES).map(([v, [label]]) => h("option", { value: v, selected: v === f.mode ? "selected" : null }, label)));
   const urlsBox = h("textarea", { rows: 4, placeholder: "One job link per line: Workday / Greenhouse / Lever / SuccessFactors / any job page with JSON-LD",
@@ -462,7 +461,7 @@ PAGES.pipeline = async () => {
     urlsField.classList.toggle("hidden", f.mode !== "urls"); };
   sync();
   const runBtn = h("button", { class: "primary", onclick: async () => {
-    if (f.mode === "live" && !confirm("A live fetch visits company career pages and the job sites enabled in your settings (throttled) and writes to the main database. Continue?")) return;
+    if (f.mode === "live" && !confirm("A live fetch visits company career pages and writes to the main database. Continue?")) return;
     const fictional = !demo && (f.mode === "sample" ? f.sample.startsWith("samples/") : f.mode === "bronze" && bronze.runs.find(r => r.path === f.bronze_run)?.mode === "sample");
     if (fictional && !confirm("These jobs come from a sample file and may be fictional. They would be saved among your real applications and can't be removed from the interface. To try the sample, switch to the demo workspace instead. Run them here anyway?")) return;
     await startTask(api("/api/run", { body: { ...f, allow_sample: fictional } }), out, { title: "Pipeline", onDone: t => {
@@ -474,7 +473,7 @@ PAGES.pipeline = async () => {
     } });
   } }, "▶ Run pipeline");
   const runCard = card("Run", h("div", { class: "btns" }, h("button", { onclick: async () => {
-    if (!confirm("Fetch only: visits company career pages and the job sites enabled in your settings and writes a new Bronze batch. Continue?")) return;
+    if (!confirm("Fetch only: visits company career pages and writes a new Bronze batch. Continue?")) return;
     await startTask(api("/api/discover", { body: {} }), out, { title: "Fetch only" });
   } }, "Fetch only"), runBtn),
     h("div", { class: "form-grid" }, h("label", { class: "field" }, "Job source", modeSel, modeHint), sampleField, bronzeField, urlsField,
@@ -518,38 +517,25 @@ PAGES.search = async () => {
   const num = (key, label, hint, min) => h("label", { class: "field" }, label, h("input", { type: "number", min, value: v[key], disabled: ro, oninput: e => { v[key] = e.target.value === "" ? null : Number(e.target.value); mark(key); } }), h("span", { class: "hint" }, hint));
   const tick = (key, label) => h("label", { class: "inline" }, h("input", { type: "checkbox", checked: v[key], disabled: ro, onchange: e => { v[key] = e.target.checked; mark(key); } }), label);
 
-  const searches = h("div", {});
-  const drawSearches = () => { searches.innerHTML = ""; add(searches, [
-    v.searches.length ? h("table", {}, h("thead", {}, h("tr", {}, ["Search term", "Place", "Remote only", ""].map(x => h("th", {}, x)))), h("tbody", {}, v.searches.map((r, i) => h("tr", {},
-      h("td", {}, h("input", { value: r.term || "", disabled: ro, "aria-label": "Search term", oninput: e => { r.term = e.target.value; mark("searches"); } })),
-      h("td", {}, h("input", { value: r.location || "", disabled: ro, placeholder: "Canada", "aria-label": "Place", oninput: e => { r.location = e.target.value; mark("searches"); } })),
-      h("td", {}, h("input", { type: "checkbox", checked: !!r.remote, disabled: ro, "aria-label": "Remote only", onchange: e => { r.remote = e.target.checked; mark("searches"); } })),
-      h("td", {}, h("button", { class: "ghost danger", disabled: ro, onclick: () => { v.searches.splice(i, 1); mark("searches"); drawSearches(); } }, "Remove")))))) : h("div", { class: "muted" }, "No searches: only company career pages are read."),
-    h("button", { style: { marginTop: "8px" }, disabled: ro, onclick: () => { v.searches.push({ term: "", location: v.searches.at(-1)?.location || "" }); mark("searches"); drawSearches(); searches.querySelector("tbody tr:last-child input").focus(); } }, "Add a search")]); };
-  drawSearches();
-
   const boards = h("div", {}), link = h("input", { placeholder: "https://boards.greenhouse.io/company", disabled: ro, "aria-label": "Careers page link" });
   const addBoard = () => { const x = link.value.trim(); if (!/^https?:\/\//.test(x)) return toast("Paste the link of a careers page", "bad"); v.boards.push({ link: x }); link.value = ""; mark("boards"); drawBoards(); };
   const drawBoards = () => { boards.innerHTML = ""; add(boards, [
     v.boards.length ? h("table", {}, h("tbody", {}, v.boards.map((b, i) => h("tr", {}, h("td", {}, badge(b.ats || "New", "info")), h("td", { class: "mono small no-i18n" }, b.link || b.board || b.url || (b.urls || []).join(" ")), h("td", RAW, b.company || ""),
       h("td", {}, h("button", { class: "ghost danger", disabled: ro, onclick: () => { v.boards.splice(i, 1); mark("boards"); drawBoards(); } }, "Remove")))))) : h("div", { class: "muted" }, "No companies added yet."),
-    h("div", { class: "small muted", style: { marginTop: "8px" } }, `${d.found.length} more companies were found through fetched jobs and are read too (Data collection lists them).`)]); };
+    h("div", { class: "small muted", style: { marginTop: "8px" } }, `${d.directory} companies from the built-in directory are read too (Data collection lists them).`)]); };
   drawBoards();
 
-  const siteBox = h("div", { class: "btns" }, d.sites.map(x => h("label", { class: "inline no-i18n" }, h("input", { type: "checkbox", checked: v.sites.includes(x), disabled: ro, onchange: e => { v.sites = e.target.checked ? [...v.sites, x] : v.sites.filter(y => y !== x); mark("sites"); } }), x)));
   const save = h("button", { class: "primary", disabled: ro, onclick: async () => {
     if (!touched.size) return toast("Nothing changed");
     await act(() => api("/api/settings/search", { body: { changes: Object.fromEntries([...touched].map(k => [k, v[k]])) } }), r => `Saved; backup at ${r.backup}`);
     state.dirty = false; route();
   } }, "Save");
   return h("div", {}, pageHead("Search & filters", "Which jobs are collected and which are dropped before scoring. Changes apply from the next run.", save),
-    card("Searches on job sites", null, h("div", { class: "field" }, "Job sites", siteBox, h("span", { class: "hint" }, "Check the terms of each site you use. LinkedIn is left out on purpose; whoever wants it adds it in the settings file.")),
-      h("div", { style: { margin: "12px 0" } }, searches), h("div", { class: "form-grid" }, num("hours_old", "Posted within the last hours", "24 fits a daily run", 1))),
-    h("div", { style: { marginTop: "16px" } }, card("Companies to follow", tick("ats_enabled", "Read company career pages"), boards,
+    card("Companies to follow", tick("ats_enabled", "Read company career pages"), boards,
       h("form", { class: "btns", style: { marginTop: "8px" }, onsubmit: e => { e.preventDefault(); addBoard(); } }, link, h("button", { type: "submit", disabled: ro }, "Add company")),
       h("div", { class: "hint" }, "Paste a careers page or job link on Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Workday, BambooHR or Personio."),
       h("div", { class: "form-grid", style: { marginTop: "12px" } }, lines("title_keywords", "Titles to read", "One per line. Only jobs whose title contains one of these are read; empty = all"),
-        lines("locations_any", "Places to read", "One per line. Part of the location text is enough; empty = everywhere")))),
+        lines("locations_any", "Places to read", "One per line. Part of the location text is enough; empty = everywhere"))),
     h("div", { style: { marginTop: "16px" } }, card("Filters", null, h("div", { class: "form-grid" },
       lines("title_exclude", "Drop titles with these words", "One per line, whole words"), lines("title_include_any", "Keep only titles with", "One per line; empty = no restriction"),
       lines("company_blocklist", "Never show these companies", "One full company name per line"), num("max_years_required", "Most years of experience", "Jobs asking for more are dropped", 0)),
@@ -1232,7 +1218,7 @@ function skillCoverage(rows) {
 
 // ================================================================== Data collection
 PAGES.discovery = async (runId) => {
-  const [b, rl, ats] = await Promise.all([api("/api/bronze"), api("/api/ratelimit"), api("/api/ats")]);
+  const [b, ats] = await Promise.all([api("/api/bronze"), api("/api/ats")]);
   const detail = h("div", {});
   const ST = { ok: ["good", "✓"], complete: ["good", "✓"], empty: ["", "0"], partial: ["warn", "½"], error: ["bad", "✗"], rate_limited: ["bad", "429"], skipped: ["warn", "Skip"], failed: ["bad", "✗"] };
   const sites = [...new Set(b.runs.flatMap(r => Object.keys(r.coverage || {})))];
@@ -1253,20 +1239,14 @@ PAGES.discovery = async (runId) => {
           h("td", { class: "small" }, (j.quality_flags || []).map(f => badge(f, "warn")))))))),
       d.rejected.length ? [h("h3", {}, `Quarantined ${d.rejected.length}`), h("pre", { class: "console" }, d.rejected.map(r => jsonText({ reasons: r.reasons || r.reject_reasons, title: r.title, company: r.company })).join("\n"))] : null));
   }
-  const now = Date.now() / 1000;
-  const policy = card("Site throttling & cooldown", null, h("table", {}, h("thead", {}, h("tr", {}, ["Site", "Results per search", "Min interval", "Jitter", "Searches per run", "Cooldown", "Status"].map(x => h("th", {}, x)))),
-    h("tbody", {}, Object.entries(rl.policies).map(([site, p]) => { const st = rl.state[site] || {};
-      return h("tr", {}, h("td", {}, h("b", {}, site)), h("td", {}, p.results_per_search), h("td", {}, `${p.min_interval_s}s`), h("td", {}, `${p.jitter_s}s`), h("td", {}, p.max_searches), h("td", {}, `${p.cooldown_hours}h`),
-        h("td", {}, st.cooling ? h("div", { class: "btns" }, badge(`Cooling until ${fmt.time(st.cooldown_until)}`, "bad"), h("button", { class: "ghost", disabled: state.ws?.readonly, onclick: async () => { if (!confirm(`Clear the cooldown for ${site} now? Retrying too early may get rate-limited again.`)) return; await act(() => api("/api/ratelimit/clear", { body: { site } }), "Cleared"); route(); } }, "Clear"))
-          : st.last_request ? badge(`Last request ${fmt.time(st.last_request)}`, "good") : badge("OK", "good")));
-    }))), h("div", { class: "small muted", style: { marginTop: "8px" } }, "Hitting a 429 / rate-limit page starts a cooldown automatically; fetches during cooldown are skipped and logged as skipped in Bronze."));
   const testOut = h("div", {});
   const atsSel = h("select", {}, ats.supported.map(x => h("option", { value: x }, x)));
   const boardIn = h("input", { placeholder: "Board name (e.g. stripe) or careers page URL" });
   const allChk = h("input", { type: "checkbox" });
   const atsCard = card("Company career pages (ATS direct)", badge(ats.enabled ? "Enabled" : "Disabled", ats.enabled ? "good" : ""),
     ats.boards.length ? h("div", { class: "table-wrap", style: { maxHeight: "260px" } }, h("table", {}, h("thead", {}, h("tr", {}, ["ATS", "board / URL", "Company", "Source"].map(x => h("th", {}, x)))),
-      h("tbody", {}, ats.boards.map(x => h("tr", {}, h("td", {}, badge(x.ats, "info")), h("td", { class: "mono small" }, x.board), h("td", RAW, x.company || "—"), h("td", {}, x.source === "auto" ? badge("Auto-discover", "info") : "Config")))))) : h("div", { class: "muted" }, "No companies configured yet. They are added automatically when a fetched job's apply link points to a known ATS."),
+      h("tbody", {}, ats.boards.map(x => h("tr", {}, h("td", {}, badge(x.ats, "info")), h("td", { class: "mono small" }, x.board), h("td", RAW, x.company || "—"), h("td", {}, x.source === "directory" ? badge("Directory", "info") : "Config")))))) : h("div", { class: "muted" }, "No companies yet. Add some under Search & filters."),
+    ats.problems.map(p => h("div", { class: "hint-row warn" }, h("span", {}, p.error), h("span", { class: "mono small no-i18n" }, ` ${p.entry}`))),
     h("div", { class: "small muted", style: { margin: "8px 0" } }, `Title keywords: ${ats.title_keywords.join(", ") || "—"} · Locations: ${ats.locations_any.join(", ") || "any"}`),
     h("h3", {}, "Test-fetch one company (read-only, no database writes)"), h("div", { class: "form-grid" }, h("label", { class: "field" }, "ATS", atsSel), h("label", { class: "field", style: { gridColumn: "span 2" } }, "Board", boardIn)),
     h("div", { class: "btns", style: { marginTop: "8px" } }, h("label", { class: "inline" }, allChk, "Don't filter by keyword"), h("button", { class: "primary", onclick: () => {
@@ -1278,10 +1258,10 @@ PAGES.discovery = async (runId) => {
         if (!t.result.length) testOut.append(h("div", { class: "muted" }, "No matching jobs."));
       } });
     } }, "Test fetch")), testOut);
-  return h("div", {}, pageHead("Data collection", "A Bronze batch is the immutable raw record of each fetch: every job traces back to the search and raw row it came from. Below are each batch's results per site, site throttling status and company career pages."),
+  return h("div", {}, pageHead("Data collection", "A Bronze batch is the immutable raw record of each fetch: every job traces back to the search and raw row it came from. Below are each batch's results per source and the company career pages."),
     card("Collection batches (usable / raw)", h("span", { class: "legend" }, h("span", {}, "✓ OK"), h("span", {}, "0 empty"), h("span", {}, "429 rate-limited"), h("span", {}, "Skip · cooldown")), heat),
     detail.childNodes.length ? h("div", { style: { marginTop: "16px" } }, detail) : null,
-    h("div", { class: "grid g2", style: { marginTop: "16px" } }, policy, atsCard));
+    h("div", { style: { marginTop: "16px" } }, atsCard));
 };
 
 // ================================================================== Reports & experiments

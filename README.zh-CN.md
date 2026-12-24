@@ -28,7 +28,7 @@ AccurateJob 不是海投机器人。它只关心两件事：哪些职位值得�
 git clone https://github.com/NotMyFault8/AccurateJob.git
 cd AccurateJob
 python3.12 -m venv .venv
-.venv/bin/pip install -e ".[dev,scrape,ui,cloud]"
+.venv/bin/pip install -e ".[dev,ui,cloud]"
 .venv/bin/accuratejob ui --demo
 ```
 
@@ -67,13 +67,16 @@ App 里已经装好 Python 和所有依赖，使用时不需要终端。在 macO
    如果你已经把回答整理成文档，可以点“从文件导入”，支持 DOCX、TXT 和 Markdown。它只把文字拆成问题和回答，不改一个字，由你逐条核对、勾选后保存。每个问题设成标题，或以 `Q:` 开头，识别最准。PDF 请先另存为 DOCX。
 4. 在“故事库”写下真实经历，以及可以引用的事实和数字。
 5. 在“写作样本与风格”加入自己写的英文，构建风格档案。
-6. 在“搜索与过滤”页设置搜索词、地点、过滤条件和要关注的公司，然后运行流水线。这个页面只改 `config/settings.yaml` 里的这些值，其他设置可以直接编辑该文件。
+6. 在“搜索与过滤”页设置职位名称、地点、过滤条件和要关注的公司，然后运行流水线。这个页面只改 `config/settings.yaml` 里的这些值，其他设置可以直接编辑该文件。
 
 `accuratejob doctor` 会列出还缺什么。
 
 ## 职位来源
 
-**公司招聘页**是主要来源。在“搜索与过滤”页粘贴链接即可添加公司（也可以写在 `config/settings.yaml` 的 `ats.boards` 里），AccurateJob 会读取它们在 Greenhouse、Lever、Ashby、Workday 等系统上的公开页面：
+**只读取公司招聘页。** AccurateJob 读取公司在 Greenhouse、Lever、Ashby、Workday 等系统上的公开页面：
+
+- **公司名录**随程序提供：101 家大、中、小公司，招聘页在整理名单时都已确认（2026 年 12 月）。在 `config/settings.yaml` 里设 `ats.directory: false` 可以关闭。
+- **你自己的公司**：在“搜索与过滤”页粘贴链接，或写进设置文件：
 
 ```yaml
 ats:
@@ -82,11 +85,7 @@ ats:
     - {ats: ashby, board: ramp}
 ```
 
-**招聘网站**通过 JobSpy 搜索，默认只开 Indeed。只想用公司招聘页时，设 `discovery.sites: []`。没装 JobSpy 时会给出提示，并只读取公司招聘页。
-
-**LinkedIn 默认关闭。** 它的用户协议禁止自动抓取，你的 IP 可能被封。你可以自己把 `linkedin` 加进 `discovery.sites`，风险自负。
-
-包括 Indeed 在内，其他网站对自动访问也有自己的规定，抓取前请先看条款。默认设置的请求频率较低，但如何使用由你负责。
+**从不读取 LinkedIn、Indeed 等招聘网站**，无论设置里怎么写；指向它们的链接和跳转也不会访问。它们的条款禁止或限制自动访问。在那里看到合适的职位，请自己打开，再导入雇主自己的链接。旧版本从这些网站收集的职位仍保留在你的数据库里。
 
 ## 模型
 
@@ -174,7 +173,7 @@ accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:12
 
 | 环节 | 做什么 |
 |---|---|
-| 找职位 | 读取公司在常见招聘系统上的公开招聘页，并搜索你启用的招聘网站（限速，被限流后冷却）。也可以按链接导入单个职位 |
+| 找职位 | 读取公司在常见招聘系统上的公开招聘页。也可以按链接导入单个职位 |
 | 去重 | 合并不同网站上的同一个职位。拿不准的保持分开，并列出来给你看 |
 | 过滤 | 按经验、职位名、地点和工作许可的规则 |
 | 打分 | 技能、语义相似度，以及由模型逐条核对的职位要求（可选） |
@@ -243,7 +242,7 @@ accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:12
 ## 隐私
 
 - **不收集任何使用数据。** 没有遥测、统计、崩溃上报或更新检查，维护者看不到谁在用、怎么用，只能看到 GitHub 自带的仓库访问和克隆数。
-- 只会连接你搜索的招聘网站和公司招聘页、GitHub（仅在你导入项目时），以及你选择的模型服务。只有在你要求安装本地模型时，才会从 GitHub 下载 Ollama，并通过 Ollama 下载模型。
+- 只会连接所读取公司的招聘页、你导入的职位链接、GitHub（仅在你导入项目时），以及你选择的模型服务。只有在你要求安装本地模型时，才会从 GitHub 下载 Ollama，并通过 Ollama 下载模型。
 - 资料、回答、简历、写作样本、数据库和生成的材料都在 `data/` 和 `output/`。除模板外，Git 会忽略这两个目录。
 - 界面只监听 `127.0.0.1`，每次启动都会生成新令牌。
 - 使用 `hybrid`、`cloud`，或在设置了 API key 时使用 `auto`，写作所需的文字会发给你选择的服务（Anthropic 或 OpenAI）；风格档案和写作样本从不发送，有风格档案时什么都不发；使用 `local` 时什么都不发。
@@ -255,7 +254,7 @@ accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:12
 .venv/bin/python -m pytest -q
 ```
 
-测试不联网，也不调用模型。每次推送和 PR，GitHub Actions 都会按 `uv.lock` 里的确切版本在 Linux 和 macOS 上运行测试（`uv sync --locked --extra dev --extra ui --extra scrape --extra cloud` 安装同一组依赖）。改了 `pyproject.toml` 里的依赖后，运行 `uv lock`。代码地图和约定见 [AGENTS.zh-CN.md](AGENTS.zh-CN.md)。
+测试不联网，也不调用模型。每次推送和 PR，GitHub Actions 都会按 `uv.lock` 里的确切版本在 Linux 和 macOS 上运行测试（`uv sync --locked --extra dev --extra ui --extra cloud` 安装同一组依赖）。改了 `pyproject.toml` 里的依赖后，运行 `uv lock`。代码地图和约定见 [AGENTS.zh-CN.md](AGENTS.zh-CN.md)。
 
 ```
 config/             设置

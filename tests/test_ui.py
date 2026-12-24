@@ -365,10 +365,9 @@ def test_unverified_resume_fields_and_blank_bullets():
     assert clean["experience"] == [{"company": "Acme", "bullets": ["Presented reports"]}]
 
 
-def test_demo_rejects_status_material_and_cooldown_changes(app):
+def test_demo_rejects_status_and_material_changes(app):
     app.set_workspace("demo")
-    for fn in (lambda: app.set_status("x", "applied"), lambda: app.save_package_file("x", "answers.md", ""),
-               lambda: app.clear_cooldown("linkedin")):
+    for fn in (lambda: app.set_status("x", "applied"), lambda: app.save_package_file("x", "answers.md", "")):
         with pytest.raises(ApiError) as err:
             fn()
         assert err.value.status == 403

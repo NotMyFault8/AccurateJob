@@ -1,51 +1,13 @@
 # AccurateJob settings
 # Personal data lives in data/ (excluded by .gitignore). This file only holds how to run.
 
-# ---------- 1. Job discovery ----------
-discovery:
-  # LinkedIn is off by default: its user agreement forbids automated scraping. Adding "linkedin" here is your own
-  # decision and risk. Check the terms of every other site you enable too; [] = company career pages only (ats below).
-  sites: [indeed]                    # JobSpy supports: linkedin, indeed, glassdoor, google, zip_recruiter
-  country_indeed: Canada
-  hours_old: 24                      # only jobs posted within this many hours (24 fits a nightly run)
-  results_per_search: 20             # used for sites not configured separately under rate_limit
-  proxies_env: JOBSPY_PROXIES        # optional: comma-separated proxies in this environment variable; unset = none
-  # Throttling and circuit breaker (src/accuratejob/throttle.py). LinkedIn's 429s mostly come from fetching each JD, so it gets fewer results and longer pauses
-  rate_limit:
-    state_file: output/state/rate_limit.json   # cooldown state: after a 429 the site is skipped for cooldown_hours
-    linkedin:                        # only used if you enable linkedin above
-      results_per_search: 8          # only 8 results per search (each needs its own JD request, the main source of 429s)
-      min_interval_s: 45             # at least 45 s + 0–30 s random between two searches on the same site
-      jitter_s: 30
-      page_delay_s: [8, 15]          # delay between result pages (JobSpy default: 3–7 s)
-      detail_delay_s: [2.5, 5.0]     # pause before each JD request
-      max_searches: 2                # at most 2 LinkedIn searches per run; terms rotate between runs, so two nights cover all 4
-      retries: 1
-      backoff_s: 180                 # after a 429, wait 3 minutes and retry once; if it fails again: trip + cooldown
-      cooldown_hours: 12
-    indeed:
-      results_per_search: 15
-      min_interval_s: 8
-      jitter_s: 6
-      max_searches: 4
-      retries: 2
-      backoff_s: 30
-      cooldown_hours: 2
-  searches:                          # each entry = one search
-    - {term: "data analyst", location: "Canada"}
-    - {term: "data engineer", location: "Canada"}
-    - {term: "machine learning engineer junior", location: "Canada"}
-    - {term: "analytics engineer", location: "Canada", remote: true}
-
-# ---------- Company career pages (src/accuratejob/ats.py) ----------
+# ---------- 1. Job discovery: company career pages (src/accuratejob/ats.py) ----------
+# Only the companies below and the company directory are read. Job sites (LinkedIn, Indeed ...) are never asked.
 # Supports greenhouse / lever / ashby / smartrecruiters / workable / recruitee / workday / bamboohr / personio.
 # Others (iCIMS, Taleo, SuccessFactors, Jobvite, company sites) use jsonld to read the schema.org JobPosting on the page.
 ats:
   enabled: true
   directory: true                    # also read the company directory that comes with AccurateJob (src/accuratejob/companies.json)
-  auto_discover: true                # when a JobSpy result's apply link points to an ATS, remember the company and read it directly from then on
-  state_file: output/state/ats_boards.json
-  max_auto_boards: 60
   min_interval_s: 1.5                # delay between requests to the same host
   max_jobs_per_board: 40             # counted after the title and location filters
   max_pages: 3                       # Workday: max result pages per keyword

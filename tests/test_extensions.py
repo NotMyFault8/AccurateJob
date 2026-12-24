@@ -1,4 +1,4 @@
-"""Throttling, ATS direct, resume ordering, score calibration, model profiles, experiments. All offline (fake network)."""
+"""ATS direct, resume ordering, score calibration, model profiles, experiments. All offline (fake network)."""
 
 from __future__ import annotations
 
@@ -16,95 +16,8 @@ from accuratejob.filters import title_has
 from accuratejob.model_profiles import apply_profile, profiles, with_overrides
 from accuratejob.models import Job
 from accuratejob.resume import resume_markdown, tailor_resume
-from accuratejob.throttle import Pacer, is_rate_limited
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-# ---------------------------------------------------------------- throttling
-class Clock:
-    def __init__(self):
-        self.t = 1000.0
-        self.slept = []
-
-    def now(self):
-        return self.t
-
-    def sleep(self, s):
-        self.slept.append(s)
-        self.t += s
-
-
-def pacer(tmp_path, cfg=None, clock=None):
-    clock = clock or Clock()
-    import random
-    return Pacer(cfg or {}, tmp_path / "rl.json", sleep=clock.sleep, clock=clock.now, rng=random.Random(0)), clock
-
-
-def test_rate_limit_detection():
-    assert is_rate_limited({"linkedin": "response status code 429 (blocked: use a proxy)"})
-    assert is_rate_limited("unexpected page with no jobs (blocked?)")
-    assert not is_rate_limited({}, {"indeed": "no jobs found"})
-
-
-def test_pacer_spacing_and_search_cap(tmp_path):
-    p, clock = pacer(tmp_path, {"indeed": {"min_interval_s": 10, "jitter_s": 0, "max_searches": 2}})
-    ok = lambda: ([{"x": 1}], {}, {})
-    assert p.call("indeed", ok)[3] == "ok"
-    assert p.call("indeed", ok)[3] == "ok"
-    assert clock.slept == [10]                       # waits the full minimum interval before the second search
-    assert "cap" in p.skip_reason("indeed")
-
-
-def test_pacer_backoff_trip_and_cooldown(tmp_path):
-    p, clock = pacer(tmp_path, {"linkedin": {"retries": 1, "backoff_s": 100, "cooldown_hours": 12, "min_interval_s": 0, "jitter_s": 0}})
-    calls = []
-
-    def limited():
-        calls.append(1)
-        return [], {"linkedin": "response status code 429"}, {}
-    rows, errors, _, status, attempts = p.call("linkedin", limited)
-    assert status == "rate_limited" and attempts == 2 and len(calls) == 2
-    assert 100 <= clock.slept[0] <= 130               # exponential backoff + jitter
-    assert "ripped" in p.skip_reason("linkedin")
-    state = json.loads((tmp_path / "rl.json").read_text())
-    assert state["linkedin"]["cooldown_until"] == pytest.approx(clock.t + 12 * 3600, abs=1)
-    p2, _ = pacer(tmp_path, clock=clock)              # next run: skipped during the cooldown
-    assert "Cooling down" in p2.skip_reason("linkedin")
-    clock.t += 13 * 3600
-    assert p2.skip_reason("linkedin") is None
-    p2.call("linkedin", lambda: ([{"x": 1}], {}, {}))
-    assert "linkedin" not in json.loads((tmp_path / "rl.json").read_text())   # the cooldown is cleared after a success
-
-
-def test_collect_records_throttle_skips(tmp_path, monkeypatch):
-    import pandas as pd
-    import jobspy
-
-    def fake_scrape(**kw):
-        if kw["site_name"] == "linkedin":
-            df = pd.DataFrame([])
-            df.attrs = {"errors": {"linkedin": "response status code 429"}}
-            return df
-        df = pd.DataFrame([{"site": "indeed", "job_url": f"https://ca.indeed.com/viewjob?jk={kw['search_term'][:3]}1",
-                            "title": "Data Analyst", "company": "Acme", "location": "Toronto, ON",
-                            "description": "SQL and Python reporting for the operations team. " * 5}])
-        df.attrs = {}
-        return df
-    monkeypatch.setattr(jobspy, "scrape_jobs", fake_scrape)
-    from accuratejob.discovery import collect
-    s = Settings(raw={"discovery": {"sites": ["linkedin", "indeed"],
-                                    "searches": [{"term": "data analyst"}, {"term": "bi analyst"}],
-                                    "rate_limit": {"linkedin": {"retries": 0, "min_interval_s": 0, "jitter_s": 0, "page_delay_s": None,
-                                                                "detail_delay_s": None},
-                                                   "indeed": {"min_interval_s": 0, "jitter_s": 0}}},
-                      "paths": {"output_dir": "out"}}, root=tmp_path)
-    jobs, path = collect(s, sleep=lambda _: None)
-    searches = [json.loads(l) for l in (path / "raw/searches.jsonl").read_text().splitlines()]
-    assert [x["status"] for x in searches if x["source"] == "linkedin"] == ["rate_limited", "skipped"]
-    assert {x["status"] for x in searches if x["source"] == "indeed"} == {"ok"}
-    manifest = json.loads((path / "manifest.json").read_text())
-    assert manifest["status"] == "partial" and len(jobs) == 2
 
 
 def test_title_exclusion_optional_dot():
@@ -245,18 +158,6 @@ def test_board_from_url_workday_and_unknown():
         A.Board.from_cfg({"ats": "taleo", "board": "x"})
 
 
-def test_registry_learns_and_persists(tmp_path):
-    state = tmp_path / "boards.json"
-    reg = A.BoardRegistry([{"ats": "greenhouse", "board": "stripe"}], state)
-    reg.learn_from_rows([{"job_url_direct": "https://boards.greenhouse.io/stripe/jobs/1", "company": "Stripe"},
-                         {"job_url_direct": "https://jobs.lever.co/acme/6ed76ce8-4156-4b60-b120-403538bd66cd", "company": "Acme"},
-                         {"job_url": "https://www.linkedin.com/jobs/view/1"}])
-    assert reg.added == ["lever:acme"]
-    reg.save()
-    again = A.BoardRegistry([], state)
-    assert set(again.boards) == {"lever:acme"} and again.boards["lever:acme"].company == "Acme"
-
-
 def test_crawl_filters_location_and_records_errors():
     captured = []
 
@@ -266,7 +167,7 @@ def test_crawl_filters_location_and_records_errors():
                 raise RuntimeError("HTTP 500")
             return [{"location": "Toronto, ON", "is_remote": False}, {"location": "Austin, TX", "is_remote": False},
                     {"location": "US", "is_remote": True}]
-    reg = A.BoardRegistry([{"ats": "greenhouse", "board": "good"}, {"ats": "lever", "board": "bad"}], Path("/nonexistent"), auto_discover=False)
+    reg = A.BoardRegistry([{"ats": "greenhouse", "board": "good"}, {"ats": "lever", "board": "bad"}])
     counts = A.crawl(reg, F(), ["toronto", "remote"], lambda *a, **k: captured.append((a, k)))
     assert counts == {"greenhouse:good": 2, "lever:bad": -1}
     assert captured[1][1]["status"] == "error"
@@ -371,25 +272,3 @@ def test_literal_support_filters_checker_false_positives_only():
     assert not literally_supported("I managed their datasets for seven years at Stripe", allowed)
     assert not literally_supported("trained on about 9 million rows", allowed)          # new number
     assert not literally_supported("I built Spark streaming pipelines", allowed)       # new skill
-
-
-def test_search_terms_rotate_across_runs_and_hold_when_rate_limited(tmp_path):
-    """Each run makes only 2 LinkedIn searches: the next starts at the first term not done; if none finished (rate-limited), it doesn't advance."""
-    from accuratejob.discovery import advance_searches, rotate_searches
-    terms = [{"term": t} for t in ("a", "b", "c", "d")]
-    path = tmp_path / "rot.json"
-    run1 = rotate_searches(terms, path)
-    assert [s["term"] for s in run1] == ["a", "b", "c", "d"]
-    advance_searches(path, 2, 4, run1)
-    run2 = rotate_searches(terms, path)
-    assert [s["term"] for s in run2][:2] == ["c", "d"]
-    advance_searches(path, 0, 4, run2)                      # rate-limited: next time starts at c again
-    assert [s["term"] for s in rotate_searches(terms, path)][:2] == ["c", "d"]
-    advance_searches(path, 2, 4, run2)
-    assert [s["term"] for s in rotate_searches(terms, path)][:2] == ["a", "b"]
-
-
-def test_default_linkedin_volume_is_small():
-    from accuratejob.throttle import DEFAULT_POLICIES
-    li = DEFAULT_POLICIES["linkedin"]
-    assert li.results_per_search * li.max_searches <= 16

@@ -59,8 +59,6 @@ def test_a_run_reads_the_directory_unless_turned_off(tmp_path, monkeypatch):
     cfg = {"boards": [{"ats": "lever", "board": "acme", "company": "Mine"}]}
     reg = registry_for(Settings({"ats": cfg}, root=tmp_path))
     assert {b.key: b.source for b in reg.boards.values()} == {"lever:acme": "config", "ashby:b": "directory"}
-    reg.save()
-    assert json.loads(reg.state_path.read_text())["boards"] == []                     # not copied into the found boards
     assert len(registry_for(Settings({"ats": {**cfg, "directory": False}}, root=tmp_path)).boards) == 1
 
 

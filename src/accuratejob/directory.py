@@ -20,10 +20,10 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from .ats import Board, board_from_url, workday_site
+from .identity import is_job_site
 
 FILE = Path(__file__).with_name("companies.json")
 SIZES = ("large", "medium", "small")
-JOB_SITES = ("linkedin.com", "indeed.com", "glassdoor.com", "glassdoor.ca", "ziprecruiter.com", "monster.com")
 # Column names in lists other people (or agents) collect → ours. "region" there is where the company is, not Lever's EU region
 _NAMES = {"name": "company", "公司名": "company", "公司": "company", "规模": "size", "官网招聘页url": "careers", "官网招聘页": "careers",
           "招聘页url": "careers", "careers_url": "careers", "career_url": "careers", "board_url": "url", "ats类型": "ats", "ats_type": "ats",
@@ -34,11 +34,6 @@ _UNSURE = {"low", "低"}
 _SURE = {"high": "verified", "verified": "verified", "高": "verified", "确信": "verified", "已验证": "verified",
          "medium": "medium", "mid": "medium", "中": "medium"}
 _FIELDS = ("company", "ats", "board", "region", "url", "link_pattern", "size", "careers")
-
-
-def is_job_site(url: str) -> bool:
-    host = (urlsplit(url or "").hostname or "").lower()
-    return any(host == s or host.endswith("." + s) for s in JOB_SITES)
 
 
 def load(path: Path = FILE) -> list[dict[str, Any]]:

@@ -96,11 +96,6 @@ def test_backend_marks_duplicates_and_writes_nothing():
         app.tasks.close()
 
 
-def test_linkedin_is_off_by_default():
-    import yaml
-    assert "linkedin" not in yaml.safe_load((ROOT / "config/settings.yaml").read_text(encoding="utf-8"))["discovery"]["sites"]
-
-
 def test_star_labels_keep_the_whole_answer():
     star = f"S: The nightly numbers were wrong.\nT: Find out why.\nA: {LONG}\nR: No repeats since."
     for data, name in ((f"Q: Tell me about a time\nyou solved a problem.\n{star}".encode(), "x.txt"),

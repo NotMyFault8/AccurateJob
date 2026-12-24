@@ -14,20 +14,20 @@ dependencies = [
     "pyyaml>=6,<7",
     "numpy>=1.26,<3",
     "scikit-learn>=1.3,<2",
-    "pandas>=2,<4",
+    "beautifulsoup4>=4.12,<5",
+    "certifi",
     "reportlab>=4.2,<5",
 ]
 
 [project.optional-dependencies]
-scrape = ["python-jobspy>=1.2,<2"]
 local = ["ollama>=0.4,<1"]
 cloud = ["anthropic>=1,<3"]
 optimize = ["dspy>=2.6,<4"]
 dev = ["pytest>=8,<10", "ruff>=0.17,<0.18"]
 ui = ["pypdf>=4,<8"]
 native = ["accuratejob[ui]", "pywebview>=5,<7"]
-app = ["accuratejob[scrape,local,cloud,native]", "certifi", "pyinstaller>=6.10,<7"]
-all = ["accuratejob[scrape,local,cloud,dev,ui]"]
+app = ["accuratejob[local,cloud,native]", "pyinstaller>=6.10,<7"]
+all = ["accuratejob[local,cloud,dev,ui]"]
 
 [project.scripts]
 accuratejob = "accuratejob.cli:main"

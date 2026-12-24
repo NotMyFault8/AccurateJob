@@ -1,19 +1,17 @@
-"""1. Job discovery: JobSpy fetch (throttled, see throttle.py) + ATS direct (see ats.py) + normalizing + dedupe.
+"""1. Job discovery: read company career pages (see ats.py), then normalize and dedupe.
 
-JobSpy (pip install python-jobspy) fetches Indeed, Glassdoor and others in one call. LinkedIn is off by default: its terms forbid scraping.
---sample reads samples/jobs.json instead, for offline tests.
+Only your own companies and the company directory are read. Job sites such as LinkedIn and Indeed are never asked; jobs collected
+from them in the past stay in the database and can be replayed. --sample reads samples/jobs.json instead, for offline tests.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-import os
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import cancel
 from .config import Settings
 from .models import Job, job_id_for
 
@@ -48,12 +46,8 @@ def _row_to_job(r: dict[str, Any]) -> Job:
     )
 
 
-class JobSpyMissing(RuntimeError):
-    pass
-
-
 def collect(settings: Settings, *, sample: Path | None = None, sleep=None):
-    """One call per board/search, capturing raw rows and connector errors independently."""
+    """One call per company, capturing raw rows and connector errors independently."""
     from .bronze import BronzeRun
 
     if sample is not None:
@@ -68,140 +62,48 @@ def collect(settings: Settings, *, sample: Path | None = None, sleep=None):
         jobs = run.finish()
         return jobs, run.path
 
-    cfg = settings.get("discovery", {}) or {}
-    searches = cfg.get("searches", []) or []
-    sites = list(dict.fromkeys(cfg.get("sites", ["indeed"]) or []))
-    ats_cfg = settings.get("ats", {}) or {}
-    ats_on = bool(ats_cfg.get("enabled", False))
-    if not (searches and sites) and not ats_on:
-        raise ValueError("No discovery searches/sites or ATS boards configured")
+    from .ats import Fetcher, Http, crawl, registry_for, title_matcher
+    cfg = settings.get("ats", {}) or {}
+    if not cfg.get("enabled", False):
+        raise ValueError("Reading company career pages is turned off, and job sites are never searched. Turn it on under Search & filters")
+    reg = registry_for(settings)
+    if not (reg.boards or reg.problems):
+        raise ValueError("No companies to read: add some under Search & filters, or turn on the company directory (ats.directory)")
     run = BronzeRun(settings.output_dir / "bronze", "live")
-    seen_rows: list[dict] = []
-    if searches and sites:
-        try:
-            seen_rows = _collect_jobspy(settings, cfg, searches, sites, run, sleep=sleep)
-        except JobSpyMissing as exc:
-            if not ats_on:
-                raise
-            notice = f"{exc}. Job sites were skipped; only company career pages were read"
-            log.warning(notice)
-            run.notices.append(notice)
-            for site in sites:
-                run.capture(site, {}, [], status="error", errors={"exception": str(exc)})
-    if ats_on:
-        _collect_ats(settings, ats_cfg, seen_rows, run, sleep=sleep)
+    run.notices += _no_longer_read(settings, reg)
+    for notice in run.notices:
+        log.warning(notice)
+    kw = cfg.get("title_keywords") or [s["term"] for s in settings.get("discovery.searches", []) or []]       # older settings have only searches
+    exclude = cfg.get("title_exclude", settings.get("filters.title_exclude", [])) or []
+    http = Http(min_interval_s=float(cfg.get("min_interval_s", 1.5)), **({"sleep": sleep} if sleep else {}))
+    fetcher = Fetcher(http, title_ok=title_matcher(kw, exclude), max_jobs=int(cfg.get("max_jobs_per_board", 40)),
+                      search_terms=kw, max_pages=int(cfg.get("max_pages", 3)), locations_any=cfg.get("locations_any", []) or [])
+    counts = crawl(reg, fetcher, fetcher.locations, run.capture)
+    log.info("ATS direct: %d boards, %d requests, results %s", len(reg.boards), http.requests, counts)
     jobs = run.finish()
     return jobs, run.path
 
 
-def rotate_searches(searches: list[dict], path: Path) -> list[dict]:
-    """Start each run at the search term where the last one stopped. When the cap is below the number of terms, several runs cover them all."""
-    if not searches:
-        return searches
+def _no_longer_read(settings: Settings, reg) -> list[str]:
+    """What an older version collected from and this one doesn't, so that fewer jobs don't come as a surprise."""
+    from .ats import Board
+    out = []
+    if sites := settings.get("discovery.sites", []) or []:
+        out.append(f"Job sites are no longer searched ({', '.join(map(str, sites))}). Remove discovery.sites from the settings file to hide this")
+    path = settings.root / (settings.get("ats.state_file") or "output/state/ats_boards.json")
+    found = set()
     try:
-        offset = int(json.loads(path.read_text(encoding="utf-8")).get("offset", 0)) % len(searches)
-    except (OSError, ValueError, AttributeError, TypeError):
-        offset = 0
-    return searches[offset:] + searches[:offset]
-
-
-def advance_searches(path: Path, done: int, total: int, searches: list[dict]) -> None:
-    """Advance by the searches actually completed on the most limited site; if rate-limited before any finished, stay put and retry the same term."""
-    if not total:
-        return
-    try:
-        offset = int(json.loads(path.read_text(encoding="utf-8")).get("offset", 0))
-    except (OSError, ValueError, AttributeError, TypeError):
-        offset = 0
-    path.parent.mkdir(parents=True, exist_ok=True)
-    nxt = (offset + done) % total
-    path.write_text(json.dumps({"offset": nxt, "next_term": searches[(done) % total]["term"] if searches else ""},
-                               ensure_ascii=False), encoding="utf-8")
-
-
-def _collect_jobspy(settings: Settings, cfg: dict, searches: list[dict], sites: list[str], run, *, sleep=None) -> list[dict]:
-    try:
-        from jobspy import scrape_jobs
-    except ImportError as e:
-        raise JobSpyMissing("JobSpy missing: install python-jobspy>=1.2,<2") from e
-    from .throttle import Pacer, linkedin_pacing
-
-    rl = dict(cfg.get("rate_limit", {}) or {})
-    state = settings.root / rl.pop("state_file", "output/state/rate_limit.json")
-    if cfg.get("results_per_search"):      # old setting: the default for sites not configured separately
-        rl["default"] = {"results_per_search": int(cfg["results_per_search"]), **(rl.get("default") or {})}
-    pacer = Pacer(rl, state, **({"sleep": sleep} if sleep else {}))
-    rotation = state.parent / "search_rotation.json"
-    total = len(searches)
-    searches = rotate_searches(searches, rotation)
-    proxies = [p.strip() for p in os.environ.get(cfg.get("proxies_env", "JOBSPY_PROXIES"), "").split(",") if p.strip()]
-    all_rows: list[dict] = []
-    # searches outside, sites inside: the sites alternate, which spaces out requests to each one
-    for search in searches:
-        for site in sites:
-            cancel.check()
-            pol = pacer.policy(site)
-            params = dict(site_name=site, search_term=search["term"],
-                          location=search.get("location", "Canada"),
-                          is_remote=search.get("remote", False),
-                          results_wanted=int(search.get("results") or pol.results_per_search),
-                          hours_old=cfg.get("hours_old", 24),
-                          country_indeed=cfg.get("country_indeed", "Canada"),
-                          fetch_description=True, description_format="markdown",
-                          verbose=1)
-            if proxies:
-                params["proxies"] = proxies
-            reason = pacer.skip_reason(site)
-            shown = {k: v for k, v in params.items() if k != "proxies"}
-            if reason:
-                log.warning("Skipped %s/%s: %s", site, search["term"], reason)
-                run.capture(site, shown, [], status="skipped", warnings={"throttle": reason})
+        for c in json.loads(path.read_text(encoding="utf-8")).get("boards", []):
+            try:
+                found.add(Board.from_cfg(c).key)
+            except (ValueError, TypeError):
                 continue
-
-            def call(params=params):
-                df = scrape_jobs(**params)
-                # DataFrame-native serialization preserves fields, dates and nulls;
-                # no cleaning or deduplication takes place before capture.
-                rows = json.loads(df.to_json(orient="records", date_format="iso", force_ascii=False))
-                return rows, df.attrs.get("errors", {}), df.attrs.get("warnings", {})
-
-            if site == "linkedin":
-                with linkedin_pacing(pol, sleep=sleep or cancel.sleep):
-                    rows, errors, warnings, status, attempts = pacer.call(site, call)
-            else:
-                rows, errors, warnings, status, attempts = pacer.call(site, call)
-            if status in ("error", "rate_limited"):
-                log.warning("Discovery failed (%s/%s): %s", site, search["term"], errors)
-            warnings = {**(warnings or {}), **({"attempts": attempts} if attempts > 1 else {})}
-            run.capture(site, shown, rows, status=status, errors=errors, warnings=warnings)
-            all_rows += rows
-    done = min((pacer.searches.get(site, 0) for site in sites), default=0)
-    advance_searches(rotation, done, total, searches)
-    log.info("JobSpy throttling: waited %.0f s in total; tripped %s; searches %s", pacer.slept, pacer.tripped or "None", pacer.searches)
-    return all_rows
-
-
-def _collect_ats(settings: Settings, ats_cfg: dict, jobspy_rows: list[dict], run, *, sleep=None) -> None:
-    from .ats import Fetcher, Http, crawl, registry_for, title_matcher
-
-    reg = registry_for(settings)
-    reg.learn_from_rows(jobspy_rows)
-    kw = ats_cfg.get("title_keywords") or [s["term"] for s in settings.get("discovery.searches", []) or []]
-    exclude = ats_cfg.get("title_exclude", settings.get("filters.title_exclude", [])) or []
-    http = Http(min_interval_s=float(ats_cfg.get("min_interval_s", 1.5)), **({"sleep": sleep} if sleep else {}))
-    fetcher = Fetcher(http, title_ok=title_matcher(kw, exclude), max_jobs=int(ats_cfg.get("max_jobs_per_board", 40)),
-                      search_terms=kw, max_pages=int(ats_cfg.get("max_pages", 3)),
-                      locations_any=ats_cfg.get("locations_any", []) or [])
-    counts = crawl(reg, fetcher, fetcher.locations, run.capture)
-    reg.save()
-    log.info("ATS direct: %d boards (%d newly found), %d requests, results %s", len(reg.boards), len(reg.added), http.requests, counts)
-
-
-def scrape(settings: Settings) -> list[Job]:
-    jobs, path = collect(settings)
-    if not jobs:
-        raise RuntimeError(f"No usable live jobs; inspect manifest: {path}")
-    return jobs
+    except (OSError, ValueError, AttributeError):
+        pass
+    if n := len(found - set(reg.boards)):
+        out.append(f"{n} companies found earlier through job sites are no longer read, because nobody has confirmed them. "
+                   f"Add the ones you want under Search & filters, or delete {path}")
+    return out
 
 
 def load_sample(path: Path) -> list[Job]:

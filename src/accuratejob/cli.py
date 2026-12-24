@@ -1,7 +1,7 @@
 """Command line entry point: accuratejob <command>
 
   init                     copy the example data files and create .env
-  doctor                   check the environment (Ollama / API key / JobSpy / personal data)
+  doctor                   check the environment (Ollama / API key / personal data)
   run [--sample F] [--no-tailor] [--limit N]
                            run the full pipeline once
   nightly                  the same unattended, for a schedule: local models only, optional steps may fail
@@ -53,7 +53,7 @@ from .config import ROOT, load_personal, load_settings
 def _setup_logging(verbose: bool) -> None:
     logging.basicConfig(level=logging.DEBUG if verbose else logging.INFO,
                         format="%(asctime)s %(levelname)-7s %(message)s", datefmt="%H:%M:%S")
-    for noisy in ("httpx", "urllib3", "JobSpy"):
+    for noisy in ("httpx", "urllib3"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
 
@@ -85,11 +85,6 @@ def cmd_doctor(args, settings) -> None:
     notice = model_mode(llm, emb).get("notice")
     if notice:
         print(f"⚠️  {notice} Set up a model: accuratejob setup-model")
-    try:
-        import jobspy  # noqa: F401
-        print("JobSpy: installed")
-    except ImportError:
-        print("JobSpy: not installed (pip install python-jobspy)")
     if pd.using_examples:
         print("Still using example files for:", ", ".join(pd.using_examples), "(run accuratejob init, then fill them in)")
     else:
@@ -138,11 +133,6 @@ def cmd_discover(args, settings) -> None:
     manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
     print(json.dumps(manifest, ensure_ascii=False, indent=2))
     print(f"Bronze: {path}")
-    if args.require_sites and not args.sample:
-        if any(manifest["coverage"].get(site, {}).get("clean", 0) == 0 or
-               any(status != "ok" for status in manifest["coverage"].get(site, {}).get("search_statuses", []))
-               for site in settings.get("discovery.sites", ["indeed"])):
-            sys.exit("Live verification failed: every enabled job site must return usable rows without batch errors/empty results")
     if not jobs:
         sys.exit("No usable jobs; inspect bronze manifest")
 
@@ -517,6 +507,8 @@ def cmd_ats(args, settings) -> None:
         reg = registry_for(settings)
         for b in reg.boards.values():
             print(f"{b.source:9s} {b.ats:15s} {b.board or b.url}  {b.company}")
+        for p in reg.problems:
+            print(f"! {p['source']}: {p['entry']}: {p['error']}")
         print(f"{len(reg.boards)} boards; ats.enabled={bool(cfg.get('enabled'))}")
         return
     if args.action == "merge":
@@ -682,8 +674,6 @@ def main(argv: list[str] | None = None) -> None:
 
     d = sub.add_parser("discover", help="Capture raw and clean Bronze data only")
     d.add_argument("--sample")
-    d.add_argument("--require-sites", "--require-both", dest="require_sites", action="store_true",
-                   help="fail unless every job site enabled in the settings returned usable rows")
     d.set_defaults(fn=cmd_discover)
     sub.add_parser("verify-ollama").set_defaults(fn=cmd_verify_ollama)
 

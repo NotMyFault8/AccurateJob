@@ -28,7 +28,7 @@ Requires Python 3.12 or later.
 git clone https://github.com/NotMyFault8/AccurateJob.git
 cd AccurateJob
 python3.12 -m venv .venv
-.venv/bin/pip install -e ".[dev,scrape,ui,cloud]"
+.venv/bin/pip install -e ".[dev,ui,cloud]"
 .venv/bin/accuratejob ui --demo
 ```
 
@@ -73,13 +73,16 @@ This creates `dist/AccurateJob.app` and a `.zip` you can share. Use Python from 
    Already have your answers in a document? **Import from file** reads DOCX, TXT and Markdown. It splits the text into questions and answers without changing a word, and you check and tick each one before saving. It works best when each question is a heading or starts with `Q:`. Save a PDF as DOCX first.
 4. In **Story bank**, add real experiences with the facts and numbers that drafts may cite.
 5. In **Writing samples & style**, add some of your own English writing and build the style profile.
-6. Under **Search & filters**, set your search terms, places, filters and the companies to follow, then run the pipeline. The page changes only these values in `config/settings.yaml`; everything else can be edited in that file.
+6. Under **Search & filters**, set the job titles, places, filters and the companies to follow, then run the pipeline. The page changes only these values in `config/settings.yaml`; everything else can be edited in that file.
 
 `accuratejob doctor` shows what is still missing.
 
 ## Where jobs come from
 
-**Company career pages** are the main source. Add companies by pasting a link under **Search & filters** (or under `ats.boards` in `config/settings.yaml`); AccurateJob reads their public pages on Greenhouse, Lever, Ashby, Workday and other applicant tracking systems:
+**Company career pages are the only source.** AccurateJob reads the public pages of companies on Greenhouse, Lever, Ashby, Workday and other applicant tracking systems:
+
+- **The company directory** comes with the program: 101 companies, large, medium and small, each with a job board that was confirmed when the list was compiled (December 2026). `ats.directory: false` in `config/settings.yaml` turns it off.
+- **Your own companies**: paste a link under **Search & filters**, or add them to the settings file:
 
 ```yaml
 ats:
@@ -88,11 +91,7 @@ ats:
     - {ats: ashby, board: ramp}
 ```
 
-**Job sites** are searched through JobSpy. Only Indeed is on by default. To use career pages only, set `discovery.sites: []`. If JobSpy isn't installed, a run says so and reads the career pages alone.
-
-**LinkedIn is off by default.** Its user agreement forbids automated scraping, and your IP address could be blocked. You can add `linkedin` to `discovery.sites`, at your own risk.
-
-Other sites, Indeed included, have their own rules on automated access. Read the terms before you fetch from a site. The default settings use low request rates, but you are responsible for how you use the tool.
+**Job sites such as LinkedIn and Indeed are never read**, whatever the settings say, and neither are links or redirects that lead there. Their terms forbid or restrict automated access. If you find a job there, open it yourself and import the employer's own link. Jobs that an older version collected from them stay in your database.
 
 ## Models
 
@@ -180,7 +179,7 @@ discover ─► dedupe ─► filter ─► score ─► tailor ─► check ─
 
 | Stage | What it does |
 |---|---|
-| Discover | Reads public company career pages on common applicant tracking systems, and searches the job sites you enable with throttling and cooldowns. You can also import single job links |
+| Discover | Reads public company career pages on common applicant tracking systems. You can also import single job links |
 | Dedupe | Merges the same job across sites. Uncertain cases stay separate and are listed for you |
 | Filter | Experience, title, location and work permit rules |
 | Score | Skills, semantic similarity and an optional requirement check by a model |
@@ -249,7 +248,7 @@ Your profile is never expanded. Instead, each skill a posting asks for is expand
 ## Privacy
 
 - **No usage data is collected.** There is no telemetry, analytics, crash reporting or update check, and the maintainers cannot see who uses AccurateJob or how. GitHub shows them only its standard visit and clone counts for this repository.
-- It connects only to the job sites and career pages you search, GitHub if you import projects from it, and the model service you choose. When you ask it to set up a local model, it also downloads Ollama from GitHub and the model through Ollama.
+- It connects only to the career pages of the companies it reads and the job links you import, GitHub if you import projects from it, and the model service you choose. When you ask it to set up a local model, it also downloads Ollama from GitHub and the model through Ollama.
 - Your profile, answers, resumes, writing samples, database and generated materials stay in `data/` and `output/`. Git ignores both, apart from the templates.
 - The interface listens only on `127.0.0.1` and needs a token created at each start.
 - With `hybrid` or `cloud`, or `auto` when an API key is set, the text needed for writing is sent to the service you chose (Anthropic or OpenAI). Your style profile and writing samples are never sent; with a style profile, nothing is. With `local`, nothing is sent.
@@ -261,7 +260,7 @@ Your profile is never expanded. Instead, each skill a posting asks for is expand
 .venv/bin/python -m pytest -q
 ```
 
-The tests run without network access or models. GitHub Actions runs them on Linux and macOS for every push and pull request, with the exact versions in `uv.lock` (`uv sync --locked --extra dev --extra ui --extra scrape --extra cloud` installs the same set). After changing dependencies in `pyproject.toml`, run `uv lock`. [AGENTS.md](AGENTS.md) has a code map and the project's conventions.
+The tests run without network access or models. GitHub Actions runs them on Linux and macOS for every push and pull request, with the exact versions in `uv.lock` (`uv sync --locked --extra dev --extra ui --extra cloud` installs the same set). After changing dependencies in `pyproject.toml`, run `uv lock`. [AGENTS.md](AGENTS.md) has a code map and the project's conventions.
 
 ```
 config/             settings

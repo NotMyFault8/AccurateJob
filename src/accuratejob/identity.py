@@ -36,7 +36,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from typing import Callable
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
 from . import cancel
 from .models import Job
@@ -72,7 +72,7 @@ EMP_WORDS = {"contract": "contract", "contractor": "contract", "temporary": "tem
              "term": "temporary", "part-time": "parttime", "part time": "parttime",
              "full-time": "fulltime", "full time": "fulltime", "permanent": "fulltime",
              "fixed-term": "temporary", "fixed term": "temporary", "seasonal": "temporary"}
-JOBSPY_EMP = {"fulltime": "fulltime", "parttime": "parttime", "contract": "contract",
+_EMPLOYMENT = {"fulltime": "fulltime", "parttime": "parttime", "contract": "contract",
               "temporary": "temporary", "internship": "intern_type"}
 
 BOILERPLATE = re.compile(
@@ -185,9 +185,17 @@ AGGREGATORS = ("linkedin.com", "indeed.com", "indeed.ca", "glassdoor.com", "glas
                "google.com")
 
 
+# Sites this program never asks for anything, in every country: their terms forbid it or restrict it
+_JOB_SITE = re.compile(r"(?:^|\.)(?:(?:linkedin|indeed|glassdoor|ziprecruiter|monster)\.[a-z]{2,3}(?:\.[a-z]{2})?|lnkd\.in)$")
+
+
+def is_job_site(url: str) -> bool:
+    return bool(_JOB_SITE.search(unquote(urlsplit(str(url or "").strip()).hostname or "").lower().rstrip(".")))
+
+
 def is_aggregator(host: str) -> bool:
     host = (host or "").lower()
-    return any(host == d or host.endswith("." + d) for d in AGGREGATORS)
+    return any(host == d or host.endswith("." + d) for d in AGGREGATORS) or bool(_JOB_SITE.search(host))
 
 
 def ats_ids(text: str) -> set[tuple[str, str, str]]:
@@ -307,7 +315,7 @@ def identity_of(job: Job) -> Identity:
     city = "" if job.is_remote and not job.location else norm_city(job.location)
     core, levels, emp = _title_parts(job.title, city)
     jt = _fold(str(extra.get("job_type") or ""))
-    jt_matches = {v for k, v in JOBSPY_EMP.items() if k in jt.replace("_", "").replace("-", "")}
+    jt_matches = {v for k, v in _EMPLOYMENT.items() if k in jt.replace("_", "").replace("-", "")}
     if not emp and len(jt_matches) == 1:
         emp = jt_matches.pop()
     if emp == "intern_type":
@@ -390,7 +398,7 @@ Fetcher = Callable[[str], "tuple[str, str] | None"]
 
 class PageVisitor:
     """Visits apply links as what it is: the same program name as for career pages, a pause between two requests to one site,
-    and no further request in this run to a site that refused one. LinkedIn is never visited: its agreement forbids it."""
+    and no further request in this run to a site that refused one. Job sites are never visited, not through a redirect either."""
 
     def __init__(self, http=None):
         from .ats import Http
@@ -399,7 +407,7 @@ class PageVisitor:
 
     def __call__(self, url: str) -> tuple[str, str] | None:
         host = (urlsplit(url).hostname or "").lower()
-        if urlsplit(url).scheme not in {"http", "https"} or host in self.refused or host == "linkedin.com" or host.endswith(".linkedin.com"):
+        if urlsplit(url).scheme not in {"http", "https"} or host in self.refused or is_job_site(url):
             return None
         try:
             return self.http.page(url)
@@ -485,9 +493,10 @@ class WebResolver:
 
     def visit(self, url: str) -> None:
         cancel.check()
-        self.left -= 1
-        self.fetched += 1
-        self.cache[url] = self.fetch(url)
+        page = self.cache[url] = self.fetch(url)
+        if page is not None or not is_job_site(url):          # a job site wasn't asked, so it costs nothing
+            self.left -= 1
+            self.fetched += 1
 
     def enrich(self, ident: Identity) -> bool:
         """Returns whether a new strong ID was found."""

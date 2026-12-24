@@ -1,4 +1,4 @@
-"""Company career pages: public job APIs of each ATS → rows shaped like JobSpy's → Bronze.
+"""Company career pages: public job APIs of each ATS → rows → Bronze.
 
 Supported ATSs (board = the company's ID on that ATS):
   greenhouse       boards-api.greenhouse.io/v1/boards/{board}/jobs?content=true
@@ -13,10 +13,10 @@ Supported ATSs (board = the company's ID on that ATS):
   jsonld           schema.org JobPosting on any career or job page (iCIMS, Taleo, SuccessFactors,
                    Jobvite, Teamtailor, company-built sites and others without a public JSON API)
 
-Two sources:
-  1. companies listed by hand in ats.boards in settings.yaml
-  2. auto-discovery: when an apply link in JobSpy results points to an ATS, remember that company's board
-     (output/state/ats_boards.json) and read all its jobs directly from then on
+Two sources, both confirmed by a person:
+  1. your own companies: ats.boards in settings.yaml
+  2. the company directory that comes with the program (directory.py; setting: ats.directory)
+Job sites (LinkedIn, Indeed ...) are never asked: Http refuses them, also when a redirect leads there.
 
 Titles / locations are filtered before details are fetched to keep requests low; requests to one host are spaced out.
 """
@@ -28,6 +28,8 @@ import json
 import logging
 import re
 import time
+import urllib.error
+import urllib.request
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -35,6 +37,7 @@ from typing import Any, Callable, Iterable
 from urllib.parse import urljoin, urlsplit
 
 from . import cancel
+from .identity import TRACKING, is_job_site
 
 log = logging.getLogger(__name__)
 
@@ -56,6 +59,21 @@ def ssl_context():
 
 
 HTML = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+
+
+class JobSiteRefused(ValueError):
+    pass
+
+
+def refuse_job_site(url: str) -> None:
+    if is_job_site(url):
+        raise JobSiteRefused(f"Job sites are never read. Open the posting there yourself and use the employer's own link instead of {url}")
+
+
+class _Redirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        refuse_job_site(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 class Http:
@@ -82,7 +100,7 @@ class Http:
     def open(self, url: str, *, body: dict | None = None, accept: str = "application/json",
              retries: int | None = None, max_bytes: int = 30_000_000) -> tuple[str, str]:
         """(address after redirects, text)"""
-        import urllib.request
+        refuse_job_site(url)
         cancel.check()                       # look before each request: send nothing more once the interface asks to stop
         self._pace(url)
         data = json.dumps(body).encode() if body is not None else None
@@ -90,12 +108,12 @@ class Http:
         if data is not None:
             headers["Content-Type"] = "application/json"
         req = urllib.request.Request(url, data=data, headers=headers, method="POST" if data is not None else "GET")
-        import urllib.error
+        opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ssl_context()), _Redirects)
         retries = self.retries if retries is None else retries
         for attempt in range(retries + 1):
             self.requests += 1
             try:
-                with urllib.request.urlopen(req, timeout=self.timeout, context=ssl_context()) as resp:
+                with opener.open(req, timeout=self.timeout) as resp:
                     return resp.geturl(), resp.read(max_bytes).decode(resp.headers.get_content_charset() or "utf-8", "replace")
             except urllib.error.HTTPError as exc:
                 if exc.code not in (429, 503) or attempt == retries:
@@ -153,7 +171,7 @@ REMOTE_RE = re.compile(r"\bremote\b|\bwork from home\b|\btelecommut", re.I)
 def row(*, site: str, board: str, company: str, title: str, location: str, url: str, apply_url: str = "",
         description: str, date_posted: str = "", is_remote: bool | None = None, job_type: str = "",
         ats_job_id: str = "", **extra: Any) -> dict[str, Any]:
-    """Same shape as a JobSpy DataFrame row, so Bronze stores it as is."""
+    """The shape Bronze stores and discovery._row_to_job reads."""
     if is_remote is None:
         is_remote = bool(REMOTE_RE.search(location or ""))
     return {"site": site, "ats": site, "ats_board": board, "ats_job_id": str(ats_job_id),
@@ -209,7 +227,7 @@ class Board:
     url: str = ""                 # workday careers page URL / jsonld list page
     urls: list[str] = field(default_factory=list)   # jsonld: job pages given directly
     link_pattern: str = ""        # jsonld: regex for job links on the list page
-    source: str = "config"        # config | directory | auto
+    source: str = "config"        # config | directory
 
     @property
     def key(self) -> str:
@@ -227,6 +245,8 @@ class Board:
             workday_site(b.url)
         if b.ats == "jsonld" and not (b.url or b.urls):
             raise ValueError("jsonld board needs url (listing page) or urls (job pages)")
+        for url in (b.url, *b.urls):
+            refuse_job_site(url)
         if b.ats not in ("workday", "jsonld") and not b.board:
             raise ValueError(f"{b.ats} board needs board: <company identifier>")
         return b
@@ -248,7 +268,7 @@ IGNORED_BOARDS = {"embed", "api", "v1", "jobs", "careers", "job_app"}
 
 
 def board_from_url(url: str, company: str = "") -> Board | None:
-    """Apply link → the company's board on that ATS (for auto-discovery)."""
+    """Careers page or job link → the company's board on that ATS."""
     for ats, pat in BOARD_PATTERNS:
         m = pat.search(url or "")
         if not m:
@@ -258,13 +278,13 @@ def board_from_url(url: str, company: str = "") -> Board | None:
                 workday_site(m.group(1))
             except ValueError:
                 return None
-            return Board("workday", url=m.group(1), company=company, source="auto")
+            return Board("workday", url=m.group(1), company=company)
         if ats == "lever":
-            return Board("lever", board=m.group(2), region="eu" if m.group(1) else "", company=company, source="auto")
+            return Board("lever", board=m.group(2), region="eu" if m.group(1) else "", company=company)
         name = m.group(1)
         if name.lower() in IGNORED_BOARDS:
             return None
-        return Board(ats, board=name, company=company, source="auto")
+        return Board(ats, board=name, company=company)
     return None
 
 
@@ -500,7 +520,7 @@ class Fetcher:
             pat = re.compile(b.link_pattern or r"/(?:job|jobs|careers?|position|opening)s?/[^\"'#?<>\s]+", re.I)
             for href in re.findall(r"href=[\"']([^\"'#]+)[\"']", page):
                 full = urljoin(b.url, html.unescape(href))
-                if pat.search(full) and full not in urls and full != b.url:
+                if pat.search(full) and full not in urls and full != b.url and not is_job_site(full):
                     urls.append(full)
         out = []
         for url in urls[: self.max_jobs * 3]:
@@ -551,11 +571,8 @@ def _row_from_ld(jp: dict, b: Board, url: str) -> dict:
 
 
 def html_section(page: str, class_substr: str) -> str:
-    """Without JSON-LD: take the text of the block whose class contains class_substr (needs bs4, already a JobSpy dependency)."""
-    try:
-        from bs4 import BeautifulSoup
-    except ImportError:
-        return ""
+    """Without JSON-LD: take the text of the block whose class contains class_substr ."""
+    from bs4 import BeautifulSoup
     soup = BeautifulSoup(page or "", "html.parser")
     blocks = soup.select(f'[class*="{class_substr}"]')
     top = [b for b in blocks if not any(p in blocks for p in b.parents)]
@@ -582,7 +599,7 @@ def jobposting_ld(page: str) -> list[dict]:
     return out
 
 
-# ---------------------------------------------------------------- config & auto-discovery
+# ---------------------------------------------------------------- which companies
 def title_matcher(keywords: list[str], exclude: list[str]) -> Callable[[str], bool]:
     from .filters import title_has
     inc = [k.casefold() for k in keywords if k]
@@ -606,64 +623,24 @@ def location_ok(r: dict, locations_any: list[str]) -> bool:
 
 
 class BoardRegistry:
-    """Boards from settings + auto-discovered boards (saved in output/state/ats_boards.json)."""
+    """The companies a run reads: your own (ats.boards), then the company directory."""
 
-    def __init__(self, configured: list[dict[str, Any]], state_path: Path, auto_discover: bool = True,
-                 max_auto: int = 60, directory: list[dict[str, Any]] | None = None):
+    def __init__(self, configured: list[dict[str, Any]], directory: list[dict[str, Any]] | None = None):
         self.boards: dict[str, Board] = {}
         self.problems: list[dict[str, str]] = []     # entries that can't be read; they don't stop the others
-        for c in configured or []:
-            self._add(c, "config")
-        self.state_path, self.auto, self.max_auto = state_path, auto_discover, max_auto
-        self.added: list[str] = []
-        for c in directory or []:                    # your own entry for the same board wins
-            self._add(c, "directory")
-        if auto_discover:
-            for c in self._load():
+        for source, entries in (("config", configured), ("directory", directory)):
+            for c in entries or []:
                 try:
-                    b = Board.from_cfg({**c, "source": "auto"})
-                except ValueError:
-                    continue
-                self.boards.setdefault(b.key, b)
-
-    def _add(self, c: Any, source: str) -> None:
-        try:
-            b = Board.from_cfg({**c, "source": source} if isinstance(c, dict) else c)
-            self.boards.setdefault(b.key, b)
-        except (ValueError, TypeError, AttributeError) as exc:
-            self.problems.append({"ats": str(c.get("ats") if isinstance(c, dict) else "?"), "entry": str(c), "source": source, "error": str(exc)})
-
-    def _load(self) -> list[dict]:
-        try:
-            return json.loads(self.state_path.read_text(encoding="utf-8")).get("boards", [])
-        except (OSError, ValueError):
-            return []
-
-    def learn_from_rows(self, rows: Iterable[dict]) -> None:
-        if not self.auto:
-            return
-        for r in rows:
-            for u in (r.get("job_url_direct"), r.get("job_url")):
-                b = board_from_url(str(u or ""), str(r.get("company") or ""))
-                if b and b.key not in self.boards and sum(x.source == "auto" for x in self.boards.values()) < self.max_auto:
-                    self.boards[b.key] = b
-                    self.added.append(b.key)
-
-    def save(self) -> None:
-        if not self.auto:
-            return
-        autos = [{k: v for k, v in vars(b).items() if v and k != "source"} for b in self.boards.values() if b.source == "auto"]
-        self.state_path.parent.mkdir(parents=True, exist_ok=True)
-        self.state_path.write_text(json.dumps({"boards": autos}, ensure_ascii=False, indent=2), encoding="utf-8")
+                    b = Board.from_cfg({**c, "source": source} if isinstance(c, dict) else c)
+                    self.boards.setdefault(b.key, b)              # your own entry for the same board wins
+                except (ValueError, TypeError, AttributeError) as exc:
+                    self.problems.append({"ats": str(c.get("ats") if isinstance(c, dict) else "?"), "entry": str(c), "source": source, "error": str(exc)})
 
 
 def registry_for(settings) -> BoardRegistry:
-    """The boards a run reads: your own, the company directory (ats.directory) and those found through apply links."""
     from .directory import load
     cfg = settings.get("ats", {}) or {}
-    return BoardRegistry(cfg.get("boards", []) or [], settings.root / cfg.get("state_file", "output/state/ats_boards.json"),
-                         auto_discover=bool(cfg.get("auto_discover", True)), max_auto=int(cfg.get("max_auto_boards", 60)),
-                         directory=load() if cfg.get("directory", True) else [])
+    return BoardRegistry(cfg.get("boards", []) or [], load() if cfg.get("directory", True) else [])
 
 
 def crawl(registry: BoardRegistry, fetcher: Fetcher, locations_any: list[str],
@@ -692,7 +669,6 @@ def crawl(registry: BoardRegistry, fetcher: Fetcher, locations_any: list[str],
 def clean_job_url(url: str) -> str:
     """Drop tracking parameters (source=LinkedIn, gh_src, src=JB-...) and turn a Workday /apply page into the job page."""
     from urllib.parse import parse_qsl, urlencode, urlunsplit
-    from .identity import TRACKING
     u = urlsplit(url.strip())
     if u.scheme not in ("http", "https") or not u.hostname:
         raise ValueError(f"Not a valid URL: {url}")
@@ -720,10 +696,7 @@ def detect_ats(url: str, page: str = "") -> str:
 
 def microdata_posting(page: str) -> dict[str, Any] | None:
     """Job pages without JSON-LD that use schema.org microdata (SAP SuccessFactors sites such as Deloitte's)."""
-    try:
-        from bs4 import BeautifulSoup
-    except ImportError:
-        return None
+    from bs4 import BeautifulSoup
     soup = BeautifulSoup(page or "", "html.parser")
     title = soup.find(attrs={"itemprop": "title"})
     descs = [d for d in soup.find_all(attrs={"itemprop": "description"})
@@ -898,6 +871,7 @@ def fetch_job_url(url: str, http: Http) -> dict[str, Any]:
     """One job link → one row shaped like the connectors'. Tries JSON-LD JobPosting on the page, then schema.org microdata,
     then (Greenhouse only) its public API; raises if none has the job (no guessing). Workday's cxs API often answers scripts with 429, so the job page itself is read."""
     clean = clean_job_url(url)
+    refuse_job_site(clean)
     page = http.text(clean)
     ats = detect_ats(clean, page)
     posts = jobposting_ld(page)

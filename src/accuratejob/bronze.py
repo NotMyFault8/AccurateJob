@@ -1,4 +1,4 @@
-"""Immutable ingestion runs: exact JobSpy-returned rows + deterministic cleaned records.
+"""Immutable ingestion runs: rows exactly as fetched + deterministic cleaned records.
 
 Raw is the connector response (not the original website HTML). No credentials or
 personal profile are needed. A reference is a run ID, record ID and JSONL line.

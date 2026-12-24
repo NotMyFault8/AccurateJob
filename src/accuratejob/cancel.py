@@ -31,7 +31,7 @@ def _requested() -> bool:
     ev = _events.get(threading.get_ident())
     if ev is not None:
         return ev.is_set()
-    # Worker threads started by third-party libraries (JobSpy uses a pool) aren't bound: they stop if any task asked to stop.
+    # Worker threads started by third-party libraries aren't bound: they stop if any task asked to stop.
     # The interface runs one fetch / pipeline task at a time, so no other long task is stopped by mistake.
     return any(e.is_set() for e in list(_events.values()))
 

@@ -247,7 +247,7 @@ class App:
         runs = self.bronze_runs(limit=1)
         return {"workspace": self.workspace_info(), "checklist": self.checklist(s), "counts": counts, "funnel": funnel,
                 "follow_ups": self.follow_ups(s), "queue": len(self.queue()["rows"]), "latest_bronze": runs[0] if runs else None,
-                "rate_limit": self.rate_limit_state(s), "tasks": self.tasks.list(self.workspace)[:6],
+                "boards": len(self.ats_boards()["boards"]), "tasks": self.tasks.list(self.workspace)[:6],
                 "schedule": self.schedule_status(), "active_profile": s.get("active_model_profile") or ""}
 
     # ------------------------------------------------------------------ system
@@ -426,7 +426,7 @@ class App:
     def system(self) -> dict[str, Any]:
         s = self.settings()
         pkgs = {name: importlib.util.find_spec(mod) is not None for name, mod in
-                (("python-jobspy", "jobspy"), ("pypdf", "pypdf"), ("anthropic", "anthropic"), ("dspy", "dspy"),
+                (("pypdf", "pypdf"), ("anthropic", "anthropic"), ("dspy", "dspy"),
                  ("scikit-learn", "sklearn"), ("beautifulsoup4", "bs4"))}
         return {"python": sys.version.split()[0], "platform": platform.platform(), "root": str(self.root),
                 "packages": pkgs, "cloud_keys": {c["key"]: bool(os.environ.get(c["key"])) for c in CLOUD.values()},
@@ -454,14 +454,13 @@ class App:
         def n(*keys):
             return sum(c.get(k, 0) for k in keys)
         stages = [
-            {"id": "discover", "group": "① Discover", "name": "JobSpy fetch", "module": "discovery.py · throttle.py",
-             "desc": "Searches the job sites in your settings (LinkedIn is off by default); per-site spacing, search cap, 429 backoff, circuit-breaker cooldown",
-             "config": {"sites": g("discovery.sites"), "searches": len(g("discovery.searches", []) or []), "hours_old": g("discovery.hours_old")},
-             "metric": f"Last run {last.get('raw_count', '—')} raw rows" if last else "Not running"},
-            {"id": "ats", "group": "① Discover", "name": "ATS direct", "module": "ats.py",
-             "desc": "Public APIs of 9 ATSs + JSON-LD fallback; companies auto-discovered from apply links",
-             "config": {"enabled": g("ats.enabled"), "boards": len(boards["boards"]), "auto_discover": g("ats.auto_discover")},
+            {"id": "discover", "group": "① Discover", "name": "Companies", "module": "directory.py · companies.json",
+             "desc": "Your own companies and the company directory that comes with the program; job sites such as LinkedIn and Indeed are never asked",
+             "config": {"directory": g("ats.directory", True), "own": len(g("ats.boards", []) or [])},
              "metric": f"{len(boards['boards'])} company boards"},
+            {"id": "ats", "group": "① Discover", "name": "ATS direct", "module": "ats.py",
+             "desc": "Public APIs of 9 ATSs + JSON-LD fallback", "config": {"enabled": g("ats.enabled")},
+             "metric": f"Last run {last.get('raw_count', '—')} raw rows" if last else "Not running"},
             {"id": "bronze", "group": "① Discover", "name": "Bronze raw batches", "module": "bronze.py",
              "desc": "Raw responses + cleaned rows + SHA-256; every job traces back to its raw row",
              "config": {"output": self._rel(s.output_dir / "bronze")},
@@ -498,7 +497,7 @@ class App:
              "desc": "Calibrate scoring with interview / rejection outcomes; model × min_retention comparison", "config": {},
              "metric": f"Interviews {n('interview', 'offer')} · Rejections {n('rejected')}"},
         ]
-        edges = [["discover", "bronze"], ["ats", "bronze"], ["bronze", "dedupe"], ["dedupe", "filter"], ["filter", "score"],
+        edges = [["discover", "ats"], ["ats", "bronze"], ["bronze", "dedupe"], ["dedupe", "filter"], ["filter", "score"],
                  ["score", "resume"], ["score", "tailor"], ["tailor", "checks"], ["checks", "tailor"], ["checks", "queue"],
                  ["resume", "queue"], ["queue", "learn"], ["learn", "tailor"], ["queue", "calibrate"], ["calibrate", "score"]]
         llm = s.get("llm", {}) or {}
@@ -1283,37 +1282,14 @@ class App:
         return {"manifest": json.loads((p / "manifest.json").read_text(encoding="utf-8")), "searches": searches,
                 "jobs": jobs, "rejected": rejected}
 
-    def rate_limit_state(self, s: Settings | None = None) -> dict[str, Any]:
-        s = s or self.settings()
-        path = self.root / (s.get("discovery.rate_limit.state_file") or "output/state/rate_limit.json")
-        state = _load_json(path)
-        now = time.time()
-        from ..throttle import DEFAULT_POLICIES, Pacer
-        pacer = Pacer({k: v for k, v in (s.get("discovery.rate_limit", {}) or {}).items() if k != "state_file"}, path)
-        sites = s.get("discovery.sites", []) or []
-        return {"state": {k: {**v, "cooling": v.get("cooldown_until", 0) > now} for k, v in state.items()},
-                "policies": {site: vars(pacer.policy(site)) for site in dict.fromkeys(list(sites) + list(DEFAULT_POLICIES))}}
-
-    def clear_cooldown(self, site: str) -> dict[str, Any]:
-        self._guard_write()
-        s = self.settings()
-        path = self.root / (s.get("discovery.rate_limit.state_file") or "output/state/rate_limit.json")
-        state = _load_json(path)
-        state.pop(site, None)
-        self._backup_and_write(path, json.dumps(state, indent=2))
-        return self.rate_limit_state(s)
-
     def ats_boards(self) -> dict[str, Any]:
         s = self.settings()
         from ..ats import SUPPORTED, registry_for
         cfg = s.get("ats", {}) or {}
-        try:
-            reg = registry_for(s)
-            boards = [{"key": b.key, "ats": b.ats, "board": b.board or b.url, "company": b.company, "source": b.source}
-                      for b in reg.boards.values()]
-        except ValueError as exc:
-            boards = [{"key": "error", "ats": "?", "board": str(exc), "company": "", "source": "config"}]
-        return {"enabled": bool(cfg.get("enabled")), "boards": boards, "supported": list(SUPPORTED),
+        reg = registry_for(s)
+        boards = [{"key": b.key, "ats": b.ats, "board": b.board or b.url, "company": b.company, "source": b.source} for b in reg.boards.values()]
+        problems = [{k: p[k] for k in ("entry", "source", "error")} for p in reg.problems]
+        return {"enabled": bool(cfg.get("enabled")), "boards": boards, "problems": problems, "supported": list(SUPPORTED),
                 "title_keywords": cfg.get("title_keywords") or [], "locations_any": cfg.get("locations_any") or []}
 
     def ats_test(self, body: dict[str, Any]) -> dict[str, Any]:
@@ -1423,7 +1399,7 @@ class App:
             manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
             task.logs.extend("WARNING " + n for n in manifest.get("notices") or [])
             return json.loads((path / "manifest.json").read_text(encoding="utf-8")) | {"path": self._rel(path)}
-        return {"task": self.tasks.submit("discover", "Fetch only (JobSpy + ATS)", job).id}
+        return {"task": self.tasks.submit("discover", "Fetch only", job).id}
 
     def experiment(self, body: dict[str, Any]) -> dict[str, Any]:
         s = self.settings()
@@ -1545,12 +1521,11 @@ class App:
         return {"enabled": on, **res}
 
     def search_form(self) -> dict[str, Any]:
-        """Search terms, companies and filters as form fields."""
+        """Companies and filters as form fields."""
         from .. import settings_form
         s = self.settings()
         values = settings_form.read(s)
-        return {"values": values, "sites": [*settings_form.SITES, *(x for x in values["sites"] if x not in settings_form.SITES)],
-                "found": [b for b in self.ats_boards()["boards"] if b["source"] == "auto"],
+        return {"values": values, "directory": sum(b["source"] == "directory" for b in self.ats_boards()["boards"]),
                 "readonly": self.readonly, "path": self.ws["config"]}
 
     def save_search_form(self, body: dict[str, Any]) -> dict[str, Any]:
@@ -1561,7 +1536,7 @@ class App:
         if not isinstance(changes, dict) or not changes:
             raise ApiError("Nothing to save")
         try:
-            changes = settings_form.check(changes, settings_form.read(self.settings()))
+            changes = settings_form.check(changes)
             text = settings_form.apply((self.root / self.ws["config"]).read_text(encoding="utf-8"), changes)
         except settings_form.FormError as exc:
             raise ApiError(str(exc)) from None

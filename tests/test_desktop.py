@@ -31,7 +31,7 @@ def test_only_templates_and_the_demo_are_bundled():
 def test_first_start_creates_a_working_folder(tmp_path):
     home = tmp_path / "home"
     prepare_home(home, bundled(tmp_path))
-    assert load_settings(home / "config/settings.yaml").get("discovery.sites") == ["indeed"]
+    assert load_settings(home / "config/settings.yaml").get("ats.directory") is True
     assert load_settings(home / "samples/demo_settings.yaml").raw
     assert stat.S_IMODE((home / ".env").stat().st_mode) == 0o600 and not (home / "data/profile.yaml").exists()
 
@@ -77,7 +77,7 @@ def test_self_test_checks_everything_loaded_later(tmp_path, monkeypatch, capsys)
     from accuratejob import desktop
     pem = tmp_path / "c.pem"
     pem.write_text("")
-    for name in ("anthropic", "certifi", "jobspy", "ollama", "pypdf", "webview"):
+    for name in ("anthropic", "bs4", "certifi", "ollama", "pypdf", "webview"):
         monkeypatch.setitem(sys.modules, name, type(sys)(name))
     sys.modules["certifi"].where = lambda: str(pem)
     monkeypatch.setattr(ssl, "create_default_context", lambda cafile: None)

@@ -241,24 +241,6 @@ def test_workday_opens_known_local_jobs_first():
     assert len(rows) == 2 and [c.rsplit("/", 1)[1] for c in http.calls] == ["jobs", "to", "many"]
 
 
-def test_career_pages_are_read_without_jobspy(tmp_path, monkeypatch):
-    import sys
-    from accuratejob import discovery
-    monkeypatch.setitem(sys.modules, "jobspy", None)
-    row = A.row(site="lever", board="acme", company="Acme", title="Data Analyst", location="Toronto", url="https://jobs.lever.co/acme/1",
-                description="SQL " * 40)
-    monkeypatch.setattr(discovery, "_collect_ats", lambda s, c, r, run, sleep=None: run.capture("lever", {}, [row], status="ok"))
-    (tmp_path / "s.yaml").write_text("discovery: {searches: [{term: data}], sites: [indeed]}\nats: {enabled: true}\n")
-    s = load_settings(tmp_path / "s.yaml")
-    s.raw["paths"] = {**(s.raw.get("paths") or {}), "output_dir": str(tmp_path / "out")}
-    jobs, path = discovery.collect(s)
-    man = json.loads((path / "manifest.json").read_text())
-    assert len(jobs) == 1 and "JobSpy missing" in man["notices"][0] and man["coverage"]["indeed"]["search_statuses"] == ["error"]
-    s.raw["ats"] = {"enabled": False}
-    with pytest.raises(RuntimeError, match="JobSpy missing"):
-        discovery.collect(s)
-
-
 # ---------------------------------------------------------------- made-up skills
 HAVE = "skills:\n- - python\n- - sql\nI built dashboards in Python and SQL for shipment delays, ready to go live."
 

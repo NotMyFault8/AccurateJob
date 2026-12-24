@@ -93,8 +93,6 @@ def routes(app: App) -> list[Route]:
     add("POST", "/api/queue/check-open", lambda m, q, b: app.check_open())
     add("GET", "/api/bronze", lambda m, q, b: {"runs": app.bronze_runs()})
     add("GET", "/api/bronze/(?P<id>[\\w-]+)", lambda m, q, b: app.bronze_run(m["id"]))
-    add("GET", "/api/ratelimit", lambda m, q, b: app.rate_limit_state())
-    add("POST", "/api/ratelimit/clear", lambda m, q, b: app.clear_cooldown(b.get("site", "")))
     add("GET", "/api/ats", lambda m, q, b: app.ats_boards())
     add("POST", "/api/ats/test", lambda m, q, b: app.ats_test(b))
     add("POST", "/api/run", lambda m, q, b: app.run_pipeline(b))
