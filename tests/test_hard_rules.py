@@ -168,6 +168,7 @@ def test_only_titles_of_student_jobs_count_as_internships(title, clear):
     ("At least three (3) to five (5) years of experience", 3), ("Twelve years of experience required", 12),
     ("至少3年工作经验", 3), ("3年以上数据分析经验", 3), ("具有五年以上相关工作经验", 5), ("3-5年工作经验", 3), ("要求：\n1. 本科学历\n2. 两年及以上SQL经验", 2),
     ("5 years of contract management experience", 5), ("5年以上经验", 5),
+    ("Bachelor's degree or 5+ years of relevant experience", None), ("Bachelor's degree and 5+ years of relevant experience", 5), ("Master's or Bachelor's degree with 5 years of experience", 5),
     ("Must provide 7 years of address history", None), ("Background check needs 5 years of employment history", None), ("Must have lived in Canada for at least 5 years", None),
     ("You must have used Python in the last 3 years", None), ("Must commit to at least 2 years", None), ("Must be available for at least 1 year", None),
     ("Join a team with over 10 years of combined experience", None), ("A driver's licence held for at least 3 years is required", None),

@@ -84,7 +84,7 @@ SCORE_SYSTEM = (
     "quote from a single line of CANDIDATE, without the label before the colon; for degree requirements quote "
     "the Education line. Never cite the job as candidate evidence. Use an empty string for unmet. Do not score."
 )
-YEARS_REQ = re.compile(r"\b\d+(?:\.\d+)?\s*(?:\+|(?:-|–|to)\s*\d+)?\s*\+?\s*(?:years?|yrs?)\b", re.I)
+YEARS_REQ = re.compile(r"\b\d+(?:\.\d+)?\s*\)?\s*(?:\+|(?:-|–|to)\s*\d+)?\s*\+?\s*(?:years?|yrs?)\b", re.I)
 DEGREE_REQ = re.compile(r"\b(?:degree|bachelor\w*|master\w*|ph\.?d|diploma|post-secondary|undergraduate)\b", re.I)
 SOFT_REQ = re.compile(
     r"\b(?:communicat\w*|interpersonal|problem[- ]solving|attention to detail|detail[- ]oriented|team ?player|"
@@ -359,6 +359,79 @@ def is_preferred(requirement: str, jd: str) -> bool:
 
 RANK = {"unmet": 0, "partial": 1, "met": 2}
 
+# ---------------------------------------------------------------- is a quote about the requirement?
+# Words nearly every posting and resume share say nothing about that
+_EMPTY = set("""a an the and or of to in on at for with by from as is are be into across within via per our your their its this that you we they
+team work working experience experienced strong ability able knowledge skill skills understanding excellent proven solid using use used various other new good great
+role job years year including etc related relevant must have has demonstrated hands-on high level daily multiple ensure provide perform responsible responsibilities
+who which what how all any both more most than well also will can not no one two three five""".split())
+_COMMON = set("data project process system tool solution support environment company area task need opportunity".split())      # shared, but weak: partly related at most
+_SAME_FIELD = [set(x.split()) for x in (
+    "manag lead led super mentor coord overs head train coach direc", "prese commu repor insig findi stake expla share execu recom",
+    "analy exami inves evalu asses resea explo insig findi inter", "build built devel creat desig imple engin deliv write wrote", "autom scrip pipel sched workf",
+    "dashb visua chart repor", "model predi forec regre class", "clean valid quali check recon test accur", "finan accou budge invoi bank billi reven",
+    "custo clien user consu", "exper test hypot", "improv optim reduc incre effic", "statis hypot proba regre quant math")]
+
+
+def _stem(word: str) -> str:
+    word = re.sub(r"(?:ings?|ed|es|s|e)$", "", word) if len(word) > 5 else word.removesuffix("s") if len(word) > 3 else word
+    return word[:5]
+
+
+def _content(text: str) -> set[str]:
+    return {_stem(w) for w in re.findall(r"[a-z][a-z0-9+#-]*", (text or "").casefold()) if w not in _EMPTY}
+
+
+def _related(requirement: str, line: str) -> str:
+    """How far a line of your profile can prove a requirement by its words: "met" with a shared subject, "partial" within the same field, "unmet" otherwise."""
+    if re.search(r"[\u4e00-\u9fff]", requirement + line):
+        return "met"                        # no words to compare: the model's reading stands
+    a, b = _content(requirement), _content(line)
+    weak = {_stem(w) for w in _COMMON}
+    verbs = {w for field in _SAME_FIELD[:1] + _SAME_FIELD[3:4] for w in field}          # "manage", "build": what is managed or built matters
+    if (a & b) - weak - verbs or a and a <= b:
+        return "met"
+    if a & b or any(a & field and b & field for field in _SAME_FIELD):
+        return "partial"
+    return "unmet"
+
+
+def _once(rows: list[dict[str, Any]], skills_of, words_of) -> list[dict[str, Any]]:
+    """Several wordings of the same skill count as one requirement: "SQL", "Strong SQL skills", "Experience with SQL".
+    A row without a named skill goes only when another has the same words. A row stays when it names a skill no other row of its kind has: shown and missing ones are compared apart, and a nice one never replaces a required one."""
+    kept: list[tuple[dict[str, Any], frozenset]] = []
+    for row in rows:
+        skilled = frozenset(skills_of(row)) if row["kind"] in {"tool", "domain"} else frozenset()
+        names = skilled or (frozenset(words_of(row)) if row["kind"] in {"tool", "domain"} else frozenset())
+        if names:
+            missing = row["status"] == "unmet"
+            same = next((i for i, (other, n) in enumerate(kept) if n == names and (other["status"] == "unmet") is missing), None)
+            if same is not None:
+                other = kept[same][0]
+                if (row["priority"] == "must", RANK[row["status"]]) > (other["priority"] == "must", RANK[other["status"]]):
+                    kept[same] = (row, names)
+                continue
+            covered = {n for other, ns in kept for n in ns if (other["status"] == "unmet") is missing and (row["priority"] == "nice" or other["priority"] == "must")}
+            if skilled and skilled <= covered:
+                continue
+        kept.append((row, names))
+    return [row for row, _ in kept]
+
+
+# "Bachelor's degree or equivalent experience": your work can stand in for the degree
+EQUIVALENT = re.compile(r"\bor\s+(?:an?\s+)?(?:equivalent|comparable|\d+\s*\+?\s*(?:years?|yrs?))\b[^.;\n]{0,60}\bexperience\b|"
+                        r"\bor\s+(?:relevant|related|similar|practical|work)\s+(?:\w+\s+)?experience\b|\bexperience\s+in\s+lieu\b", re.I)
+
+
+def _equivalent_accepted(requirement: str, jd: str) -> bool:
+    req = " ".join(requirement.split())
+    for line in jd.splitlines():
+        flat = " ".join(line.split())
+        i = flat.casefold().find(req.casefold())
+        if i >= 0 and EQUIVALENT.search(req + re.split(r"[.;](?:\s|$)", flat[i + len(req):])[0][:160]):
+            return True
+    return False
+
 
 def _asked_part(req: str, jd: str, clean: str) -> str:
     """What the posting asks for in this phrase: the phrase itself, only a part of it, or nothing when it stands in a denied clause.
@@ -434,6 +507,9 @@ def check_requirements(response, jd: str, source, *, profile: dict[str, Any] | N
         shown = [t for t in named if unit and _mentions(unit[2], t)]
         if shown and not any(_mentions(asserted(unit[2], "own", skills), t) for t in shown):
             status = "unmet"            # the quoted line says you don't have it
+        if status != "unmet" and unit and kind in {"tool", "domain"} and not shown:
+            line = quote if unit[0] == "text" else f"{unit[2]} {unit[1]}"
+            status = min(status, _related(row["requirement"], line), "partial" if named else "met", key=RANK.get)
         if status == "unmet":
             quote, unit = None, None
         if status == "met" and unit and unit[0] in {"skills", "role"}:
@@ -460,7 +536,11 @@ def check_requirements(response, jd: str, source, *, profile: dict[str, Any] | N
             from .skill_evidence import trace
             out.update(tier=via["tier"], via=trace(via))
         checked.append(out)
-    return checked
+    main = {a: g[0] for g in reversed(groups) for a in g}
+
+    def skills_of(row):
+        return {main.get(t, t) for t in skills if _mentions(row["requirement"], t)}
+    return _once(checked, skills_of, lambda row: {f"word:{w}" for w in _content(row["requirement"])})
 
 
 def semantic_match(job, pd, embedder, settings):
@@ -554,7 +634,9 @@ def score_job(job: Job, pd: PersonalData, settings: Settings, llm: LLMRouter,
     target = (pd.profile.get("target") or {}).get("years_of_experience")
     known_years = float(target) if type(target) in (int, float) and target >= 0 else None
     rows = check_requirements(response, job.description, evidence_units(pd), profile=pd.profile, years=known_years, table=table)
-    counted = [r for r in rows if r["kind"] not in UNSCORED_KINDS]
+    has_work = any(str(e.get("company") or "").strip() not in {"", "COMPANY"} for e in pd.profile.get("experience") or [] if isinstance(e, dict))
+    waived = [r for r in rows if r["kind"] == "degree" and r["status"] == "unmet" and has_work and _equivalent_accepted(r["requirement"], job.description)]
+    counted = [r for r in rows if r["kind"] not in UNSCORED_KINDS and r not in waived]
     years = required_years(job.description)
     cap, reasons = 5, []
     failed = response is None
@@ -599,6 +681,11 @@ def score_job(job: Job, pd: PersonalData, settings: Settings, llm: LLMRouter,
         if coverage < 0.4:
             cap = 2
             reasons.append("Your profile covers under 40% of the skills in the posting; max 2")
+    if waived:
+        reasons.append("The posting accepts equivalent experience instead of the degree; please confirm yours counts")
+    if not matched and not related and all(r["status"] == "unmet" for r in counted):
+        cap = min(cap, 2)
+        reasons.append("Nothing in your profile backs this job up; max 2")
     if years is not None and known_years is not None:
         gap = comps["experience_gap"] = max(0, years - target)
         limits = settings.get("matching.experience_cap", {1: 4, 3: 3})

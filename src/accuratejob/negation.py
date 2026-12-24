@@ -1,4 +1,4 @@
-"""Skills a text names only to deny them: "Java is not required", "no experience with Spark", "不需要 Python", "没有 Kubernetes 经验".
+"""Skills a text names only to deny them: "Java is not required", "no experience with Spark", "不需要 Python", "没有 Kubernetes 经验", "Python, not Java".
 
 asserted() blanks those names out, so whoever looks for skills afterwards doesn't find them. Everything else keeps its place.
 affirmed() goes further and blanks whole clauses that only deny something ("no degree required", "I have never led a team"), for
@@ -15,7 +15,7 @@ import re
 from functools import lru_cache
 
 PLUS_CN = r"优先(?!级)|加分"          # "preferred", "a plus"
-QUICK = re.compile(r"\b(?:no|not|none|never|cannot|without|lack\w*|unfamiliar)\b|n['’]{1,2}t\b|[不没沒无無未缺]", re.I)
+QUICK = re.compile(r"\b(?:no|not|none|never|cannot|without|lack\w*|unfamiliar|rather|instead|opposed)\b|n['’]{1,2}t\b|[不没沒无無未缺]|而非", re.I)
 SENTENCE = re.compile(r"(?<=[.!?;])\s+|[\n。；！？]")
 # what may stand between two skills of one list
 JOINER = re.compile(r"\s*(?:(?:,|/|、|&|\+)\s*)?(?:(?:and/or|and|or|nor)\b|和|或者|或|及|以及|与|跟)?\s*", re.I)
@@ -53,6 +53,9 @@ OWN_BEFORE = re.compile(
 OWN_NO = re.compile(r"\b(?:no|without)\s+(?:(?:any|prior|previous|professional|hands-on|direct|real)\s+)*$|(?:没有|没|无)(?:任何|相关|实际|\s)*$", re.I)
 OWN_NO_AFTER = re.compile(rf"\s+{NOUN}\b|{CN_NOUN}", re.I)
 OWN_AFTER = re.compile(rf"(?:\s+{NOUN})*\s*[:：–—-]\s*(?:none\b|no\s+{NOUN}|never\s+used|无(?:经验)?\s*$|没有|不会)", re.I)
+
+# The alternative a sentence turns down: "Python, not Java", "Python rather than Java". "Not just Java" doesn't end here
+TURNED_DOWN = re.compile(r"(?:[,(–—-]\s*(?:and\s+|but\s+)?not|\brather\s+than|\binstead\s+of|\bas\s+opposed\s+to)(?:\s+(?:in|with|using|on|for))?\s+$|(?:而不是|而非)\s*$", re.I)
 
 WANTED_AFTER = re.compile(rf"(?:\s+{NOUN})*\s+(?:is|are)\s+(?:also\s+)?(?:{NEEDED}|preferred)", re.I)
 WANTED_BEFORE = re.compile(r"\b(?:need|must\s+have|must\s+know|must|require[sd]?:?|strong|solid|proficient\s+in)\s+$", re.I)
@@ -197,6 +200,16 @@ def _denied_job(sentence: str, group, before: str, after: str, terms):
     return [], ""
 
 
+def _turned_down(sentence: str, group, before: str):
+    """The skills after "not" or "rather than": the whole list when "or" ends it, otherwise up to the first comma."""
+    if not TURNED_DOWN.search(before):
+        return []
+    gaps = [sentence[a[1]:b[0]] for a, b in zip(group, group[1:])]
+    if not gaps or re.search(r"\bn?or\b|或", gaps[-1], re.I):
+        return group
+    return group[:next((i + 1 for i, gap in enumerate(gaps) if gap.strip() in {",", "、"}), len(group))]
+
+
 def _denied_own(before: str, after: str) -> bool:
     return bool(OWN_BEFORE.search(before) or OWN_NO.search(before) and OWN_NO_AFTER.match(after) or OWN_AFTER.match(after))
 
@@ -230,6 +243,7 @@ def _asserted(text: str, side: str, names: tuple[str, ...]) -> str:
                     denied = []
             else:
                 denied = group if _denied_own(before, after) else []
+            denied = denied or _turned_down(sentence, group, before)
             for a, b in denied:
                 out[offset + a:offset + b] = " " * (b - a)
     return "".join(out)

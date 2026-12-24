@@ -1118,6 +1118,8 @@ window.I18N_ZH = {
   "Required met {}/{}, partly {}, no evidence {}": "必要条件满足 {}/{}，部分满足 {}，缺少证据 {}",
   "Required met {}/{}, partly {}, no evidence {}; nice-to-have met {}/{}": "必要条件满足 {}/{}，部分满足 {}，缺少证据 {}；加分项满足 {}/{}",
   "No source text for the education requirement; max 3": "学历要求没有找到对应原文，最高 3 分",
+  "The posting accepts equivalent experience instead of the degree; please confirm yours counts": "招聘信息接受用同等经验代替学历，请确认你的经验是否符合",
+  "Nothing in your profile backs this job up; max 2": "你的资料里没有任何内容能支持这个职位，最高 2 分",
   "Over half the requirements lack evidence; max 3": "一半以上必要条件缺少证据，最高 3 分",
   "{} soft-skill requirement(s) can't be verified from the resume; not scored": "{} 条软技能要求无法从简历原文核实，不计分",
   "The model gave no usable answer; scored by rules for now and scored again on the next run": "模型没有给出可用的回答；先按规则打分，下次运行会重新打分",

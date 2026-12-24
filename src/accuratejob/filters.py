@@ -67,6 +67,7 @@ CLEARANCE_BARE = re.compile(rf"\W*(?:an?\s+)?(?:(?:active|valid|current|existing
 # A clearance you can still get is for you to judge
 CLEARANCE_LATER = re.compile(rf"\b(?:able|ability|eligib\w+|willing\w*|obtain\w*|undergo|qualify|apply|application)\b[^.;\n]{{0,60}}{CLEARANCE}|"
                              rf"{CLEARANCE}[^.;\n]{{0,40}}\b(?:able|ability|eligib\w+|obtain\w*)\b", re.I)
+DEGREE_OR = re.compile(r"\b(?:degree|diploma|bachelor\w*|master\w*|ph\.?d)\b[^.;]{0,60}\bor\s+(?:at least\s+|a minimum of\s+|equivalent\s+)?$", re.I)
 AGE = re.compile(r"\s*(?:of age\b|old\b|(?:or|and) (?:older|over|above)\b)", re.I)
 
 
@@ -121,6 +122,8 @@ def required_years(text: str) -> int | None:
                 vals.append(WORDNUM.get(m["n"]) or int(m["n"]))
         for m in YEARS_RE.finditer(clause):
             before, after = clause[:m.start()], clause[m.end():]
+            if DEGREE_OR.search(before):     # "Bachelor's degree or 5 years of experience": either will do
+                continue
             if AGE.match(after):             # "at least 18 years of age", "a 25 years old firm"
                 continue
             if re.match(r"\s+(?:of\s+)?(?:combined|collective)\b", after) or not re.search(r"\bexperience\b", after[:60]) and (NOT_EXPERIENCE.match(after) or NOT_EXPERIENCE_BEFORE.search(before)):
