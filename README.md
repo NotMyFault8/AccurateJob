@@ -185,7 +185,7 @@ discover ─► dedupe ─► filter ─► score ─► tailor ─► check ─
 | Filter | Experience, title, location and work permit rules |
 | Score | Skills, semantic similarity and an optional requirement check by a model |
 | Tailor | Sorts jobs into **focused** (full materials) and **quick apply** (resume choice, short letter if the form takes one) |
-| Check | Sources for facts, share of your wording kept, style similarity, clichés and length |
+| Check | Sources for facts, share of your wording kept, style similarity, clichés and length. If an answer still says something about you that your materials don't, after a retry, your own text is used instead |
 | Export | The resume in the order chosen for the job and the edited letter as Word or PDF: one column, selectable text, your own words. `resume.sections` sets the order of the sections |
 | Track | Each job page keeps the steps of your application with dates and notes, and reminds you to follow up (10 days after applying by default, `tracking.follow_up_days`) |
 | Learn | Your edited finals go into the answer bank. Once you confirm one, it can be the base for other jobs, with the company and role swapped; your own general text still comes first. Interview results help calibrate the scoring, and suggested weights apply only when you accept them |

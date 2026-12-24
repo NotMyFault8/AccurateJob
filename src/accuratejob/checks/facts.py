@@ -66,11 +66,18 @@ def skill_claims(profile: dict[str, Any], stories: list[dict[str, Any]], present
     return claim_lines(evidence_units(pd), skill_groups(pd.profile), EvidenceTable(), present=present)
 
 
+def years_line(profile: dict[str, Any]) -> str:
+    """The years of experience you entered yourself, as a line that may be cited."""
+    years = ((profile or {}).get("target") or {}).get("years_of_experience")
+    return f"I have {years:g} years of experience" if isinstance(years, (int, float)) and years > 0 else ""
+
+
 def allowed_text(profile: dict[str, Any], stories: list[dict[str, Any]], base: str = "") -> str:
     import yaml
 
     kept = {k:profile[k] for k in ("education","experience","skills","projects") if k in profile}
     own = yaml.safe_dump(kept, allow_unicode=True, width=1000000) + "\n" + yaml.safe_dump(stories, allow_unicode=True, width=1000000)
+    own += "\n" + years_line(profile)
     if own not in _CLAIMS:              # checks run for every answer and draft: the evidence lines depend only on your materials
         if len(_CLAIMS) > 32:
             _CLAIMS.clear()
@@ -163,6 +170,87 @@ def tokens(text):
 def _stem(w: str) -> str:
     w = w.strip(".'-")
     return re.sub(r"(ing|ed|es|s)$", "", w) if len(w) > 4 else w
+
+
+# ---------------------------------------------------------------- hard claims: numbers, credentials, job titles, organizations
+_UNITS = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
+                                     "sixteen seventeen eighteen nineteen".split())}
+_TENS = {w: 10 * i for i, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+_WORD_NUMBER = re.compile(rf"\b(?:({'|'.join(_TENS)})(?:[- ]({'|'.join(list(_UNITS)[1:10])}))?|({'|'.join(_UNITS)}))\b", re.I)
+
+
+def words_to_digits(text: str) -> str:
+    """"Eight years" and "a decade" claim as much as digits do. "One" stays a word unless a year follows."""
+    text = re.sub(r"\b(?:a|one) decade\b", "10 years", text, flags=re.I)
+    text = re.sub(r"\b(?:(\w+) )?decades\b", lambda m: f"{10 * _UNITS[m[1].lower()]} years" if (m[1] or "").lower() in _UNITS
+                  else f"{m[1] + ' ' if m[1] else ''}20 years", text, flags=re.I)
+    text = re.sub(r"\b(?:a )?dozen\b", "12", text, flags=re.I)
+
+    def value(m):
+        if m[1]:
+            return str(_TENS[m[1].lower()] + _UNITS.get((m[2] or "zero").lower(), 0))
+        if m[3].lower() == "one" and not re.match(r"\s*years?\b", m.string[m.end():], re.I):
+            return m[0]
+        return str(_UNITS[m[3].lower()])
+    text = _WORD_NUMBER.sub(value, text)
+    for pattern, digits in ((r"doubled", "2x"), (r"tripled", "3x"), (r"halved|(?:by|in) half", "50%")):
+        text = re.sub(rf"\b(?:{pattern})\b", digits, text, flags=re.I)
+    return text
+
+
+_CREDENTIALS = {k: re.compile(rf"(?<!\w)(?:{p})(?!\w)", re.I) for k, p in {
+    "PhD": r"ph\.?\s?d\.?|doctorate|doctoral", "MBA": r"mba",
+    "master's degree": r"master['’]?s?(?: degree| of \w+)|master['’]s|m\.?sc\.?|ms in",
+    "bachelor's degree": r"bachelor['’]?s?|b\.?sc\.?|b\.?a\.? in",
+    "CPA": r"cpa|(?:certified|chartered) (?:public |professional )?accountant", "CFA": r"cfa", "PMP": r"pmp",
+    "certification": r"certifi(?:ed|cations?|cates?)", "license": r"licen[sc]ed", "award": r"awards?|award-winning"}.items()}
+_TITLE = re.compile(r"\b(?:as|was|am|became|been|being)\s+(?:an?\s+|the\s+)?((?:[\w-]+\s+){0,3}?(?:manager|director|lead|leader|head|vp|president|"
+                    r"engineer|scientist|consultant|accountant|founder|officer|architect|supervisor|executive|analyst|developer))\b", re.I)
+_ORG = re.compile(r"\b(?:[Aa]t|[Ff]or|[Ww]ith|[Jj]oin(?:ed|ing)?|[Ff]rom|[Bb]y)\s+(?:the\s+)?([A-Z][\w&'’-]*(?:\s+[A-Z][\w&'’-]*)*)")
+_NOT_NAMES = {"i", "i'm", "i’m", "i've", "i’ve", "the", "my", "we", "our"}
+_PRAISE = {"new", "better", "good", "great", "stronger", "careful"}
+
+
+def _name_words(text: str) -> list[str]:
+    return [re.sub(r"['’]s$", "", w) for w in tokens(text)]
+
+
+def _numbers(text: str) -> set[str]:
+    return {_norm_num(n) for n in NUM_RE.findall(words_to_digits(text))}
+
+
+def hard_claims(text: str) -> set[tuple[str, str]]:
+    """The parts of a sentence that are either in your materials or false: (number | credential | title | name, value)."""
+    out = {("number", n) for n in _numbers(text) if re.search(r"\d", n) and not re.fullmatch(r"\d", n)}
+    out |= {("credential", name) for name, pattern in _CREDENTIALS.items() if pattern.search(text)}
+    out |= {("title", " ".join(w for w in tokens(m[1]) if w not in _PRAISE)) for m in _TITLE.finditer(text)}
+    for m in _ORG.finditer(text):
+        words = [w for w in _name_words(m[1]) if w not in _NOT_NAMES]
+        if words and not set(words) <= _NOT_TOOLS:
+            out.add(("name", " ".join(words)))
+    return out
+
+
+def missing_claims(text: str, allowed: str, names: str = "") -> list[tuple[str, str]]:
+    """Hard claims with no source. names: the employer and job title, which any sentence may mention."""
+    claims = hard_claims(text)
+    if not claims:
+        return []
+    have, numbers = hard_claims(allowed), _numbers(allowed) | _numbers(names)
+    lines = [set(tokens(x)) for x in [*re.split(r"[\n;]+", allowed), names]]
+    known = set(_name_words(allowed)) | set(_name_words(names))
+
+    def sourced(kind, value):
+        if (kind, value) in have:
+            return True
+        if kind == "number":             # "two product teams" backs "two teams": a plain count next to the same count with a unit
+            bare = re.match(r"\d+(?:\.\d+)?(?=[a-z]{3,}$|$)", value)
+            return value in numbers or bool(bare) and (bare[0] in numbers or bare[0] == value and any(
+                re.fullmatch(re.escape(value) + r"[a-z]{3,}", n) for n in numbers))
+        if kind == "title":              # all words in one line of yours: "data" and "manager" from two lines are no title
+            return any(set(value.split()) <= line for line in lines)
+        return kind == "name" and set(value.split()) <= known
+    return [c for c in sorted(claims) if not sourced(*c)]
 
 
 def literally_supported(claim: str, allowed: str, min_cover: float = 0.85) -> bool:

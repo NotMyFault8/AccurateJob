@@ -97,7 +97,7 @@ def run_voice(settings, limit=None, *, include_unwritten=False, sample_file=None
             text = (opening + "\n" + body).strip()
             (raw / f"{i+1}-{key}.txt").write_text(text)
             drafts[key].append(text)
-            claims = [r for r in ground_sentences(body, facts, job["company"], units=units) if r["kind"] == "claim"]
+            claims = [r for r in ground_sentences(body, facts, job["company"], units=units, title=job["title"], posting=job["description"]) if r["kind"] == "claim"]
             distance = voice_distance(text, h)
             m = _measure(text)
             count = len(sm.words(text))

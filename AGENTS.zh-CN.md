@@ -15,6 +15,8 @@
 | 界面怎么启动、每页做什么 | `README.md` 的 “Quick start”；`accuratejob ui [--demo]` |
 | 投递分档（精投 / 快投），逻辑和验收测试 | 实现 `src/accuratejob/routing.py`，测试 `tests/test_routing.py` |
 | 求职信逐句溯源、公司自建 Greenhouse 页 | `src/accuratejob/tailoring/letters.py`，验收测试 `tests/test_letters.py` |
+| 编造经历：程序自己能查出什么，已知查不出什么（标为预期失败） | `src/accuratejob/checks/grounding.py`、`checks/facts.py`（`hard_claims`），测试 `tests/test_invented_experience.py` |
+| 什么算本地模型 | `src/accuratejob/ollama_api.py`（`not_local_reason`），测试 `tests/test_local_only.py` |
 | 从一篇样本学写作习惯、按习惯扩写 | `src/accuratejob/tailoring/voice.py`，验收测试 `tests/test_voice_habits.py` |
 | 从本人公开 GitHub README 补充项目 | `src/accuratejob/github_import.py`，测试 `tests/test_github_import.py` |
 | 从文件导入整理好的问答 | `src/accuratejob/qa_import.py`，测试 `tests/test_qa_import.py` |

@@ -15,6 +15,8 @@ A personal job search agent: collect jobs (ATS career pages + JobSpy) → filter
 | Starting the interface | "Quick start" in `README.md`; `accuratejob ui [--demo]` |
 | Tiers (focus / quick) | `src/accuratejob/routing.py`, tests `tests/test_routing.py` |
 | Sentence-level sources for letters, company-built Greenhouse pages | `src/accuratejob/tailoring/letters.py`, tests `tests/test_letters.py` |
+| Invented experience: what the program checks itself, and what it is known to miss (expected failures) | `src/accuratejob/checks/grounding.py`, `checks/facts.py` (`hard_claims`), tests `tests/test_invented_experience.py` |
+| What counts as a local model | `src/accuratejob/ollama_api.py` (`not_local_reason`), tests `tests/test_local_only.py` |
 | Learning writing habits from one sample | `src/accuratejob/tailoring/voice.py`, tests `tests/test_voice_habits.py` |
 | Projects from public GitHub READMEs | `src/accuratejob/github_import.py`, tests `tests/test_github_import.py` |
 | Importing prepared Q&A files | `src/accuratejob/qa_import.py`, tests `tests/test_qa_import.py` |

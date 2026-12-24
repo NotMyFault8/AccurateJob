@@ -144,6 +144,8 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, sign, tra
     skills = [term for group in skill_groups(profile) for term in group]
     units = [u for u in evidence_units(rw.pd) if u[0] in {"experience", "project", "story"}]
     sources = [u[2] for u in units]
+    about = dict(title=job.title, posting="\n".join([job.description, hook or ""]))
+    background = facts.allowed_text(profile, rw.pd.stories)
     habits = rw.pd.style.get("habits")
     opening = (base.get("opening") or {}).get("answer", "").strip()
     allowed = "\n".join([job.company, job.title, job.description, opening, *sources])
@@ -178,7 +180,7 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, sign, tra
             text = text.replace(opening, "")
         if habits and not re.match(r"(?i)^(dear|hello|hi)\b", text):
             text = assemble_body(anchors, text)
-        rows = ground_sentences(text, sources, job.company, skills=skills, units=units)
+        rows = ground_sentences(text, sources, job.company, skills=skills, units=units, background=background, **about)
         claims = [r for r in rows if r["kind"] == "claim"]
         issues = []
         # an inserted anchor sentence only counts the first time; if the model writes it again, that is repetition.
@@ -237,7 +239,7 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, sign, tra
     basics = profile.get("basics") or {}
     name = " ".join(basics.get(k) or "" for k in ("first_name", "last_name")).strip()
     ending = ("Best regards,\n" + name).strip()
-    rows = ground_sentences(text, [], job.company)
+    rows = ground_sentences(text, [], job.company, **about)
     body = remove_unsupported(text, [dict(r, supported=r["kind"] != "closing" and r["sentence"] != name)
                                      for r in rows])
     if habits or opening:
@@ -245,10 +247,10 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, sign, tra
         if opening:
             prefix += " " + opening
         body = remove_unsupported(body, [dict(r, supported=r["kind"] not in {"greeting", "intent"})
-                                         for r in ground_sentences(body, [], job.company)])
+                                         for r in ground_sentences(body, [], job.company, **about)])
         body = prefix + "\n\n" + body
     text = body.strip() + "\n\n" + ending
-    personal = "\n".join(r["sentence"] for r in ground_sentences(text, []) if r["kind"] == "claim")
+    personal = "\n".join(r["sentence"] for r in ground_sentences(text, [], job.company, **about) if r["kind"] == "claim")
     check = run_checks(text, base="", extra_allowed=opening, corpus=rw.corpus, profile=profile, stories=rw.pd.stories, jd=job.description,
                        banned=rw.banned, min_retention=0, number_text=personal)
     if habits:
@@ -270,8 +272,8 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, sign, tra
         check.problems.append("Cover letter is missing the company name")
     # W6: source sentences inserted by code and your own opening aren't sent to the model for checking, only the model's sentences.
     copied = anchors + [opening] * bool(opening)
-    written = "\n".join(r["sentence"] for r in ground_sentences(text, [])
-                        if r["kind"] in {"claim", "plan"} and not any(r["sentence"] in c for c in copied))
+    written = "\n".join(r["sentence"] for r in ground_sentences(text, [], job.company, **about)
+                        if r["kind"] not in {"greeting", "intent", "closing"} and r["sentence"] != name and not any(r["sentence"] in c for c in copied))
     if kept and written and rw.settings.get("tailoring.llm_fact_check", True):
         warnings = facts.llm_check(written, facts.allowed_text(profile, rw.pd.stories, opening), rw.llm,
                                    f"{job.title} at {job.company}\n{hook}", include_literal=True)

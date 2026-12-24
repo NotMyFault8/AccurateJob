@@ -16,7 +16,8 @@ from accuratejob.nightly import night_settings
 from accuratejob.tailoring import AnswerBank, Rewriter
 from accuratejob.tailoring.voice import LIMITS
 
-UNSOURCED = ("Number without a source", "Skill without a source", "LLM judged unsupported", "Answer is empty")
+UNSOURCED = ("Number without a source", "Skill without a source", "Claim without a source:", "Sentence without a source:",
+             "LLM judged unsupported", "Answer is empty")
 STANDING = (*LIMITS.values(), "Based on a final you wrote for another job")      # true of your data, not of this draft
 MIN_GAIN = 1.0              # points out of 100 on edits the search didn't see; less is noise
 

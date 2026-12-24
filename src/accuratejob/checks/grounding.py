@@ -5,7 +5,7 @@ import re
 
 from ..matching import COMMON_SKILLS, _mentions
 from ..negation import asserted
-from .facts import NUM_RE, STOP, _norm_num, _stem, named_tools, tokens
+from .facts import NUM_RE, STOP, _norm_num, _numbers, _stem, missing_claims, named_tools, tokens, words_to_digits
 
 _BOUNDARY = re.compile(r"\n+|(?<=[.!?])\s+(?=\S)")
 _FIRST = re.compile(r"\b(?:i|my|me|we|our|mine)\b", re.I)
@@ -21,7 +21,43 @@ _PLAN_PAST = re.compile(r"\b(?:my|again|previously|already|before|as I (?:did|ha
 _ACTION = re.compile(r"^(?:built|wrote|led|made|managed|developed|created|designed|implemented|used|trained|delivered|automated|presented)\b", re.I)
 
 
-def _kind(sentence, employer, signed):
+# Words that speak of a career, and sentence shapes that tell of one without "I": "With ten years in banking, …",
+# "Leading large teams taught this lesson.", "Spearheaded a migration."
+_CAREER = re.compile(r"\b(?:experience|background|expertise|track record|career|veteran|seasoned|fluent|years?|decades?)\b", re.I)
+_FRAGMENT = re.compile(r"^(?:as an?|with|having|bringing)\b", re.I)
+_LESSON = re.compile(r"^(?:[A-Z][a-z]+ing\b.*|\w+\s+)\b(?:taught|showed|gave|made|built|meant|helped|led|was|were|proved|sharpened|prepared)\b")
+_PAST_ACTION = re.compile(r"^(?:[A-Z][a-z]+ed|Oversaw|Ran|Won|Grew|Taught|Sold|Drove|Led|Built)\s+(?:an?|the|all|over|more|teams?|people|\d+)\b")
+_ABOUT_JOB = re.compile(r"^(?:the|this|your|that)\s+(?:[\w-]+\s+){0,2}?(?:role|posting|position|job|team|opening|company|description)\b", re.I)
+_INTENT = re.compile(r"^I(?:['’]m| am)? (?:applying|writing to apply) for\b", re.I)
+_INTENT_WORDS = {"the", "a", "an", "your", "role", "position", "job", "opening", "at", "with", "in", "team", "on", "of"}
+
+
+def _kind(sentence, employer, signed, title="", posting="", sources=""):
+    """What a sentence is; whatever its form, it becomes a claim when it says something about you that the posting doesn't say."""
+    form = _form(sentence, employer, signed)
+    names = f"{employer} {title}"
+    if form in {"greeting", "closing"}:
+        return "claim" if missing_claims(sentence, "", names) else form
+    if form == "intent" and title:
+        rest = _INTENT.sub("", sentence)
+        for name in (title, employer.rstrip(".")):
+            rest = re.sub(re.escape(name), "", rest, flags=re.I) if name else rest
+        return "claim" if set(tokens(rest)) - _INTENT_WORDS else form
+    if form not in {"bridge", "question"}:
+        return form
+    digits = words_to_digits(sentence)
+    missing = missing_claims(sentence, posting, names)
+    career = _CAREER.search(digits)
+    if form == "question":                      # "How can we check 100 reports?" claims nothing
+        return "claim" if any(kind != "number" or career for kind, _ in missing) else form
+    if missing:
+        return "claim"
+    if _ABOUT_JOB.match(sentence) or employer and sentence.casefold().startswith(employer.casefold() + " "):
+        return "claim" if career and not {_stem(w) for w in tokens(career[0])} <= {_stem(w) for w in tokens(posting)} else form
+    return "claim" if career or any(p.match(digits) for p in (_FRAGMENT, _LESSON, _PAST_ACTION)) else form
+
+
+def _form(sentence, employer, signed):
     if signed and not _FIRST.search(sentence) and not _ACTION.match(sentence) and len(sentence.split()) <= 6 and not sentence.endswith((".", "?", "!")):
         return "closing"
     if re.fullmatch(r"(?:dear|hello|hi)\s+[^.!?,\n]{1,80}[,!]?", sentence, re.I):
@@ -69,8 +105,11 @@ def _features(text, skills):
     return content, numbers, tools, denied, negated
 
 
-def ground_sentences(text, facts, employer="", *, skills=(), units=()) -> list[dict]:
-    """Keep the sentence and its single best source; skills, numbers and negations can't be pieced together across lines."""
+def ground_sentences(text, facts, employer="", *, skills=(), units=(), title="", posting="", background="") -> list[dict]:
+    """Keep the sentence and its single best source; skills, numbers and negations can't be pieced together across lines.
+
+    title and posting are the job's, for sentences about the job. background: more of your own text, which may back a name, title,
+    number or credential in a sentence that has a source, but is no source itself."""
     vocabulary = set(COMMON_SKILLS).union(skills)
     owners = {}
     names = {}
@@ -79,7 +118,12 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=()) -> list[d
         name = owner.rpartition(" at ")[2] if kind == "experience" else owner.removeprefix("Project ")
         if name.strip() and kind in {"experience", "project"}:
             names[owner] = name
-    sources = [(f, _features(f, vocabulary)) for f in dict.fromkeys([*facts, *owners]) if f and f.strip()]
+    sources = []
+    for f in dict.fromkeys([*facts, *owners]):
+        if f and f.strip():
+            words, numbers, *rest = _features(f, vocabulary)
+            sources.append((f, (words, numbers | _numbers(f), *rest)))
+    mine = "\n".join([background, *(f for f, _ in sources), *(o for os in owners.values() for o in os)])
     labels = {f: {_stem(w) for o in os for w in tokens(o)} for f, os in owners.items()}
 
     def support(sentence):
@@ -106,7 +150,7 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=()) -> list[d
         sentence = piece.strip()
         if not sentence:
             continue
-        kind = _kind(sentence, employer, signed)
+        kind = _kind(sentence, employer, signed, title, posting)
         signed = bool(_CLOSING.fullmatch(sentence))
         source = None
         if kind == "claim":
@@ -134,6 +178,13 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=()) -> list[d
                     problem = f"Wrong attribution: this comes from “{sorted(owners[source])[0]}”, but the letter says “{name}”: {sentence}"
                     source = None
                     break
+        if source is not None or kind == "plan":
+            # One true half can't carry an invented employer, title, credential or number: "… to the product team at Google"
+            missing = missing_claims(sentence, mine + ("\n" + posting if kind == "plan" else ""), f"{employer} {title}")
+            if missing:
+                problem = f"Claim without a source: {', '.join(v for _, v in missing)} · {sentence}"
+                rows.append(dict(sentence=sentence, problem=problem, kind=kind, supported=False, source=None))
+                continue
         rows.append(dict(sentence=sentence, problem=problem, kind=kind, supported=kind != "claim" or source is not None,
                          source=source))
     return rows

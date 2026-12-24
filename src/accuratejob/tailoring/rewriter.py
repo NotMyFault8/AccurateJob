@@ -94,6 +94,15 @@ def fill_job(base: dict[str, Any], job: Job) -> dict[str, Any]:
     return base if answer == base["answer"] else {**base, "answer": answer, "own": base["answer"]}
 
 
+# What the program itself found to have no source. The model's own verdicts are often wrong, so they only ask for a review.
+FALSE_CLAIM = ("Claim without a source:", "Sentence without a source:", "Number without a source:", "Skill without a source",
+               "Wrong attribution:", "Tool or number in a plan sentence isn't in your materials:")
+
+
+def own_text_notice(problems: list[str]) -> str:
+    return "The model's draft still had claims without a source, so this is your own text. Left out: " + " · ".join(problems[:3])
+
+
 def flag_final(answer: TailoredAnswer, base: dict[str, Any], job: Job) -> TailoredAnswer:
     """Based on a final for another job: the names are replaced, but only you can tell whether something about that job is left."""
     if (from_final(base) and base.get("question_type") in JOB_SPECIFIC
@@ -205,17 +214,23 @@ class Rewriter:
         if habits and not letter:
             from ..matching import evidence_units
             from ..ui.catalog import QUESTION_TYPES
+            from ..checks.facts import allowed_text
             from .voice import expand_text
             units = [u for u in evidence_units(self.pd) if u[0] in {"experience", "project", "story"}]
             result = expand_text(base["answer"], own_text=base.get("own"), facts=[u[2] for u in units], units=units,
                                  llm=self.llm, habits=habits, employer=job.company,
                                  exemplars=[a["answer"] for a in shots if a["question_type"] == question_type][:2],
-                                 allowed=f"{question}\n{hook}\n{job.description}",
+                                 allowed=f"{question}\n{hook}\n{job.description}", title=job.title,
+                                 background=allowed_text(self.pd.profile, self.pd.stories),
                                  target=QUESTION_TYPES.get(question_type, QUESTION_TYPES["other"])["words"])
             result.question, result.question_type, result.hook = question, question_type, hook
             result.base_answer_id = base["id"]
             result.source_ids, result.story_ids = trace["source_ids"], trace["story_ids"]
             review = self._check(result.text, base, stories, job, True, hook)
+            if false := [p for p in review.problems if p.startswith(FALSE_CLAIM)]:
+                result.text, result.model = base["answer"].strip(), "none"
+                review = self._check(result.text, base, stories, job, True, hook)
+                result.check.problems.append(own_text_notice(false))
             result.check.metrics.update(review.metrics)
             result.check.problems.extend(review.problems)
             return flag_final(result, base, job)
@@ -281,6 +296,11 @@ Do not invent a signature, a personal attachment to the employer or a new achiev
             text, model = sign(new), m2
             check = check_draft(text)
 
+        if false := [p for p in check.problems if p.startswith(FALSE_CLAIM)]:
+            text, model = base["answer"], "none"
+            check = check_draft(text)
+            check.problems.insert(0, own_text_notice(false))
+            check.passed = False
         return flag_final(TailoredAnswer(question, question_type, text.strip(), base.get("id"), hook=hook,
                                          check=check, attempts=attempts, model=model,
                                          needs_review=not check.passed, **trace), base, job)
@@ -306,10 +326,32 @@ Do not invent a signature, a personal attachment to the employer or a new achiev
         number_text = None
         if base.get("question_type") == "cover_letter" or expand:
             from ..checks.grounding import ground_sentences
-            number_text = "\n".join(r["sentence"] for r in ground_sentences(text, [], job.company)
+            number_text = "\n".join(r["sentence"] for r in ground_sentences(text, [], job.company, title=job.title,
+                                                                            posting=f"{job.description}\n{hook_context}")
                                     if r["kind"] == "claim")
-        return run_checks(
+        result = run_checks(
             text, base=base["answer"], own_text=base.get("own"), corpus=self.corpus, profile=self.pd.profile, stories=stories,
             employer=f"{job.title} at {job.company}\n{hook_context}",
             jd=job.description, banned=self.banned, min_retention=self.min_ret, llm=use_llm, expand=expand, number_text=number_text,
         )
+        result.problems = list(dict.fromkeys([*self._unsourced(text, base, job, hook_context), *result.problems]))
+        result.passed = not result.problems
+        return result
+
+    def _unsourced(self, text: str, base: dict[str, Any], job: Job, hook: str = "") -> list[str]:
+        """Sentences the model added or changed that say something about you with no source. Your own sentences need none."""
+        from ..checks.facts import allowed_text, years_line
+        from ..checks.grounding import ground_sentences
+        from ..matching import evidence_units
+        own = [r["sentence"] for r in ground_sentences(base.get("own") or base["answer"], [])]
+        kept = {r["sentence"] for r in ground_sentences(base["answer"], [])}
+        info = self.pd.profile.get("basics") or {}
+        kept.add(" ".join(info.get(k) or "" for k in ("first_name", "last_name")).strip())
+        stories = [s[k] for s in self.pd.stories for k in ("situation", "task") if isinstance(s.get(k), str)]
+        # an edit may join two neighbouring sentences of yours
+        sources = [*own, *(f"{a} {b}" for a, b in zip(own, own[1:])), *stories, years_line(self.pd.profile)]
+        rows = ground_sentences(text, sources, job.company, units=evidence_units(self.pd), title=job.title,
+                                posting=f"{job.description}\n{hook}",
+                                background=allowed_text(self.pd.profile, self.pd.stories, "\n".join(own)))
+        return [r["problem"] or "Sentence without a source: " + r["sentence"]
+                for r in rows if not r["supported"] and r["sentence"] not in kept]

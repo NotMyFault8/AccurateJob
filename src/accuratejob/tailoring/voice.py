@@ -275,7 +275,7 @@ def topic_leaks(text, habits, allowed):
 
 
 def expand_text(draft, *, facts, llm, habits, exemplars=(), target=(150, 230), n=2,
-                employer="", allowed="", units=(), skills=(), own_text=None):
+                employer="", allowed="", units=(), skills=(), own_text=None, title="", background=""):
     originals = [r["sentence"] for r in ground_sentences(draft, [])]
     if not originals:
         raise ValueError("The draft can't be empty")
@@ -303,7 +303,7 @@ def expand_text(draft, *, facts, llm, habits, exemplars=(), target=(150, 230), n
         if not text:
             break
         received = True
-        rows = ground_sentences(text, known, employer, units=units, skills=skills)
+        rows = ground_sentences(text, known, employer, units=units, skills=skills, title=title, posting=allowed, background=background)
         if not rows or rows[0]["sentence"] != originals[0]:
             continue
         index, issues, claims, this_used = 0, [], [], False
