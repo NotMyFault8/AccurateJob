@@ -1,5 +1,5 @@
 {
-  "created": "2026-12-24T09:48:22",
+  "created": "2026-12-24T10:50:11",
   "jobs_total": 6,
   "jobs_passed_filter": 4,
   "filtered": [
@@ -23,7 +23,7 @@
     }
   ],
   "profiles": {
-    "offline": {
+    "baseline": {
       "availability": {
         "local": null,
         "cloud": null,
@@ -31,7 +31,7 @@
         "ready": true
       },
       "scoring": {
-        "seconds": 1.2,
+        "seconds": 0.7,
         "llm_calls": {},
         "jobs": [
           {
@@ -105,28 +105,311 @@
         "cloud": null,
         "embeddings": "tfidf"
       }
+    },
+    "local": {
+      "availability": {
+        "local": true,
+        "cloud": null,
+        "embeddings": true,
+        "ready": true
+      },
+      "scoring": {
+        "seconds": 1186.9,
+        "llm_calls": {
+          "ollama:qwen3:4b-instruct": 19
+        },
+        "jobs": [
+          {
+            "id": "df3f61495e4c",
+            "company": "Maple Freight Analytics",
+            "title": "Data Analyst",
+            "score": 4,
+            "raw": 0.851,
+            "components": {
+              "skills": 0.9,
+              "semantic": 0.543,
+              "semantic_raw": 0.54315,
+              "llm": 1.0,
+              "evidence_rows": 5,
+              "experience_gap": 0
+            },
+            "rationale": "Required met 3/3, partly 0, no evidence 0; nice-to-have met 2/2",
+            "requirements": [
+              {
+                "requirement": "1+ years of experience with Python and SQL",
+                "priority": "must",
+                "kind": "years",
+                "status": "met",
+                "evidence": "Years of experience in profile: 1",
+                "source": "rule",
+                "section": ""
+              },
+              {
+                "requirement": "familiarity with scikit-learn or XGBoost",
+                "priority": "must",
+                "kind": "tool",
+                "status": "met",
+                "evidence": "Trained an XGBoost rental model on about 2 million bike rentals",
+                "source": "project",
+                "section": "Project Bike rental model (course project)"
+              },
+              {
+                "requirement": "evaluate models with time-based validation so we do not leak the future into training",
+                "priority": "must",
+                "kind": "domain",
+                "status": "met",
+                "evidence": "time-ordered split",
+                "source": "project",
+                "section": "Project Bike rental model (course project)"
+              },
+              {
+                "requirement": "ability to explain model errors to non-technical stakeholders",
+                "priority": "must",
+                "kind": "domain",
+                "status": "met",
+                "evidence": "Walked operations managers through delay trends",
+                "source": "experience",
+                "section": "Data Analyst Intern at Demo Logistics Co."
+              },
+              {
+                "requirement": "Airflow",
+                "priority": "nice",
+                "kind": "tool",
+                "status": "met",
+                "evidence": "Scheduled the report refresh with an Airflow job instead of a manual export",
+                "source": "experience",
+                "section": "Data Analyst Intern at Demo Logistics Co."
+              },
+              {
+                "requirement": "write SQL against Snowflake",
+                "priority": "nice",
+                "kind": "tool",
+                "status": "met",
+                "evidence": "Built weekly SQL reports on shipment delays for the operations team",
+                "source": "experience",
+                "section": "Data Analyst Intern at Demo Logistics Co."
+              }
+            ]
+          },
+          {
+            "id": "81ed84afe215",
+            "company": "Cedar Lane Health Data",
+            "title": "Analytics Engineer",
+            "score": 4,
+            "raw": 0.766,
+            "components": {
+              "skills": 0.8,
+              "semantic": 0.576,
+              "semantic_raw": 0.57567,
+              "llm": 0.854,
+              "evidence_rows": 3,
+              "experience_gap": 0
+            },
+            "rationale": "Required met 2/3, partly 1, no evidence 0; 2 soft-skill requirement(s) can't be verified from the resume; not scored",
+            "requirements": [
+              {
+                "requirement": "write well-tested SQL",
+                "priority": "must",
+                "kind": "tool",
+                "status": "met",
+                "evidence": "Built weekly SQL reports on shipment delays for the operations team",
+                "source": "experience",
+                "section": "Data Analyst Intern at Demo Logistics Co."
+              },
+              {
+                "requirement": "1-2 years of experience with SQL and Python",
+                "priority": "must",
+                "kind": "years",
+                "status": "met",
+                "evidence": "Years of experience in profile: 1",
+                "source": "rule",
+                "section": ""
+              },
+              {
+                "requirement": "schedule jobs with Airflow",
+                "priority": "must",
+                "kind": "tool",
+                "status": "met",
+                "evidence": "Scheduled the report refresh with an Airflow job instead of a manual export",
+                "source": "experience",
+                "section": "Data Analyst Intern at Demo Logistics Co."
+              },
+              {
+                "requirement": "model data in dbt on Snowflake",
+                "priority": "must",
+                "kind": "tool",
+                "status": "partial",
+                "evidence": "snowflake",
+                "source": "skills",
+                "section": "Skills"
+              },
+              {
+                "requirement": "curiosity about data quality problems",
+                "priority": "nice",
+                "kind": "soft",
+                "status": "partial",
+                "evidence": "xgboost",
+                "source": "skills",
+                "section": "Skills"
+              },
+              {
+                "requirement": "clear written communication",
+                "priority": "nice",
+                "kind": "soft",
+                "status": "unmet",
+                "evidence": "",
+                "source": "",
+                "section": ""
+              }
+            ]
+          },
+          {
+            "id": "3ba008d36fb0",
+            "company": "Lumen Transit Labs",
+            "title": "Junior Data Engineer",
+            "score": 4,
+            "raw": 0.701,
+            "components": {
+              "skills": 0.65,
+              "semantic": 0.527,
+              "semantic_raw": 0.52683,
+              "llm": 0.854,
+              "evidence_rows": 3,
+              "experience_gap": 0
+            },
+            "rationale": "Required met 2/3, partly 1, no evidence 0",
+            "requirements": [
+              {
+                "requirement": "python",
+                "priority": "must",
+                "kind": "tool",
+                "status": "partial",
+                "evidence": "python",
+                "source": "skills",
+                "section": "Skills"
+              },
+              {
+                "requirement": "sql",
+                "priority": "must",
+                "kind": "tool",
+                "status": "met",
+                "evidence": "Built weekly SQL reports on shipment delays for the operations team",
+                "source": "experience",
+                "section": "Data Analyst Intern at Demo Logistics Co."
+              },
+              {
+                "requirement": "docker",
+                "priority": "must",
+                "kind": "tool",
+                "status": "met",
+                "evidence": "Packaged the training script in Docker so teammates could rerun it",
+                "source": "project",
+                "section": "Project Bike rental model (course project)"
+              }
+            ]
+          },
+          {
+            "id": "9f5853b533ac",
+            "company": "Kingfisher Bikeshare",
+            "title": "Data Analyst, Demand Forecasting",
+            "score": 4,
+            "raw": 0.874,
+            "components": {
+              "skills": 0.926,
+              "semantic": 0.598,
+              "semantic_raw": 0.59833,
+              "llm": 1.0,
+              "evidence_rows": 6,
+              "experience_gap": 0
+            },
+            "rationale": "Required met 4/4, partly 0, no evidence 0; nice-to-have met 2/2",
+            "requirements": [
+              {
+                "requirement": "write SQL reports",
+                "priority": "must",
+                "kind": "tool",
+                "status": "met",
+                "evidence": "wrote SQL reports on the shipment tables and added checks for bad GPS records",
+                "source": "story",
+                "section": "Shipment delay reports at Demo Logistics"
+              },
+              {
+                "requirement": "experience training and validating a machine learning model with scikit-learn or XGBoost",
+                "priority": "must",
+                "kind": "tool",
+                "status": "met",
+                "evidence": "Trained an XGBoost rental model on about 2 million bike rentals",
+                "source": "project",
+                "section": "Project Bike rental model (course project)"
+              },
+              {
+                "requirement": "improve an XGBoost rental model that has to hold up on months it has never seen",
+                "priority": "must",
+                "kind": "domain",
+                "status": "met",
+                "evidence": "I switched to a time-ordered split, rebuilt the weather and station features, and compared a global XGBoost model with local grid models",
+                "source": "story",
+                "section": "Bike rental model: catching time leakage"
+              },
+              {
+                "requirement": "care about data quality",
+                "priority": "must",
+                "kind": "domain",
+                "status": "met",
+                "evidence": "I wrote SQL reports on the shipment tables and added checks for bad GPS records",
+                "source": "story",
+                "section": "Shipment delay reports at Demo Logistics"
+              },
+              {
+                "requirement": "Airflow",
+                "priority": "nice",
+                "kind": "tool",
+                "status": "met",
+                "evidence": "Scheduled the report refresh with an Airflow job instead of a manual export",
+                "source": "experience",
+                "section": "Data Analyst Intern at Demo Logistics Co."
+              },
+              {
+                "requirement": "Docker",
+                "priority": "nice",
+                "kind": "tool",
+                "status": "met",
+                "evidence": "Packaged the training script in Docker so teammates could rerun it",
+                "source": "project",
+                "section": "Project Bike rental model (course project)"
+              }
+            ]
+          }
+        ]
+      },
+      "models": {
+        "local": "qwen3:4b-instruct",
+        "cloud": null,
+        "embeddings": "nomic-embed-text"
+      },
+      "spearman_vs_baseline": 1.0
     }
   },
   "runs": [
     {
-      "profile": "offline",
+      "profile": "baseline",
       "min_retention": null,
-      "jobs": 4,
-      "answers": 16,
+      "jobs": 2,
+      "answers": 8,
       "written_by_model": 0,
       "unsourced_rate": 0.0,
       "problem_counts": {
-        "LLM fact check unavailable; please confirm by hand": 16,
-        "No job-specific detail beyond the base answer; please check by hand": 8
+        "No job-specific detail beyond the base answer; please check by hand": 4,
+        "LLM fact check unavailable; please confirm by hand": 8
       },
-      "seconds": 0.4,
+      "seconds": 0.1,
       "llm_calls": {},
       "pass_rate": 0.0,
       "needs_review_rate": 1.0,
       "mean_retention": 1.0,
       "mean_style_similarity": 0.875,
       "mean_attempts": 1.0,
-      "mean_words": 109.188,
+      "mean_words": 109.125,
       "homogeneity": {
         "why_role": 1.0,
         "project": 1.0,
@@ -265,141 +548,504 @@
             "LLM fact check unavailable; please confirm by hand",
             "No job-specific detail beyond the base answer; please check by hand"
           ]
-        },
+        }
+      ]
+    },
+    {
+      "profile": "local",
+      "min_retention": 0.6,
+      "jobs": 2,
+      "answers": 8,
+      "written_by_model": 8,
+      "unsourced_rate": 0.5,
+      "problem_counts": {
+        "LLM judged unsupported": 4,
+        "Skill without a source": 2,
+        "Length": 3,
+        "Cover letter should be": 2
+      },
+      "seconds": 1050.6,
+      "llm_calls": {
+        "ollama:qwen3:4b-instruct": 26
+      },
+      "pass_rate": 0.5,
+      "needs_review_rate": 0.5,
+      "mean_retention": 0.955,
+      "mean_style_similarity": 0.88,
+      "mean_attempts": 1.5,
+      "mean_words": 143.375,
+      "homogeneity": {
+        "why_role": 0.577,
+        "project": 1.0,
+        "challenge": 0.985,
+        "cover_letter": 0.663
+      },
+      "items": [
         {
-          "job_id": "81ed84afe215",
-          "company": "Cedar Lane Health Data",
+          "job_id": "9f5853b533ac",
+          "company": "Kingfisher Bikeshare",
           "question_type": "why_role",
-          "question": "Why are you interested in this role at Cedar Lane Health Data?",
+          "question": "Why are you interested in this role at Kingfisher Bikeshare?",
           "passed": false,
           "needs_review": true,
-          "attempts": 1,
-          "model": "none",
+          "attempts": 2,
+          "model": "ollama:qwen3:4b-instruct",
           "retention": 1.0,
-          "style_similarity": 0.867,
-          "words": 101.0,
+          "style_similarity": 0.91,
+          "words": 237.0,
           "problems": [
-            "LLM fact check unavailable; please confirm by hand",
-            "No job-specific detail beyond the base answer; please check by hand"
+            "Skill without a source: forecasting",
+            "LLM judged unsupported: I worked on a bike rental model where time leakage made scores fake",
+            "LLM judged unsupported: I switched to a time-ordered split and rebuilt features, and the RMSE on unseen months dropped to about 14.6",
+            "LLM judged unsupported: I built weekly SQL reports with only the numbers they needed",
+            "LLM judged unsupported: I added checks to catch bad GPS records",
+            "LLM judged unsupported: By the end of summer, it was the first thing they opened",
+            "Length 237 words, too far from the base answer's 101 words"
           ]
         },
         {
-          "job_id": "81ed84afe215",
-          "company": "Cedar Lane Health Data",
+          "job_id": "9f5853b533ac",
+          "company": "Kingfisher Bikeshare",
           "question_type": "project",
           "question": "Tell us about a project you are proud of.",
-          "passed": false,
-          "needs_review": true,
+          "passed": true,
+          "needs_review": false,
           "attempts": 1,
-          "model": "none",
+          "model": "ollama:qwen3:4b-instruct",
           "retention": 1.0,
           "style_similarity": 0.919,
           "words": 113.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand"
-          ]
+          "problems": []
         },
         {
-          "job_id": "81ed84afe215",
-          "company": "Cedar Lane Health Data",
+          "job_id": "9f5853b533ac",
+          "company": "Kingfisher Bikeshare",
           "question_type": "challenge",
           "question": "Describe a time you solved a difficult technical problem.",
-          "passed": false,
-          "needs_review": true,
+          "passed": true,
+          "needs_review": false,
           "attempts": 1,
-          "model": "none",
+          "model": "ollama:qwen3:4b-instruct",
           "retention": 1.0,
           "style_similarity": 0.853,
           "words": 98.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand"
-          ]
+          "problems": []
         },
         {
-          "job_id": "81ed84afe215",
-          "company": "Cedar Lane Health Data",
+          "job_id": "9f5853b533ac",
+          "company": "Kingfisher Bikeshare",
           "question_type": "cover_letter",
           "question": "Cover letter",
           "passed": false,
           "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.86,
-          "words": 125.0,
+          "attempts": 2,
+          "model": "ollama:qwen3:4b-instruct",
+          "retention": 0.808,
+          "style_similarity": 0.894,
+          "words": 148.0,
           "problems": [
-            "LLM fact check unavailable; please confirm by hand",
-            "No job-specific detail beyond the base answer; please check by hand"
+            "Skill without a source: forecasting",
+            "LLM judged unsupported: I rebuilt the model with per-station splits and weather features, and it held up on months it had never seen — that’s the kind of validation I’d check next.",
+            "LLM judged unsupported: it held up on months it had never seen",
+            "Cover letter should be 106–144 words"
           ]
         },
         {
-          "job_id": "3ba008d36fb0",
-          "company": "Lumen Transit Labs",
+          "job_id": "df3f61495e4c",
+          "company": "Maple Freight Analytics",
           "question_type": "why_role",
-          "question": "Why are you interested in this role at Lumen Transit Labs?",
+          "question": "Why are you interested in this role at Maple Freight Analytics?",
           "passed": false,
           "needs_review": true,
-          "attempts": 1,
-          "model": "none",
+          "attempts": 2,
+          "model": "ollama:qwen3:4b-instruct",
           "retention": 1.0,
-          "style_similarity": 0.867,
-          "words": 101.0,
+          "style_similarity": 0.855,
+          "words": 158.0,
           "problems": [
-            "LLM fact check unavailable; please confirm by hand",
-            "No job-specific detail beyond the base answer; please check by hand"
+            "LLM judged unsupported: I'd get to work on messy operational data, like shipment pricing across Ontario and Quebec",
+            "LLM judged unsupported: When I worked on shipment delay reports at Demo Logistics, I saw how GPS records could silently break a report if not checked—so I added validation steps",
+            "Length 158 words, too far from the base answer's 101 words"
           ]
         },
         {
-          "job_id": "3ba008d36fb0",
-          "company": "Lumen Transit Labs",
+          "job_id": "df3f61495e4c",
+          "company": "Maple Freight Analytics",
           "question_type": "project",
           "question": "Tell us about a project you are proud of.",
-          "passed": false,
-          "needs_review": true,
+          "passed": true,
+          "needs_review": false,
           "attempts": 1,
-          "model": "none",
+          "model": "ollama:qwen3:4b-instruct",
           "retention": 1.0,
           "style_similarity": 0.919,
           "words": 113.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand"
-          ]
+          "problems": []
         },
         {
-          "job_id": "3ba008d36fb0",
-          "company": "Lumen Transit Labs",
+          "job_id": "df3f61495e4c",
+          "company": "Maple Freight Analytics",
           "question_type": "challenge",
           "question": "Describe a time you solved a difficult technical problem.",
-          "passed": false,
-          "needs_review": true,
+          "passed": true,
+          "needs_review": false,
           "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.853,
-          "words": 98.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand"
-          ]
+          "model": "ollama:qwen3:4b-instruct",
+          "retention": 0.99,
+          "style_similarity": 0.85,
+          "words": 99.0,
+          "problems": []
         },
         {
-          "job_id": "3ba008d36fb0",
-          "company": "Lumen Transit Labs",
+          "job_id": "df3f61495e4c",
+          "company": "Maple Freight Analytics",
           "question_type": "cover_letter",
           "question": "Cover letter",
           "passed": false,
           "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.86,
-          "words": 125.0,
+          "attempts": 2,
+          "model": "ollama:qwen3:4b-instruct",
+          "retention": 0.839,
+          "style_similarity": 0.842,
+          "words": 181.0,
           "problems": [
-            "LLM fact check unavailable; please confirm by hand",
-            "No job-specific detail beyond the base answer; please check by hand"
+            "LLM judged unsupported: I’ve worked with GPS data before—both in cleaning and modeling",
+            "LLM judged unsupported: I know how easy it is for a model to misrepresent real-world delays if it’s trained on data that includes future trips",
+            "LLM judged unsupported: I’d check how the GPS data is split across time and whether features like route distance or traffic patterns are properly captured in the training set",
+            "Length 181 words, too far from the base answer's 124 words",
+            "Cover letter should be 105–143 words"
+          ]
+        }
+      ]
+    },
+    {
+      "profile": "local",
+      "min_retention": 0.7,
+      "jobs": 2,
+      "answers": 8,
+      "written_by_model": 8,
+      "unsourced_rate": 0.5,
+      "problem_counts": {
+        "LLM judged unsupported": 4,
+        "Length": 2,
+        "Skill without a source": 1,
+        "Cover letter should be": 2
+      },
+      "seconds": 740.6,
+      "llm_calls": {
+        "ollama:qwen3:4b-instruct": 28
+      },
+      "pass_rate": 0.5,
+      "needs_review_rate": 0.5,
+      "mean_retention": 0.954,
+      "mean_style_similarity": 0.888,
+      "mean_attempts": 1.625,
+      "mean_words": 138.625,
+      "homogeneity": {
+        "why_role": 0.601,
+        "project": 1.0,
+        "challenge": 0.99,
+        "cover_letter": 0.694
+      },
+      "items": [
+        {
+          "job_id": "9f5853b533ac",
+          "company": "Kingfisher Bikeshare",
+          "question_type": "why_role",
+          "question": "Why are you interested in this role at Kingfisher Bikeshare?",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 2,
+          "model": "ollama:qwen3:4b-instruct",
+          "retention": 1.0,
+          "style_similarity": 0.911,
+          "words": 183.0,
+          "problems": [
+            "LLM judged unsupported: At Demo Logistics, I saw how a delay report was based on bad GPS records.",
+            "LLM judged unsupported: I wrote SQL reports that only included clean records",
+            "Length 183 words, too far from the base answer's 101 words"
+          ]
+        },
+        {
+          "job_id": "9f5853b533ac",
+          "company": "Kingfisher Bikeshare",
+          "question_type": "project",
+          "question": "Tell us about a project you are proud of.",
+          "passed": true,
+          "needs_review": false,
+          "attempts": 1,
+          "model": "ollama:qwen3:4b-instruct",
+          "retention": 1.0,
+          "style_similarity": 0.919,
+          "words": 113.0,
+          "problems": []
+        },
+        {
+          "job_id": "9f5853b533ac",
+          "company": "Kingfisher Bikeshare",
+          "question_type": "challenge",
+          "question": "Describe a time you solved a difficult technical problem.",
+          "passed": true,
+          "needs_review": false,
+          "attempts": 2,
+          "model": "ollama:qwen3:4b-instruct",
+          "retention": 0.99,
+          "style_similarity": 0.853,
+          "words": 98.0,
+          "problems": []
+        },
+        {
+          "job_id": "9f5853b533ac",
+          "company": "Kingfisher Bikeshare",
+          "question_type": "cover_letter",
+          "question": "Cover letter",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 2,
+          "model": "ollama:qwen3:4b-instruct",
+          "retention": 0.824,
+          "style_similarity": 0.878,
+          "words": 147.0,
+          "problems": [
+            "Skill without a source: forecasting",
+            "LLM judged unsupported: That model had to hold up on months it had never seen before — just like the one I worked on in my course project.",
+            "Cover letter should be 106–144 words"
+          ]
+        },
+        {
+          "job_id": "df3f61495e4c",
+          "company": "Maple Freight Analytics",
+          "question_type": "why_role",
+          "question": "Why are you interested in this role at Maple Freight Analytics?",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 2,
+          "model": "ollama:qwen3:4b-instruct",
+          "retention": 1.0,
+          "style_similarity": 0.893,
+          "words": 190.0,
+          "problems": [
+            "LLM judged unsupported: I'd get to work on messy operational data, like shipment pricing across Ontario and Quebec",
+            "LLM judged unsupported: I want to help make sure that doesn’t happen",
+            "Length 190 words, too far from the base answer's 101 words"
+          ]
+        },
+        {
+          "job_id": "df3f61495e4c",
+          "company": "Maple Freight Analytics",
+          "question_type": "project",
+          "question": "Tell us about a project you are proud of.",
+          "passed": true,
+          "needs_review": false,
+          "attempts": 1,
+          "model": "ollama:qwen3:4b-instruct",
+          "retention": 1.0,
+          "style_similarity": 0.919,
+          "words": 113.0,
+          "problems": []
+        },
+        {
+          "job_id": "df3f61495e4c",
+          "company": "Maple Freight Analytics",
+          "question_type": "challenge",
+          "question": "Describe a time you solved a difficult technical problem.",
+          "passed": true,
+          "needs_review": false,
+          "attempts": 1,
+          "model": "ollama:qwen3:4b-instruct",
+          "retention": 1.0,
+          "style_similarity": 0.853,
+          "words": 98.0,
+          "problems": []
+        },
+        {
+          "job_id": "df3f61495e4c",
+          "company": "Maple Freight Analytics",
+          "question_type": "cover_letter",
+          "question": "Cover letter",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 2,
+          "model": "ollama:qwen3:4b-instruct",
+          "retention": 0.815,
+          "style_similarity": 0.879,
+          "words": 167.0,
+          "problems": [
+            "LLM judged unsupported: I’ve worked with GPS data before—specifically in cleaning and validating records—and I know how messy it can be",
+            "LLM judged unsupported: I’d check how the GPS timestamps are aligned with actual delivery times in the data, and verify that no future trips are leaking into training sets",
+            "Cover letter should be 105–143 words"
+          ]
+        }
+      ]
+    },
+    {
+      "profile": "local",
+      "min_retention": 0.8,
+      "jobs": 2,
+      "answers": 8,
+      "written_by_model": 8,
+      "unsourced_rate": 0.5,
+      "problem_counts": {
+        "LLM judged unsupported": 4,
+        "Length": 3,
+        "Skill without a source": 1,
+        "Cover letter should be": 2
+      },
+      "seconds": 799.7,
+      "llm_calls": {
+        "ollama:qwen3:4b-instruct": 28
+      },
+      "pass_rate": 0.5,
+      "needs_review_rate": 0.5,
+      "mean_retention": 0.953,
+      "mean_style_similarity": 0.885,
+      "mean_attempts": 1.625,
+      "mean_words": 151.25,
+      "homogeneity": {
+        "why_role": 0.555,
+        "project": 1.0,
+        "challenge": 0.985,
+        "cover_letter": 0.683
+      },
+      "items": [
+        {
+          "job_id": "9f5853b533ac",
+          "company": "Kingfisher Bikeshare",
+          "question_type": "why_role",
+          "question": "Why are you interested in this role at Kingfisher Bikeshare?",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 2,
+          "model": "ollama:qwen3:4b-instruct",
+          "retention": 1.0,
+          "style_similarity": 0.927,
+          "words": 291.0,
+          "problems": [
+            "LLM judged unsupported: I found a shipment delay report that was being read off a spreadsheet with hand-entered updates.",
+            "LLM judged unsupported: I sat in on a Monday meeting and saw what they actually looked at—just a few numbers, and a few bad GPS records that were silently breaking the data.",
+            "LLM judged unsupported: I built a weekly SQL report with those same numbers and added checks for bad GPS.",
+            "LLM judged unsupported: By the end of summer, it was the first thing they opened every Monday.",
+            "LLM judged unsupported: I built a bike rental model in a course project where I caught time leakage—my model looked great with a random split, but it failed on newer months.",
+            "Length 291 words, too far from the base answer's 101 words"
+          ]
+        },
+        {
+          "job_id": "9f5853b533ac",
+          "company": "Kingfisher Bikeshare",
+          "question_type": "project",
+          "question": "Tell us about a project you are proud of.",
+          "passed": true,
+          "needs_review": false,
+          "attempts": 1,
+          "model": "ollama:qwen3:4b-instruct",
+          "retention": 1.0,
+          "style_similarity": 0.919,
+          "words": 113.0,
+          "problems": []
+        },
+        {
+          "job_id": "9f5853b533ac",
+          "company": "Kingfisher Bikeshare",
+          "question_type": "challenge",
+          "question": "Describe a time you solved a difficult technical problem.",
+          "passed": true,
+          "needs_review": false,
+          "attempts": 2,
+          "model": "ollama:qwen3:4b-instruct",
+          "retention": 0.99,
+          "style_similarity": 0.853,
+          "words": 98.0,
+          "problems": []
+        },
+        {
+          "job_id": "9f5853b533ac",
+          "company": "Kingfisher Bikeshare",
+          "question_type": "cover_letter",
+          "question": "Cover letter",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 2,
+          "model": "ollama:qwen3:4b-instruct",
+          "retention": 0.816,
+          "style_similarity": 0.852,
+          "words": 145.0,
+          "problems": [
+            "Skill without a source: forecasting",
+            "LLM judged unsupported: I’d check how the features are built over time, especially for station-level patterns, because in my model those were missing and caused poor performance on unseen months",
+            "Cover letter should be 106–144 words"
+          ]
+        },
+        {
+          "job_id": "df3f61495e4c",
+          "company": "Maple Freight Analytics",
+          "question_type": "why_role",
+          "question": "Why are you interested in this role at Maple Freight Analytics?",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 2,
+          "model": "ollama:qwen3:4b-instruct",
+          "retention": 1.0,
+          "style_similarity": 0.882,
+          "words": 174.0,
+          "problems": [
+            "LLM judged unsupported: I'd get to work on messy operational data, like shipment pricing for carriers across Ontario and Quebec",
+            "LLM judged unsupported: I know that kind of work matters when pricing is based on real, reliable data",
+            "Length 174 words, too far from the base answer's 101 words"
+          ]
+        },
+        {
+          "job_id": "df3f61495e4c",
+          "company": "Maple Freight Analytics",
+          "question_type": "project",
+          "question": "Tell us about a project you are proud of.",
+          "passed": true,
+          "needs_review": false,
+          "attempts": 1,
+          "model": "ollama:qwen3:4b-instruct",
+          "retention": 1.0,
+          "style_similarity": 0.919,
+          "words": 113.0,
+          "problems": []
+        },
+        {
+          "job_id": "df3f61495e4c",
+          "company": "Maple Freight Analytics",
+          "question_type": "challenge",
+          "question": "Describe a time you solved a difficult technical problem.",
+          "passed": true,
+          "needs_review": false,
+          "attempts": 1,
+          "model": "ollama:qwen3:4b-instruct",
+          "retention": 0.99,
+          "style_similarity": 0.85,
+          "words": 99.0,
+          "problems": []
+        },
+        {
+          "job_id": "df3f61495e4c",
+          "company": "Maple Freight Analytics",
+          "question_type": "cover_letter",
+          "question": "Cover letter",
+          "passed": false,
+          "needs_review": true,
+          "attempts": 2,
+          "model": "ollama:qwen3:4b-instruct",
+          "retention": 0.831,
+          "style_similarity": 0.876,
+          "words": 177.0,
+          "problems": [
+            "LLM judged unsupported: I’ve worked with GPS data before—both in cleaning and modeling",
+            "LLM judged unsupported: I know how messy it can be",
+            "LLM judged unsupported: I’d check how the trip data is split over time and verify that no future trips are leaking into training",
+            "LLM judged unsupported: That’s how I found the model was lying to me before",
+            "LLM judged unsupported: I’d want to do the same with your price and delivery-time models",
+            "Length 177 words, too far from the base answer's 124 words",
+            "Cover letter should be 105–143 words"
           ]
         }
       ]
     }
   ],
-  "personal_data_examples": []
+  "personal_data_examples": [],
+  "note": "Only 2 jobs per group went to the writing stage (--limit 2), with the small qwen3:4b-instruct on a 4-core CPU, not the recommended qwen3:8b. Too few to compare retention limits or judge quality in general. Other work ran on the same computer, so the times are not a benchmark."
 }
