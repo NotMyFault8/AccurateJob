@@ -100,12 +100,12 @@ Palo Alto Networks,大,美国/加拿大,https://paloaltonetworks.wd5.myworkdayjo
 CrowdStrike,中,美国/加拿大,https://crowdstrike.wd5.myworkdayjobs.com/crowdstrikecareers,Workday,确信
 Okta,中,美国/加拿大,https://boards.greenhouse.io/okta,Greenhouse,确信
 Zscaler,中,美国/加拿大,https://www.zscaler.com/careers/search,自建,待验证
-HubSpot,中,美国/加拿大,https://careers.hubspot.com/en/jobs/,Greenhouse,待验证
+HubSpot,中,美国/加拿大,https://boards-api.greenhouse.io/v1/boards/hubspotjobs/jobs?content=true,Greenhouse,确信
 Twilio,中,美国,https://jobs.twilio.com/careers,Greenhouse,待验证
-MongoDB,中,美国/加拿大,https://www.mongodb.com/company/careers/see-jobs,Workday,待验证
+MongoDB,中,美国/加拿大,https://boards-api.greenhouse.io/v1/boards/mongodb/jobs?content=true,Greenhouse,确信
 Elastic,中,美国/加拿大,https://jobs.elastic.co/,Greenhouse,待验证
 Cohere,中,加拿大/美国,https://jobs.ashbyhq.com/Cohere,Ashby,确信
-BlackBerry,中,加拿大,https://www.blackberry.com/en/careers,Workday,待验证
+BlackBerry,中,加拿大,https://bb.wd3.myworkdayjobs.com/BlackBerry,Workday,确信
 OpenText,大,加拿大/美国,https://www.opentext.com/about/careers,Workday,待验证
 Kinaxis,中,加拿大/美国,https://www.kinaxis.com/en/careers,自建,待验证
 Magnet Forensics,中,加拿大/美国,https://www.magnetforensics.com/careers-at-magnet/,其他,待验证
@@ -379,7 +379,7 @@ Comcast,大,美国,https://comcast.wd115.myworkdayjobs.com/en-US/Comcast_Careers
 Charter Communications（Spectrum）,大,美国,https://jobs.spectrum.com/,待验证,待验证
 Nokia,大,美国/加拿大招聘,https://jobs.nokia.com/en/sites/CX_1,其他,待验证
 Ericsson,大,美国/加拿大招聘,https://jobs.ericsson.com/careers,其他,待验证
-Telesat,中,加拿大,https://www.telesat.com/careers/,Lever,待验证
+Telesat,中,加拿大,https://jobs.lever.co/telesat,Lever,确信
 EllisDon,大,加拿大,https://ellisdon.wd3.myworkdayjobs.com/Ellis-Don,Workday,确信
 Ledcor,大,加拿大,https://www.ledcor.com/careers,待验证,待验证
 Black & McDonald,中,加拿大,https://blackandmcdonald.com/careers/,待验证,待验证
@@ -401,3 +401,23 @@ Ryder,大,美国,https://jobs.ryder.com/jobs/,待验证,待验证
 XPO,大,美国,https://jobs.xpo.com/,其他,待验证
 Amtrak,大,美国,https://careers.amtrak.com/,其他,待验证
 CSX,大,美国,https://csx.com/working-at-csx,其他,待验证
+Float,小,加拿大（安大略省）,https://jobs.ashbyhq.com/Float,Ashby,确信
+Relay,小,加拿大（安大略省）,https://jobs.ashbyhq.com/relayfi,Ashby,确信
+Top Hat,小,加拿大（安大略省）,https://jobs.ashbyhq.com/top-hat,Ashby,确信
+Workleap,小,加拿大（魁北克省）,https://job-boards.greenhouse.io/workleap,Greenhouse,确信
+Solace,小,加拿大（安大略省）,https://jobs.ashbyhq.com/solace,Ashby,确信
+Felix Health,小,加拿大（魁北克省）,https://jobs.ashbyhq.com/felix,Ashby,确信
+Venn,小,加拿大（安大略省）,https://jobs.ashbyhq.com/venn,Ashby,确信
+Zensurance,小,加拿大（安大略省）,https://jobs.lever.co/zensurance,Lever,确信
+CoLab Software,小,加拿大（纽芬兰与拉布拉多省）,https://job-boards.greenhouse.io/colabsoftware,Greenhouse,确信
+Clearco,小,加拿大（安大略省）,https://jobs.ashbyhq.com/clearco,Ashby,确信
+Thinkific,小,加拿大（不列颠哥伦比亚省）,https://jobs.ashbyhq.com/thinkific,Ashby,确信
+Trulioo,小,加拿大（不列颠哥伦比亚省）,https://jobs.ashbyhq.com/trulioo,Ashby,确信
+Klue,小,加拿大（不列颠哥伦比亚省）,https://jobs.ashbyhq.com/klue,Ashby,确信
+7shifts,小,加拿大（萨斯喀彻温省）,https://jobs.ashbyhq.com/7shifts,Ashby,确信
+Procurify,小,加拿大（不列颠哥伦比亚省）,https://jobs.ashbyhq.com/procurify,Ashby,确信
+Aspect Biosystems,小,加拿大（不列颠哥伦比亚省）,https://boards.greenhouse.io/aspectbiosystems,Greenhouse,确信
+Coconut Software,小,加拿大（萨斯喀彻温省）,https://boards.greenhouse.io/coconutsoftware,Greenhouse,确信
+Unbounce,小,加拿大（不列颠哥伦比亚省）,https://job-boards.greenhouse.io/unbounce,Greenhouse,确信
+PurposeMed,小,加拿大（阿尔伯塔省）,https://boards.greenhouse.io/purposemed,Greenhouse,确信
+Waabi,小,加拿大（安大略省）,https://jobs.lever.co/waabi,Lever,确信
