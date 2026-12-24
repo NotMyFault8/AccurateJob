@@ -14,6 +14,7 @@ from typing import Any
 
 from ..llm import LLMRouter
 from ..matching import COMMON_SKILLS, _mentions
+from ..negation import asserted
 from ..skill_evidence import ALIASES
 
 NUM_RE = re.compile(r"(?<!\w)[$€£]?\d+(?:,\d{3})*(?:\.\d+)?(?:\s*(?:%|×|percent(?:age points?)?\b|million\b|billion\b|[kmx]\b|times\b|years?\b|projects?\b|people\b|engineers?\b|teams?\b|clients?\b|users?\b|reports?\b|rows?\b|months?\b|weeks?\b|days?\b|hours?\b|minutes?\b|seconds?\b|ms\b|gb\b|tb\b|fold\b|\+))?", re.I)
@@ -109,8 +110,12 @@ def _spellings(skill: str) -> list[str]:
     return [skill] if skill in CONCEPTS else list(dict.fromkeys([skill, *ALIASES.get(skill, [])]))
 
 
+_ALL_SPELLINGS = tuple(dict.fromkeys(x for s in COMMON_SKILLS for x in _spellings(s)))
+
+
 def rule_check(text: str, allowed: str, jd: str = "", *, number_text=None, names: str = "") -> list[str]:
-    """names: the employer and job title, which a sentence about you may mention."""
+    """names: the employer and job title, which a sentence about you may mention.
+    "I have never used Spark" in your materials is no source for having used it, only for saying the same."""
     problems = []
     allowed_nums = {_norm_num(m) for m in NUM_RE.findall(allowed)}
     for m in NUM_RE.findall((text or "") if number_text is None else number_text):
@@ -123,20 +128,23 @@ def rule_check(text: str, allowed: str, jd: str = "", *, number_text=None, names
 
     text, jd = text or "", jd or ""
     found = set()
+    sentences = [x for x in re.split(r"\n+|(?<=[.!?])\s+", text) if _ABOUT_ME.search(x)]
+    vocabulary = [*_ALL_SPELLINGS, *dict.fromkeys(n for x in sentences for n in named_tools(x))]
+    shown, claimed = asserted(allowed, "own", vocabulary), asserted(text, "own", vocabulary)
     for s in COMMON_SKILLS:
         spelled = [x for x in _spellings(s) if _mentions(text, x)]
         found.update(x.casefold() for x in _spellings(s))
-        if spelled and not any(_mentions(allowed, x) for x in _spellings(s)):
+        source = shown if any(_mentions(claimed, x) for x in spelled) else allowed
+        if spelled and not any(_mentions(source, x) for x in _spellings(s)):
             src = " (from the JD)" if any(_mentions(jd, x) for x in _spellings(s)) else ""
             problems.append(f"Skill without a source{src}: {s}")
     # Tools no list knows: a name from the posting, or one written like a product (LangSmith), in a sentence about you
-    known = set(tokens(allowed)) | set(tokens(names))
-    for sentence in re.split(r"\n+|(?<=[.!?])\s+", text):
-        if not _ABOUT_ME.search(sentence):
-            continue
+    known, named = set(tokens(shown)) | set(tokens(names)), set(tokens(allowed))
+    for sentence in sentences:
+        said = asserted(sentence, "own", vocabulary)
         for name in named_tools(sentence):
             from_jd = re.search(rf"(?<!\w){re.escape(name)}(?!\w)", jd) is not None
-            if name.casefold() in found or set(tokens(name)) <= known or not (from_jd or re.search(r"[a-z][A-Z]", name)):
+            if name.casefold() in found or set(tokens(name)) <= (known if name in said else known | named) or not (from_jd or re.search(r"[a-z][A-Z]", name)):
                 continue
             found.add(name.casefold())
             problems.append(f"Skill without a source{' (from the JD)' if from_jd else ''}: {name}")

@@ -19,7 +19,7 @@ from typing import Any
 
 from .embeddings import Embedder
 from .matching import _mentions, skill_groups
-from .negation import asserted
+from .negation import asserted, kept
 from .models import Job
 
 WEIGHTS = {"semantic": 0.6, "skills": 0.3, "highlight": 0.1}
@@ -100,14 +100,17 @@ def _rank(items: list[str], jd: str, emb: Embedder, groups: list[list[str]], boo
           wanted: str | None = None):
     if not items:
         return []
-    sims = emb.similarity([jd[:6000]], items)[0]
-    lo, hi = float(min(sims)), float(max(sims))
+    shown = [kept(t, "own") for t in items]         # a bullet that only says what you have not done is relevant to nothing
+    real = [t for t in shown if t]
+    found = iter(emb.similarity([(kept(jd, "job") or jd)[:6000]], real)[0] if real else [])
+    sims = [float(next(found)) if t else 0.0 for t in shown]
+    lo, hi = min(sims), max(sims)
     out = []
     for i, (text, sim) in enumerate(zip(items, sims)):
         hits = _skill_hits(asserted(text, "own"), jd if wanted is None else wanted, groups)
-        sem = (float(sim) - lo) / (hi - lo) if hi > lo else 0.5     # relative within the role: only decides the order
+        sem = (sim - lo) / (hi - lo) if hi > lo else 0.5 if shown[i] else 0.0     # relative within the role: only decides the order
         score = WEIGHTS["semantic"] * sem + WEIGHTS["skills"] * min(1.0, len(hits) / 2) + WEIGHTS["highlight"] * boost
-        out.append({"text": text, "original_index": i, "score": round(score, 3), "similarity": round(float(sim), 3),
+        out.append({"text": text, "original_index": i, "score": round(score, 3), "similarity": round(sim, 3),
                     "skills": hits})
     return sorted(out, key=lambda r: (-r["score"], r["original_index"]))
 

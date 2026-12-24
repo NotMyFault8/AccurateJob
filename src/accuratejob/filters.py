@@ -8,6 +8,7 @@ from typing import Any
 
 from .config import Settings
 from .models import FilterResult, Job
+from .negation import affirmed
 from .profile_rules import can_relocate_to
 
 # "3+ years", "minimum of 5 years", "5-7 years of experience", "at least two years"
@@ -53,14 +54,14 @@ def needs_clearance(text: str) -> bool:
     text = re.sub(rf"\bno (?:active )?{CLEARANCE} (?:is )?(?:required|needed)\b|{CLEARANCE} (?:is )?not (?:required|needed)\b",
                   "", text or "", flags=re.I)
     return any(re.search(CLEARANCE, clause) and (not optional or CLEARANCE_NEEDED.search(clause))
-               for clause, optional in _clauses(text))
+               for clause, optional in _clauses(affirmed(text, "job")))
 
 
 def required_years(text: str) -> int | None:
-    """The largest minimum among explicit year requirements; conditions marked as preferred are ignored."""
+    """The largest minimum among explicit year requirements; conditions marked as preferred or not required are ignored."""
     vals = []
     from .matching import COMMON_SKILLS, _mentions
-    for clause, optional in _clauses(text):
+    for clause, optional in _clauses(affirmed(text, "job")):
         if optional:
             continue
         for m in YEARS_RE.finditer(clause):
@@ -177,8 +178,9 @@ def apply_filters(job: Job, settings: Settings, profile: dict[str, Any]) -> Filt
 
     if needs_clearance(job.description):
         reasons.append("Needs security clearance")
+    asked = affirmed(job.description, "job")            # "No PhD required" is no reason to reject
     for pat, msg in BLOCKERS:
-        if pat.search(job.description or ""):
+        if pat.search(asked):
             reasons.append(msg)
 
     remote = job.is_remote or bool(re.search(r"\bremote\b", job.location+" "+job.title, re.I))

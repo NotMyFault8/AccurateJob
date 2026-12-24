@@ -167,7 +167,7 @@ def pick_resume_file(job: Job, settings: Settings, pd: PersonalData, emb: Embedd
       related → only counts toward the score; never written as a claim
       gap     → not in your profile; must not be written in"""
     from .matching import _mentions, evidence_units, skill_groups
-    from .negation import asserted
+    from .negation import asserted, kept
     from .skill_evidence import EvidenceTable, _owned, skill_rows
     versions = [v for v in resume_versions(settings) if v["exists"]]
     if not versions:
@@ -181,7 +181,8 @@ def pick_resume_file(job: Job, settings: Settings, pd: PersonalData, emb: Embedd
         names = _owned(row["term"], groups, table) + ([row["via"]] if row.get("via") and row.get("tier") != "gap" else [])
         return any(_mentions(asserted(text, "own", names), n) for n in names)
 
-    sims = emb.similarity([f"{job.title}\n{job.description}"[:5000]], [v["text"][:5000] for v in versions])[0]
+    sims = emb.similarity([f"{job.title}\n{kept(job.description, 'job')}"[:5000]],
+                          [(kept(v["text"], "own") or v["text"])[:5000] for v in versions])[0]
     ranked = []
     for v, sim in zip(versions, sims):
         hits = [r["term"] for r in rows if shows(v["text"], r)]

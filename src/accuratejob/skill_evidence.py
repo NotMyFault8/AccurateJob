@@ -338,13 +338,13 @@ NICE_HEAD = re.compile(r"prefer|nice|bonus|asset|plus|desir", re.I)
 def priority(names: list[str], jd: str) -> str:
     """must unless every mention sits in a nice-to-have sentence or under a nice-to-have heading. Negated mentions don't count."""
     from .matching import PREFERRED, _mentions
-    from .negation import asserted
+    from .negation import PLUS_CN, asserted
     must = nice = False
     section_nice = False
     for line in asserted(jd, "job", names).splitlines():
         low = line.strip(" -•*#\t").casefold()
-        if low.endswith(":") and len(low) < 60:
-            section_nice = bool(NICE_HEAD.search(low))
+        if low.endswith((":", "：")) and len(low) < 60:
+            section_nice = bool(NICE_HEAD.search(low) or re.search(PLUS_CN, low))
             continue
         for sentence in re.split(r"(?<=[.;!?])\s+", line):
             if any(_mentions(sentence, n) for n in names):

@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 
 from ..matching import COMMON_SKILLS, _mentions
+from ..negation import asserted
 from .facts import NUM_RE, STOP, _norm_num, _stem, named_tools, tokens
 
 _BOUNDARY = re.compile(r"\n+|(?<=[.!?])\s+(?=\S)")
@@ -60,9 +61,12 @@ def _features(text, skills):
     terms = tokens(text)
     content = {_stem(w) for w in terms if w not in STOP}
     numbers = {_norm_num(n) for n in NUM_RE.findall(text)}
-    tools = {s for s in skills if _mentions(text, s)}
+    named = {s for s in skills if _mentions(text, s)}
+    shown = asserted(text, "own", sorted(skills)) if named else text
+    tools = {s for s in named if _mentions(shown, s)}           # used
+    denied = named - tools                                      # "never used Spark"
     negated = any(w in {"never", "not", "no", "without"} or w.endswith(("n't", "n’t")) for w in terms)
-    return content, numbers, tools, negated
+    return content, numbers, tools, denied, negated
 
 
 def ground_sentences(text, facts, employer="", *, skills=(), units=()) -> list[dict]:
@@ -79,13 +83,13 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=()) -> list[d
     labels = {f: {_stem(w) for o in os for w in tokens(o)} for f, os in owners.items()}
 
     def support(sentence):
-        words, nums, tools, neg = _features(sentence, vocabulary)
+        words, nums, tools, denied, neg = _features(sentence, vocabulary)
         named = {w for name in named_tools(sentence) for w in tokens(name)} - set(tokens(employer))
         # Sharing most words doesn't allow turning "took part" into leading, doing it alone or winning an award.
         responsibilities = words & {"led", "manag", "own", "direct", "independently", "solely", "won", "supervis"}
         best, score = None, 0.0
-        for fact, (known, values, known_tools, negative) in sources:
-            if not words or not nums <= values or not tools <= known_tools or neg != negative:
+        for fact, (known, values, known_tools, known_denied, negative) in sources:
+            if not words or not nums <= values or not tools <= known_tools or not denied <= known_denied or neg != negative:
                 continue
             if not responsibilities <= known:
                 continue
@@ -114,9 +118,9 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=()) -> list[d
         problem = ""
         if kind == "plan":
             # Tools and numbers in a plan sentence must come from your materials too, or "I would" would introduce things you never did.
-            _, nums, tools, _ = _features(sentence, vocabulary)
-            known_nums = set().union(*(v for _, (_, v, _, _) in sources)) if sources else set()
-            known_tools = set().union(*(t for _, (_, _, t, _) in sources)) if sources else set()
+            _, nums, tools, _, _ = _features(sentence, vocabulary)
+            known_nums = set().union(*(v for _, (_, v, *_) in sources)) if sources else set()
+            known_tools = set().union(*(t for _, (_, _, t, *_) in sources)) if sources else set()
             if not (nums <= known_nums and tools <= known_tools):
                 rows.append(dict(sentence=sentence, kind=kind, supported=False, source=None,
                                  problem="Tool or number in a plan sentence isn't in your materials: " + sentence))

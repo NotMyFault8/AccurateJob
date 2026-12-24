@@ -347,8 +347,8 @@ def is_preferred(requirement: str, jd: str) -> bool:
     for line in jd.splitlines():
         flat = " ".join(line.split())
         low = flat.casefold().strip(" -•*#")
-        if low.endswith(":") and len(low) < 60:
-            section_nice = bool(re.search(r"prefer|nice|bonus|asset|plus|desir", low))
+        if low.endswith((":", "：")) and len(low) < 60:
+            section_nice = bool(re.search(r"prefer|nice|bonus|asset|plus|desir|" + PLUS_CN, low))
             continue
         i = flat.casefold().find(req)
         if i >= 0:
@@ -358,6 +358,17 @@ def is_preferred(requirement: str, jd: str) -> bool:
 
 
 RANK = {"unmet": 0, "partial": 1, "met": 2}
+
+
+def _asked_part(req: str, jd: str, clean: str) -> str:
+    """What the posting asks for in this phrase: the phrase itself, only a part of it, or nothing when it stands in a denied clause.
+    clean is negation.affirmed(jd). A phrase that is asked for anywhere counts."""
+    pattern = r"\s+".join(re.escape(w) for w in req.split())
+    parts = [(jd[m.start():m.end()], clean[m.start():m.end()]) for m in re.finditer(pattern, jd, re.I)]
+    if not parts or any(raw == left for raw, left in parts):
+        return req
+    left = max((left for _, left in parts), key=lambda x: len(x.split()))
+    return left if re.search(r"\w", re.sub(r"\b(?:and|or|nor|a|an|the|any|is|are)\b", " ", left, flags=re.I)) else ""
 
 
 def _skill_backstop(req: str, units, groups: list[list[str]], table=None):
@@ -399,10 +410,10 @@ def check_requirements(response, jd: str, source, *, profile: dict[str, Any] | N
     with years, year requirements are judged from the profile."""
     units = [("text", "", source)] if isinstance(source, str) else list(source)
     groups = [[a.casefold() for a in g] for g in skill_groups(profile)] if profile else []
-    from .negation import asserted
+    from .negation import affirmed, asserted
     checked, seen = [], set()
     skills = list(dict.fromkeys([*COMMON_SKILLS, *(a for g in groups for a in g)]))
-    wanted = asserted(jd, "job", skills)
+    wanted, clean = asserted(jd, "job", skills), affirmed(jd, "job", skills)
     jd_text, jd = jd, _normalized(jd)
     for row in (response or {}).get("requirements", [])[:8]:
         req = _normalized(row["requirement"])
@@ -410,9 +421,10 @@ def check_requirements(response, jd: str, source, *, profile: dict[str, Any] | N
             continue
         seen.add(req)
         named = [t for t in skills if _mentions(row["requirement"], t)]
-        if named and not any(_mentions(wanted, t) for t in named):
+        asked = _asked_part(row["requirement"], jd_text, clean)
+        if not asked or named and not any(_mentions(wanted, t) for t in named):
             continue                    # the posting says it does not need this
-        kind = requirement_kind(row["requirement"], row.get("kind"))
+        kind = requirement_kind(asked, row.get("kind"))
         priority = "nice" if is_preferred(row["requirement"], jd_text) else row["priority"]
         quote, unit = _quote_in(row["evidence"], units)
         status = row["status"] if quote else "unmet"
@@ -452,13 +464,21 @@ def check_requirements(response, jd: str, source, *, profile: dict[str, Any] | N
 
 
 def semantic_match(job, pd, embedder, settings):
-    """Take one best piece of evidence per sentence and normalize with quantiles of past jobs scored by the same model."""
+    """Take one best piece of evidence per sentence and normalize with quantiles of past jobs scored by the same model.
+    Clauses that only deny something, in the posting or in your materials, are left out: they read like the real thing."""
+    from .negation import affirmed, kept, tidy
     bullets = [b for key in ("experience", "projects") for e in pd.profile.get(key) or []
                for b in e.get("bullets") or [] if b.strip() not in {"", "...", "…"}]
     bullets += [s[k] for s in pd.stories for k in ("action", "result") if s.get(k)]
     if not bullets:
         bullets = [profile_text(pd)] if skill_groups(pd.profile) else []
-    clauses = [c.strip(" •*-") for c in re.split(r"[\n;]+|(?<=[.!?])\s+", job.description)]
+    elif not (bullets := [b for b in (kept(b, "own") for b in bullets) if b]) and skill_groups(pd.profile):
+        bullets = [skills_line(pd.profile)]
+
+    def split(text):
+        return [c.strip(" •*-") for c in re.split(r"[\n;]+|(?<=[.!?])\s+", text)]
+    whole = set(split(job.description))
+    clauses = [c if c in whole else tidy(c) for c in split(affirmed(job.description, "job"))]
     clauses = list(dict.fromkeys(c for c in clauses if c and not c.endswith(":")))
     relevant = [c for c in clauses if re.search(r"\b(require\w*|must|experience|ability|proficien\w*|knowledge|skills?|years?|you)\b", c, re.I)
                 or any(_mentions(c, t) for t in COMMON_SKILLS)]
@@ -516,6 +536,7 @@ def _requirements(settings, llm, prompt, refresh):
 def score_job(job: Job, pd: PersonalData, settings: Settings, llm: LLMRouter,
               embedder: Embedder, *, refresh_llm: bool = False) -> MatchReport:
     from .filters import required_years
+    from .negation import kept
     from .skill_evidence import EvidenceTable, coverage_score
     w = settings.get("matching.weights", {"skills": 0.35, "semantic": 0.25, "llm": 0.40})
     table = EvidenceTable(settings, llm)
@@ -594,7 +615,7 @@ def score_job(job: Job, pd: PersonalData, settings: Settings, llm: LLMRouter,
     highlights = list(dict.fromkeys(r["section"] for r in proof))[:4]
     if not highlights and pd.stories:
         sims = embedder.similarity([job.description[:4000]],
-                                   [f"{s.get('title')} {s.get('action', '')}" for s in pd.stories])[0]
+                                   [f"{s.get('title')} {kept(str(s.get('action') or ''), 'own')}" for s in pd.stories])[0]
         highlights = [pd.stories[i].get("title", "") for i in sorted(range(len(sims)), key=lambda i: -sims[i])[:2]]
     return MatchReport(score=score, raw=round(raw, 3), components=comps, matched_skills=matched,
                        missing_skills=missing, rationale="; ".join(reasons), highlights=highlights, requirements=rows,
