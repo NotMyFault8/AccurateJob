@@ -1,7 +1,10 @@
 name: CI
 
+# A branch is tested through its pull request, main after a merge. With push on every branch each commit ran twice.
+# Changes to documents run too: paths-ignore looks at the whole pull request, and some .md files go into the app.
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
