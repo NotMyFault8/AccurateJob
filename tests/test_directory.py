@@ -12,6 +12,7 @@ def test_the_shipped_directory_is_valid():
     rows = directory.load()
     assert [directory.entry(r) for r in rows] == rows
     assert len({Board.from_cfg(r).key for r in rows}) == len(rows)
+    assert len(rows) == 101 and {r["confidence"] for r in rows} == {"verified"}       # the approved list of 2026-12-24
 
 
 OK = {"confidence": "确信"}
