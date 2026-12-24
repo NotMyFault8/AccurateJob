@@ -345,7 +345,7 @@ def test_experiment_limits_and_draft_names(cfg):
     with pytest.raises(ValueError):
         run_experiment(cfg, jobs, ["offline"], [float("nan")])
     out = run_experiment(cfg, jobs, ["offline"], [0.701, 0.709], limit=1)
-    assert len(list((out / "drafts").iterdir())) == 2
+    assert len(list((out / "drafts").iterdir())) == 1       # no model wrote, so one limit is enough (names per limit: test_evaluation)
 
 
 def test_no_prediction_call_for_standard_questions():

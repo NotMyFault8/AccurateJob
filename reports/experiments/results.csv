@@ -1,4 +1,2 @@
-profile,min_retention,jobs,answers,pass_rate,needs_review_rate,mean_retention,mean_style_similarity,mean_attempts,mean_words,seconds
-offline,0.6,4,16,0.0,1.0,1.0,0.875,1.0,109.188,0.1
-offline,0.7,4,16,0.0,1.0,1.0,0.875,1.0,109.188,0.1
-offline,0.8,4,16,0.0,1.0,1.0,0.875,1.0,109.188,0.1
+profile,min_retention,jobs,answers,written_by_model,pass_rate,unsourced_rate,needs_review_rate,mean_retention,mean_style_similarity,mean_attempts,mean_words,seconds
+offline,,4,16,0,0.0,0.0,1.0,1.0,0.875,1.0,109.188,0.4

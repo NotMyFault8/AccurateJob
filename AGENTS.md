@@ -35,6 +35,9 @@ A personal job search agent: collect jobs (ATS career pages + JobSpy) → filter
 - Export: `export.py` (resume plan + profile, or `cover_letter.md` → Word / PDF; drops bullets no longer in the profile, never overwrites a file changed by hand)
 - Open or closed: `postings.py` (clear signs only; never asks job sites; jobs with materials are only marked), `JobDB.waiting` / `close_posting`; status `closed`
 - Unattended run: `nightly.py` (optional steps may fail; local models only unless `nightly.allow_cloud`; result in `output/state/nightly.json`)
+- Settings form: `settings_form.py` replaces single values in the settings text and keeps comments; it parses the result again and refuses to write if anything else changed
+- Cleaning: `cleanup.py` deletes only output named and dated by this program (batches, `cache/requirements`, logs, backups), lists first, and keeps the newest 5
+- Tuning: `optimize/dspy_tune.py` (optional dspy; local model only). `metric` ignores "needs review", which every draft with a style profile carries, and scores drafts with an unsourced claim 0
 - Tracking: `db.py` `status_history` (every step with date and note; going back to an earlier step undoes the later ones), `follow_ups`; `calibration.py` labels from the history, never from the current status alone
 
 ## Conventions
@@ -46,6 +49,7 @@ A personal job search agent: collect jobs (ATS career pages + JobSpy) → filter
 - License: PolyForm Noncommercial 1.0.0 (`LICENSE`). Don't call the project open source, and don't add code whose license forbids these terms.
 - The style profile and writing samples never go to a cloud model: `style.private_style` sends those writing tasks to the local model.
 - CI (`.github/workflows/ci.yml`) runs `ruff check` and the tests with the versions in `uv.lock`; run `uv lock` after changing dependencies.
+- `tests/fake_ollama.py` is a stand-in server for tests that should go through the real model client.
 - Tests run fully offline: `.venv/bin/python -m pytest -q`. Inject fakes for network and models.
 - `data/*.yaml`, `.env` and `output/` are personal data or run output: never commit them or use them outside prompts. Files that go into the app are listed one by one in `STARTER` (`scripts/build_app.py`).
 - The demo persona Alex Demo (`samples/demo_data`) is fictional. Never use its materials in a real application.

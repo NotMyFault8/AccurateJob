@@ -61,13 +61,13 @@ App 里已经装好 Python 和所有依赖，使用时不需要终端。在 macO
    如果你已经把回答整理成文档，可以点“从文件导入”，支持 DOCX、TXT 和 Markdown。它只把文字拆成问题和回答，不改一个字，由你逐条核对、勾选后保存。每个问题设成标题，或以 `Q:` 开头，识别最准。PDF 请先另存为 DOCX。
 4. 在“故事库”写下真实经历，以及可以引用的事实和数字。
 5. 在“写作样本与风格”加入自己写的英文，构建风格档案。
-6. 在 `config/settings.yaml` 设置搜索词、地点、过滤条件和要关注的公司，然后运行流水线。
+6. 在“搜索与过滤”页设置搜索词、地点、过滤条件和要关注的公司，然后运行流水线。这个页面只改 `config/settings.yaml` 里的这些值，其他设置可以直接编辑该文件。
 
 `accuratejob doctor` 会列出还缺什么。
 
 ## 职位来源
 
-**公司招聘页**是主要来源。在 `config/settings.yaml` 的 `ats.boards` 里添加公司，AccurateJob 会读取它们在 Greenhouse、Lever、Ashby、Workday 等系统上的公开页面：
+**公司招聘页**是主要来源。在“搜索与过滤”页粘贴链接即可添加公司（也可以写在 `config/settings.yaml` 的 `ats.boards` 里），AccurateJob 会读取它们在 Greenhouse、Lever、Ashby、Workday 等系统上的公开页面：
 
 ```yaml
 ats:
@@ -153,6 +153,10 @@ accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:12
 ### 每晚自动运行
 
 默认关闭。在 macOS 上运行 `python scripts/schedule.py install`，每天 02:17 会执行 `accuratejob nightly`（`remove` 停用）；在 Linux 上，这个命令会给出一行 cron 配置。夜间运行会按需启动已安装的 Ollama，或使用你选的本地模型服务，更新风格档案，再跑流水线。某个可选步骤失败时会继续往下跑，“系统”页会显示每一步的结果。默认只用本地模型，设 `nightly.allow_cloud: true` 才会用 Claude。改过 20 条回答后，还可以自动调优底稿的选取方式，需要先装可选包：`pip install -e ".[optimize]"`。
+
+### 清理
+
+原始批次、模型对职位的分析缓存、日志和备份会随每次运行增加。用 `accuratejob clean` 或“系统 → 清理”，会先列出 30 天以前的内容，你确认后才删除（命令行加 `--apply`）。最新的 5 个批次和每个文件最新的 5 份备份总会保留；你的资料、职位、投递记录和报告不会被改动。
 
 ### 技能匹配
 

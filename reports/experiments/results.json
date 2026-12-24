@@ -1,5 +1,5 @@
 {
-  "created": "2026-12-19T19:47:55",
+  "created": "2026-12-24T09:48:22",
   "jobs_total": 6,
   "jobs_passed_filter": 4,
   "filtered": [
@@ -31,7 +31,7 @@
         "ready": true
       },
       "scoring": {
-        "seconds": 0.4,
+        "seconds": 1.2,
         "llm_calls": {},
         "jobs": [
           {
@@ -39,9 +39,9 @@
             "company": "Maple Freight Analytics",
             "title": "Data Analyst",
             "score": 4,
-            "raw": 0.714,
+            "raw": 0.725,
             "components": {
-              "skills": 0.875,
+              "skills": 0.9,
               "semantic": 0.259,
               "semantic_raw": 0.06663,
               "title": 1.0,
@@ -71,9 +71,9 @@
             "company": "Lumen Transit Labs",
             "title": "Junior Data Engineer",
             "score": 3,
-            "raw": 0.484,
+            "raw": 0.546,
             "components": {
-              "skills": 0.5,
+              "skills": 0.642,
               "semantic": 0.049,
               "semantic_raw": 0.02879,
               "title": 1.0,
@@ -87,9 +87,9 @@
             "company": "Kingfisher Bikeshare",
             "title": "Data Analyst, Demand Forecasting",
             "score": 4,
-            "raw": 0.8,
+            "raw": 0.767,
             "components": {
-              "skills": 1.0,
+              "skills": 0.926,
               "semantic": 0.359,
               "semantic_raw": 0.08455,
               "title": 1.0,
@@ -99,588 +99,27 @@
             "requirements": []
           }
         ]
+      },
+      "models": {
+        "local": null,
+        "cloud": null,
+        "embeddings": "tfidf"
       }
     }
   },
   "runs": [
     {
       "profile": "offline",
-      "min_retention": 0.6,
+      "min_retention": null,
       "jobs": 4,
       "answers": 16,
-      "seconds": 0.1,
-      "llm_calls": {},
-      "pass_rate": 0.0,
-      "needs_review_rate": 1.0,
-      "mean_retention": 1.0,
-      "mean_style_similarity": 0.875,
-      "mean_attempts": 1.0,
-      "mean_words": 109.188,
-      "homogeneity": {
-        "why_role": 1.0,
-        "project": 1.0,
-        "challenge": 1.0,
-        "cover_letter": 0.972
+      "written_by_model": 0,
+      "unsourced_rate": 0.0,
+      "problem_counts": {
+        "LLM fact check unavailable; please confirm by hand": 16,
+        "No job-specific detail beyond the base answer; please check by hand": 8
       },
-      "items": [
-        {
-          "job_id": "9f5853b533ac",
-          "company": "Kingfisher Bikeshare",
-          "question_type": "why_role",
-          "question": "Why are you interested in this role at Kingfisher Bikeshare?",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.867,
-          "words": 101.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand",
-            "No job-specific detail beyond the base answer; please check by hand"
-          ]
-        },
-        {
-          "job_id": "9f5853b533ac",
-          "company": "Kingfisher Bikeshare",
-          "question_type": "project",
-          "question": "Tell us about a project you are proud of.",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.919,
-          "words": 113.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand"
-          ]
-        },
-        {
-          "job_id": "9f5853b533ac",
-          "company": "Kingfisher Bikeshare",
-          "question_type": "challenge",
-          "question": "Describe a time you solved a difficult technical problem.",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.853,
-          "words": 98.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand"
-          ]
-        },
-        {
-          "job_id": "9f5853b533ac",
-          "company": "Kingfisher Bikeshare",
-          "question_type": "cover_letter",
-          "question": "Cover letter",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.86,
-          "words": 125.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand",
-            "No job-specific detail beyond the base answer; please check by hand"
-          ]
-        },
-        {
-          "job_id": "df3f61495e4c",
-          "company": "Maple Freight Analytics",
-          "question_type": "why_role",
-          "question": "Why are you interested in this role at Maple Freight Analytics?",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.867,
-          "words": 101.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand",
-            "No job-specific detail beyond the base answer; please check by hand"
-          ]
-        },
-        {
-          "job_id": "df3f61495e4c",
-          "company": "Maple Freight Analytics",
-          "question_type": "project",
-          "question": "Tell us about a project you are proud of.",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.919,
-          "words": 113.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand"
-          ]
-        },
-        {
-          "job_id": "df3f61495e4c",
-          "company": "Maple Freight Analytics",
-          "question_type": "challenge",
-          "question": "Describe a time you solved a difficult technical problem.",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.853,
-          "words": 98.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand"
-          ]
-        },
-        {
-          "job_id": "df3f61495e4c",
-          "company": "Maple Freight Analytics",
-          "question_type": "cover_letter",
-          "question": "Cover letter",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.86,
-          "words": 124.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand",
-            "No job-specific detail beyond the base answer; please check by hand"
-          ]
-        },
-        {
-          "job_id": "81ed84afe215",
-          "company": "Cedar Lane Health Data",
-          "question_type": "why_role",
-          "question": "Why are you interested in this role at Cedar Lane Health Data?",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.867,
-          "words": 101.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand",
-            "No job-specific detail beyond the base answer; please check by hand"
-          ]
-        },
-        {
-          "job_id": "81ed84afe215",
-          "company": "Cedar Lane Health Data",
-          "question_type": "project",
-          "question": "Tell us about a project you are proud of.",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.919,
-          "words": 113.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand"
-          ]
-        },
-        {
-          "job_id": "81ed84afe215",
-          "company": "Cedar Lane Health Data",
-          "question_type": "challenge",
-          "question": "Describe a time you solved a difficult technical problem.",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.853,
-          "words": 98.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand"
-          ]
-        },
-        {
-          "job_id": "81ed84afe215",
-          "company": "Cedar Lane Health Data",
-          "question_type": "cover_letter",
-          "question": "Cover letter",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.86,
-          "words": 125.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand",
-            "No job-specific detail beyond the base answer; please check by hand"
-          ]
-        },
-        {
-          "job_id": "3ba008d36fb0",
-          "company": "Lumen Transit Labs",
-          "question_type": "why_role",
-          "question": "Why are you interested in this role at Lumen Transit Labs?",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.867,
-          "words": 101.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand",
-            "No job-specific detail beyond the base answer; please check by hand"
-          ]
-        },
-        {
-          "job_id": "3ba008d36fb0",
-          "company": "Lumen Transit Labs",
-          "question_type": "project",
-          "question": "Tell us about a project you are proud of.",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.919,
-          "words": 113.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand"
-          ]
-        },
-        {
-          "job_id": "3ba008d36fb0",
-          "company": "Lumen Transit Labs",
-          "question_type": "challenge",
-          "question": "Describe a time you solved a difficult technical problem.",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.853,
-          "words": 98.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand"
-          ]
-        },
-        {
-          "job_id": "3ba008d36fb0",
-          "company": "Lumen Transit Labs",
-          "question_type": "cover_letter",
-          "question": "Cover letter",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.86,
-          "words": 125.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand",
-            "No job-specific detail beyond the base answer; please check by hand"
-          ]
-        }
-      ]
-    },
-    {
-      "profile": "offline",
-      "min_retention": 0.7,
-      "jobs": 4,
-      "answers": 16,
-      "seconds": 0.1,
-      "llm_calls": {},
-      "pass_rate": 0.0,
-      "needs_review_rate": 1.0,
-      "mean_retention": 1.0,
-      "mean_style_similarity": 0.875,
-      "mean_attempts": 1.0,
-      "mean_words": 109.188,
-      "homogeneity": {
-        "why_role": 1.0,
-        "project": 1.0,
-        "challenge": 1.0,
-        "cover_letter": 0.972
-      },
-      "items": [
-        {
-          "job_id": "9f5853b533ac",
-          "company": "Kingfisher Bikeshare",
-          "question_type": "why_role",
-          "question": "Why are you interested in this role at Kingfisher Bikeshare?",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.867,
-          "words": 101.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand",
-            "No job-specific detail beyond the base answer; please check by hand"
-          ]
-        },
-        {
-          "job_id": "9f5853b533ac",
-          "company": "Kingfisher Bikeshare",
-          "question_type": "project",
-          "question": "Tell us about a project you are proud of.",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.919,
-          "words": 113.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand"
-          ]
-        },
-        {
-          "job_id": "9f5853b533ac",
-          "company": "Kingfisher Bikeshare",
-          "question_type": "challenge",
-          "question": "Describe a time you solved a difficult technical problem.",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.853,
-          "words": 98.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand"
-          ]
-        },
-        {
-          "job_id": "9f5853b533ac",
-          "company": "Kingfisher Bikeshare",
-          "question_type": "cover_letter",
-          "question": "Cover letter",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.86,
-          "words": 125.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand",
-            "No job-specific detail beyond the base answer; please check by hand"
-          ]
-        },
-        {
-          "job_id": "df3f61495e4c",
-          "company": "Maple Freight Analytics",
-          "question_type": "why_role",
-          "question": "Why are you interested in this role at Maple Freight Analytics?",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.867,
-          "words": 101.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand",
-            "No job-specific detail beyond the base answer; please check by hand"
-          ]
-        },
-        {
-          "job_id": "df3f61495e4c",
-          "company": "Maple Freight Analytics",
-          "question_type": "project",
-          "question": "Tell us about a project you are proud of.",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.919,
-          "words": 113.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand"
-          ]
-        },
-        {
-          "job_id": "df3f61495e4c",
-          "company": "Maple Freight Analytics",
-          "question_type": "challenge",
-          "question": "Describe a time you solved a difficult technical problem.",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.853,
-          "words": 98.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand"
-          ]
-        },
-        {
-          "job_id": "df3f61495e4c",
-          "company": "Maple Freight Analytics",
-          "question_type": "cover_letter",
-          "question": "Cover letter",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.86,
-          "words": 124.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand",
-            "No job-specific detail beyond the base answer; please check by hand"
-          ]
-        },
-        {
-          "job_id": "81ed84afe215",
-          "company": "Cedar Lane Health Data",
-          "question_type": "why_role",
-          "question": "Why are you interested in this role at Cedar Lane Health Data?",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.867,
-          "words": 101.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand",
-            "No job-specific detail beyond the base answer; please check by hand"
-          ]
-        },
-        {
-          "job_id": "81ed84afe215",
-          "company": "Cedar Lane Health Data",
-          "question_type": "project",
-          "question": "Tell us about a project you are proud of.",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.919,
-          "words": 113.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand"
-          ]
-        },
-        {
-          "job_id": "81ed84afe215",
-          "company": "Cedar Lane Health Data",
-          "question_type": "challenge",
-          "question": "Describe a time you solved a difficult technical problem.",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.853,
-          "words": 98.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand"
-          ]
-        },
-        {
-          "job_id": "81ed84afe215",
-          "company": "Cedar Lane Health Data",
-          "question_type": "cover_letter",
-          "question": "Cover letter",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.86,
-          "words": 125.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand",
-            "No job-specific detail beyond the base answer; please check by hand"
-          ]
-        },
-        {
-          "job_id": "3ba008d36fb0",
-          "company": "Lumen Transit Labs",
-          "question_type": "why_role",
-          "question": "Why are you interested in this role at Lumen Transit Labs?",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.867,
-          "words": 101.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand",
-            "No job-specific detail beyond the base answer; please check by hand"
-          ]
-        },
-        {
-          "job_id": "3ba008d36fb0",
-          "company": "Lumen Transit Labs",
-          "question_type": "project",
-          "question": "Tell us about a project you are proud of.",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.919,
-          "words": 113.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand"
-          ]
-        },
-        {
-          "job_id": "3ba008d36fb0",
-          "company": "Lumen Transit Labs",
-          "question_type": "challenge",
-          "question": "Describe a time you solved a difficult technical problem.",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.853,
-          "words": 98.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand"
-          ]
-        },
-        {
-          "job_id": "3ba008d36fb0",
-          "company": "Lumen Transit Labs",
-          "question_type": "cover_letter",
-          "question": "Cover letter",
-          "passed": false,
-          "needs_review": true,
-          "attempts": 1,
-          "model": "none",
-          "retention": 1.0,
-          "style_similarity": 0.86,
-          "words": 125.0,
-          "problems": [
-            "LLM fact check unavailable; please confirm by hand",
-            "No job-specific detail beyond the base answer; please check by hand"
-          ]
-        }
-      ]
-    },
-    {
-      "profile": "offline",
-      "min_retention": 0.8,
-      "jobs": 4,
-      "answers": 16,
-      "seconds": 0.1,
+      "seconds": 0.4,
       "llm_calls": {},
       "pass_rate": 0.0,
       "needs_review_rate": 1.0,

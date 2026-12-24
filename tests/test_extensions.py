@@ -354,10 +354,10 @@ def test_offline_experiment_grid(tmp_path):
     s = with_overrides(load_settings(ROOT / "samples/demo_settings.yaml"), {"paths.output_dir": str(tmp_path)})
     out = run_experiment(s, load_jobs(ROOT / "samples/jobs.json"), ["offline"], [0.6, 0.8], out_root=tmp_path)
     res = json.loads((out / "results.json").read_text())
-    assert [r["min_retention"] for r in res["runs"]] == [0.6, 0.8]
+    assert [r["min_retention"] for r in res["runs"]] == [None]          # the limit has nothing to act on without a model
     assert all(r["mean_retention"] == 1.0 and r["needs_review_rate"] == 1.0 for r in res["runs"])
     assert res["jobs_passed_filter"] == 4 and len(res["filtered"]) == 2
-    assert (out / "report.md").read_text().count("| offline | 0.") == 2 and (out / "results.csv").exists()
+    assert (out / "report.md").read_text().count("| offline | any |") == 1 and (out / "results.csv").exists()
     assert list((out / "drafts").glob("*.json"))
 
 

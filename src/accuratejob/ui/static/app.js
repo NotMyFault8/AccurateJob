@@ -264,7 +264,7 @@ async function startTask(promise, container, opts = {}) {
 
 // ------------------------------------------------------------------ layout / routing
 const NAV = [
-  ["Start", [["overview", "Overview"], ["pipeline", "Pipeline & runs"]]],
+  ["Start", [["overview", "Overview"], ["search", "Search & filters"], ["pipeline", "Pipeline & runs"]]],
   ["Your materials", [["profile", "Resume & profile"], ["answers", "Answer bank"], ["stories", "Story bank"], ["style", "Writing samples & style"]]],
   ["Applications", [["queue", "Review queue"], ["jobs", "Jobs"]]],
   ["Backend", [["discovery", "Data collection"], ["reports", "Reports & experiments"], ["system", "System & settings"]]],
@@ -327,6 +327,25 @@ window.addEventListener("hashchange", route);
 window.addEventListener("beforeunload", e => { if (state.dirty) { e.preventDefault(); e.returnValue = ""; } });
 
 // ================================================================== Overview
+// Lists what is old first; deleting needs a second click and a yes.
+function cleanCard() {
+  const out = h("div", { style: { marginTop: "10px" } }), days = h("input", { type: "number", min: 1, max: 3650, value: 30, style: { width: "90px" }, oninput: () => { out.innerHTML = ""; }, "aria-label": "Days" });
+  const label = { batches: "Raw collection batches", cache: "Cached model answers about postings", logs: "Logs", backups: "Backups of your files" };
+  const mb = b => `${fmt.n(b / 1e6, 1)} MB`;
+  const look = async () => {
+    const body = { days: Number(days.value) }, r = await act(() => api("/api/cleanup", { body }));
+    out.innerHTML = "";
+    if (!r.items.length) return out.append(h("div", { class: "muted" }, "Nothing is that old."));
+    add(out, [h("table", {}, h("tbody", {}, Object.entries(r.kinds).filter(([, x]) => x.count).map(([k, x]) => h("tr", {}, h("td", {}, label[k]), h("td", {}, x.count), h("td", {}, mb(x.bytes)))))),
+      h("details", {}, h("summary", {}, "Show files"), h("pre", { class: "console no-i18n" }, r.items.map(x => x.path).join("\n"))),
+      h("button", { class: "danger", style: { marginTop: "8px" }, disabled: state.ws?.readonly, onclick: async () => {
+        if (!confirm(`Delete these files for good (${mb(r.bytes)})?`)) return;
+        await act(() => api("/api/cleanup", { body: { ...body, apply: true } }), x => `Deleted, ${mb(x.bytes)} freed`); out.innerHTML = "";
+      } }, "Delete")]);
+  };
+  return card("Clean up", null, h("p", { class: "small" }, "Raw batches, cached model answers, logs and backups grow with every run. The newest 5 batches and the newest 5 backups of each file always stay. Your materials, jobs and reports are never touched."),
+    h("div", { class: "btns" }, "Older than", days, "days", h("button", { onclick: look }, "Show what can go")), out);
+}
 function nightResult(last) {
   if (!last?.started) return null;
   const label = { done: ["Done", "good"], failed: ["Failed", "bad"], waiting: ["Waiting for your profile", "warn"], running: ["Running or interrupted", "warn"] }[last.status] || [last.status, ""];
@@ -487,6 +506,56 @@ PAGES.pipeline = async () => {
   return h("div", {}, pageHead("Pipeline & runs", "Each box is a backend stage; the numbers are live data for this workspace. Click a box to see its code module and settings.", chipBox),
     card(null, null, wrap, h("div", { class: "loops" }, h("b", {}, "Feedback loops"), arch.loops.map(l => h("span", { class: "loop", onclick: () => stageEls[l.from].click() }, "↺ ", l.label)))),
     detail, h("div", { style: { marginTop: "16px" } }, runCard));
+};
+
+// ================================================================== Search & filters
+// A form over the settings file: only fields you change are sent, and only their values are replaced in the file.
+PAGES.search = async () => {
+  const d = await api("/api/settings/search"), v = structuredClone(d.values), ro = d.readonly, touched = new Set();
+  const mark = k => { touched.add(k); state.dirty = true; };
+  const lines = (key, label, hint, ph) => h("label", { class: "field" }, label,
+    (() => { const t = h("textarea", { rows: Math.min(10, Math.max(3, v[key].length + 1)), disabled: ro, placeholder: ph || "", oninput: e => { v[key] = e.target.value.split("\n").map(x => x.trim()).filter(Boolean); mark(key); } }); t.value = v[key].join("\n"); return t; })(),
+    h("span", { class: "hint" }, hint));
+  const num = (key, label, hint, min) => h("label", { class: "field" }, label, h("input", { type: "number", min, value: v[key], disabled: ro, oninput: e => { v[key] = e.target.value === "" ? null : Number(e.target.value); mark(key); } }), h("span", { class: "hint" }, hint));
+  const tick = (key, label) => h("label", { class: "inline" }, h("input", { type: "checkbox", checked: v[key], disabled: ro, onchange: e => { v[key] = e.target.checked; mark(key); } }), label);
+
+  const searches = h("div", {});
+  const drawSearches = () => { searches.innerHTML = ""; add(searches, [
+    v.searches.length ? h("table", {}, h("thead", {}, h("tr", {}, ["Search term", "Place", "Remote only", ""].map(x => h("th", {}, x)))), h("tbody", {}, v.searches.map((r, i) => h("tr", {},
+      h("td", {}, h("input", { value: r.term || "", disabled: ro, "aria-label": "Search term", oninput: e => { r.term = e.target.value; mark("searches"); } })),
+      h("td", {}, h("input", { value: r.location || "", disabled: ro, placeholder: "Canada", "aria-label": "Place", oninput: e => { r.location = e.target.value; mark("searches"); } })),
+      h("td", {}, h("input", { type: "checkbox", checked: !!r.remote, disabled: ro, "aria-label": "Remote only", onchange: e => { r.remote = e.target.checked; mark("searches"); } })),
+      h("td", {}, h("button", { class: "ghost danger", disabled: ro, onclick: () => { v.searches.splice(i, 1); mark("searches"); drawSearches(); } }, "Remove")))))) : h("div", { class: "muted" }, "No searches: only company career pages are read."),
+    h("button", { style: { marginTop: "8px" }, disabled: ro, onclick: () => { v.searches.push({ term: "", location: v.searches.at(-1)?.location || "" }); mark("searches"); drawSearches(); searches.querySelector("tbody tr:last-child input").focus(); } }, "Add a search")]); };
+  drawSearches();
+
+  const boards = h("div", {}), link = h("input", { placeholder: "https://boards.greenhouse.io/company", disabled: ro, "aria-label": "Careers page link" });
+  const addBoard = () => { const x = link.value.trim(); if (!/^https?:\/\//.test(x)) return toast("Paste the link of a careers page", "bad"); v.boards.push({ link: x }); link.value = ""; mark("boards"); drawBoards(); };
+  const drawBoards = () => { boards.innerHTML = ""; add(boards, [
+    v.boards.length ? h("table", {}, h("tbody", {}, v.boards.map((b, i) => h("tr", {}, h("td", {}, badge(b.ats || "New", "info")), h("td", { class: "mono small no-i18n" }, b.link || b.board || b.url || (b.urls || []).join(" ")), h("td", RAW, b.company || ""),
+      h("td", {}, h("button", { class: "ghost danger", disabled: ro, onclick: () => { v.boards.splice(i, 1); mark("boards"); drawBoards(); } }, "Remove")))))) : h("div", { class: "muted" }, "No companies added yet."),
+    h("div", { class: "small muted", style: { marginTop: "8px" } }, `${d.found.length} more companies were found through fetched jobs and are read too (Data collection lists them).`)]); };
+  drawBoards();
+
+  const siteBox = h("div", { class: "btns" }, d.sites.map(x => h("label", { class: "inline no-i18n" }, h("input", { type: "checkbox", checked: v.sites.includes(x), disabled: ro, onchange: e => { v.sites = e.target.checked ? [...v.sites, x] : v.sites.filter(y => y !== x); mark("sites"); } }), x)));
+  const save = h("button", { class: "primary", disabled: ro, onclick: async () => {
+    if (!touched.size) return toast("Nothing changed");
+    await act(() => api("/api/settings/search", { body: { changes: Object.fromEntries([...touched].map(k => [k, v[k]])) } }), r => `Saved; backup at ${r.backup}`);
+    state.dirty = false; route();
+  } }, "Save");
+  return h("div", {}, pageHead("Search & filters", "Which jobs are collected and which are dropped before scoring. Changes apply from the next run.", save),
+    card("Searches on job sites", null, h("div", { class: "field" }, "Job sites", siteBox, h("span", { class: "hint" }, "Check the terms of each site you use. LinkedIn is left out on purpose; whoever wants it adds it in the settings file.")),
+      h("div", { style: { margin: "12px 0" } }, searches), h("div", { class: "form-grid" }, num("hours_old", "Posted within the last hours", "24 fits a daily run", 1))),
+    h("div", { style: { marginTop: "16px" } }, card("Companies to follow", tick("ats_enabled", "Read company career pages"), boards,
+      h("form", { class: "btns", style: { marginTop: "8px" }, onsubmit: e => { e.preventDefault(); addBoard(); } }, link, h("button", { type: "submit", disabled: ro }, "Add company")),
+      h("div", { class: "hint" }, "Paste a careers page or job link on Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Workday, BambooHR or Personio."),
+      h("div", { class: "form-grid", style: { marginTop: "12px" } }, lines("title_keywords", "Titles to read", "One per line. Only jobs whose title contains one of these are read; empty = all"),
+        lines("locations_any", "Places to read", "One per line. Part of the location text is enough; empty = everywhere")))),
+    h("div", { style: { marginTop: "16px" } }, card("Filters", null, h("div", { class: "form-grid" },
+      lines("title_exclude", "Drop titles with these words", "One per line, whole words"), lines("title_include_any", "Keep only titles with", "One per line; empty = no restriction"),
+      lines("company_blocklist", "Never show these companies", "One full company name per line"), num("max_years_required", "Most years of experience", "Jobs asking for more are dropped", 0)),
+      tick("include_internships", "Include internship / co-op jobs"))),
+    h("div", { class: "small muted", style: { marginTop: "12px" } }, "Saved in ", h("code", {}, d.path), ". Your place and relocation rules are under Resume & profile."));
 };
 
 // ================================================================== Resume & profile
@@ -1238,9 +1307,10 @@ PAGES.reports = async () => {
       h("div", { class: "btns", style: { marginTop: "10px" } }, fileBtn("reports/examples/REPORT.md", "Open full REPORT.md"))) ],
     ["Model × min_retention", () => !exp ? empty("No experiment results yet.") : (() => {
       const runs = exp.runs.filter(r => !r.skipped);
-      const label = r => `${r.profile} · ${r.min_retention}`;
+      const label = r => r.min_retention == null ? r.profile : `${r.profile} · ${r.min_retention}`;
       const skipped = Object.entries(exp.profiles).filter(([, v]) => v.skipped).map(([k]) => k);
       return h("div", {}, skipped.length ? h("div", { class: "hint-row warn" }, `Skipped (unavailable): ${skipped.join(", ")}`) : null,
+        runs.every(r => r.profile === "offline") ? h("div", { class: "hint-row warn" }, "No model took part: these numbers are only the baseline, your own text unchanged. Tick local below and run it to compare.") : null,
         h("div", { class: "grid g2", style: { marginTop: "10px" } },
           card("Check pass rate", null, barChart(runs.map((r, i) => ({ label: label(r), value: r.pass_rate, color: PALETTE[["offline", "local", "hybrid", "cloud"].indexOf(r.profile) % PALETTE.length] })), { max: 1, fmtv: fmt.pct })),
           card("Avg retention (higher = closer to your words)", null, barChart(runs.map(r => ({ label: label(r), value: r.mean_retention, color: PALETTE[["offline", "local", "hybrid", "cloud"].indexOf(r.profile) % PALETTE.length] })), { max: 1, fmtv: v => fmt.n(v, 2) })),
@@ -1248,8 +1318,8 @@ PAGES.reports = async () => {
           card("Score comparison (each profile on the same jobs)", null, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Job"), Object.keys(exp.profiles).filter(p => !exp.profiles[p].skipped).map(p => h("th", {}, p)))),
             h("tbody", {}, (Object.values(exp.profiles).find(v => v.scoring)?.scoring.jobs || []).map(j => h("tr", {}, h("td", { class: "small" }, `${j.company} · ${j.title}`),
               Object.entries(exp.profiles).filter(([, v]) => !v.skipped).map(([, v]) => { const x = (v.scoring?.jobs || []).find(y => y.id === j.id); return h("td", {}, x ? scoreBox(x.score) : "—"); }))))))),
-        card("Per run", null, h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["profile", "min_retention", "Answers", "Pass rate", "Needs review", "Retention", "Style", "Avg attempts", "Avg words", "Time"].map(x => h("th", {}, x)))),
-          h("tbody", {}, runs.map(r => h("tr", {}, h("td", {}, r.profile), h("td", {}, r.min_retention), h("td", {}, r.answers), h("td", {}, fmt.pct(r.pass_rate)), h("td", {}, fmt.pct(r.needs_review_rate)),
+        card("Per run", null, h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["profile", "min_retention", "Answers", "Written by a model", "Pass rate", "Unsourced claims", "Needs review", "Retention", "Style", "Avg attempts", "Avg words", "Time"].map(x => h("th", {}, x)))),
+          h("tbody", {}, runs.map(r => h("tr", {}, h("td", {}, r.profile), h("td", {}, r.min_retention ?? "any"), h("td", {}, r.answers), h("td", {}, r.written_by_model ?? "—"), h("td", {}, fmt.pct(r.pass_rate)), h("td", {}, r.unsourced_rate == null ? "—" : fmt.pct(r.unsourced_rate)), h("td", {}, fmt.pct(r.needs_review_rate)),
             h("td", {}, fmt.n(r.mean_retention, 3)), h("td", {}, fmt.n(r.mean_style_similarity, 3)), h("td", {}, fmt.n(r.mean_attempts, 2)), h("td", {}, fmt.n(r.mean_words, 0)), h("td", {}, `${r.seconds}s`))))))),
         h("div", { class: "btns", style: { marginTop: "10px" } }, fileBtn("reports/experiments/REPORT.md", "Open full REPORT.md"), d.experiment_runs.map(r => fileBtn(`${r.dir}/report.md`, `Run ${r.name}`))));
     })()],
@@ -1358,7 +1428,7 @@ PAGES.system = async (sub) => {
           h("tbody", {}, Object.entries(s.profiles).map(([k, v]) => h("tr", {}, h("td", {}, h("b", {}, k)), h("td", { class: "mono small" }, v.chat), h("td", {}, v.writing || "—"), h("td", {}, v.embeddings || "—"), h("td", { class: "small" }, v.description)))))),
         card("Nightly schedule", badge(s.schedule.installed ? "Enabled" : "Disabled", s.schedule.installed ? "warn" : ""),
           h("p", { class: "small" }, "The schedule runs the pipeline daily at 02:17. The UI doesn't toggle it (it's a system setting); when needed, run in a terminal:"),
-          h("pre", { class: "console" }, s.schedule.installed ? s.schedule.remove : s.schedule.install || "python scripts/schedule.py install"), nightResult(s.schedule.last))));
+          h("pre", { class: "console" }, s.schedule.installed ? s.schedule.remove : s.schedule.install || "python scripts/schedule.py install"), nightResult(s.schedule.last)), cleanCard()));
     }],
     ["Local model", "local", localModelPane],
     ["Config files", "config", async () => {

@@ -1523,6 +1523,44 @@ class App:
         res = self.save_config(text)
         return {"enabled": on, **res}
 
+    def search_form(self) -> dict[str, Any]:
+        """Search terms, companies and filters as form fields."""
+        from .. import settings_form
+        s = self.settings()
+        values = settings_form.read(s)
+        return {"values": values, "sites": [*settings_form.SITES, *(x for x in values["sites"] if x not in settings_form.SITES)],
+                "found": [b for b in self.ats_boards()["boards"] if b["source"] == "auto"],
+                "readonly": self.readonly, "path": self.ws["config"]}
+
+    def save_search_form(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Write the changed fields into the settings file; everything else in it, comments included, stays."""
+        self._guard_write()
+        from .. import settings_form
+        changes = body.get("changes")
+        if not isinstance(changes, dict) or not changes:
+            raise ApiError("Nothing to save")
+        try:
+            changes = settings_form.check(changes, settings_form.read(self.settings()))
+            text = settings_form.apply((self.root / self.ws["config"]).read_text(encoding="utf-8"), changes)
+        except settings_form.FormError as exc:
+            raise ApiError(str(exc)) from None
+        return {**self.save_config(text), "values": settings_form.read(self.settings())}
+
+    def cleanup(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Old batches, cached answers, logs and backups: a list first, deleted only with apply."""
+        from ..cleanup import clean
+        apply = body.get("apply") is True
+        if apply:
+            self._guard_write()
+            if self.tasks.busy():
+                raise ApiError("A task is running. Clean up after it finishes")
+        try:
+            out = clean(self.settings(), body.get("days", 30), apply=apply)
+        except ValueError as exc:
+            raise ApiError(str(exc)) from None
+        items = [{**x, "path": self._rel(Path(x["path"]))} for x in out["items"]]
+        return {**out, "items": items[:200], "failed": [self._rel(Path(p)) for p in out["failed"]]}
+
     def save_config(self, text: str) -> dict[str, Any]:
         self._guard_write()
         try:

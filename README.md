@@ -73,13 +73,13 @@ This creates `dist/AccurateJob.app` and a `.zip` you can share. Use Python from 
    Already have your answers in a document? **Import from file** reads DOCX, TXT and Markdown. It splits the text into questions and answers without changing a word, and you check and tick each one before saving. It works best when each question is a heading or starts with `Q:`. Save a PDF as DOCX first.
 4. In **Story bank**, add real experiences with the facts and numbers that drafts may cite.
 5. In **Writing samples & style**, add some of your own English writing and build the style profile.
-6. Edit `config/settings.yaml` to set your search terms, locations, filters and the companies to follow, then run the pipeline.
+6. Under **Search & filters**, set your search terms, places, filters and the companies to follow, then run the pipeline. The page changes only these values in `config/settings.yaml`; everything else can be edited in that file.
 
 `accuratejob doctor` shows what is still missing.
 
 ## Where jobs come from
 
-**Company career pages** are the main source. Add companies under `ats.boards` in `config/settings.yaml`; AccurateJob reads their public pages on Greenhouse, Lever, Ashby, Workday and other applicant tracking systems:
+**Company career pages** are the main source. Add companies by pasting a link under **Search & filters** (or under `ats.boards` in `config/settings.yaml`); AccurateJob reads their public pages on Greenhouse, Lever, Ashby, Workday and other applicant tracking systems:
 
 ```yaml
 ats:
@@ -174,6 +174,10 @@ Before scoring, a run looks whether waiting jobs are still open: on the employer
 
 Off until you turn it on. `python scripts/schedule.py install` runs `accuratejob nightly` at 02:17 on macOS (`remove` stops it); on Linux the same command prints a line for cron. The night starts an installed Ollama if needed, or uses the local model server you chose, refreshes the style profile and runs the pipeline. If an optional step fails, the run goes on, and **System** shows how each step went. It uses local models only, unless you set `nightly.allow_cloud: true`. After 20 edited answers it can also tune how your texts are picked, if you install the optional package: `pip install -e ".[optimize]"`.
 
+### Cleaning up
+
+Raw batches, cached model answers about postings, logs and backups grow with every run. `accuratejob clean`, or **System → Clean up**, lists what is older than 30 days and deletes it only when you say so. The newest 5 batches and the newest 5 backups of each file always stay. Your materials, jobs, applications and reports are never touched.
+
 ### Skill matching
 
 Your profile is never expanded. Instead, each skill a posting asks for is expanded into evidence skills with weights: how far having that skill shows the requirement is met. For example, machine learning ← PyTorch 0.9, XGBoost 0.85, scikit-learn 0.85, Python 0.4; data warehouse ← Snowflake 0.9, dbt 0.8, SQL 0.3.
@@ -198,6 +202,7 @@ Your profile is never expanded. Instead, each skill a posting asks for is expand
 | `accuratejob mark ID STATUS [--date YYYY-MM-DD] [--note TEXT]` | Update an application's status |
 | `accuratejob followups` | List applications waiting for an answer |
 | `accuratejob export ID [--format docx\|pdf\|both]` | Resume and cover letter of one job as Word / PDF files |
+| `accuratejob clean [--older-than 30] [--apply]` | List old raw batches, cached model answers, logs and backups; `--apply` deletes them |
 | `accuratejob check-open` | See whether waiting jobs are still open |
 | `accuratejob nightly` | The unattended run, for a schedule |
 | `accuratejob learn FOLDER` | Learn from your edited final version |

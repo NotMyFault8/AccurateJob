@@ -36,9 +36,9 @@ def state_file(settings: Settings) -> Path:
 def night_settings(settings: Settings) -> Settings:
     if settings.get("nightly.allow_cloud", False) or settings.get("active_model_profile") in ("offline", "local"):
         return settings
-    if settings.get("active_model_profile") in (None, "", "auto", "hybrid", "cloud"):
+    if settings.get("active_model_profile") in ("auto", "hybrid", "cloud"):
         return apply_profile(settings, "local")
-    # your own profile: keep its models, without the cloud
+    # your own profile, or the llm section of the settings: keep its models, without the cloud
     raw = json.loads(json.dumps(settings.raw, default=str))
     raw.setdefault("llm", {}).update(cloud={"backend": "none"}, writing_tier="local")
     return Settings(raw=raw, root=settings.root)
@@ -72,7 +72,7 @@ def _tune(settings: Settings) -> str:
     last = ((r.stdout if r.returncode == 0 else r.stderr).strip().splitlines() or [""])[-1]
     if r.returncode:
         raise RuntimeError(last or f"exit code {r.returncode}")
-    return last if last.startswith("Skipped") else "done"
+    return last if last.startswith(("Skipped", "Tuning:")) else "done"
 
 
 def _step(steps: list[dict[str, Any]], name: str, fn: Callable[[], Any]) -> Any:

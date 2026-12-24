@@ -47,3 +47,44 @@ def test_updating_the_app_keeps_your_files(tmp_path):
     prepare_home(home, source)
     assert all((home / rel).read_text() == "mine" for rel in mine)
     assert (home / "samples/jobs.json").read_text() == "[]"
+
+
+def test_the_app_opens_its_own_window_and_logs_to_its_folder(tmp_path, monkeypatch):
+    import os
+    import sys
+    from accuratejob import cli, config, desktop
+    home, source = tmp_path / "home", bundled(tmp_path)
+    source.rename(tmp_path / "starter")
+    seen = []
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path), raising=False)
+    monkeypatch.setattr(sys, "argv", ["AccurateJob"])
+    monkeypatch.setitem(sys.modules, "certifi", type(sys)("certifi"))
+    sys.modules["certifi"].where = lambda: "/certs.pem"
+    monkeypatch.setenv("SSL_CERT_FILE", "x")
+    monkeypatch.delenv("SSL_CERT_FILE")
+    monkeypatch.setattr(config, "ROOT", home)
+    monkeypatch.setattr(sys, "stdout", sys.stdout)                 # main() replaces both; put back afterwards
+    monkeypatch.setattr(sys, "stderr", sys.stderr)
+    monkeypatch.setattr(cli, "main", lambda: (seen.append(sys.argv[1:]), print("hello"), sys.stdout.close()))
+    desktop.main()
+    assert seen == [["ui", "--native", "--no-browser"]] and os.environ["SSL_CERT_FILE"] == "/certs.pem"
+    assert (home / "config/settings.yaml").is_file() and (home / "output/logs/app.log").read_text() == "hello\n"
+
+
+def test_self_test_checks_everything_loaded_later(tmp_path, monkeypatch, capsys):
+    import ssl
+    import sys
+    from accuratejob import desktop
+    pem = tmp_path / "c.pem"
+    pem.write_text("")
+    for name in ("anthropic", "certifi", "jobspy", "ollama", "pypdf", "webview"):
+        monkeypatch.setitem(sys.modules, name, type(sys)(name))
+    sys.modules["certifi"].where = lambda: str(pem)
+    monkeypatch.setattr(ssl, "create_default_context", lambda cafile: None)
+    monkeypatch.setattr(sys, "argv", ["AccurateJob", "--self-test"])
+    desktop.main()
+    assert "passed" in capsys.readouterr().out
+    monkeypatch.setitem(sys.modules, "webview", None)              # a part missing from the bundle fails the build
+    import pytest
+    with pytest.raises(ImportError):
+        desktop.self_test()

@@ -36,6 +36,9 @@
 - 导出：`export.py`（简历计划 + 资料，或 `cover_letter.md` → Word / PDF；资料里已删除的条目不会写入，手动改过的文件不会被覆盖）
 - 是否关闭：`postings.py`（只认明确迹象；不访问求职网站；已有材料的只做标记）、`JobDB.waiting` / `close_posting`；状态 `closed`
 - 夜间运行：`nightly.py`（可选步骤允许失败；除非 `nightly.allow_cloud`，否则只用本地模型；结果在 `output/state/nightly.json`）
+- 设置表单：`settings_form.py` 只替换设置文件里的单个值并保留注释；写入前会重新解析，如有其他内容变化就拒绝写入
+- 清理：`cleanup.py` 只删除本程序命名并带日期的输出（批次、`cache/requirements`、日志、备份），先列出再删除，并保留最新 5 份
+- 调优：`optimize/dspy_tune.py`（可选依赖 dspy，只用本地模型）。`metric` 不看“需复核”标记（有风格档案时每份草稿都带这个标记），含无来源说法的草稿记 0 分
 - 投递记录：`db.py` 的 `status_history`（每一步的日期和备注；退回较早的状态会撤销后面的步骤）、`follow_ups`；`calibration.py` 按历史打标签，不只看当前状态
 
 ## 约定

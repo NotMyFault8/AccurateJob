@@ -7,7 +7,7 @@ discovery:
   # decision and risk. Check the terms of every other site you enable too; [] = company career pages only (ats below).
   sites: [indeed]                    # JobSpy supports: linkedin, indeed, glassdoor, google, zip_recruiter
   country_indeed: Canada
-  hours_old: 24                      # only jobs posted in the last 24 hours (the nightly run is daily)
+  hours_old: 24                      # only jobs posted within this many hours (24 fits a nightly run)
   results_per_search: 20             # used for sites not configured separately under rate_limit
   proxies_env: JOBSPY_PROXIES        # optional: comma-separated proxies in this environment variable; unset = none
   # Throttling and circuit breaker (src/accuratejob/throttle.py). LinkedIn's 429s mostly come from fetching each JD, so it gets fewer results and longer pauses

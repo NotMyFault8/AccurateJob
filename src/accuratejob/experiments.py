@@ -17,6 +17,7 @@ from __future__ import annotations
 import csv
 import json
 import logging
+import re
 import time
 from urllib.parse import quote
 from dataclasses import asdict
@@ -34,6 +35,7 @@ from .model_profiles import apply_profile, availability, with_overrides
 from .models import Job
 
 log = logging.getLogger(__name__)
+UNSOURCED = ("Number without a source", "Skill without a source", "LLM judged unsupported")
 
 
 def load_jobs(jobs: Path | None = None, bronze_run: Path | None = None) -> list[Job]:
@@ -97,9 +99,15 @@ def run_experiment(settings: Settings, jobs: list[Job], profiles: list[str], ret
         threshold = int(s.get("matching.min_score_to_tailor", 4))
         chosen = sorted([x for x in scored if x[1].score >= threshold], key=lambda x: (-x[1].score, -x[1].raw))
         chosen = chosen[:limit]
-        for ret in retentions:
-            results["runs"].append(_tailor_grid(with_overrides(s, {"tailoring.min_retention": ret}), pd, name, ret,
-                                                chosen, offline, out))
+        results["profiles"][name]["models"] = {"local": getattr(llm.local, "model", None), "cloud": getattr(llm.cloud, "model", None) if llm.cloud.available() else None,
+                                               "embeddings": emb.model if emb.backend == "ollama" else emb.backend}
+        for i, ret in enumerate(retentions):
+            row = _tailor_grid(with_overrides(s, {"tailoring.min_retention": ret}), pd, name, ret, chosen, offline, out)
+            if i == 0 and row["answers"] and not row["written_by_model"]:
+                # your own text comes back unchanged, whatever the limit: one row instead of the same numbers again
+                results["runs"].append({**row, "min_retention": None})
+                break
+            results["runs"].append(row)
     base = scores_by_profile.get("offline")
     for name, sc in scores_by_profile.items():
         if base and name != "offline":
@@ -124,7 +132,7 @@ def _tailor_grid(s: Settings, pd, name: str, ret: float, chosen, offline: bool, 
         for a in answers + ([cover] if cover else []):
             mt = (a.check.metrics if a.check else {}) or {}
             items.append({"job_id": j.id, "company": j.company, "question_type": a.question_type, "question": a.question,
-                          "passed": bool(a.check and a.check.passed and not a.needs_review), "needs_review": a.needs_review,
+                          "passed": bool(a.check and a.check.passed), "needs_review": a.needs_review,
                           "attempts": a.attempts, "model": a.model, "retention": mt.get("retention"),
                           "style_similarity": mt.get("style_similarity"), "words": mt.get("words"),
                           "problems": (a.check.problems if a.check else [])})
@@ -136,7 +144,14 @@ def _tailor_grid(s: Settings, pd, name: str, ret: float, chosen, offline: bool, 
              "hook": hook, "answers": [asdict(a) for a in answers], "cover_letter": asdict(cover) if cover else None},
             ensure_ascii=False, indent=2, default=str), encoding="utf-8")
     n = len(items)
+    problems: dict[str, int] = {}
+    for i in items:
+        for kind in {re.split(r":|\s\d", p)[0] for p in i["problems"]}:
+            problems[kind] = problems.get(kind, 0) + 1
+    unsourced = sum(any(p.startswith(UNSOURCED) for p in i["problems"]) for i in items)
     return {"profile": name, "min_retention": ret, "jobs": len(chosen), "answers": n,
+            "written_by_model": sum(i["model"] not in ("none", "error", "", None) for i in items),
+            "unsourced_rate": round(unsourced / n, 3) if n else None, "problem_counts": problems,
             "seconds": round(time.time() - t0, 1), "llm_calls": dict(llm.usage),
             "pass_rate": round(sum(i["passed"] for i in items) / n, 3) if n else None,
             "needs_review_rate": round(sum(i["needs_review"] for i in items) / n, 3) if n else None,
@@ -148,7 +163,7 @@ def _tailor_grid(s: Settings, pd, name: str, ret: float, chosen, offline: bool, 
 
 
 def _write_csv(path: Path, runs: list[dict]) -> None:
-    cols = ["profile", "min_retention", "jobs", "answers", "pass_rate", "needs_review_rate", "mean_retention",
+    cols = ["profile", "min_retention", "jobs", "answers", "written_by_model", "pass_rate", "unsourced_rate", "needs_review_rate", "mean_retention",
             "mean_style_similarity", "mean_attempts", "mean_words", "seconds"]
     with path.open("w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=cols)
@@ -164,16 +179,20 @@ def _fmt(v, pct=False):
 
 
 def render_report(res: dict[str, Any], out: Path) -> str:
+    ran = [n for n, p in res["profiles"].items() if not p.get("skipped")]
     L = [f"# Experiment · {out.name}", "",
+         *(["**No model took part.** These numbers only show the baseline: rule scores and the applicant's own text, unchanged. "
+            "They say nothing about how well a model writes.", ""] if ran == ["offline"] else []),
          f"{res['jobs_total']} jobs, {res['jobs_passed_filter']} passed filters."
          + (f" Profile uses example files: {res['personal_data_examples']}" if res["personal_data_examples"] else ""), ""]
     if res["filtered"]:
         L += ["Filtered out: ", *[f"- {f['company']} · {f['title']}: {'; '.join(f['reasons'])}" for f in res["filtered"]], ""]
-    L += ["## Model profile", "", "| profile | Available | Scoring time | Rank agreement with offline | Score |", "|---|---|---|---|---|"]
+    L += ["## Model profile", "", "| profile | Available | Models | Scoring time | Rank agreement with offline | Score |", "|---|---|---|---|---|---|"]
     for name, p in res["profiles"].items():
         sc = p.get("scoring", {})
         dist = ", ".join(f"{j['company'][:14]}={j['score']}" for j in sc.get("jobs", []))
-        L.append(f"| {name} | {"No " + json.dumps(p['availability']) if p.get('skipped') else "Yes"} | "
+        models = ", ".join(f"{k} {v}" for k, v in (p.get("models") or {}).items() if v) or "—"
+        L.append(f"| {name} | {"No " + json.dumps(p['availability']) if p.get('skipped') else "Yes"} | {models} | "
                  f"{sc.get('seconds', '—')}s | {_fmt(p.get('spearman_vs_offline'))} | {dist or '—'} |")
     L += ["", "## Scores per job", "",
           "| Job | Mode | Skills | Semantic | Model | Met / partly / not met | Years short | Weighted | Final |",
@@ -189,13 +208,21 @@ def render_report(res: dict[str, Any], out: Path) -> str:
                      f"{_fmt(job['raw'])} | {job['score']} |")
     L += ["", "Component and weighted scores are 0–1; final scores are 1–5. Required items and missing years can cap the final score. A dash means no data. Each requirement and its evidence is in results.json."]
     L += ["", "## Writing: profile × min_retention", "",
-          "| profile | min_retention | Answers | Checks passed | Needs review | Avg retention | Style similarity | Avg attempts | Avg words | Time |",
-          "|---|---|---|---|---|---|---|---|---|---|"]
+          "| profile | min_retention | Answers | Written by a model | Checks passed | With an unsourced claim | Needs review | Avg retention | Style similarity | Avg attempts | Avg words | Time |",
+          "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in res["runs"]:
-        L.append(f"| {r['profile']} | {r['min_retention']:.2f} | {r['answers']} | {_fmt(r['pass_rate'], True)} | "
+        limit = "any" if r["min_retention"] is None else f"{r['min_retention']:.2f}"
+        L.append(f"| {r['profile']} | {limit} | {r['answers']} | {r.get('written_by_model', '—')} | {_fmt(r['pass_rate'], True)} | {_fmt(r.get('unsourced_rate'), True)} | "
                  f"{_fmt(r['needs_review_rate'], True)} | {_fmt(r['mean_retention'])} | {_fmt(r['mean_style_similarity'])} | "
                  f"{_fmt(r['mean_attempts'])} | {_fmt(r['mean_words'])} | {r['seconds']}s |")
+    for r in res["runs"]:
+        if r.get("problem_counts"):
+            limit = "any" if r["min_retention"] is None else f"{r['min_retention']:.2f}"
+            L += ["", f"**What the checks found · {r['profile']} · {limit}** (answers with this problem)", ""]
+            L += [f"- {k}: {v}" for k, v in sorted(r["problem_counts"].items(), key=lambda kv: -kv[1])]
     L += ["", "## How to read this", "",
+          "- Checks passed counts what the automatic checks found. Needs review also counts drafts a person must read anyway: your unchanged text, and every answer extended with a style profile.",
+          "- min_retention only matters where a model rewrites your text. With \"any\" no model wrote, so the limit had nothing to act on. With a style profile, answers keep all your sentences and gain new ones, so only letters can differ.",
           "- offline uses the base text as is, as the baseline. Different modes may send different numbers of jobs to the writing stage.",
           "- min_retention is the minimum retention required. When comparing actual retention and pass rates, also look at the number of answers and the manual review.",
           "- Homogeneity is the highest similarity between answers to the same question type at different companies. With few samples it says little about writing quality.",

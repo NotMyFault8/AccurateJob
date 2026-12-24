@@ -15,6 +15,8 @@
   followups                applications waiting for an answer and when to follow up
   export <job_id> [--format docx|pdf|both]
                            resume and cover letter as Word / PDF files
+  clean [--older-than 30] [--apply]
+                           old raw batches, cached model answers, logs and backups: list, or delete with --apply
   check-open               see whether waiting jobs are still open; closed ones leave the queue
   learn <package_dir>      bring your edited answers back into the answer bank
   eval metrics | blind     evaluation
@@ -180,6 +182,21 @@ def cmd_export(args, settings) -> None:
                 print(f"  ⚠️  {n}")
     if not made:
         sys.exit(1)
+
+
+def cmd_clean(args, settings) -> None:
+    from .cleanup import clean
+    try:
+        out = clean(settings, args.older_than, apply=args.apply)
+    except ValueError as exc:
+        sys.exit(str(exc))
+    for item in out["items"]:
+        print(f"{item['kind']:8}  {item['bytes'] / 1e6:8.2f} MB  {item['path']}")
+    print(("Deleted" if args.apply else "Can be deleted") + f": {len(out['items'])} items, {out['bytes'] / 1e6:.1f} MB older than {out['days']} days")
+    if out["failed"]:
+        sys.exit("Couldn't delete: " + ", ".join(out["failed"]))
+    if out["items"] and not args.apply:
+        print("Nothing was deleted. Add --apply to delete these for good.")
 
 
 def cmd_verify_ollama(args, settings) -> None:
@@ -652,6 +669,11 @@ def main(argv: list[str] | None = None) -> None:
     ex.add_argument("job_id", help="the id or its first characters")
     ex.add_argument("--format", choices=["docx", "pdf", "both"], default="both")
     ex.set_defaults(fn=cmd_export)
+
+    cl = sub.add_parser("clean", help="delete old raw batches, cached model answers, logs and backups (lists them first)")
+    cl.add_argument("--older-than", type=int, default=30, metavar="DAYS")
+    cl.add_argument("--apply", action="store_true", help="really delete; without it the command only lists")
+    cl.set_defaults(fn=cmd_clean)
 
     sub.add_parser("check-open", help="see whether waiting jobs are still open; closed ones leave the queue").set_defaults(fn=cmd_check_open)
 
