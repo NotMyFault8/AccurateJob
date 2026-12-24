@@ -12,7 +12,7 @@ from pathlib import Path
 import uuid
 
 from .config import load_settings
-from .ollama_api import OllamaAPI
+from .ollama_api import OllamaAPI, not_local_reason
 from .checks.facts import rule_check
 from .checks.style_metrics import words
 
@@ -130,8 +130,8 @@ class LocalModels:
             cfg = settings.get(f"personal_writing.{role}", {})
             model = cfg.get("model", settings.get("llm.local.model", "qwen3:8b"))
             api = OllamaAPI(cfg.get("host", settings.get("llm.local.host", "http://127.0.0.1:11434")))
-            if not api.is_loopback:
-                raise ValueError("Personal writing requires loopback model services")
+            if reason := not_local_reason(api.host, model):
+                raise ValueError(f"Personal writing needs a model on this computer: {reason}")
             self.roles[role] = api
             self.models[role] = model
 

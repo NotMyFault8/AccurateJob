@@ -42,7 +42,8 @@ class Embedder:
             self.api.require_model(self.model)
             self._validate_vectors(self.api.embed(self.model, ["ping"]), 1)
             return True
-        except Exception:
+        except Exception as exc:
+            log.warning("Ollama embeddings: %s", exc)
             return False
 
     @staticmethod

@@ -31,15 +31,41 @@ def context_size(system: str, prompt: str, reply: int = REPLY_TOKENS) -> int:
     return next((n for n in CONTEXT_SIZES if n >= need), CONTEXT_SIZES[-1])
 
 
+def is_loopback(host: str) -> bool:
+    return urlsplit(host).hostname in {"localhost", "127.0.0.1", "::1"}
+
+
+def not_local_reason(host: str, model: str = "") -> str:
+    """Why this model doesn't run on this computer; "" when, as far as its address and name tell, it does."""
+    if not is_loopback(host):
+        return f"{host} isn't on this computer (localhost)"
+    tag = model.lower().rpartition(":")[2] if ":" in model else ""
+    if tag == "cloud" or tag.endswith("-cloud"):
+        return f"{model} is an Ollama cloud model; it doesn't run on this computer"
+    return ""
+
+
+def _full_name(model: str) -> str:
+    """Ollama ignores case and lets you leave out its registry, "library/" and ":latest"."""
+    name = model.lower().removeprefix("registry.ollama.ai/").removeprefix("library/")
+    return name if ":" in name else name + ":latest"
+
+
+class NotLocal(OllamaError):
+    """The model would run somewhere else, so nothing was sent."""
+
+
 class OllamaAPI:
+    """Prompts and texts go out only through chat() and embed(), and both refuse a model that isn't on this computer."""
     def __init__(self, host: str):
         url = urlsplit(host)
         if url.scheme not in {"http", "https"} or not url.hostname or url.username or url.password or url.path not in {"", "/"} or url.query or url.fragment:
             raise ValueError("Invalid Ollama host URL")
         self.host = host.rstrip("/")
-        self.is_loopback = url.hostname in {"localhost", "127.0.0.1", "::1"}
+        self.is_loopback = is_loopback(host)
         self.opener = build_opener(ProxyHandler({})) if self.is_loopback else build_opener()
         self._reasons: dict[str, bool] = {}
+        self._local: set[str] = set()
 
     def request(self, endpoint: str, payload: dict | None = None, timeout: int = 120) -> dict:
         body = json.dumps(payload).encode() if payload is not None else None
@@ -53,7 +79,18 @@ class OllamaAPI:
             raise OllamaError(f"Invalid Ollama response for {endpoint}")
         return data
 
+    def require_local(self, model: str) -> None:
+        """Raises NotLocal unless the model runs on this computer. Ollama can copy a cloud model to any name, so its own list decides."""
+        if reason := not_local_reason(self.host, model):
+            raise NotLocal(reason)
+        if model not in self._local:
+            for row in self.request("/api/tags", timeout=10).get("models") or []:
+                if row.get("remote_host") and _full_name(str(row.get("name") or row.get("model"))) == _full_name(model):
+                    raise NotLocal(f"{model} is forwarded to {row['remote_host']}; it doesn't run on this computer")
+            self._local.add(model)
+
     def require_model(self, model: str) -> None:
+        self.require_local(model)
         data = self.request("/api/tags", timeout=10)
         names = {str(row.get("name") or row.get("model")) for row in data.get("models", [])}
         if model not in names and f"{model}:latest" not in names:
@@ -72,6 +109,7 @@ class OllamaAPI:
         return self._reasons[model]
 
     def chat(self, model, system, prompt, schema=None, temperature=0.3, *, max_tokens=None) -> str:
+        self.require_local(model)
         reasons = self.always_reasons(model)
         extra = REASONING_TOKENS if reasons else 0
         num_ctx = context_size(system, prompt, REPLY_TOKENS + extra)
@@ -102,6 +140,7 @@ class OllamaAPI:
         return content.strip()
 
     def embed(self, model, texts):
+        self.require_local(model)
         data = self.request("/api/embed", {"model":model,"input":texts,"truncate":False}, timeout=180)
         if "embeddings" not in data:
             raise OllamaError("Ollama embed returned no vectors")

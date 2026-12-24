@@ -18,7 +18,7 @@ import re
 from typing import Any
 
 from .config import Settings
-from .ollama_api import OllamaAPI, OllamaError, UnusableReply
+from .ollama_api import NotLocal, OllamaAPI, OllamaError, UnusableReply, not_local_reason
 
 log = logging.getLogger(__name__)
 
@@ -32,6 +32,10 @@ class Backend:
     def available(self) -> bool:
         return False
 
+    def not_local(self) -> str:
+        """Why this model isn't on this computer; "" when it is."""
+        return ""
+
     def complete(self, system: str, prompt: str, *, json_schema: dict | None = None,
                  temperature: float = 0.3, model: str | None = None) -> str | None:
         return None
@@ -44,6 +48,10 @@ class OllamaBackend(Backend):
         self.model, self.host = model, host
         self.api = OllamaAPI(host)
         self._ok: bool | None = None
+        self._why = not_local_reason(host, model)
+
+    def not_local(self) -> str:
+        return self._why
 
     def available(self) -> bool:
         if self._ok is None:
@@ -51,6 +59,8 @@ class OllamaBackend(Backend):
                 self.api.require_model(self.model)
                 self._ok = True
             except Exception as exc:
+                if isinstance(exc, NotLocal):
+                    self._why = str(exc)
                 log.warning("Ollama unavailable: %s", exc)
                 self._ok = False
         return self._ok
@@ -65,17 +75,19 @@ class OpenAILocalBackend(Backend):
     name = "openai_local"
 
     def __init__(self, model: str, host: str):
-        from urllib.parse import urlsplit
         from urllib.request import ProxyHandler, build_opener
         self.model, self.host = model, host.rstrip("/")
-        self.is_loopback = urlsplit(host).hostname in {"localhost", "127.0.0.1", "::1"}
         self.opener = build_opener(ProxyHandler({}))
         self._ok: bool | None = None
+        self._why = not_local_reason(host, model)
+
+    def not_local(self) -> str:
+        return self._why
 
     def _call(self, endpoint: str, payload: dict | None = None, timeout: int = 300) -> dict:
         from urllib.request import Request
-        if not self.is_loopback:
-            raise OllamaError(f"{self.host} isn't on this computer; local model servers must use localhost")
+        if self._why:
+            raise NotLocal(self._why)
         req = Request(self.host + endpoint, data=json.dumps(payload).encode() if payload is not None else None,
                       headers={"Content-Type": "application/json", "Accept": "application/json"})
         with self.opener.open(req, timeout=timeout) as resp:
@@ -84,9 +96,21 @@ class OpenAILocalBackend(Backend):
             raise OllamaError(f"Invalid answer from {self.host}{endpoint}")
         return data
 
+    def _check_ollama(self) -> None:
+        """Ollama also speaks this API. If that is what answers here, its list says which models it only forwards to the cloud."""
+        try:
+            OllamaAPI(self.host).require_local(self.model)
+        except NotLocal as exc:
+            self._why = str(exc)
+        except (OllamaError, ValueError, AttributeError):
+            pass                             # another program
+
     def available(self) -> bool:
         if self._ok is None:
             try:
+                self._check_ollama()
+                if self._why:
+                    raise NotLocal(self._why)
                 ids = {str(m.get("id")) for m in self._call("/v1/models", timeout=5).get("data") or [] if isinstance(m, dict)}
                 self._ok = self.model in ids
                 if not self._ok:
@@ -97,6 +121,8 @@ class OpenAILocalBackend(Backend):
         return self._ok
 
     def complete(self, system, prompt, *, json_schema=None, temperature=0.3, model=None, max_tokens=None):
+        if reason := self._why or not_local_reason(self.host, model or self.model):
+            raise NotLocal(reason)
         if json_schema:
             prompt += "\n\nReturn ONLY a JSON object matching this schema:\n" + json.dumps(json_schema)
         payload = {"model": model or self.model, "temperature": temperature, "stream": False,
@@ -278,9 +304,7 @@ class LLMRouter:
     def _pick(self, task: str) -> Backend:
         if task in {"fact_check", "resume_parse", "style_describe", "voice_expand", "voice_letter", "skill_evidence"}:
             # these read your whole profile or a sample of your writing: only a model on this computer may see them
-            on_machine = (isinstance(self.local, OllamaBackend) and self.local.api.is_loopback
-                          or isinstance(self.local, OpenAILocalBackend) and self.local.is_loopback)
-            if not on_machine or self.local.model.lower().endswith((":cloud", "-cloud")):
+            if not isinstance(self.local, (OllamaBackend, OpenAILocalBackend)) or self.local.not_local():
                 return Backend()
             return self.local
         if task in WRITING_TASKS and self.writing_tier == "cloud" and self.cloud.available():

@@ -151,17 +151,20 @@ def model_mode(llm, emb, style_private: bool = False) -> dict[str, Any]:
                            "local_model": getattr(llm.local, "model", ""), "cloud_model": getattr(llm.cloud, "model", "")}
     missing = getattr(llm.cloud, "missing", lambda: "key")() if cloud is False else ""
     service = CLOUD.get(getattr(llm.cloud, "name", ""), CLOUD["anthropic"])
+    elsewhere = local is False and bool(getattr(llm.local, "not_local", str)())
     no_cloud = {"key": f"there is no {service['key']}", "package": "the anthropic package isn't installed"}.get(missing, "")
     if not local and not cloud:
         out["mode"] = "none"
         name = getattr(llm.local, "model", "")
-        how = (f"The local model {name} isn't reachable" if name else "No local model is set") + (f" and {no_cloud}." if no_cloud else ".")
+        how = (f"The local model {name} doesn't run on this computer, so nothing was sent to it" if elsewhere else
+               f"The local model {name} isn't reachable" if name else "No local model is set") + (f" and {no_cloud}." if no_cloud else ".")
         out["notice"] = (f"{NO_MODEL_NOTICE} {how} Set up a local model under System → Local model, "
                          "or run accuratejob setup-model, then run again.")
         return out
     gaps, info = [], ""
     if local is False:
-        gaps.append("the local model isn't reachable, so scoring and fact checks used rules")
+        gaps.append("the local model doesn't run on this computer, so nothing was sent to it, and scoring and fact checks used rules" if elsewhere
+                    else "the local model isn't reachable, so scoring and fact checks used rules")
     if cloud and writes_in_cloud and style_private:
         if local:
             info = f"your style profile stays on this computer, so the local model writes the drafts, not {service['label']}"

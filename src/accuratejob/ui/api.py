@@ -259,7 +259,9 @@ class App:
         if not self.probe_ollama:
             return {"running": False, "host": host, "models": [], "missing": want, "error": "Not probed", "can_start": False}
         try:
-            from ..ollama_api import OllamaAPI
+            from ..ollama_api import NotLocal, OllamaAPI, not_local_reason
+            if reason := not_local_reason(host):
+                raise NotLocal(reason)
             data = OllamaAPI(host).request("/api/tags", timeout=2)
             names = sorted(str(m.get("name") or m.get("model")) for m in data.get("models", []))
             missing = [m for m in want if m not in names and f"{m}:latest" not in names]

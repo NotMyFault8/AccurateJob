@@ -214,7 +214,11 @@ def test_model_notices_have_a_chinese_version(tmp_path):
                "the anthropic package isn't installed, so Claude wrote nothing.")
     offline = ("No model was used: scores come from rules and the materials are your own text, unchanged. The local model qwen3:8b isn't reachable "
                "and the anthropic package isn't installed. Set up a local model under System → Local model, or run accuratejob setup-model, then run again.")
-    got = _run(tmp_path, [failed, partial + "\n" + failed, offline], "zh")["out"]
+    away = offline.replace("isn't reachable", "doesn't run on this computer, so nothing was sent to it", 1)
+    part_away = ("Partly without a model: the local model doesn't run on this computer, so nothing was sent to it, and scoring and fact checks used rules; "
+                 "the anthropic package isn't installed, so Claude wrote nothing.")
+    got = _run(tmp_path, [failed, partial + "\n" + failed, offline, away, part_away], "zh")["out"]
     assert got[0] == "Claude 调用失败 2 次（回复不完整（max_tokens））。这些草稿改由本地模型写，或保留了你的原文。"
     assert got[1].endswith("\n" + got[0]) and "style profile" not in got[1] and "package" not in got[1]
     assert "package" not in got[2] and HAN.search(got[2])
+    assert all("不在这台电脑上运行" in x and "computer" not in x and "package" not in x for x in got[3:])

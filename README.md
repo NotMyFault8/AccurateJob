@@ -142,7 +142,8 @@ accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:12
 - **Any Ollama model:** `ollama pull NAME` (names are on [ollama.com/library](https://ollama.com/library)), then detect. Instruction-tuned models of 7–9B work best.
 - **LM Studio:** load a model and start the local server (Developer → Start server).
 - **llama.cpp:** `llama-server -m MODEL.gguf --port 8080`.
-- Only servers on this computer (localhost) are accepted. Embeddings still come from Ollama's `nomic-embed-text` when it is there, otherwise TF-IDF.
+- The local model must run on this computer: only `localhost` addresses are accepted, for Ollama too, and Ollama's cloud models (`…:cloud`, `…-cloud`) are refused, because they send your text to its servers. If the settings name such a model, nothing is sent to it and the run says so. A tunnel or proxy on localhost that passes text on to another machine can't be detected.
+- Embeddings still come from Ollama's `nomic-embed-text` when it is there, otherwise TF-IDF.
 
 ### Write with Claude or OpenAI, using your own key
 

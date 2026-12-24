@@ -33,7 +33,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 import yaml
 
 from . import cancel
-from .ollama_api import OllamaAPI
+from .ollama_api import OllamaAPI, is_loopback, not_local_reason
 
 # Sizes are what Ollama's library lists for these tags (approximate); the real size shows while downloading.
 OPTIONS: list[dict[str, Any]] = [
@@ -114,10 +114,6 @@ def options_for(info: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 # ---------------------------------------------------------------- what is already here
-def is_loopback(host: str) -> bool:
-    return urlsplit(host).hostname in {"localhost", "127.0.0.1", "::1"}
-
-
 def _get_json(url: str, timeout: float, opener=None) -> Any:
     opener = opener or build_opener(ProxyHandler({}))
     with opener.open(Request(url, headers={"Accept": "application/json"}), timeout=timeout) as resp:
@@ -187,10 +183,14 @@ def detect(root: Path, host: str = "http://localhost:11434", opener=None, server
     """Ollama and other local model servers on this machine. Only loopback addresses are probed, each with a short timeout."""
     out: dict[str, Any] = {"ollama": {"binary": ollama_binary(root), "host": host, "running": False, "models": []}, "servers": []}
     try:
+        if reason := not_local_reason(host):
+            raise ValueError(reason)
         data = _get_json(host.rstrip("/") + "/api/tags", 2, opener)
         out["ollama"]["running"] = True
         for m in data.get("models", []):
             name = str(m.get("name") or m.get("model"))
+            if m.get("remote_host") or not_local_reason(host, name):       # an Ollama cloud model
+                continue
             details = m.get("details") or {}
             out["ollama"]["models"].append({
                 "name": name, "size_gb": round(int(m.get("size") or 0) / 1e9, 1),
@@ -212,10 +212,18 @@ def detect(root: Path, host: str = "http://localhost:11434", opener=None, server
 
 
 # ---------------------------------------------------------------- download a model through Ollama
+def _must_be_local(host: str, model: str) -> None:
+    if not is_loopback(host):
+        raise SetupError("The local model must run on this computer (localhost)")
+    if not_local_reason(host, model):
+        raise SetupError(f"{model} is an Ollama cloud model: it doesn't run on this computer, so it can't be the local model")
+
+
 def pull(host: str, model: str, progress: Callable[[str, int | None, int | None], None] | None = None) -> None:
     """Stream Ollama's /api/pull: progress(status, completed bytes, total bytes) for each update. Stops at cancel.check()."""
     if not re.fullmatch(r"[\w.\-/]+(?::[\w.\-]+)?", model or ""):
         raise SetupError(f"Not a model name: {model!r}")
+    _must_be_local(host, model)
     api = OllamaAPI(host)
     req = Request(api.host + "/api/pull", data=json.dumps({"model": model, "stream": True}).encode(),
                   headers={"Content-Type": "application/json"})
@@ -326,8 +334,7 @@ def set_local_model(text: str, choice: dict[str, Any]) -> str:
     value = {k: str(choice[k]) for k in ("backend", "model", "host") if choice.get(k)}
     if value.get("backend") not in {"ollama", "openai_local"} or not value.get("model"):
         raise SetupError("A local model needs a backend (ollama or openai_local) and a model name")
-    if value.get("host") and not is_loopback(value["host"]) and value["backend"] == "openai_local":
-        raise SetupError("Other model servers must run on this computer (localhost)")
+    _must_be_local(value.get("host") or "http://localhost", value["model"])
     return _set_top(text, "local_model", value, "Your local model (System → Local model, or accuratejob setup-model). It replaces the local model of every profile")
 
 
