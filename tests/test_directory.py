@@ -57,3 +57,20 @@ def test_a_run_reads_the_directory_unless_turned_off(tmp_path, monkeypatch):
     reg.save()
     assert json.loads(reg.state_path.read_text())["boards"] == []                     # not copied into the found boards
     assert len(registry_for(Settings({"ats": {**cfg, "directory": False}}, root=tmp_path)).boards) == 1
+
+
+@pytest.mark.parametrize("word", ["待验证", "未验证", "pending", "Unverified", "to be checked", "?"])
+def test_a_row_nobody_has_verified_stays_out_even_with_a_readable_link(word, tmp_path):
+    row = {"company": "Acme", "careers_url": "https://jobs.lever.co/acme"}
+    res = directory.merge([{**row, "confidence": word}], tmp_path / "companies.json")
+    assert res["added"] == 0 and "not verified yet" in res["problems"][0]
+    for fine in ("确信", "高", "High", "medium", "中", "", None):
+        assert directory.entry({**row, "confidence": fine})["board"] == "acme"
+
+
+def test_one_workday_site_in_two_languages_is_one_board(tmp_path):
+    base = "https://acme.wd5.myworkdayjobs.com"
+    path = tmp_path / "companies.json"
+    res = directory.merge([{"company": "Acme", "careers_url": f"{base}{p}"} for p in ("/en-US/Careers", "/Careers", "/fr-CA/careers/")], path)
+    assert res["added"] == res["total"] == 1
+    assert directory.merge([{"company": "Acme", "careers_url": f"{base}/en-US/Interns"}], path)["total"] == 2     # another site of the same company

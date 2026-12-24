@@ -26,6 +26,7 @@ _NAMES = {"name": "company", "公司名": "company", "公司": "company", "规�
           "确信度": "confidence", "置信度": "confidence", "地区": "place", "region": "place", "lever_region": "region"}
 _SIZE = {"大": "large", "中": "medium", "小": "small", "大型": "large", "中型": "medium", "小型": "small", "mid": "medium"}
 _UNSURE = {"low", "低"}
+_SURE = {"high", "medium", "mid", "verified", "高", "中", "确信", "已验证"}      # any other word means nobody has confirmed the row
 _FIELDS = ("company", "ats", "board", "region", "url", "link_pattern", "size", "careers")
 
 
@@ -60,8 +61,11 @@ def entry(row: dict[str, Any]) -> dict[str, Any]:
     company = str(r.get("company") or "")
     if not company:
         raise ValueError("no company name")
-    if str(r.get("confidence", "")).lower() in _UNSURE:
+    confidence = str(r.get("confidence", "")).lower()
+    if confidence in _UNSURE:
         raise ValueError("marked as low confidence; check it by hand")
+    if confidence and confidence not in _SURE:
+        raise ValueError(f"not verified yet (confidence: {confidence})")
     links = [str(r[k]) for k in ("url", "careers") if r.get(k)]
     if any(is_job_site(u) for u in links):
         raise ValueError("links to a job site, not to the company")

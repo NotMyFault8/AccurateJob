@@ -176,7 +176,10 @@ class Board:
 
     @property
     def key(self) -> str:
-        return f"{self.ats}:{(self.board or self.url).lower()}"
+        name = (self.board or self.url).lower()
+        if self.ats == "workday":                    # /en-US/Careers and /Careers are the same site
+            name = re.sub(r"(myworkdayjobs\.com)/[a-z]{2}-[a-z]{2}(?=/[^/?])", r"\1", name).rstrip("/")
+        return f"{self.ats}:{name}"
 
     @classmethod
     def from_cfg(cls, c: dict[str, Any]) -> "Board":
