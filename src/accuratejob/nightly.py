@@ -133,7 +133,7 @@ def nightly(settings: Settings, *, run: Callable[..., dict] | None = None) -> di
         summary = _step(steps, "run", lambda: run(s))
         if isinstance(summary, dict):
             out["status"] = "done"
-            out["summary"] = {k: summary.get(k) for k in ("scraped", "new", "tailored", "queue_size", "discovery_notice", "discovery_error", "index")}
+            out["summary"] = {k: summary.get(k) for k in ("scraped", "new", "unscored", "tailored", "queue_size", "discovery_notice", "discovery_error", "index")}
             out["summary"]["notice"] = (summary.get("models") or {}).get("notice", "")
         else:
             out["status"] = "failed"

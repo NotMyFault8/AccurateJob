@@ -218,6 +218,7 @@ function runSummary(r) {
   return h("div", { class: "card tight", style: { marginTop: "10px" } },
     r.models?.notice ? h("div", { class: "hint-row warn" }, r.models.notice) : null,
     r.discovery_notice ? h("div", { class: "hint-row warn" }, r.discovery_notice) : null,
+    n("unscored") ? h("div", { class: "hint-row warn" }, `The model gave no usable answer for ${n("unscored")} job(s). They were scored by rules for now and are scored again on the next run with a model.`) : null,
     r.postings && (r.postings.closed.length || r.postings.expired.length) ? h("div", { class: "small muted" }, `Left the queue: ${r.postings.closed.length} closed postings · ${r.postings.expired.length} not seen for a long time`) : null,
     r.discovery_error ? h("div", { class: "hint-row warn" }, r.discovery_error) : null,
     h("div", {}, `Fetched ${n("scraped")} → new ${n("new")} → passed filters ${n("passed_filter")} → above cutoff ${n("above_threshold")} → tailored ${n("tailored")}`),

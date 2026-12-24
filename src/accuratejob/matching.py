@@ -557,6 +557,9 @@ def score_job(job: Job, pd: PersonalData, settings: Settings, llm: LLMRouter,
     counted = [r for r in rows if r["kind"] not in UNSCORED_KINDS]
     years = required_years(job.description)
     cap, reasons = 5, []
+    failed = response is None
+    if failed:
+        reasons.append("The model gave no usable answer; scored by rules for now and scored again on the next run")
     if counted:
         # After JobFit Agent ("the model only extracts, code computes the score"): required 70%, nice to have 20%, years 10%, linear in coverage.
         # A single required item without evidence no longer caps the score: 8B models often miss evidence, and a cap would turn that into a whole point.
@@ -619,4 +622,4 @@ def score_job(job: Job, pd: PersonalData, settings: Settings, llm: LLMRouter,
         highlights = [pd.stories[i].get("title", "") for i in sorted(range(len(sims)), key=lambda i: -sims[i])[:2]]
     return MatchReport(score=score, raw=round(raw, 3), components=comps, matched_skills=matched,
                        missing_skills=missing, rationale="; ".join(reasons), highlights=highlights, requirements=rows,
-                       related_skills=related, skill_rows=skill_rows)
+                       related_skills=related, skill_rows=skill_rows, model_failed=failed)

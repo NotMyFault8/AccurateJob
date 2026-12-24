@@ -246,6 +246,8 @@ def render_index(qdir: Path, rows: list[dict[str, Any]], summary: dict[str, Any]
         lines[-1:] = [f"Left the queue: {len(gone['closed'])} closed postings · {len(gone['expired'])} not seen for a long time (Jobs → Closed)", ""]
     if not summary:
         lines = [lines[0], ""]
+    if summary.get("unscored"):
+        lines.insert(2, f"> ⚠️ {unscored_notice(summary['unscored'])}\n")
     if summary.get("discovery_error"):
         lines.insert(2, "⚠️ This fetch returned no usable records; only the backlog was processed.")
     if summary.get("discovery_notice"):
@@ -290,6 +292,10 @@ def render_index(qdir: Path, rows: list[dict[str, Any]], summary: dict[str, Any]
         lines.append("⚠️ Cover letter similarity is above 0.90; check the job details and motivation in each letter.")
     lines += ["", "How to apply · " + submission_channel()["how"]]
     return "\n".join(lines)
+
+
+def unscored_notice(n: int) -> str:
+    return f"The model gave no usable answer for {n} job(s). They were scored by rules for now and are scored again on the next run with a model."
 
 
 def write_index(qdir: Path, rows: list[dict[str, Any]], summary: dict[str, Any]) -> Path:

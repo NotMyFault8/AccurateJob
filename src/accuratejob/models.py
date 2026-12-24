@@ -47,6 +47,7 @@ class MatchReport:
     highlights: list[str] = field(default_factory=list)   # experience suggested for emphasis
     requirements: list[dict[str, str]] = field(default_factory=list)
     related_skills: list[str] = field(default_factory=list)   # 0.3–0.8 evidence: counts toward the score, never claimed in writing
+    model_failed: bool = False                  # the model gave no usable answer: scored by rules, to be scored again
     skill_rows: list[dict[str, Any]] = field(default_factory=list)   # one row per JD skill with its evidence (skill_evidence.cover)
 
 

@@ -1120,6 +1120,8 @@ window.I18N_ZH = {
   "No source text for the education requirement; max 3": "学历要求没有找到对应原文，最高 3 分",
   "Over half the requirements lack evidence; max 3": "一半以上必要条件缺少证据，最高 3 分",
   "{} soft-skill requirement(s) can't be verified from the resume; not scored": "{} 条软技能要求无法从简历原文核实，不计分",
+  "The model gave no usable answer; scored by rules for now and scored again on the next run": "模型没有给出可用的回答；先按规则打分，下次运行会重新打分",
+  "The model gave no usable answer for {} job(s). They were scored by rules for now and are scored again on the next run with a model.": "有 {} 个职位模型没有给出可用的回答，先按规则打了分；下次有模型时运行会重新打分。",
   "No verifiable model checklist; scored on skills, semantics and job title": "没有可核实的模型清单，按技能、语义和职位名打分",
   "Fewer than 40% of the skills in the posting are in your profile; max 2": "职位要求的技能你的资料里不到 40%，最高 2 分",
   "Your profile covers under 40% of the skills in the posting; max 2": "你的资料对职位技能的覆盖不到 40%，最高 2 分",

@@ -313,6 +313,10 @@ class LLMRouter:
             return self.local
         return Backend()
 
+    def has(self, task: str) -> bool:
+        """Whether a model is there to do this task now."""
+        return self._pick(task).available()
+
     def describe(self) -> dict[str, str]:
         return {
             "local": f"{self.local.name} ({'on' if self.local.available() else 'off'})",

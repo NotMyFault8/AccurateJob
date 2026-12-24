@@ -39,6 +39,9 @@ CREATE TABLE IF NOT EXISTS jobs (
 );
 CREATE INDEX IF NOT EXISTS idx_status ON jobs(status);
 """
+# Left out by rules alone because the model gave no answer. Rows from before model_failed was kept are known by their reason.
+RETRY = """(status='scored' AND COALESCE(package_dir,'')='' AND CASE WHEN json_valid(match_detail) THEN
+            COALESCE(json_extract(match_detail,'$.model_failed'), json_extract(match_detail,'$.rationale') LIKE 'No verifiable model checklist%') ELSE 0 END)"""
 
 
 def follow_up_day(status: str, applied_at: str | None, chosen: str | None, days: int) -> str:
@@ -140,9 +143,10 @@ class JobDB:
         self.conn.commit()
         return self._row_job(self.get(jid))
 
-    def pending(self, threshold=4) -> list[Job]:
-        rows = self.conn.execute("""SELECT * FROM jobs WHERE status IN ('new','deferred')
-            OR (status='scored' AND score>=? AND COALESCE(package_dir,'')='')
+    def pending(self, threshold=4, *, retry=False) -> list[Job]:
+        """retry: with the jobs that were left out only because the model gave no answer."""
+        rows = self.conn.execute(f"""SELECT * FROM jobs WHERE status IN ('new','deferred')
+            OR (status='scored' AND score>=? AND COALESCE(package_dir,'')='') {"OR " + RETRY if retry else ""}
             ORDER BY first_seen,id""", (threshold,))
         return [Job(**{k: r[k] or "" for k in ("id", "title", "company", "location", "url", "description", "site", "date_posted")},
                     is_remote=bool(r["is_remote"]), extra=json.loads(r["extra"] or "{}")) for r in rows]
@@ -286,8 +290,8 @@ class JobDB:
 
     def waiting(self, threshold: int = 4) -> list[sqlite3.Row]:
         """Jobs nobody has applied to yet: with materials first, then the backlog, longest unchecked first."""
-        return self.conn.execute("""SELECT * FROM jobs WHERE status IN ('tailored','new','deferred')
-            OR (status='scored' AND score>=? AND COALESCE(package_dir,'')='')
+        return self.conn.execute(f"""SELECT * FROM jobs WHERE status IN ('tailored','new','deferred')
+            OR (status='scored' AND score>=? AND COALESCE(package_dir,'')='') OR {RETRY}
             ORDER BY status!='tailored', COALESCE(checked_at, last_seen, first_seen), id""", (threshold,)).fetchall()
 
     def checked(self, job_id: str, *, still_open: bool) -> None:

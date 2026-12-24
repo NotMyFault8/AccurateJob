@@ -113,7 +113,8 @@ def cmd_run(args, settings) -> None:
     shown["possible_duplicates"] = len(s.get("possible_duplicates") or [])
     print(json.dumps(shown, ensure_ascii=False, indent=2))
     notice = (s.get("models") or {}).get("notice")
-    for text in (s.get("discovery_notice"), notice):
+    from .report import unscored_notice
+    for text in (s.get("discovery_notice"), notice, unscored_notice(s["unscored"]) if s.get("unscored") else ""):
         if text:
             print(f"\n⚠️  {text}")
     print(f"\nStart here in the morning: {s['index']}")

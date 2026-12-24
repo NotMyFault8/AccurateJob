@@ -78,6 +78,7 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
     # 1. Discover
     focus_min = settings.get("routing.focus_min_score", settings.get("matching.min_score_to_tailor", 4))
     threshold = min(focus_min, settings.get("routing.quick_min_score", 3))
+    retry = llm.has("score")             # a model is there again: jobs it couldn't read before get another try
     discovery_error = None
     if bronze_run:
         jobs = load_bronze(bronze_run)
@@ -86,7 +87,7 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
         try:
             jobs, bronze_path = collect(settings, sample=sample)
         except (RuntimeError, OSError) as exc:
-            if sample or not db.pending(threshold):
+            if sample or not db.pending(threshold, retry=retry):
                 raise
             discovery_error = str(exc)
             jobs, bronze_path = [], None
@@ -95,7 +96,7 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
     if bronze_path and sample is None and not bronze_run:
         manifest = bronze_path / "manifest.json"
         notices = (json.loads(manifest.read_text(encoding="utf-8")).get("notices") or []) if manifest.exists() else []
-    if not jobs and sample is None and not db.pending(threshold):
+    if not jobs and sample is None and not db.pending(threshold, retry=retry):
         raise RuntimeError("\n".join([*notices, f"No usable jobs; inspect {bronze_path / 'manifest.json'}"]))
     fresh = db.insert_new(jobs, resolver=resolver,
                           window_days=int(settings.get("dedupe.fuzzy_window_days", 120)))
@@ -104,7 +105,7 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
         from .postings import review_with
         gone = review_with(settings, db, web=resolver is not None and settings.get("queue.check_open", True))
         log.info("Still open? checked %d, closed %d, not seen for long %d", gone["checked"], len(gone["closed"]), len(gone["expired"]))
-    pending = {j.id: j for j in db.pending(threshold)}
+    pending = {j.id: j for j in db.pending(threshold, retry=retry)}
     if rescore:
         for job in jobs:
             jid = db.canonical[job.id]
@@ -127,6 +128,7 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
     # 2. Filter + score
     score_options = {"refresh_llm": True} if refresh_llm else {}
     scored = []
+    summary["unscored"] = 0
     summary["routes"] = dict(focus=0, quick=0, skip=0)
     for job in pending.values():
         cancel.check()
@@ -145,6 +147,7 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
                      **clear_filter):
             scored.append((job, f, m, plan))
             summary["routes"][tier] += 1
+            summary["unscored"] += m.model_failed
     if scored:
         from .calibration import calibrate_semantic
         calibrate_semantic(db.conn, settings.output_dir)
