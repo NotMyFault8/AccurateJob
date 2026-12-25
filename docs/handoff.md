@@ -1,13 +1,13 @@
-# AccurateJob 交接摘要（2026-12-25，AJ-154）
+# AccurateJob 交接摘要（2026-12-25，AJ-157）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
-## 接手速览（AJ-154，08:08 UTC）
-- **做到哪**：程序最新提交是 `c901132`（AJ-150），全量测试 3,230 过、5 跳过。之后只改了本文件。公司名录 351 家，来自 `be0b571`，08:07 UTC 查过，没有更新的版本。
+## 接手速览（AJ-157）
+- **做到哪**：程序最新提交是 `c901132`（AJ-150），全量测试 3,230 过、5 跳过。之后只加了静态下载页 `docs/download/`、它的测试和文档，程序没有变。公司名录 351 家，来自 `be0b571`，08:07 UTC 查过，没有更新的版本。
 - **接着做**：
   1. 核最新提交的三项 CI。真失败才修；Mac 因没有机器被取消（0 个步骤）只记录，不重跑。结果写进 PR 说明。
   2. `git fetch origin copilot/company-directory:refs/remotes/origin/copilot/company-directory`。有新提交就取 `company-directory.csv`，用 `directory.merge(rows, approved=现有 + 新增, dry_run=True)` 看差异；同名公司看 `_NAMESAKES`，共用招聘板看 `_SHARED`，没登记的会让整份停下。写入后同步公开数字：两份 README、CHANGELOG、`docs/release-notes`、PR 说明、`tests/test_directory.py`。
-  3. `git ls-remote --heads origin 'codex/*'`。有新分支就读规格全文逐条修。Codex 预计 06:51（EST）后复核 `55705c5..HEAD`。
+  3. `git ls-remote --heads origin 'codex/*'`。有新分支就读规格全文逐条修。Codex 预计 06:51（EST）后复核，入口是下面的“给 Codex 的复核包”。
 - **等别人**：Codex 复核；一次 Mac 检查通过；Iris 对照 AJ-097 原清单；Jimin 定 B1 公式，并在自己的 Mac 上试“仍要打开”和 Cmd+Q。
 - **改过滤规则时**：跑 `tests/test_ways_in.py`、`test_eligibility.py`、`test_hard_rules.py`、`test_negation*.py`，再跑全量。原则是能读成两种意思的只提示，不淘汰。
 
@@ -29,6 +29,7 @@
 | AJ-131、AJ-136（AJ-128 的线索、名录） | 四条线索复现并修好；完整清单没有收到；名录无变化 | 下面“AJ-131 / AJ-136” |
 | AJ-143（AJ-139 规格、`f1318a3` 名录） | 9 条全部复现并修好；名录 241 → 253 家 | 下面“AJ-143” |
 | AJ-147（AJ-146 复核、共板冲突、`8f2a015` 名录） | 共板已处理；名录 253 → 288 家；AJ-146 的清单没有收到 | 下面“AJ-147” |
+| AJ-157（复核包、下载页） | 下载页落地，不部署；AJ-141、AJ-151 规格没有收到 | 下面两节 |
 | AJ-150（代 Codex 自查、`be0b571` 名录、冻结清单） | 修了两处误淘汰、一处同类问题和保存接口；名录 288 → 351 家 | 下面“AJ-150” |
 | AJ-104 / AJ-106（代替 Codex 深审） | 查出并修好 4 个问题，等 Codex 复核 | 下面“AJ-106”表 |
 | AJ-110（按 README 从零走一遍，真实模型） | 完成 | 下面“AJ-110”表 |
@@ -58,7 +59,7 @@
 
 `18d9453` 之后程序改过，所以合并前最新提交还需要一次 Mac 通过。
 
-**给 Codex 的复核入口（AJ-150 这批）**：`git diff 55705c5..HEAD -- src tests`；重点是 `filters.one_requirement`、`filters.experience`、`App._save_settings`、`local_models.in_braces`、`config.check_profile`。
+**给 Codex 的复核入口**：见下面的“给 Codex 的复核包”；程序重点是 `filters.one_requirement`、`filters.experience`、`App._save_settings`、`local_models.in_braces`、`config.check_profile`。
 
 **基础设施限制**：`7d77cd3` 的 macOS app 检查（运行 51735597285）第一次排队 15 分钟没有分到 Mac，GitHub 取消了它（“not acquired by Runner … capacity constraints”），一步都没有执行，不是测试失败。已手动重跑过一次；再因同样原因取消就不再重跑。**`612f792` 三项全部通过**（CI 51738099822，macOS app 51738099826，含 Linux、macOS 测试）。AJ-123 改了程序，所以之后的提交要有自己的三项结果；下面的例外只适用于之后只改文档的提交，基准换成最近一次三项全绿、程序相同的提交。原来的证据是 `e3b53ca` 的运行 51735081849：打包、解压、打开、窗口、样例、导出、重启全部通过。引用它要同时满足：
 - 被取消的运行 0 个步骤；有任何一步失败都按真失败处理。
@@ -79,6 +80,40 @@
 2. 逐项分级。冻结期只修 P0、P1；P2 以下写进中英文更新日志的“已知限制”。涉及评分公式的只记录，等 Jimin。
 3. 每项先写会失败的测试，在被复核的提交上确认失败，再修。相关文件：署名 `tailoring/signature.py`，设置与密钥 `privacy.py`、`config.py`，退出清理 `local_models.py`（`Started`、`end_programs`）、`ui/server.py`，首次运行提示 `cli.py`（`_explained`、`_ollama`）、`ats.py`（`crawl`）、`discovery.py`（`_unread`）。
 4. 全量测试、`ruff check .`、推送、核三项 CI，更新 PR 说明里的提交号和编号，在本节逐项写结果。
+
+## 给 Codex 的复核包（AJ-157）
+这里只列范围、命令和要回答的问题。前面各节的结论是实现者自己的，**不能代替复核**。
+
+**缺的东西**：AJ-151 规格和 AJ-141 规格都没有收到。08:12 UTC 查过全部分支、提交、PR 和 issue 评论。拿到原文后请先对照原文，再看本节。
+
+| 项目 | 内容 |
+|---|---|
+| 复核对象 | PR #3 的最新提交；上次中断在 `55705c5`，上次完整复核在 `49afacc` |
+| 差异 | `git diff 55705c5..HEAD -- src tests docs/download` |
+| 环境 | `python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev,ui,cloud]"`；测试全部离线 |
+| 全量 | `.venv/bin/python -m pytest -q`，`.venv/bin/ruff check .` |
+| 过滤回归 | `.venv/bin/python -m pytest -q tests/test_ways_in.py tests/test_eligibility.py tests/test_hard_rules.py tests/test_negation*.py tests/test_regressions.py` |
+| 保存接口 | `.venv/bin/python -m pytest -q tests/test_settings_files.py` |
+| 名录 | `git show origin/copilot/company-directory:company-directory.csv > /tmp/dir.csv`，再 `.venv/bin/accuratejob ats merge /tmp/dir.csv --dry-run`：应当新增 0 家、共 351 家 |
+| 下载页 | 打开 `docs/download/index.html`；`tests/test_download_page.py` |
+
+**请独立回答**（请自己写句子，不要用测试里的例子）：
+1. 过滤：还有没有真实写法会把用户够格的职位淘汰？重点：缩写后的句号和大写词、括号里的愿望、“or” 两边的年限、跨行列表。反过来，明确的硬性要求有没有被放过？
+2. 保存：有没有一种请求返回 200，之后某个页面却读不回来？有没有一种请求返回 400，文件却已经变了？
+3. 名录：抽查 AJ-150 列出的 63 家，公司名和招聘板是不是同一家？40 家（Workday、BambooHR）在实现环境连不上，最需要抽查。`_NAMESAKES` 和 `_SHARED` 的登记对不对？
+4. 公开数字 351、大 111、中 104、小 136，在两份 README、更新日志、发布说明、下载页、PR 说明里是否一致？
+5. 下载页：有没有向其他网站发请求？校验步骤在真实 Mac 上走得通吗？
+
+**实现环境没能验证的**：164 条真实职位的对比用的是没有进仓库的数据，无法直接重跑；真实 Mac 上的“仍要打开”；真实 key 的写作（G13，搁置）。
+
+**意见请放在** `codex/<编号>-spec` 分支，写明输入、实际结果、期望结果和级别（P0、P1、P2）。评分公式（B1）等 Jimin 定，不在本次范围。
+
+## AJ-157：下载页
+开始时没有落地：仓库里没有下载页。规格全文没有收到，按派单写明的要求做：中英文、静态、不收集用户信息、有校验说明、不部署不发布。
+- `docs/download/index.html` 和 `index.zh-CN.html`。页面写明 0.1.0 还没有发布，先给源码版的做法；App 和 `SHA256SUMS` 的说明是给发布之后用的。
+- 没有脚本、表单、cookie 和外部资源，内容安全策略也禁止它们。Chromium 里看过四种情况：电脑和手机宽度、浅色和深色；除本页和一张截图外没有其他请求。
+- 数字、命令、文件名和链接由测试对照 README、`companies.json` 和 `build_app.py`。校验命令在测试里真的跑一遍：好文件显示 OK，改过的显示 FAILED。
+- **部署要等合并之后**：页面里的链接和源码命令都指向 `main`，现在的 `main` 还是旧版本。发布时要做的两件事写在 `AGENTS.md`。
 
 ## AJ-150：代 Codex 自查，`be0b571` 名录
 | 线索 | 复现（在 `9e027c6` 上） | 修复 | 测试 |
