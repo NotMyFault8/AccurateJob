@@ -456,8 +456,8 @@ PAGES.pipeline = async () => {
     writeNote.classList.toggle("hidden", !writeNote.textContent);
     const off = c.needs_local && !c.local_ok && c.writing === c.local;
     modelWarn.classList.toggle("hidden", !off && c.local_ok !== false);
-    modelWarn.textContent = off ? "The local model isn't running, so this run would fall back to rule scores and your own text. Set it up under System → Local model."
-      : "The local model isn't running: scoring and fact checks would use rules. Set it up under System → Local model.";
+    modelWarn.textContent = off ? "The local model isn't ready (not running, or not downloaded), so this run would fall back to rule scores and your own text. Set it up under System → Local model."
+      : "The local model isn't ready (not running, or not downloaded): scoring and fact checks would use rules. Set it up under System → Local model.";
   };
   const profSel = h("select", { onchange: e => { f.profile = e.target.value; showModels(); } },
     PROFILES.map(p => h("option", { value: p, selected: p === f.profile }, p === "auto" ? "auto (recommended)" : p)));

@@ -347,7 +347,12 @@ def pull(host: str, model: str, progress: Callable[[str, int | None, int | None]
                 cancel.check()
                 line = json.loads(raw.decode("utf-8") or "{}") if raw.strip() else {}
                 if line.get("error"):
-                    raise SetupError(f"Ollama couldn't download {model}: {line['error']}")
+                    why = str(line["error"])
+                    if "file does not exist" in why:
+                        raise SetupError(f"There is no model called {model}. The names are on ollama.com/library")
+                    if re.search(r"dial tcp|no such host|connection re|i/o timeout|proxyconnect", why):
+                        raise SetupError(f"Ollama has no connection to its library, so {model} wasn't downloaded. Check the internet connection or the proxy, then try again")
+                    raise SetupError(f"Ollama couldn't download {model}: {why}")
                 if progress and line.get("status"):
                     progress(line["status"], line.get("completed"), line.get("total"))
                 if line.get("status") == "success":

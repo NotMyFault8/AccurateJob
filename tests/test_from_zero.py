@@ -159,6 +159,14 @@ def test_the_summary_says_when_many_companies_could_not_be_read(bad, said):
     assert _unread(reg, {b.key: 0 for b in reg.boards.values()}) == []
 
 
+def test_a_password_in_an_address_stays_out_of_the_notice():
+    from accuratejob.ats import BoardRegistry
+    from accuratejob.discovery import _unread
+    reg = BoardRegistry([{"ats": "nonsense", "url": "https://me:hunter2pw@jobs.example.com/x"}, {"ats": "jsonld", "url": "https://me:hunter2pw@careers.example.com/x"}], [])
+    said = " ".join(_unread(reg, {k: -1 for k in reg.boards}))
+    assert "example.com" in said and "hunter2pw" not in said
+
+
 def test_the_notice_reaches_the_summary_of_a_run(tmp_path, monkeypatch):
     import json
     from accuratejob import ats, discovery

@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 from .config import Explained, Settings
 from .models import Job, job_id_for
+from .privacy import redact
 
 log = logging.getLogger(__name__)
 
@@ -95,7 +96,8 @@ def _unread(reg, counts: dict[str, int]) -> list[str]:
     mine += [p["name"] for p in reg.problems if p["source"] == "config"]
     out = []
     if mine:
-        out.append(f"Couldn't read these companies you added: {', '.join(mine[:10])}{' …' if len(mine) > 10 else ''}. Check their links under Search & filters")
+        names = redact(", ".join(mine[:10]))              # an address may have a password in it
+        out.append(f"Couldn't read these companies you added: {names}{' …' if len(mine) > 10 else ''}. Check their links under Search & filters")
     if (n := sum(b.source != "config" for b in failed)) * 10 > (total := sum(b.source != "config" for b in reg.boards.values())):
         out.append(f"{n} of the {total} companies in the directory couldn't be read this time. They are tried again on the next run")
     return out

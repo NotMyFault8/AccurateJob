@@ -113,7 +113,7 @@ def test_pull_reports_progress(monkeypatch):
 
 def test_pull_errors(monkeypatch):
     fake_pull(monkeypatch, [{"status": "pulling manifest"}, {"error": "pull model manifest: file does not exist"}])
-    with pytest.raises(lm.SetupError, match="file does not exist"):
+    with pytest.raises(lm.SetupError, match="no model called nope:1b"):
         lm.pull("http://localhost:11434", "nope:1b")
     fake_pull(monkeypatch, [{"status": "downloading", "completed": 1, "total": 10}])
     with pytest.raises(lm.SetupError, match="stopped before it finished"):

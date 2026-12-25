@@ -1,9 +1,9 @@
-# AccurateJob 交接摘要（2026-12-25，AJ-096 后）
+# AccurateJob 交接摘要（2026-12-25，AJ-112 后）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
 ## 先看这里
-**现状**：分支 `claude/quirky-planck-mnqf2g`，PR #3 开着，没有合并、标签或发布。各提交的 CI 看 PR；上一个三项全绿的是 `ffaa69c`（CI 51717778255 两个系统、macOS app 51717778281）。
+**现状**：分支 `claude/quirky-planck-mnqf2g`，PR #3 开着，没有合并、标签或发布。各提交的 CI 看 PR；最近几个全绿的是 `740497e`（CI 51720947379、macOS app 51720947375）和 `e564a75`（CI 51729150793、macOS app 51729150784）。
 **规矩**：全量测试 → 推 PR #3 → 核三项 CI；不合并、不打 tag、不发布；G13 搁置，不索取真实 key；评分公式的改动由 Jimin 决定。推送会取消还在排队的检查，攒好一批再推。先读 `AGENTS.md`。
 
 | 派单 | 状态 | 证据 |
@@ -16,6 +16,47 @@
 | AJ-100：AJ-099（`codex/b1-spec`，`bfc4e04`）| 不改变评分的部分已修，公式等 Jimin 决定 | 下面“AJ-099 / B1”表 |
 | AJ-100：AJ-097 | 没有收到全文 | 远程没有对应分支；AJ-106 点名的三项已处理，见下 |
 | AJ-104 / AJ-106（代替 Codex 深审） | 查出并修好 4 个问题，等 Codex 复核 | 下面“AJ-106”表 |
+| AJ-110（按 README 从零走一遍，真实模型） | 完成 | 下面“AJ-110”表 |
+| AJ-111（合并就绪包） | 完成，等 Codex 复核 | 下面“合并、回滚” |
+| AJ-112（发布候选终验） | 完成；Codex 对 `740497e` 之后的复核还没有到（05:20 UTC 查远程分支） | 下面“AJ-112”表 |
+
+## AJ-110：新克隆，按 README 中英文各走一遍（真实 Ollama 0.40.25 + qwen3:8b，4 核无显卡）
+| 环节 | 结果 |
+|---|---|
+| 安装、演示、`init`、`doctor`、`setup-model`、`setup-cloud` | 中英文命令完全相同，都成功；推荐 Qwen3 8B、其他模型不保证质量、自带 key 由服务商收费，界面、命令行、README 说法一致 |
+| `setup-model --pull recommended` | 真实下载 1 分 55 秒，写入设置，结束后没有残留进程。Ollama 本体来自 conda-forge：本环境不能访问它的 GitHub release |
+| `run` 实时抓取，全部 241 家 | 4 分 21 秒，260 次请求；能访问的 162 家都有应答，55 个符合条件的职位，8 个进队列。79 家（60 Workday、17 BambooHR、2 EU Lever）被本环境的网络名单挡住，不是程序出错。LinkedIn、Indeed 请求 0 次 |
+| 虚构人物的简历、风格 | 模型解析简历 2 分 16 秒，39 处全部逐字对上原文；风格档案 1 分 50 秒 |
+| 打分、信件 | @@E2E@@ |
+
+查出并修复（测试 `tests/test_from_zero.py`）：
+- **`setup-model` 结束后 Ollama 不在运行，README 的下一步 `resume import`、`style build`、`models --check` 就悄悄改用规则。** 现在凡是要用模型的命令，以及界面里的解析简历和风格档案，都会启动已安装的 Ollama，用完停掉。
+- 只有本地模型时 `models --check` 把 `auto` 标成不可用；LM Studio 等程序里的模型不能解析简历。
+- 名录里有多少家没读到、你自己加的哪家没读到，以前只在日志里，现在写进总结。
+- 没有显卡时一轮要几十分钟而没有任何输出，现在逐个职位显示进度。
+- 没用模型时还说“模型没有给出可用回答”；`auto` 的说明没有中文；`--install-ollama` 在脚本里或被 GitHub 拒绝时的提示。
+- README 英文版补上中文版已有的 6 处说明。
+
+## AJ-112：首次运行的错误提示、支持的系统（测试 `tests/test_first_errors.py`）
+| 情况 | 以前 | 现在 |
+|---|---|---|
+| 没装 Ollama | `verify-ollama` 是 traceback | 一句原因，加 `accuratejob setup-model` |
+| 模型没下载 | “连不上” | “程序在运行，但没有下载或加载这个模型”；`--use` 选了没下载的模型会给出下载命令 |
+| API key 无效 | `AuthenticationError 401` | 加一句：检查 `.env` 里的 key，再重新启动。用替身服务验证；key 没有写进任何文件 |
+| 断网 | 逐个试完 241 家（几分钟）后 traceback | 前 8 家（至少 3 种平台）都连不上就停，约 5 秒；已有的待处理职位照样继续。`github fetch`、`--install-ollama`、`--pull` 也各有一句说明 |
+| `setup-model` 后 `resume import` | 改用规则 | 自动启动 Ollama，用完停掉（真实 Ollama 验证） |
+| 没填档案就运行、文件不存在、设置写错 | traceback | 一句话；设置写错时给出行号，不引用内容。`-v` 仍显示完整 traceback，程序自身的错误也照旧 |
+
+- 支持的系统：macOS 全部；Linux 源码版；Windows 不支持（用到 `fcntl` 和信号），程序说明后退出。中英文 README、发布说明、更新日志一致。
+- macOS app：CI 在真 Mac 上把 zip 解压、用 `open` 打开、检查窗口、跑样例、导出、重启。“仍要打开”只能由 Jimin 在自己的 Mac 上试。窗口截图在该次运行的 artifact `window` 里，保留 7 天（本环境下载不了）。
+
+## 合并、回滚
+**合并**：Codex 复核通过 → 最后一个提交删除本文件，等检查全绿 → Squash and merge → 看 `main` 的 CI。发布另行决定。
+
+**回滚**：合并前 `main` 是 `d0a8f17`。合并后有问题，在 PR 页点 Revert（或 `git revert <squash 提交>`）再合并，不要强推 `main`。在 `d0a8f17` 上实际试过：旧版能直接读新版升级过的数据库和设置（`queue`、`stats`、`run`），不用转换。要知道的：
+- 旧版不认识“已关闭”状态，这些职位不会显示，数据还在。
+- 旧版没有本次的隐私和事实核查修复；有 API key 的人回滚后请用 `--profile local`。
+- 已经发布过时，把 release 标为不推荐并发修正版，不要移动标签。
 
 ## AJ-091 规格逐项（分支 `codex/aj091-spec`，`a859703`）
 新测试先在旧代码 `4e35c72` 上原样运行，再在修复后运行。
@@ -183,22 +224,24 @@
   - README 英文版的 `--profile` 写法会报错；代码框里的命令缺 `.venv/bin/`；`github fetch` 没写可以带用户名。`tests/test_docs.py` 现在检查前两种。
   - `nightly` 在没有模型时打印整段 traceback，看起来像崩溃；现在只写原因。
   - 删掉 5 处没人用的代码。
-- `import-url` 只用测试验证过（本环境打不开雇主职位页）；`--install-ollama`、`--pull`、`--use` 没有真的下载或切换。
+- `import-url` 只用测试验证过（本环境打不开雇主职位页）；`--pull`、`--use` 在 AJ-110 真实执行过；`--install-ollama` 没有真的下载过（本环境不能访问它的 GitHub release）。
 
 ## AJ-073 / AJ-075：发布清单终版（0.1.0）
-**总判定（AJ-106 更新）：代码 GO，合并暂缓（NO-GO）到 Codex 复核。** 已知的 P0、P1 都已修。自查在上一批“已关闭”的 P0 里又查出漏洞，所以独立复核不能省。合并前还要：① 最新提交三项 CI 全绿；② Codex 复核 AJ-091 和 AJ-106 两张表；③ Iris 确认 AJ-097 除已点名的三项外没有别的；④ 最后一个提交删除本文件。B1 公式不阻塞合并。
+**总判定（AJ-111/112 更新）：代码 GO，合并暂缓（NO-GO）到 Codex 复核。** 已知的 P0、P1 都已修。自查在上一批“已关闭”的 P0 里又查出漏洞，所以独立复核不能省。合并前还要：① 最新提交三项 CI 全绿；② Codex 复核 AJ-091、AJ-106、AJ-110、AJ-112 四张表；③ Iris 确认 AJ-097 除已点名的三项外没有别的；④ 最后一个提交删除本文件。B1 公式不阻塞合并。
 
 | 项目 | 判定 | 依据 |
 |---|---|---|
-| 从零安装（README 中、英文各一遍） | GO | Linux、Python 3.12 新克隆，命令直接从 README 提取，全部成功；命令表逐条执行过（例外见 AJ-081）；全量测试通过 |
+| 从零安装（README 中、英文各一遍） | GO（`da35b8d`） | Linux、Python 3.12 新克隆，命令直接从 README 提取，全部成功；真实 Ollama 和 qwen3:8b 走完全程（AJ-110）；命令表逐条执行过（例外见 AJ-081）；全量测试通过 |
 | README 与界面一致 | GO | 中英文 README 里提到的按钮和页面名在界面里都找得到；站内链接、锚点有效 |
 | 自动测试覆盖 | GO | dspy 相关的 3 个测试以前在 CI 里总被跳过，现在 Linux 上会运行 |
+| 首次运行的错误提示 | GO | 见“AJ-112” |
+| 支持的系统 | GO | macOS、Linux；Windows 不支持，见“AJ-112” |
 | 自动测试 | GO（`ffaa69c`） | `CI` 运行 51717778255：ubuntu 2,299 个、macOS 2,298 个全部通过；macOS app 运行 51717778281 通过，含应用刚打开就结束、模型程序没有应答时退出。之后的提交看 PR |
 | 评分 | GO（保持现状） | 现有结果固定成回归测试，见“AJ-099 / B1” |
 | macOS 应用打包、打开、重启 | GO（`c5823ad`，运行 51709988143） | 第二次启动从 35.7 秒降到 1.0 秒。 新工作流 `macOS app`（`.github/workflows/app.yml`，脚本 `scripts/check_app.py`）：真 Mac 上打包、打开、看到窗口、跑样例、导出、重启后数据还在。第一次跑就查出一个真缺陷并修复：按 Cmd+Q 或收到结束信号时，Python 的收尾不执行，界面启动的 Ollama 会留在后台（`server._clean_up_when_the_app_ends`、`tests/test_app_ends.py`） |
 | macOS 首次启动的“仍要打开” | 未验证，需 Jimin 本机 | CI 机器上的应用没有“从网上下载”的标记，步骤见下 |
 | 公司名录 | GO | CSV `c79c01e`：556 行，298 行确信，其中 247 行平台可读；减 Magna 和 5 家同名公司 = 241 家收录，和 `ae79c59` 时相同（后来的提交只改了不可读公司的说明） |
-| 密钥与个人数据 | GO | 所有分支的全部历史和当前文件都没有密钥；邮箱都是示例地址 |
+| 密钥与个人数据 | GO（AJ-111 重查） | 所有分支的全部历史和当前文件都没有密钥；邮箱都是示例地址 |
 | 隐私默认、联网清单 | GO | `docs/network.md`，`tests/test_docs.py` 检查代码里的新网址必须写进清单 |
 | 抓取安全 | GO（本批修复） | 公司页面里的 `file://`、本机和局域网链接原来会被打开，现在拒绝：`ats.refuse_private`、`tests/test_outside_requests.py` |
 | 依赖漏洞 | GO，留意 | pillow 13.0.0 的 CVE-2026-137940 还没有修复版本；本程序和 reportlab 都不用出问题的 `ImageMath`。有新版后 `uv lock --upgrade-package pillow` |
@@ -240,7 +283,7 @@
 - 146 家里读通 144 家。Borrowell、Botpress 被 Workable 限流（429），没有再反复请求。另外 77 家（60 家 Workday、17 家 BambooHR）没有试。
 - 接口可用但当前 0 个职位：Ada、BenchSci、Prodigy Education、ZayZoon、BlueDot。
 - 同名风险：接口返回的公司名都对得上，但同名不等于同一家，AJ-072 查出 5 家是别的公司。
-- 整轮耗时：Greenhouse 94 秒、Ashby 90 秒，Workday 每家约 16 秒。223 家全跑估计 20 分钟左右，没有实测。
+- 整轮耗时：Greenhouse 94 秒、Ashby 90 秒，Workday 每家约 16 秒。AJ-110 实测全部 241 家 4 分 21 秒（其中 79 家被本环境的网络名单立即拒绝）。
 - 138 条真实职位过了一遍过滤和流水线（无模型）：留下 21 条，淘汰理由逐条核对过。发现并修复，测试在 `tests/test_live_findings.py`：
   - Ashby、Workday、Personio 的多个地点用逗号拼接，“Toronto, CAN, Sunnyvale, CA” 被当成美国职位误淘汰（`ats._places` 改用分号）。
   - Lever 只看第一个地点，第二地点在加拿大的职位会丢。

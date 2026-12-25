@@ -186,6 +186,26 @@ def test_without_internet_waiting_jobs_are_still_prepared(tmp_path, monkeypatch)
     assert out["tailored"] and "No internet connection" in out["discovery_notice"]
 
 
+@pytest.mark.parametrize("why,said", [
+    ('pull model manifest: Get "https://registry.ollama.ai/v2/library/qwen3/manifests/8b": proxyconnect tcp: dial tcp 127.0.0.1:9: connect: connection refused', "Check the internet connection"),
+    ('pull model manifest: Get "https://registry.ollama.ai/v2/": dial tcp: lookup registry.ollama.ai: no such host', "Check the internet connection"),
+    ("pull model manifest: file does not exist", "There is no model called qwen3:8b"),
+    ("max retries exceeded: no space left on device", "no space left on device"),
+])
+def test_a_download_that_fails_says_why(monkeypatch, why, said):
+    import io
+    from accuratejob.ollama_api import OllamaAPI
+    real = OllamaAPI.__init__
+
+    def init(self, host):
+        real(self, host)
+        self.opener = type("O", (), {"open": lambda *a, **k: io.BytesIO(json.dumps({"error": why}).encode())})()
+    monkeypatch.setattr(OllamaAPI, "__init__", init)
+    with pytest.raises(local_models.SetupError) as error:
+        local_models.pull("http://localhost:11434", "qwen3:8b")
+    assert said in str(error.value) and "registry" not in str(error.value)
+
+
 @pytest.mark.parametrize("moment", ["release", "checksums", "download"])
 @pytest.mark.parametrize("error,said", [(URLError("x"), "No connection to GitHub"), (ConnectionResetError(), "No connection to GitHub"),
                                         (HTTPError("https://x.example", 403, "", {}, None), "GitHub refused")])

@@ -495,7 +495,7 @@ def cmd_setup_model(args, settings) -> None:
         print("\nNext:")
         print("\n".join("  " + line for line in lm.guide_lines()))
     except (ApiError, lm.SetupError, OSError) as exc:
-        raise SystemExit(str(exc)) from exc
+        raise SystemExit(("\n" if args.pull else "") + str(exc)) from exc         # below the line that shows the progress
     finally:
         app.stop_ollama()                     # only an Ollama this command started; runs start it again when needed
         app.tasks.close()
@@ -877,7 +877,7 @@ def _explained(exc: Exception) -> str:
         return redact(exc)
     if isinstance(exc, (FileNotFoundError, PermissionError, IsADirectoryError)):
         path = exc.filename if exc.filename is not None else exc
-        return f"{'No permission to use' if isinstance(exc, PermissionError) else 'A folder, not a file:' if isinstance(exc, IsADirectoryError) else 'No such file or folder:'} {path}"
+        return f"{'No permission to use' if isinstance(exc, PermissionError) else 'A folder, not a file:' if isinstance(exc, IsADirectoryError) else 'No such file or folder:'} {redact(path)}"
     if isinstance(exc, HTTPError):
         return f"{urlsplit(exc.url or '').hostname or 'The website'} answered HTTP {exc.code}. Try again later"
     if isinstance(exc, (URLError, TimeoutError, ConnectionError)) and not isinstance(exc, BrokenPipeError):
