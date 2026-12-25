@@ -14,7 +14,7 @@ def test_the_shipped_directory_is_valid():
     rows = directory.load()
     assert [directory.entry(r) for r in rows] == rows
     assert len({Board.from_cfg(r).key for r in rows}) == len(rows)
-    assert len(rows) == 393 and {r["confidence"] for r in rows} == {"verified"}       # approved by AJ-037 (101), AJ-056 (64 with a remark), AJ-060 (51), AJ-066 (7) and AJ-072 (21 new, 3 namesakes taken out), AJ-143 (12), AJ-147 (35), AJ-150 (63), AJ-159 and AJ-162 (26 + 19), AJ-172 (1), AJ-180 (1 new, 5 taken out)
+    assert len(rows) == 384 and {r["confidence"] for r in rows} == {"verified"}       # approved by AJ-037 (101), AJ-056 (64 with a remark), AJ-060 (51), AJ-066 (7) and AJ-072 (21 new, 3 namesakes taken out), AJ-143 (12), AJ-147 (35), AJ-150 (63), AJ-159 and AJ-162 (26 + 19), AJ-172 (1), AJ-180 (1 new, 5 taken out, then the 9 on SmartRecruiters)
 
 
 OK = {"confidence": "确信"}
@@ -298,6 +298,17 @@ def test_links_corrected_after_the_board_audit():
     listed = {r["company"]: r for r in directory.load()}
     assert all(listed[c]["ats"] == "lever" and "region" not in listed[c] for c in ("Zocks", "Trellis"))
     assert listed["Nymi"]["board"] == "nymi" and not listed.keys() & {"Kraft Heinz", "Verizon", "T-Mobile", "Thermo Fisher Scientific", "Zoom"}
+
+
+def test_boards_that_robots_txt_shuts_out_stay_out_of_the_directory(tmp_path):
+    """SmartRecruiters lets only LinkedIn's bot use its public interface. The collected list still has the nine companies, approved or not."""
+    assert not [r["company"] for r in directory.load() if r["ats"] == "smartrecruiters"]
+    path, closed = tmp_path / "companies.json", {**OK, "company": "AbbVie", "careers_url": "https://jobs.smartrecruiters.com/AbbVie"}
+    other = {**OK, "company": "Fivetran", "careers_url": "https://boards.greenhouse.io/fivetran"}
+    res = directory.merge([closed, other], path, approved=[other])
+    assert res["written"] and "robots.txt" in res["problems"][0] and [e["company"] for e in directory.load(path)] == ["Fivetran"]
+    assert not directory.merge([closed, other], path, approved=[closed, other])["ready"]
+    assert Board.from_cfg({"ats": "smartrecruiters", "board": "AbbVie"}).ats == "smartrecruiters"          # your own list may have it
 
 
 def test_a_long_reading_says_how_far_it_is(caplog):

@@ -22,13 +22,6 @@
    "confidence": "verified"
   },
   {
-   "company": "AbbVie",
-   "ats": "smartrecruiters",
-   "board": "AbbVie",
-   "size": "large",
-   "confidence": "verified"
-  },
-  {
    "company": "AbCellera",
    "ats": "greenhouse",
    "board": "abcellera",
@@ -74,20 +67,6 @@
    "company": "Adyen",
    "ats": "greenhouse",
    "board": "adyen",
-   "size": "medium",
-   "confidence": "verified"
-  },
-  {
-   "company": "AECOM",
-   "ats": "smartrecruiters",
-   "board": "AECOM2",
-   "size": "large",
-   "confidence": "verified"
-  },
-  {
-   "company": "Aecon",
-   "ats": "smartrecruiters",
-   "board": "AeconConstructionGroupInc",
    "size": "medium",
    "confidence": "verified"
   },
@@ -257,13 +236,6 @@
    "ats": "greenhouse",
    "board": "aspectbiosystems",
    "size": "small",
-   "confidence": "verified"
-  },
-  {
-   "company": "Assent",
-   "ats": "smartrecruiters",
-   "board": "Assent",
-   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -635,13 +607,6 @@
    "ats": "workday",
    "url": "https://cibc.wd3.myworkdayjobs.com/search",
    "size": "large",
-   "confidence": "verified"
-  },
-  {
-   "company": "CIMA+",
-   "ats": "smartrecruiters",
-   "board": "CIMA2",
-   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -1261,13 +1226,6 @@
    "confidence": "verified"
   },
   {
-   "company": "Indigo",
-   "ats": "smartrecruiters",
-   "board": "IndigoBooksMusic",
-   "size": "medium",
-   "confidence": "verified"
-  },
-  {
    "company": "Instacart",
    "ats": "greenhouse",
    "board": "instacart",
@@ -1292,13 +1250,6 @@
    "company": "Intel",
    "ats": "workday",
    "url": "https://intel.wd1.myworkdayjobs.com/External",
-   "size": "large",
-   "confidence": "verified"
-  },
-  {
-   "company": "Intuitive Surgical",
-   "ats": "smartrecruiters",
-   "board": "Intuitive",
    "size": "large",
    "confidence": "verified"
   },
@@ -1716,13 +1667,6 @@
    "confidence": "verified"
   },
   {
-   "company": "Northwestern Medicine",
-   "ats": "smartrecruiters",
-   "board": "NorthwesternMedicine",
-   "size": "large",
-   "confidence": "verified"
-  },
-  {
    "company": "Notion",
    "ats": "ashby",
    "board": "notion",
@@ -2070,13 +2014,6 @@
    "ats": "workday",
    "url": "https://regeneron.wd1.myworkdayjobs.com/Careers",
    "size": "large",
-   "confidence": "verified"
-  },
-  {
-   "company": "Reitmans Canada",
-   "ats": "smartrecruiters",
-   "board": "ReitmansCanadaLteLtd",
-   "size": "medium",
    "confidence": "verified"
   },
   {
