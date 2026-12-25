@@ -1,4 +1,4 @@
-# AccurateJob 交接摘要（2026-12-25，AJ-088 进行中）
+# AccurateJob 交接摘要（2026-12-25，AJ-089 后更新，AJ-088 等规格）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
@@ -83,6 +83,31 @@
 - macOS 应用检查在 `f94c44f` 上首次完整通过（运行 51705227930）。日志显示第二次启动用了 35.7 秒：标准库的 `HTTPServer` 会反查本机域名。已改为不查（`server._Server`，`tests/test_app_ends.py`），效果要看下一轮 macOS 检查里 “the app wrote its log” 的秒数。
 - GitHub 的 macOS 机器紧张时，任务排队 15 分钟后会被取消，报 “not acquired by Runner”，代码没有运行；重跑失败的任务即可。
 
+## AJ-089：AJ-017 十九项逐项关闭证据
+当初报告里的原例重放 22 条，全部符合预期；表中每个测试都单独跑过并通过。**15 项关闭；#3、#4、#12 的原例已关闭，但 AJ-082 可能重开；#18 留到合并前。**
+
+| # | 当初的问题 | 修复提交 | 测试（`tests/`） | 判定 |
+|---|---|---|---|---|
+| 1 | 编造经历通过检查 | `393c0d8`、`c4f4edd`、`0c0126f` | `test_invented_experience.py`、`test_relations.py`、`test_sentence_verifier.py`、`test_fact_delivery.py` | 关闭 |
+| 2 | 对加拿大人开放的职位被淘汰 | `2d3dde2`、`39afe9f` | `test_hard_rules.py::test_jobs_open_to_canadians_are_not_rejected`、`test_hard_rules.py::test_remote_jobs_for_the_us_only_are_still_rejected`、`test_eligibility.py` | 关闭 |
+| 3 | 模型出错后职位永久丢失 | `456d87f` | `test_model_failure.py` | 原例关闭；AJ-082 的“打分异常”待规格 |
+| 4 | “本地”模型可能在别的电脑上 | `8411ac3`、`2b331ae`、`bab4bfd` | `test_local_only.py`、`test_local_gate.py`、`test_two_ollamas.py`、`test_ollama_host.py` | 原例关闭；AJ-082 的 P0 待规格 |
+| 5 | 没有证据也能得 3 分 | `47d7e75` | `test_evidence_counts.py::test_a_title_match_alone_is_not_a_quick_job`、`test_evidence_counts.py::test_unmet_requirements_alone_are_no_evidence` | 关闭 |
+| 6 | 资格不明确就淘汰 | `2d3dde2`、`39afe9f` | `test_hard_rules.py::test_what_the_company_is_doing_is_not_a_student_requirement`、`test_hard_rules.py::test_only_a_clearance_you_must_already_have_rejects`、`test_hard_rules.py::test_a_remote_job_without_a_place_goes_to_a_person`、`test_student_only.py` | 关闭 |
+| 7 | 真正的硬性要求漏掉 | `2d3dde2` | `test_hard_rules.py::test_us_citizenship_is_found_in_its_usual_wordings`、`test_hard_rules.py::test_a_required_phd_is_found_in_its_usual_wordings`、`test_hard_rules.py::test_year_requirements_in_both_directions` | 关闭 |
+| 8 | 重复或无关的证据抬高分数 | `47d7e75` | `test_evidence_counts.py::test_three_wordings_of_one_skill_count_once`、`test_evidence_counts.py::test_a_quote_about_something_else_is_no_evidence` | 关闭 |
+| 9 | `ats merge` 没有试运行 | `aaaf309` | `test_directory.py::test_the_command_says_what_it_would_do`、`test_directory.py::test_a_failed_write_leaves_the_old_file`、`test_directory.py::test_nothing_is_overwritten_silently` | 关闭（整份替换或不写；没有另做备份，文件在 Git 里） |
+| 10 | 待验证的行被导入 | `09f1596`、`f87a7c9` | `test_directory.py::test_a_row_nobody_has_verified_stays_out_even_with_a_readable_link` | 关闭 |
+| 11 | 一条坏的招聘板让抓取停止 | `aaaf309` | `test_directory.py::test_a_board_that_cannot_be_read_does_not_stop_the_others` | 关闭 |
+| 12 | API key 可能进日志 | `30ac729`、`723d000` | `test_privacy.py` | 原例关闭；AJ-082 的 P0、G08 待规格 |
+| 13 | 接受同等经验时仍封顶 3 分 | `47d7e75` | `test_evidence_counts.py::test_an_accepted_equivalent_replaces_the_degree` | 关闭 |
+| 14 | “Python, not Java” 仍算缺 Java | `47d7e75` | `test_evidence_counts.py::test_the_rejected_alternative_is_no_skill`、`test_negation.py` | 关闭 |
+| 15 | 外国同名城市当成加拿大 | `30ac729` | `test_multi_resume.py::test_location_country_code_and_sparse_skill_evidence` | 关闭 |
+| 16 | `init` 建的 `.env` 权限太宽 | `30ac729` | `test_privacy.py::test_init_makes_a_key_file_only_you_can_read`、`test_desktop.py` | 关闭 |
+| 17 | CI 与文档不一致，dspy 测试被跳过 | `30ac729`、本次提交 | `test_tuning.py`、`test_voice.py` | 关闭：README 已改正，可手动触发；Linux 上现在安装 dspy，3 个被跳过的测试会运行 |
+| 18 | `docs/handoff.md` 是内部文件 | — | — | **未关闭，按计划**：合并前最后一个提交删除 |
+| 19 | 实验报告用的是 4B 模型 | `937ea62` | — | 关闭：`reports/experiments/REPORT.md` 第 3 行写明用的是 `qwen3:4b-instruct`，不是推荐的 8B，且样本太少 |
+
 ## AJ-081：名录复核与 PR #3 全 diff 自审
 - 名录 `c79c01e`：298 行确信、258 行待验证，247 行平台可读。和上一版相比只改了 OpenText、Starbucks、CIMA+ 三行的备注，`companies.json` 不变，仍是 241 家（247 减 Magna 和 5 家同名公司）。
 - 自审：diff 里没有 TODO/FIXME、调试语句、合并冲突标记；15 份文档的 52 个链接中，站内链接和锚点全部有效（6 个外部网址没有访问）；设置文件的每一项都有代码在用。
@@ -94,17 +119,19 @@
 - `import-url` 只用测试验证过（本环境打不开雇主职位页）；`--install-ollama`、`--pull`、`--use` 没有真的下载或切换。
 
 ## AJ-073 / AJ-075：发布清单终版（0.1.0）
-**总判定：NO-GO（AJ-082 的 P0 未修）。** 下表的“密钥与个人数据”“隐私默认”两项等 AJ-088 修完重判。
+**总判定：NO-GO（AJ-082 的 P0 未修）。** AJ-088 修完后重判标为 NO-GO 的两项，以及 G07、G08、G20。
 
 | 项目 | 判定 | 依据 |
 |---|---|---|
-| 从零安装（README 中、英文各一遍） | GO | Linux、Python 3.12 新克隆，命令直接从 README 提取，全部成功；全量测试通过 |
-| 自动测试 | 看 CI | `CI` 工作流：ubuntu 和 macOS |
+| 从零安装（README 中、英文各一遍） | GO | Linux、Python 3.12 新克隆，命令直接从 README 提取，全部成功；命令表逐条执行过（例外见 AJ-081）；全量测试通过 |
+| README 与界面一致 | GO | 中英文 README 里提到的按钮和页面名在界面里都找得到；站内链接、锚点有效 |
+| 自动测试覆盖 | GO | dspy 相关的 3 个测试以前在 CI 里总被跳过，现在 Linux 上会运行 |
+| 自动测试 | Linux GO，macOS 待定 | `CI` 工作流：ubuntu 在 `f94c44f` 通过；macOS 上次跑完是 `5438e76`，1 个失败（测试竞态，`d51d003` 已修），之后还没分到机器 |
 | macOS 应用打包、打开、重启 | GO（`f94c44f`） | 新工作流 `macOS app`（`.github/workflows/app.yml`，脚本 `scripts/check_app.py`）：真 Mac 上打包、打开、看到窗口、跑样例、导出、重启后数据还在。第一次跑就查出一个真缺陷并修复：按 Cmd+Q 或收到结束信号时，Python 的收尾不执行，界面启动的 Ollama 会留在后台（`server._clean_up_when_the_app_ends`、`tests/test_app_ends.py`） |
 | macOS 首次启动的“仍要打开” | 未验证，需 Jimin 本机 | CI 机器上的应用没有“从网上下载”的标记，步骤见下 |
 | 公司名录 | GO | CSV `c79c01e`：556 行，298 行确信，其中 247 行平台可读；减 Magna 和 5 家同名公司 = 241 家收录，和 `ae79c59` 时相同（后来的提交只改了不可读公司的说明） |
-| 密钥与个人数据 | GO | 所有分支的全部历史和当前文件都没有密钥；邮箱都是示例地址 |
-| 隐私默认、联网清单 | GO | `docs/network.md`，`tests/test_docs.py` 检查代码里的新网址必须写进清单 |
+| 密钥与个人数据 | **NO-GO，等 AJ-082** | 所有分支的全部历史和当前文件都没有密钥；邮箱都是示例地址 |
+| 隐私默认、联网清单 | **NO-GO，等 AJ-082** | `docs/network.md`，`tests/test_docs.py` 检查代码里的新网址必须写进清单 |
 | 抓取安全 | GO（本批修复） | 公司页面里的 `file://`、本机和局域网链接原来会被打开，现在拒绝：`ats.refuse_private`、`tests/test_outside_requests.py` |
 | 依赖漏洞 | GO，留意 | pillow 13.0.0 的 CVE-2026-137940 还没有修复版本；本程序和 reportlab 都不用出问题的 `ImageMath`。有新版后 `uv lock --upgrade-package pillow` |
 | 版本号 | GO | `pyproject.toml`、`__init__.py`、`uv.lock`、更新日志、User-Agent 都是 0.1.0（User-Agent 原来写 0.2，已改为读取版本号）。没有任何 tag 或 release |

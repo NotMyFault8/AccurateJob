@@ -29,6 +29,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install uv
-      - run: uv sync --locked --extra dev --extra ui --extra cloud
+      # the tests of the optional tuning (optimize/) need dspy; once is enough
+      - run: uv sync --locked --extra dev --extra ui --extra cloud ${{ runner.os == 'Linux' && '--extra optimize' || '' }}
       - run: uv run --no-sync ruff check src scripts optimize tests
       - run: uv run --no-sync python -m pytest -q -rs
