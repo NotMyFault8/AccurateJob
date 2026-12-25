@@ -142,7 +142,8 @@ def _extract(job, bullets, profile):
             f"{body}\n\nBest regards,\n{name}").strip()
 
 
-def write_facts_letter(rw, job, base, hook, system, prompt, low, high, sign, trace):
+def write_facts_letter(rw, job, base, hook, system, prompt, low, high, trace):
+    from .rewriter import SIGN_HERE
     profile = rw.pd.profile
     skills = [term for group in skill_groups(profile) for term in group]
     units = [u for u in evidence_units(rw.pd) if u[0] in {"experience", "project", "story"}]
@@ -178,7 +179,7 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, sign, tra
         text, model = scope.complete(system, current, temperature=.3 if habits else .2)
         if not text or not text.strip():
             break
-        text = sign(text).strip()
+        text = SIGN_HERE.sub("", text).strip()      # your name is added at the end, after the last request
         if opening:
             text = text.replace(opening, "")
         if habits and not re.match(r"(?i)^(dear|hello|hi)\b", text):
@@ -217,7 +218,7 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, sign, tra
             issues.extend(trim(rows, {r["sentence"] for a in anchors for r in ground_sentences(a, [])}, high - fixed))
         kept = [r for r in claims if r["supported"]]
         clean = remove_unsupported(text, rows)
-        n = len(words(clean))
+        n = len(words(clean)) + (0 if signer and signer in clean else len(words(signer)))
         distance = max(low - n, n - high, 0)
         score = voice_distance(clean, habits)["score"] if habits else 0
         # compare style only between drafts with equally reliable facts, so a high-scoring draft full of invented experience isn't preferred.

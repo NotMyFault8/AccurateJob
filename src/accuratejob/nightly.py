@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .config import Settings, load_personal, save_yaml
-from .model_profiles import apply_profile
+from .model_profiles import apply_profile, profiles, without_cloud
 from .privacy import SECRET_NAME, redact
 
 log = logging.getLogger(__name__)
@@ -37,16 +37,12 @@ def state_file(settings: Settings) -> Path:
 
 
 def night_settings(settings: Settings) -> Settings:
-    if settings.get("active_model_profile") == "offline":        # allow_cloud widens no profile that never used the cloud
-        return apply_profile(settings, None)
-    if settings.get("nightly.allow_cloud", False) or settings.get("active_model_profile") == "local":
-        return settings
-    if settings.get("active_model_profile") in ("auto", "hybrid", "cloud"):
-        return apply_profile(settings, "local")
-    # your own profile, or the llm section of the settings: keep its models, without the cloud
-    raw = json.loads(json.dumps(settings.raw, default=str))
-    raw.setdefault("llm", {}).update(cloud={"backend": "none"}, writing_tier="local")
-    return Settings(raw=raw, root=settings.root)
+    """Your profile with your local model. Without nightly.allow_cloud: true nothing is left that leads to a cloud service, whatever a profile
+    says; with it, the local profile still uses none."""
+    name = settings.get("active_model_profile")
+    if name == "offline" or name in profiles(settings):
+        settings = apply_profile(settings, None)
+    return settings if settings.get("nightly.allow_cloud") is True else without_cloud(settings)
 
 
 def _style(settings: Settings) -> str:

@@ -4,6 +4,7 @@ import json
 import logging
 import shutil
 import socket
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -13,21 +14,27 @@ from test_export import docx_text
 from accuratejob.config import ROOT, load_personal, load_settings
 from accuratejob.export import ExportError, export
 from accuratejob.llm import CloudError, OpenAIBackend
+from accuratejob.model_profiles import apply_profile
+from accuratejob.nightly import night_settings
 from accuratejob.pipeline import run
 
 KEY = "sk-MARKKEY0123456789abcdef"
 NEVER = ["MARKMAIL", "MARKPHONE", "MARKSALARY", "MARKSTATUS", "MARKFREESTORY", "MARKSAMPLE", "MARKPHRASE", "MARKSTYLE", KEY]
+NAME = "MARKFIRST MARKLAST"          # only in the profile; your letter leaves room for it
 INVENTED = "I led 40 MARKLIE engineers and the board praised it."
 
 
-def workspace(tmp_path, host, style):
+def workspace(tmp_path, host, style, provider="openai"):
     data = tmp_path / "data"
     shutil.copytree(ROOT / "samples" / "demo_data", data)
     profile = yaml.safe_load((data / "profile.yaml").read_text(encoding="utf-8"))
-    profile["basics"].update(email="MARKMAIL@example.com", phone="MARKPHONE")
+    profile["basics"].update(first_name="MARKFIRST", last_name="MARKLAST", email="MARKMAIL@example.com", phone="MARKPHONE")
     profile["salary_expectation"] = {"default": "MARKSALARY"}
     profile["work_authorization"]["us"] = "MARKSTATUS"
     (data / "profile.yaml").write_text(yaml.safe_dump(profile), encoding="utf-8")
+    answers = (data / "answer_bank.yaml").read_text(encoding="utf-8")
+    assert answers.count("Alex Demo") == 1
+    (data / "answer_bank.yaml").write_text(answers.replace("Alex Demo", "[Your Name]"), encoding="utf-8")
     bank = yaml.safe_load((data / "story_bank.yaml").read_text(encoding="utf-8"))
     bank["stories"].append({"id": "free", "title": "Free story", "action": "MARKFREESTORY SQL Python data analyst reports dashboards", "tags": ["sql", "python"], "approved": True})
     (data / "story_bank.yaml").write_text(yaml.safe_dump(bank), encoding="utf-8")
@@ -37,7 +44,7 @@ def workspace(tmp_path, host, style):
     if style:
         (data / "style_profile.yaml").write_text(yaml.safe_dump(style), encoding="utf-8")
     raw = yaml.safe_load((ROOT / "samples" / "demo_settings.yaml").read_text(encoding="utf-8"))
-    raw["llm"] = {"local": {"backend": "ollama", "model": "qwen3:8b", "host": host}, "cloud": {"backend": "openai", "model": "small", "escalate_model": "strong"}, "writing_tier": "cloud"}
+    raw["llm"] = {"local": {"backend": "ollama", "model": "qwen3:8b", "host": host}, "cloud": {"backend": provider, "model": "small", "escalate_model": "strong"}, "writing_tier": "cloud"}
     raw["embeddings"] = {"backend": "tfidf"}
     raw["paths"] = {"data_dir": str(data), "output_dir": str(tmp_path / "out"), "db_path": str(tmp_path / "out" / "jobs.sqlite")}
     raw["active_model_profile"] = "custom"
@@ -47,18 +54,28 @@ def workspace(tmp_path, host, style):
     return load_settings(path)
 
 
-@pytest.fixture
-def cloud(monkeypatch):
-    sent, state = [], {"fail_from": None}
-    monkeypatch.setenv("OPENAI_API_KEY", KEY)
+@pytest.fixture(params=["openai", "anthropic"])
+def cloud(request, monkeypatch):
+    """Each request as it would be sent. The answer is your own text with an invented sentence, or your text alone for a retry."""
+    sent, state = [], {"fail_from": None, "honest": False, "provider": request.param}
 
-    def post(self, payload):
+    def answer(payload, prompt):
         sent.append(json.dumps(payload, ensure_ascii=False))
         if state["fail_from"] is not None and len(sent) > state["fail_from"]:
-            raise CloudError("HTTP 503")
-        base = payload["input"].partition("BASE ANSWER (edit this, minimally):\n")[2].split("\n\nYOUR PREVIOUS DRAFT")[0]
-        return {"status": "completed", "output": [{"type": "message", "content": [{"type": "output_text", "text": f"{base} {INVENTED}".strip()}]}]}
-    monkeypatch.setattr(OpenAIBackend, "_post", post)
+            raise CloudError("HTTP 503") if request.param == "openai" else type("Down", (Exception,), {"status_code": 503})("down")
+        base = prompt.partition("BASE ANSWER (edit this, minimally):\n")[2].split("\n\nYOUR PREVIOUS DRAFT")[0]
+        return base if state["honest"] and "YOUR PREVIOUS DRAFT" in prompt else f"{INVENTED}\n{base}" if "[Your Name]" in base else f"{base} {INVENTED}".strip()
+    if request.param == "openai":
+        monkeypatch.setenv("OPENAI_API_KEY", KEY)
+        monkeypatch.setattr(OpenAIBackend, "_post", lambda self, payload: {"status": "completed", "output": [
+            {"type": "message", "content": [{"type": "output_text", "text": answer(payload, payload["input"])}]}]})
+    else:
+        anthropic = pytest.importorskip("anthropic")
+        monkeypatch.setenv("ANTHROPIC_API_KEY", KEY)
+
+        def create(**payload):
+            return SimpleNamespace(stop_reason="end_turn", content=[SimpleNamespace(type="text", text=answer(payload, payload["messages"][0]["content"]))])
+        monkeypatch.setattr(anthropic, "Anthropic", lambda **kw: SimpleNamespace(messages=SimpleNamespace(create=create)))
     return sent, state
 
 
@@ -82,31 +99,40 @@ def written(tmp_path):
     return {str(p.relative_to(tmp_path)): p.read_bytes().decode("utf-8", "replace") for p in (tmp_path / "out").rglob("*") if p.is_file()}
 
 
-@pytest.mark.parametrize("case", ["cloud works", "cloud stops half way", "no local model", "style profile", "a piece of a style profile", "remote local model", "cloud model as local"])
+@pytest.mark.parametrize("case", ["cloud works", "cloud stops half way", "no local model", "style profile", "a piece of a style profile", "remote local model", "cloud model as local", "honest retry", "night without the cloud"])
 def test_a_whole_run_keeps_private_data_and_inventions_in(case, tmp_path, cloud, outside, caplog):
     sent, state = cloud
     style = {"style profile": {"description": "MARKSTYLE", "habits": {"topic_terms": ["MARKSTYLE"]}}, "a piece of a style profile": {"signature_phrases": ["MARKPHRASE"]}}.get(case)
+    state["honest"] = case == "honest retry"
     state["fail_from"] = 1 if case == "cloud stops half way" else None
     caplog.set_level(logging.DEBUG)
     with fake_ollama(models=() if case == "no local model" else ("qwen3:8b", "qwen3:8b-cloud")) as (host, seen):
-        s = workspace(tmp_path, "http://192.0.2.7:11434" if case == "remote local model" else host, style)
+        s = workspace(tmp_path, "http://192.0.2.7:11434" if case == "remote local model" else host, style, state["provider"])
         if case == "cloud model as local":
             for llm in (s.raw["llm"], s.raw["model_profiles"]["custom"]["llm"]):
                 llm["local"]["model"] = "qwen3:8b-cloud"
+        if case == "night without the cloud":
+            s = night_settings(apply_profile(s, None))
         summary = run(s, sample=ROOT / "samples" / "jobs.json")
         assert summary["tailored"] >= 2 and outside == []
         if style:
             assert sent == [], "with any part of a style profile nothing goes to the cloud"
+        elif case == "night without the cloud":
+            assert sent == [] and summary["models"]["cloud"] is None
         else:
             assert sent
             if case == "cloud stops half way":              # each new text may try the cloud once more, but no draft goes back to it
                 assert not any("YOUR PREVIOUS DRAFT" in request for request in sent[2:])
         for request in sent:
-            assert not [m for m in NEVER if m in request], case
+            assert not [m for m in (*NEVER, "MARKFIRST", "MARKLAST") if m in request], case
+        if case in {"cloud works", "honest retry"}:
+            assert any("YOUR PREVIOUS DRAFT" in r and "[Your Name]" in r for r in sent), "a letter went back for a second try"
         if case == "cloud model as local":
             assert not [d for path, d in seen if path in {"/api/chat", "/api/embed"}]
         files, exported = written(tmp_path), []
         letters = [n for n in files if n.endswith("cover_letter.md")]
+        for n in letters:
+            assert files[n].count(NAME) == 1 and "[Your Name]" not in files[n], files[n]
         assert letters and not [n for n, t in files.items() if KEY in t], "the key is in no file"
         assert KEY not in caplog.text and not [m for m in NEVER if m in caplog.text]
         shown = {n: t for n, t in files.items() if "MARKLIE" in t}

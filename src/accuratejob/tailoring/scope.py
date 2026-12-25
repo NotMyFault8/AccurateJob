@@ -2,12 +2,18 @@
 your chosen cloud service → a model on this computer → your own text. One Writing for each answer or letter, so two jobs never share a state."""
 from __future__ import annotations
 
+import re
 from typing import Any
 
 
+def _says(word: str, text: str) -> bool:
+    return bool(re.search(rf"(?<!\w){re.escape(word)}(?!\w)", text))
+
+
 class Writing:
-    def __init__(self, llm, task: str):
-        self.llm, self.task = llm, task
+    def __init__(self, llm, task: str, private: list[str] | None = None):
+        """private: words such as your name. A remark that repeats one doesn't leave unless the text it is about has it too."""
+        self.llm, self.task, self.private = llm, task, [w.casefold() for w in private or [] if w.strip()]
         goes_to = getattr(llm, "goes_to", None)
         self.initial_backend = self.effective_backend = str(goes_to(task)) if goes_to else "local"
         self.cloud = self.initial_backend == "cloud"
@@ -37,7 +43,9 @@ class Writing:
         out = []
         for p in problems:
             kind, colon, quote = p.partition(": ")
-            out.append(p if not colon or " ".join(quote.casefold().split()) in known else kind)
+            p = p if not colon or " ".join(quote.casefold().split()) in known else kind
+            if not any(_says(w, p.casefold()) and not _says(w, known) for w in self.private):
+                out.append(p)
         return list(dict.fromkeys(out))
 
     def record(self) -> dict[str, Any]:

@@ -221,7 +221,8 @@ class AnthropicBackend(Backend):
 
         if json_schema:
             prompt += "\n\nReturn ONLY a JSON object matching this schema:\n" + json.dumps(json_schema)
-        resp = anthropic.Anthropic(api_key=cloud_key("anthropic"), timeout=120.0).messages.create(
+        # max_retries=0: the package would send the same text three times; what happens after a failure is decided in LLMRouter and Writing
+        resp = anthropic.Anthropic(api_key=cloud_key("anthropic"), timeout=120.0, max_retries=0).messages.create(
             model=model or self.model, max_tokens=self.MAX_TOKENS,
             system=system, messages=[{"role": "user", "content": prompt}],
         )

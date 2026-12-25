@@ -69,8 +69,8 @@ def apply_profile(settings: Settings, name: str | None) -> Settings:
     if not name:
         return Settings(raw=_with_your_models(copy.deepcopy(settings.raw)), root=settings.root) if settings.get("local_model") or settings.get("cloud_model") else settings
     table = profiles(settings)
-    no_cloud = name == "offline" and name not in table     # removed in the public version; old settings files still name it
-    if no_cloud:                                           # it sent nothing anywhere, so its successor may use this computer only, whatever keys are set
+    if name == "offline" and name not in table:            # removed in the public version; old settings files still name it. It sent
+        #                                                    nothing anywhere, so its successor may use this computer only, whatever keys are set
         log.warning("The offline profile was removed; using local (a model on this computer, no cloud requests)")
         name = "local"
     if name not in table:
@@ -81,9 +81,19 @@ def apply_profile(settings: Settings, name: str | None) -> Settings:
     host = (raw.get("embeddings") or {}).get("host")
     raw["embeddings"] = {**({"host": host} if host else {}), **copy.deepcopy(p.get("embeddings", raw.get("embeddings", {})))}
     raw["active_model_profile"] = name
-    raw = _with_your_models(raw)
-    if no_cloud:                                           # also when your own version of the local profile names a cloud model
-        raw["llm"].update(cloud={"backend": "none"}, writing_tier="local")
+    if name == "local":                                    # also when your own version of this profile names a cloud model
+        raw["llm"] = _no_cloud(raw["llm"])
+    return Settings(raw=_with_your_models(raw), root=settings.root)
+
+
+def _no_cloud(llm: dict | None) -> dict:
+    return {**(llm or {}), "cloud": {"backend": "none"}, "writing_tier": "local"}
+
+
+def without_cloud(settings: Settings) -> Settings:
+    """The same settings and the same local model, with no way to a cloud service. Call it last, after every override."""
+    raw = copy.deepcopy(settings.raw)
+    raw["llm"] = _no_cloud(raw.get("llm"))
     return Settings(raw=raw, root=settings.root)
 
 

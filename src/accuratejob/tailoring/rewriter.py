@@ -126,6 +126,20 @@ def flag_final(answer: TailoredAnswer, base: dict[str, Any], job: Job) -> Tailor
     return answer
 
 
+SIGN_HERE = re.compile(r"(?im)^\s*\[(?:your )?(?:full )?name\]\s*$")       # where a model or your own letter leaves room for your name
+
+
+def sign_letter(text: str, basics: dict[str, Any]) -> str:
+    """Your name where the letter leaves room for it. Only for text that stays here: a draft that may go back to a cloud service is never signed."""
+    name = " ".join(basics.get(k) or "" for k in ("first_name", "last_name")).strip()
+    if not text or not name or "YOUR_" in name:
+        return text
+    if name in (line.strip() for line in text.splitlines()):                 # you signed it already
+        return SIGN_HERE.sub("", text)
+    first = SIGN_HERE.sub(lambda _: "\n" + name, text, count=1)
+    return SIGN_HERE.sub("", first)
+
+
 def letter_problems(text, job, shots):
     from ..checks.style_metrics import sentences, words
     issues = []
@@ -192,7 +206,8 @@ class Rewriter:
                                   model="none", delivery=finalize.record("", finalize.NEEDS_INPUT))
         base = fill_job(base, job)
         task = "voice_letter" if private_style(self.pd.style) else "cover_letter" if letter else "rewrite"
-        scope = Writing(self.llm, task)
+        basics = self.pd.profile.get("basics") or {}
+        scope = Writing(self.llm, task, private=[basics.get(k) or "" for k in ("first_name", "last_name")])
         if scope.cloud:                    # a cloud service gets the text to adapt, not your other answers
             shots = []
         sources = [base, *shots]
@@ -205,13 +220,7 @@ class Rewriter:
         trace = dict(source_ids=[a["id"] for a in sources], story_ids=[a["id"] for a in stories])
         expand = letter and base["question_type"] != "cover_letter"
         def sign(text):
-            if not letter or not text:
-                return text
-            info = self.pd.profile.get("basics", {})
-            name = " ".join(info.get(k) or "" for k in ("first_name","last_name")).strip()
-            if not name or "YOUR_" in name:
-                return text
-            return re.sub(r"(?im)^\s*\[(?:your )?(?:full )?name\]\s*$", lambda _: "\n"+name, text)
+            return sign_letter(text, basics) if letter else text
         def check_draft(text, written=True):
             result = self._check(text, base, stories, job, expand, hook, written)
             if letter or question_type in {"why_role", "why_company"}:
@@ -292,33 +301,34 @@ Do not invent a signature, a personal attachment to the employer or a new achiev
                        "Each personal claim must closely follow ONE resume bullet from BASE. "
                        "Do not invent motivation, experience, tools, numbers or outcomes. "
                        "Use separate sentences for distinct facts. Return only the letter.")
-            return write_facts_letter(self, job, base, hook, system, prompt, low, high, sign, trace)
-        text, model = scope.complete(system, prompt, temperature=0.2 if letter else 0.4)
-        text = sign(text)
-        if not text or not text.strip():   # no LLM: return your own text
-            ans = TailoredAnswer(question, question_type, base["answer"].strip(), base.get("id"),
+            return write_facts_letter(self, job, base, hook, system, prompt, low, high, trace)
+        draft, model = scope.complete(system, prompt, temperature=0.2 if letter else 0.4)
+        if not draft or not draft.strip():   # no LLM: return your own text
+            ans = TailoredAnswer(question, question_type, sign(base["answer"]).strip(), base.get("id"),
                                  hook=hook, model="none", needs_review=True, **trace)
             ans.check = check_draft(ans.text, False)
             ans.delivery = finalize.record(ans.text, finalize.ORIGINAL)
             return flag_final(ans, base, job)
 
-        attempts = 1
+        # draft is what the model wrote and what a retry sends back. text is signed, checked and handed over here, and is never sent.
+        attempts, text = 1, sign(draft)
         check = check_draft(text)
         while not check.passed and attempts <= self.max_retries:
             escalate = attempts == self.max_retries and self.llm.writing_tier == "cloud"         # the last attempt uses the stronger model
-            feedback = "\n".join(f"- {p}" for p in scope.remarks(check.problems, text, job.title, job.company, job.description))
-            retry_prompt = (prompt + f"\n\nYOUR PREVIOUS DRAFT:\n{text}\n\nIt failed these checks:\n"
+            feedback = "\n".join(f"- {p}" for p in scope.remarks(check.problems, draft, job.title, job.company, job.description))
+            retry_prompt = (prompt + f"\n\nYOUR PREVIOUS DRAFT:\n{draft}\n\nIt failed these checks:\n"
                             f"{feedback}\nFix ONLY these problems and output the corrected answer.")
             new, m2 = scope.complete(system, retry_prompt, temperature=0.2, escalate=escalate)
             attempts += 1
             if not new or not new.strip():
                 break
-            text, model = sign(new), m2
+            draft, model = new, m2
+            text = sign(draft)
             check = check_draft(text)
 
         delivery, summary = finalize.VERIFIED, check.facts
         if false := unsafe(check):
-            text, model, delivery = base["answer"], "none", finalize.ORIGINAL
+            text, model, delivery = sign(base["answer"]), "none", finalize.ORIGINAL
             check = check_draft(text, False)
             check.problems.insert(0, own_text_notice(false))
         else:
