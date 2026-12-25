@@ -1,6 +1,15 @@
-# AccurateJob 交接摘要（2026-12-25，AJ-150 后）
+# AccurateJob 交接摘要（2026-12-25，AJ-154）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
+
+## 接手速览（AJ-154，08:08 UTC）
+- **做到哪**：程序最新提交是 `c901132`（AJ-150），全量测试 3,230 过、5 跳过。之后只改了本文件。公司名录 351 家，来自 `be0b571`，08:07 UTC 查过，没有更新的版本。
+- **接着做**：
+  1. 核最新提交的三项 CI。真失败才修；Mac 因没有机器被取消（0 个步骤）只记录，不重跑。结果写进 PR 说明。
+  2. `git fetch origin copilot/company-directory:refs/remotes/origin/copilot/company-directory`。有新提交就取 `company-directory.csv`，用 `directory.merge(rows, approved=现有 + 新增, dry_run=True)` 看差异；同名公司看 `_NAMESAKES`，共用招聘板看 `_SHARED`，没登记的会让整份停下。写入后同步公开数字：两份 README、CHANGELOG、`docs/release-notes`、PR 说明、`tests/test_directory.py`。
+  3. `git ls-remote --heads origin 'codex/*'`。有新分支就读规格全文逐条修。Codex 预计 06:51（EST）后复核 `55705c5..HEAD`。
+- **等别人**：Codex 复核；一次 Mac 检查通过；Iris 对照 AJ-097 原清单；Jimin 定 B1 公式，并在自己的 Mac 上试“仍要打开”和 Cmd+Q。
+- **改过滤规则时**：跑 `tests/test_ways_in.py`、`test_eligibility.py`、`test_hard_rules.py`、`test_negation*.py`，再跑全量。原则是能读成两种意思的只提示，不淘汰。
 
 ## 先看这里
 **现状**：分支 `claude/quirky-planck-mnqf2g`，PR #3 开着，没有合并、标签或发布。各提交的 CI 看 PR；最近全绿的是 `18d9453`（CI 51740913654、macOS app 51740913655）；之后的提交 Linux 都通过，Mac 检查多次因没有机器被取消，见下面的 CI 终局记录
