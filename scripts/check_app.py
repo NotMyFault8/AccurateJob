@@ -1,0 +1,118 @@
+"""Open a built AccurateJob.app the way a user does and check that it works. Needs macOS and the .venv that built it.
+
+    .venv/bin/python scripts/check_app.py dist/AccurateJob-0.1.0-macos-arm64.zip [--screenshot FILE]
+
+Unpacks the archive, opens the app with `open` (no terminal, no environment of ours), waits for its window and its page, runs the
+fictional sample jobs, quits it, opens it again and checks that your files are still there. It uses the app's real data folder,
+~/Library/Application Support/AccurateJob, so it refuses to start when that folder already exists.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+HOME = Path.home() / "Library/Application Support/AccurateJob"
+LOG = HOME / "output/logs/app.log"
+
+
+def wait(what: str, check, seconds: float = 60):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if found := check():
+            print(f"ok: {what}")
+            return found
+        time.sleep(0.5)
+    raise SystemExit(f"FAILED: {what} (waited {seconds:.0f} s)\n--- app.log\n{LOG.read_text(encoding='utf-8')[-3000:] if LOG.exists() else 'missing'}")
+
+
+def windows() -> list[dict]:
+    """Windows on screen that belong to the app, with a real size."""
+    import Quartz
+    shown = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, Quartz.kCGNullWindowID) or []
+    return [w for w in shown if w.get("kCGWindowOwnerName") == "AccurateJob" and w["kCGWindowBounds"]["Width"] > 600]
+
+
+def processes(app: Path) -> list[int]:
+    out = subprocess.run(["pgrep", "-f", str(app / "Contents/MacOS/AccurateJob")], capture_output=True, text=True).stdout
+    return [int(x) for x in out.split()]
+
+
+class Page:
+    def __init__(self, url: str):
+        self.url = url
+        with urllib.request.urlopen(url, timeout=20) as r:
+            html = r.read().decode("utf-8")
+        self.token = re.search(r'token"?\s*(?:content=|[:=])\s*"([\w-]{20,})"', html, re.I)[1]
+
+    def api(self, path: str, body: dict | None = None) -> dict:
+        req = urllib.request.Request(self.url + path, data=None if body is None else json.dumps(body).encode(),
+                                     headers={"X-AccurateJob-Token": self.token, "Content-Type": "application/json", "Origin": self.url.rstrip("/")})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.load(r)
+
+
+def start(app: Path) -> Page:
+    seen = LOG.read_text(encoding="utf-8").count("AccurateJob UI:") if LOG.exists() else 0
+    subprocess.run(["open", str(app)], check=True)
+    wait("the app wrote its log", lambda: LOG.exists() and LOG.read_text(encoding="utf-8").count("AccurateJob UI:") > seen, 120)
+    page = Page(re.findall(r"AccurateJob UI: (http://127\.0\.0\.1:\d+/)", LOG.read_text(encoding="utf-8"))[-1])
+    wait("its window is on the screen", windows)
+    return page
+
+
+def stop(app: Path) -> None:
+    for pid in processes(app):
+        subprocess.run(["kill", str(pid)], check=False)
+    wait("the app quits", lambda: not processes(app), 30)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("archive", type=Path)
+    ap.add_argument("--screenshot", type=Path)
+    args = ap.parse_args()
+    if sys.platform != "darwin":
+        raise SystemExit("Only on macOS")
+    if HOME.exists():
+        raise SystemExit(f"{HOME} already exists: this check would use your own data. Run it with another macOS user account")
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run(["ditto", "-x", "-k", str(args.archive), tmp], check=True)
+        app = Path(tmp).resolve() / "AccurateJob.app"
+        subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
+        try:
+            page = start(app)
+            assert (HOME / ".env").stat().st_mode & 0o777 == 0o600, ".env must be private"
+            page.api("api/workspace", {"name": "demo"})
+            task = page.api("api/run", {"mode": "sample"})["task"]
+            done = wait("the sample run ends", lambda: (t := page.api(f"api/tasks/{task}"))["status"] not in {"running", "queued"} and t, 180)
+            rows = page.api("api/queue")["rows"]
+            if len(rows) != 4:
+                raise SystemExit(f"FAILED: expected 4 jobs in the queue, got {len(rows)}: {json.dumps(done)[-2000:]}")
+            for fmt in ("docx", "pdf"):
+                print("ok: exported", page.api(f"api/jobs/{rows[0]['id']}/export", {"kind": "resume", "format": fmt})["path"])
+            if args.screenshot:
+                time.sleep(3)
+                shot = subprocess.run(["screencapture", "-x", "-l", str(windows()[0]["kCGWindowNumber"]), str(args.screenshot)], capture_output=True, text=True)
+                print("screenshot:", args.screenshot if args.screenshot.exists() else f"not possible here ({shot.stderr.strip()})")
+            settings = HOME / "config/settings.yaml"
+            settings.write_text(settings.read_text(encoding="utf-8") + "\n# mine\n", encoding="utf-8")
+            stop(app)
+            page = start(app)
+            assert settings.read_text(encoding="utf-8").endswith("# mine\n"), "the settings were overwritten"
+            page.api("api/workspace", {"name": "demo"})
+            assert len(page.api("api/queue")["rows"]) == 4, "the queue is gone after a restart"
+            print("ok: your files survive a restart")
+        finally:
+            stop(app)
+    print("AccurateJob.app works")
+
+
+if __name__ == "__main__":
+    main()

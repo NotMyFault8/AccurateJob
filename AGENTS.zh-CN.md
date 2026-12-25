@@ -20,7 +20,7 @@
 | 从一篇样本学写作习惯、按习惯扩写 | `src/accuratejob/tailoring/voice.py`，验收测试 `tests/test_voice_habits.py` |
 | 从本人公开 GitHub README 补充项目 | `src/accuratejob/github_import.py`，测试 `tests/test_github_import.py` |
 | 从文件导入整理好的问答 | `src/accuratejob/qa_import.py`，测试 `tests/test_qa_import.py` |
-| 独立 macOS App | `scripts/build_app.py`、`src/accuratejob/desktop.py`，测试 `tests/test_desktop.py` |
+| 独立 macOS App | `scripts/build_app.py`、`scripts/check_app.py`、`src/accuratejob/desktop.py`，测试 `tests/test_desktop.py` |
 
 ## 代码地图（src/accuratejob/）
 
