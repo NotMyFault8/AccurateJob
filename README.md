@@ -125,7 +125,7 @@ Open **System → Local model** in the interface, or run `accuratejob setup-mode
    **Download and use** (or `accuratejob setup-model --pull recommended`) downloads it and the embedding model `nomic-embed-text` (0.3 GB) through Ollama, then saves it as `local_model` in your settings. Every profile that uses a local model then uses it.
 3. **Check it:** `accuratejob models --check`.
 
-Runs start an installed Ollama that isn't running, and a command-line run stops it again afterwards.
+Commands that use the model (runs, `resume import`, `style build`, `models --check` and others) start an installed Ollama that isn't running and stop it again afterwards. In the interface, runs, resume parsing and building the style profile start it too; it stops when you close AccurateJob. On a computer without a graphics chip, reading a resume or building the style profile takes a few minutes, and a focused job takes longer than that.
 
 ### Use a model you already have
 
@@ -205,18 +205,18 @@ This compares a draft with what you wrote; it can't know whether what you wrote 
 
 ### Application record
 
-Each job page records every step (applied, interview, rejection, offer) with its date and your notes. You can change the dates.
+Each job page records every step (applied, interview, rejection, offer) with its date and your notes. You can change the dates. It reminds you to follow up 10 days after applying by default (`tracking.follow_up_days`). On the command line, use `accuratejob mark ID STATUS [--date YYYY-MM-DD] [--note TEXT]` and `accuratejob followups`.
 
 - A job that reached an interview counts as an interview in calibration, even if it was rejected later. Suggested weights and cutoffs are saved only when you choose to use them.
-- Your edited finals go into the answer bank. They are never used to learn your writing style.
+- Your edited finals go into the answer bank. Once you confirm one, it can be the base for other jobs, with the company and role swapped; your own general text still comes first. Finals are never used to learn your writing style.
 
 ### Export to Word / PDF
 
-The **Materials** tab of a job exports the resume, with the bullets chosen and ordered for that job, and your edited cover letter. The layout is one column with selectable text. An exported file you changed by hand is never overwritten.
+The **Materials** tab of a job exports the resume, with the bullets chosen and ordered for that job, and your edited cover letter. The layout is one column with selectable text, in your own words; `resume.sections` sets the order of the sections. On the command line, use `accuratejob export ID [--format docx|pdf|both]`. An exported file you changed by hand is never overwritten.
 
 ### Closed postings
 
-Before scoring, a run looks whether waiting jobs are still open: on the employer's own page or its public job API, never on job sites, at most 40 links and only for jobs not seen for 3 days. A job counts as closed only on a clear sign (the page is gone, says so, or its end date has passed). Closed jobs without materials leave the queue, and so do jobs not seen again for 30 days; a job with materials is only marked, because dropping it is your decision. All of this is set under `queue` in `config/settings.yaml`.
+Before scoring, a run looks whether waiting jobs are still open: on the employer's own page or its public job API, never on job sites, at most 40 links and only for jobs not seen for 3 days. A job counts as closed only on a clear sign (the page is gone, says so, or its end date has passed). Closed jobs without materials leave the queue, and so do jobs not seen again for 30 days; a job with materials is only marked, because dropping it is your decision. All of this is set under `queue` in `config/settings.yaml`. To check by hand, run `accuratejob check-open`.
 
 ### Every night
 
@@ -224,7 +224,7 @@ Off until you turn it on. `python scripts/schedule.py install` runs `accuratejob
 
 ### Cleaning up
 
-Raw batches, cached model answers about postings, logs and backups grow with every run. `accuratejob clean`, or **System → Clean up**, lists what is older than 30 days and deletes it only when you say so. The newest 5 batches and the newest 5 backups of each file always stay. Your materials, jobs, applications and reports are never touched.
+Raw batches, cached model answers about postings, logs and backups grow with every run. `accuratejob clean`, or **System → Clean up**, lists what is older than 30 days and deletes it only when you say so (`--apply` on the command line). The newest 5 batches and the newest 5 backups of each file always stay. Your materials, jobs, applications and reports are never touched.
 
 ### Skill matching
 

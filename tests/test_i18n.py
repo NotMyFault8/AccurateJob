@@ -207,6 +207,13 @@ def test_records_from_chinese_versions_show_in_english(tmp_path):
 
 
 @needs_js
+def test_the_descriptions_of_the_profiles_have_a_chinese_version(tmp_path):
+    from accuratejob.model_profiles import BUILTIN
+    texts = [p["description"] for p in BUILTIN.values()]
+    assert [t for t, zh in zip(texts, _run(tmp_path, texts, "zh")["out"]) if not HAN.search(zh)] == []
+
+
+@needs_js
 def test_model_notices_have_a_chinese_version(tmp_path):
     from accuratejob.model_profiles import cloud_failure_notice
     failed = cloud_failure_notice(["AuthenticationError 401", "incomplete reply (max_tokens)"])

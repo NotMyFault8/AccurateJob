@@ -133,7 +133,8 @@ def with_overrides(settings: Settings, overrides: dict[str, Any]) -> Settings:
 
 
 def availability(settings: Settings, name: str) -> dict[str, Any]:
-    """Whether the profile really works (no fallback): status of local / cloud / embeddings."""
+    """Whether the profile really works (no fallback): status of local / cloud / embeddings. auto writes on this computer until there is a key,
+    so it is ready without a cloud service, which then counts as not wanted (None)."""
     from .embeddings import Embedder
     from .llm import LLMRouter
 
@@ -146,6 +147,8 @@ def availability(settings: Settings, name: str) -> dict[str, Any]:
     status = {"local": llm.local.available() if want_local else None,
               "cloud": llm.cloud.available() if want_cloud else None,
               "embeddings": emb.backend == want_emb}
+    if name == "auto" and status["cloud"] is False:
+        status["cloud"] = None
     status["ready"] = all(v is not False for v in status.values())
     return status
 

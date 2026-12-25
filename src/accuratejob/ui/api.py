@@ -322,6 +322,17 @@ class App:
             raise ApiError("AccurateJob is closing", 409)
         return self.ollama_status()
 
+    def _wake_ollama(self, s: Settings, task) -> None:
+        """For a task that uses the local model: an installed Ollama that isn't running is started. The task goes on without it."""
+        st = self.ollama_status(s) if self.probe_ollama else {"running": True}
+        if not st["running"] and st.get("can_start"):
+            task.logs.append("Starting Ollama…")
+            try:
+                task.logs.append("Ollama is running" if self.start_ollama().get("running") else
+                                 "Ollama didn't start; see output/logs/ollama_ui.log")
+            except ApiError as exc:
+                task.logs.append(str(exc))
+
     # ------------------------------------------------------------------ local model setup (System → Local model)
     def local_model(self) -> dict[str, Any]:
         """This machine, the model sizes that fit it, what is set now. Probes nothing but the configured Ollama."""
@@ -651,14 +662,15 @@ class App:
             llm = None
             task.logs.append(f"Reading {safe} ({len(data) // 1024 + 1} KB)")
             if mode == "local":
-                from ..llm import LLMRouter, OllamaBackend
+                from ..llm import LLMRouter
                 ls = apply_profile(s, "local")
+                self._wake_ollama(ls, task)
                 llm = LLMRouter(ls)
-                if not isinstance(llm.local, OllamaBackend) or not llm.local.api.is_loopback or not llm.local.available():
-                    task.logs.append("WARNING Local model unavailable; using rule-based parsing (start Ollama on the System page and retry)")
+                if llm.goes_to("resume_parse") != "local":
+                    task.logs.append("WARNING Local model unavailable; using rule-based parsing (set one up under System → Local model, then parse the file again)")
                     llm = None
                 else:
-                    task.logs.append(f"Calling local model {ls.get('llm.local.model')} to split the structure (usually 10–40 s)…")
+                    task.logs.append(f"Calling local model {ls.get('llm.local.model')} to split the structure (10–40 s with a graphics chip, a few minutes without)…")
             res = parse_resume(data, safe, llm)
             sm = res["summary"]
             task.logs.append(f"Method: {"Local model" if res['method'] == 'local_model' else "Rules"} · checked against source: verbatim {sm['verbatim']} · swapped back {sm['snapped']} · not found {sm['missing']}")
@@ -1054,6 +1066,8 @@ class App:
         def job(task):
             from ..llm import LLMRouter
             from ..tailoring.style import build_style_profile
+            if not offline:
+                self._wake_ollama(s, task)
             prof = build_style_profile(s, load_personal(s), LLMRouter(s, force_offline=offline), save=False)
             path = self._inside(s.data_dir / "style_profile.yaml", s.data_dir)
             if self.settings().data_dir != s.data_dir:
@@ -1413,14 +1427,7 @@ class App:
 
         def job(task):
             from ..pipeline import run
-            st = self.ollama_status(s) if self.probe_ollama else {"running": True}
-            if not st["running"] and st.get("can_start"):
-                task.logs.append("Starting Ollama…")
-                try:
-                    task.logs.append("Ollama is running" if self.start_ollama().get("running") else
-                                     "Ollama didn't start; see output/logs/ollama_ui.log")
-                except ApiError as exc:
-                    task.logs.append(str(exc))
+            self._wake_ollama(s, task)
             src = sample
             if mode == "urls":
                 from ..ats import fetch_job_urls, save_import

@@ -49,6 +49,7 @@ import sys
 import threading
 import time
 from contextlib import contextmanager
+from functools import wraps
 from pathlib import Path
 
 from .config import ROOT, load_personal, load_settings
@@ -79,6 +80,28 @@ def cmd_init(args, settings) -> None:
         print("Created: .env  ← add your own ANTHROPIC_API_KEY or OPENAI_API_KEY if you want cloud writing (accuratejob setup-cloud)")
 
 
+@contextmanager
+def _ollama(settings, wanted: bool = True):
+    """An installed Ollama that isn't running is started for this command and stopped after it: setup-model leaves none running either."""
+    from .local_models import Started, ensure_ollama
+    started = Started()
+    try:
+        if wanted and ensure_ollama(settings, started=started):
+            print("Started Ollama for this run")
+        yield
+    finally:
+        started.terminate()
+
+
+def _with_ollama(command):
+    @wraps(command)
+    def run(args, settings):
+        with _ollama(settings):
+            command(args, settings)
+    return run
+
+
+@_with_ollama
 def cmd_doctor(args, settings) -> None:
     from .embeddings import Embedder
     from .llm import LLMRouter
@@ -107,18 +130,12 @@ def cmd_doctor(args, settings) -> None:
 
 
 def cmd_run(args, settings) -> None:
-    from .local_models import Started, ensure_ollama
     from .pipeline import run
 
-    started = Started()                   # an installed Ollama that isn't running; stopped after the run
-    try:
-        if ensure_ollama(settings, started=started):
-            print("Started Ollama for this run")
+    with _ollama(settings):
         s = run(settings, sample=Path(args.sample) if args.sample else None,
                 tailor=not args.no_tailor, limit=args.limit, rescore=args.rescore, refresh_llm=args.refresh_llm,
                 bronze_run=Path(args.bronze_run) if args.bronze_run else None, require_ollama=args.require_ollama)
-    finally:
-        started.terminate()
     shown = {k: v for k, v in s.items() if k not in ("stale", "merged", "possible_duplicates")}
     shown["merged"] = len(s.get("merged") or [])
     shown["possible_duplicates"] = len(s.get("possible_duplicates") or [])
@@ -202,6 +219,7 @@ def cmd_clean(args, settings) -> None:
         print("Nothing was deleted. Add --apply to delete these for good.")
 
 
+@_with_ollama
 def cmd_verify_ollama(args, settings) -> None:
     from .llm import LLMRouter
     from .embeddings import Embedder
@@ -270,7 +288,8 @@ def cmd_style(args, settings) -> None:
             raise SystemExit("Run accuratejob style build --offline first")
         print(style_notes(style))
     elif args.action == "build":
-        prof = build_style_profile(settings, load_personal(settings), LLMRouter(settings, force_offline=args.offline, require_local=args.require_ollama))
+        with _ollama(settings, not args.offline):
+            prof = build_style_profile(settings, load_personal(settings), LLMRouter(settings, force_offline=args.offline, require_local=args.require_ollama))
         print(f"Style profile written to {settings.data_dir / 'style_profile.yaml'} ({prof['corpus_docs']} docs, {prof['corpus_words']} words)")
         if prof.get("warning"):
             print("⚠️", prof["warning"])
@@ -294,8 +313,9 @@ def cmd_expand(args, settings):
     if not pd.style.get("habits"):
         raise SystemExit("Run accuratejob style build --offline first")
     units = [u for u in evidence_units(pd) if u[0] in {"experience", "project", "story"}]
-    result = expand_text(Path(args.file).read_text(), facts=[u[2] for u in units], units=units,
-                         llm=LLMRouter(settings, require_local=True), habits=pd.style["habits"], target=(lo, hi))
+    with _ollama(settings):
+        result = expand_text(Path(args.file).read_text(), facts=[u[2] for u in units], units=units,
+                             llm=LLMRouter(settings, require_local=True), habits=pd.style["habits"], target=(lo, hi))
     dest = settings.output_dir / "expanded"
     dest.mkdir(parents=True, exist_ok=True)
     path = dest / (datetime.now().strftime("%Y%m%d-%H%M%S-%f") + ".txt")
@@ -392,6 +412,11 @@ def cmd_stats(args, settings) -> None:
 
 
 def cmd_models(args, settings) -> None:
+    with _ollama(settings, args.check):
+        _show_models(args, settings)
+
+
+def _show_models(args, settings) -> None:
     from .model_profiles import availability, profiles
 
     active = settings.get("active_model_profile") or "(not set: uses the llm / embeddings sections of settings.yaml)"
@@ -415,7 +440,11 @@ def cmd_setup_model(args, settings) -> None:
     app = App(settings.root, cli_settings=settings, config=args.config)
     try:
         if args.install_ollama:
-            if not args.yes and input("Download Ollama from github.com/ollama/ollama into .runtime/ (checked by SHA-256)? [y/N] ").strip().lower() != "y":
+            try:
+                sure = args.yes or input("Download Ollama from github.com/ollama/ollama into .runtime/ (checked by SHA-256)? [y/N] ").strip().lower() in {"y", "yes"}
+            except EOFError:                   # nobody can answer, as in a script
+                raise SystemExit("\nNot installed. Add --yes to install without this question") from None
+            if not sure:
                 raise SystemExit("Not installed")
             res = lm.install_ollama(settings.root, progress=_bar("Ollama"))
             print(f"\nInstalled Ollama {res['version']} at {res['binary']}")
@@ -569,6 +598,7 @@ def cmd_calibrate(args, settings) -> None:
     print("Machine-readable:", path.parent / "calibration.json")
 
 
+@_with_ollama
 def cmd_experiment(args, settings) -> None:
     from .experiments import load_jobs, run_experiment
 
@@ -619,7 +649,8 @@ def cmd_import_url(args, settings) -> None:
     print("Saved:", path)
     if args.run:
         from .pipeline import run
-        s = run(settings, sample=path, tailor=not args.no_tailor, limit=args.limit, rescore=True)
+        with _ollama(settings):
+            s = run(settings, sample=path, tailor=not args.no_tailor, limit=args.limit, rescore=True)
         print(json.dumps({k: v for k, v in s.items() if k not in ("stale", "merged", "possible_duplicates")},
                          ensure_ascii=False, indent=2))
         print(f"\nQueue: {s['index']}")
@@ -636,7 +667,8 @@ def cmd_resume(args, settings) -> None:
     try:
         if args.save or args.action == "import":
             app._guard_write()
-        _resume_action(app, args)
+        with _ollama(settings, args.action == "import" and not args.rules):
+            _resume_action(app, args)
     except ApiError as exc:
         raise SystemExit(str(exc)) from exc
     finally:

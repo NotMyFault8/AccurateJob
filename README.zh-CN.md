@@ -125,7 +125,7 @@ AccurateJob 默认就要用模型。本地模型让资料留在你的电脑上�
    点“下载并使用”（或 `accuratejob setup-model --pull recommended`），会通过 Ollama 下载这个模型和向量模型 `nomic-embed-text`（0.3 GB），再写进设置里的 `local_model`。之后所有用本地模型的配置档都用它。
 3. **检查**：`accuratejob models --check`。
 
-已安装但没在运行的 Ollama，运行流水线时会自动启动；命令行运行结束后会再把它关掉。
+要用模型的命令（运行流水线、`resume import`、`style build`、`models --check` 等）会自动启动已安装但没在运行的 Ollama，用完再关掉。在界面里，运行流水线、解析简历和构建风格档案时也会自动启动它，关闭 AccurateJob 时一并停止。在没有显卡的电脑上，读一份简历或构建风格档案要几分钟，一个精投职位还要更久。
 
 ### 使用电脑上已有的模型
 

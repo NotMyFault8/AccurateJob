@@ -32,6 +32,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlsplit
+from urllib.error import HTTPError
 from urllib.request import Request, build_opener
 
 import yaml
@@ -380,7 +381,11 @@ def install_ollama(root: Path, opener=None, progress=None, system: str | None = 
     if not patterns:
         raise SetupError(f"No automatic install for {system} {arch}: install Ollama from ollama.com, then detect again")
     opener = opener or build_opener()
-    release = _get_json(RELEASES, 20, opener)
+    try:
+        release = _get_json(RELEASES, 20, opener)
+    except HTTPError as exc:                       # 403 and 429: too many anonymous questions from this address, for example in an office
+        raise SetupError(f"GitHub refused to say which Ollama release is the latest (HTTP {exc.code}). Try again in an hour, "
+                         "or install Ollama from ollama.com/download") from None
     assets = {a["name"]: a for a in release.get("assets", []) if isinstance(a, dict) and a.get("name")}
     found = [n for p in patterns for n in assets if re.fullmatch(p, n)]
     zstd = bool(shutil.which("tar") and shutil.which("zstd"))
