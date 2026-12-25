@@ -127,7 +127,7 @@ Hyatt,大,美国/加拿大/全球,https://careers.hyatt.com/,其他,确信（解
 Four Seasons,大,加拿大/美国/全球,https://careers.fourseasons.com/us/en,其他,确信（官网招聘站由Phenom People提供；解析器不支持）
 Procter & Gamble,大,美国/加拿大/全球,https://pg.wd5.myworkdayjobs.com/1000,Workday,确信（官方Workday职位API确认755个职位；解析器识别直链）
 Unilever,大,美国/加拿大/全球,https://unilever.wd3.myworkdayjobs.com/External,Workday,确信
-Nestlé,大,美国/加拿大/全球,https://jobs.nestle.com/,其他,待验证（未决：官网招聘页对自动访问返回403，不绕过；检索到美国与加拿大官方职位页jobdetails.nestle.com，URL格式为SAP SuccessFactors，全球入口未核实；未见受支持board）
+Nestlé,大,美国/加拿大/全球,https://jobs.nestle.com/,其他,确信（解析器不支持；检索确认美国与加拿大官方职位页jobdetails.nestle.com，URL格式为SAP SuccessFactors；官网招聘页对自动访问返回403，不绕过；全球入口未核实）
 Kraft Heinz,大,美国/加拿大/全球,https://jobs.kraftheinz.com/careers,其他,确信（解析器不支持；检索确认官方职位发布在自有招聘站jobs.kraftheinz.com；旧Workday职位板KraftHeinz_Careers的robots.txt现禁止自动访问，不探测、不绕过，已撤下直链）
 General Mills,大,美国/加拿大/全球,https://genmills.wd1.myworkdayjobs.com/GMI_External_Careers,Workday,确信
 Kimberly-Clark,大,美国/加拿大/全球,https://kimberlyclark.wd1.myworkdayjobs.com/GLOBAL,Workday,确信（官方Workday职位API确认133个职位；解析器识别直链）
