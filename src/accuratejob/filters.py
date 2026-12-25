@@ -167,6 +167,8 @@ def _optional_here(clause: str, start: int, end: int) -> bool | None:
     part = clause[left:right]
     if EXTRA_YEARS.search(part):
         return True
+    if re.match(r"\W*(?:(?:strongly|highly|an?|considered|but|and|is|not|required|mandatory|very much)\s+)*(?:" + OPTIONAL.pattern + r")(?:\W*(?:but\s+)?not\s+(?:required|mandatory))?\s*[)）\]]", clause[max(right - 1, 0):], re.I):
+        return True                          # "(nice to have)", "(preferred, not required)": about the years themselves
     detail = re.match(r"[,(（]?\s*(?:(?:ideally|preferably)\b|[^()]*\))", clause[max(right - 1, 0):], re.I)      # ", ideally in banking", "(banking preferred)"
     return False if REQUIRED.search(part) or detail else None
 
@@ -174,7 +176,7 @@ def _optional_here(clause: str, start: int, end: int) -> bool | None:
 def _of_a_degree(before: str, after: str) -> bool:
     """ "Master's with 3 years", "6+ years with a Bachelor's": the years that go with one degree, also where only the last of them says "experience"."""
     return bool(re.search(rf"(?:{_DEGREE}|b\.?\s?sc?|[bm]\.?\s?a|m\.?s)(?:['’]?s)?(?:\s+degree)?\s*(?:,\s*)?(?:\bwith\b|\band\b|\bplus\b|\+|&)\s*(?:(?:at least|a minimum of|minimum)\s+)?$", before, re.I)
-                or re.match(rf"(?:['’]?\s*(?:of\s+)?(?:[\w-]+\s+){{0,3}}experience)?\s+with\s+(?:an?\s+)?(?:{_DEGREE}|b\.?\s?sc?|[bm]\.?\s?a|m\.?s)\b", after, re.I))
+                or re.match(rf"(?:['’]?\s*(?:of\s+)?(?:[\w-]+\s+){{0,3}}exp(?:erience)?)?\s+with\s+(?:an?\s+)?(?:{_DEGREE}|b\.?\s?sc?|[bm]\.?\s?a|m\.?s)\b", after, re.I))
 
 
 _BULLET = r"(?:[-*•·]\s+)?"
@@ -184,6 +186,12 @@ _ABBREVIATED = [(re.compile(rf"\b{a}\.?(?=\s+(?:with|and|or|in|degree|plus|of|fr
                                 (r"m\.\s?eng", "MEng"), (r"ph\.\s?d", "PhD"))]
 
 
+_DOT = "\u2060"                          # stands for a dot after "yrs" that may end the sentence; it can't be seen and is no part of a word
+# Words that begin a sentence of their own, also a degree ("5 yrs. Bachelor's degree preferred")
+_STARTS = (r"(?i:we|our|you|your|this|that|these|the|they|it|if|please|apply|who|what|why|how|when|must|no|not|some|any|all|join|about|work|"
+           r"(?:a |an )?(?:bachelor\w*|master\w*|degree|diploma|university|college|[bm]\.?\s?sc|[bm]\.?\s?eng|mba|ph\.?\s?d|doctorate|education|certifications?))")
+
+
 def one_requirement(text: str) -> str:
     """The posting's text with each requirement in one sentence: abbreviations lose their dot, a line that was only wrapped is joined again, and
     "or" belongs to what stands before it, wherever the line breaks. Needs the capitals of the original."""
@@ -191,6 +199,7 @@ def one_requirement(text: str) -> str:
         text = pattern.sub(full, text)
     text = re.sub(
         rf"\b([Yy][Rr][Ss]?)\.(?=[\s,;)]*{_BULLET}(?:[a-z(]|(?i:{_GOES_ON})|$))", r"\1", text)
+    text = re.sub(rf"\b([Yy][Rr][Ss]?)\.(?=[ \t]+(?!{_STARTS}\b)[A-Z])", rf"\1{_DOT}", text)            # "5 yrs. Python preferred": may be one sentence or two
     text = re.sub(r"(?i)\b(\d{1,2}\s*\+?)\s*yoe\b", r"\1 years exp", text)
     text = re.sub(r"(?i)(\b(?:years?|yrs?)['’]?\s+(?:of\s+)?(?:[\w-]+\s+){0,3}?exp)\.(?=\s*(?:[a-z(,;]|(?:required|preferred|or|and|with|in)\b))", r"\1", text)
     text = re.sub(rf"(?i)(\d\s*\+?)[ \t]*\n[ \t]*(?=(?:years?|yrs?)\b)|(\b(?:years?|yrs?)['’]?)[ \t]*\n[ \t]*(?={_GOES_ON}|{_DEGREE}(?:['’]?s)?(?:\s+degree)?\s*(?:with|and|plus|\+|&)\s*{_NUM}\b)",
@@ -220,12 +229,15 @@ def experience(text: str) -> tuple[int | None, int | None]:
     Among several requirements the largest minimum counts. Upper limits ("up to 5 years"), extras and other people's years don't.
     Alternatives ("a degree and 2 years, or 5 years", one line per level) need only the smallest, and the largest is reported as unclear."""
     sure, unclear, levels = [], [], []
+    short: list[bool] = []
     group: list[list] = []                  # [years, has another way in, goes with a degree] of the sentence being read
     def close():
         if not group:
             return
         low, high = min(n for n, *_ in group), max(n for n, *_ in group)
-        if alternatives:
+        if all(short):
+            unclear.append(high)
+        elif alternatives:
             sure.append(low)
             unclear.append(high)
         elif any(other for _, other, _ in group):           # a degree or "equivalent" will do instead
@@ -235,14 +247,17 @@ def experience(text: str) -> tuple[int | None, int | None]:
         else:
             sure.append(high)
         group.clear()
+        short.clear()
     alternatives = False
     for sentence, extra in _with_headings(re.split(r"\n|;|(?<=[.!?])\s+|(?<=[。；！？])|…", _ways_in(affirmed(text, "job")) if text else "")):
         close()
         alternatives, last, heading, degree = False, None, extra and not OPTIONAL.search(sentence), False
         for m in sorted([*YEARS_CN.finditer(sentence), *YEARS_RE.finditer(sentence)], key=lambda m: m.start()):
             before, after = sentence[:m.start()], sentence[m.end():]
+            two = after.startswith(_DOT)             # perhaps two sentences
+            after = after.removeprefix(_DOT)
             n = WORDNUM.get(m["n"]) or int(m["n"])
-            by_degree = m.re is YEARS_RE and "experience" in sentence and _of_a_degree(before, after)
+            by_degree = m.re is YEARS_RE and re.search(r"\bexp(?:erience)?\b", sentence) and _of_a_degree(before, after)
             if m.re is YEARS_CN:
                 if not (re.search(r"至少|最少|不少于|要求|需要|具有|具备", before) or not re.search(r"公司|我们|团队|本店|集团|拥有", before)):
                     continue
@@ -253,16 +268,20 @@ def experience(text: str) -> tuple[int | None, int | None]:
             if AT_MOST_BEFORE.search(before) or AT_MOST_AFTER.match(after):
                 continue
             optional = True if heading else _optional_here(sentence, m.start(), m.end())
+            if two and optional and not heading:     # "Minimum 5 yrs. Python preferred" is yours to read; "5 yrs. Python experience preferred" is a wish
+                optional = None if REQUIRED.search(before) or not re.match(r"[^,.;]*\bexp(?:erience)?\b", after) else True
             if optional:
                 continue
             if last is not None and (re.search(r"\bor\b|/|或", sentence[last:m.start()]) or degree and by_degree):
                 alternatives = True
             last, degree = m.end(), by_degree
-            if optional is None or _SHORTHAND.match(after) and not REQUIRED.search(sentence):          # "5 yr exp" may be anything: asked for, wished for or a heading
+            shorthand = bool(_SHORTHAND.match(after)) and not REQUIRED.search(sentence)         # "5 yr exp" may be anything: asked for, wished for or a heading
+            if optional is None or shorthand and LEVEL.match(sentence):
                 unclear.append(n)
             elif LEVEL.match(sentence):
                 levels.append(n)
             else:
+                short.append(shorthand)
                 group.append([n, bool(DEGREE_OR.search(before) or OR_ELSE.search(after)), by_degree])
     close()
     if len(set(levels)) > 1:                 # one posting for several levels

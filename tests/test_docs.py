@@ -80,7 +80,7 @@ def test_release_documents_match_in_both_languages(name):
 def test_every_site_the_program_can_ask_is_listed():
     """A new address in the code has to be explained in docs/network.md."""
     known = {"api.anthropic.com": "Anthropic", "api.openai.com": "OpenAI", "api.github.com": "GitHub", "boards-api.greenhouse.io": "Greenhouse", "job-boards.greenhouse.io": "Greenhouse", "api.smartrecruiters.com": "SmartRecruiters",
-             "jobs.smartrecruiters.com": "SmartRecruiters", "api.ashbyhq.com": "Ashby", "apply.workable.com": "Workable", "ollama.com": "Ollama", "github.com": "GitHub"}
+             "jobs.smartrecruiters.com": "SmartRecruiters", "danaher.wd1.myworkdayjobs.com": "Workday", "api.ashbyhq.com": "Ashby", "apply.workable.com": "Workable", "ollama.com": "Ollama", "github.com": "GitHub"}
     never_asked = {"linkedin.com", "platform.openai.com", "platform.claude.com", "purl.org", "schemas.openxmlformats.org", "localhost", "127.0.0.1", "www.w3.org"}
     listed = parts("docs/network.md")[0]
     for path in sorted((ROOT / "src").rglob("*.py")):

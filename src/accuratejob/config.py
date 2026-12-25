@@ -275,6 +275,11 @@ def bank_items(path: Path, key: str) -> list[dict[str, Any]]:
 def load_profile(path: Path) -> dict[str, Any]:
     """Your profile as written. A part that isn't what the program expects is reported by its name and number."""
     profile = _load_yaml(path)
+    check_profile(profile, path)
+    return profile
+
+
+def check_profile(profile: dict[str, Any], path: Any) -> None:
     for name in ("basics", "target", "work_authorization", "relocation"):
         if not isinstance(profile.get(name) or {}, dict):
             raise Explained(f"{path}: {name} must hold names with values")
@@ -289,7 +294,6 @@ def load_profile(path: Path) -> dict[str, Any]:
                 raise Explained(f"{path}: bullets in item {n} of {name} must be a list of texts; put quotes around a number")
     if type(profile.get("stale_after_days") or 0) is not int:
         raise Explained(f"{path}: stale_after_days must be a whole number")
-    return profile
 
 
 # Values the templates ship with: things to replace, never facts about you

@@ -17,7 +17,7 @@ The first public release. "Changed" and "Removed" compare it with the version on
 
 ### Added
 
-- A directory of 288 companies whose public job boards are read out of the box, and `accuratejob ats merge` to add a list.
+- A directory of 351 companies whose public job boards are read out of the box, and `accuratejob ats merge` to add a list.
 - Cloud writing with your own Claude or OpenAI key (System → Cloud writing, `accuratejob setup-cloud`).
 - Resume and cover letter as Word or PDF.
 - A record of every application step with dates and notes, and follow-up reminders.
@@ -57,5 +57,6 @@ The first public release. "Changed" and "Removed" compare it with the version on
 - The fact check is strict: true sentences in new words are sometimes left out. Without a graphics card one answer of the model took about two minutes on 4 processor cores, and a job with full materials needs many: let such a run work overnight.
 - A small local model sometimes adds true but unrelated sentences from your profile to a short answer. Such drafts say "Needs review"; delete what doesn't belong.
 - The filters and lists are made for jobs in Canada and the US.
+- Of a SmartRecruiters board only the first 2,000 jobs of its list are looked at. In the directory that matters for AECOM (about 6,200) and AbbVie (about 2,100).
 - Files must be saved as UTF-8. With a damaged database a command still ends with Python's own error text.
 - Windows is not supported.

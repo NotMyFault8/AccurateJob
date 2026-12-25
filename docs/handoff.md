@@ -1,9 +1,9 @@
-# AccurateJob 交接摘要（2026-12-25，AJ-147 后）
+# AccurateJob 交接摘要（2026-12-25，AJ-150 后）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
 ## 先看这里
-**现状**：分支 `claude/quirky-planck-mnqf2g`，PR #3 开着，没有合并、标签或发布。各提交的 CI 看 PR；最近全绿的是 `18d9453`（CI 51740913654、macOS app 51740913655）；`4b06b3f` 的 Linux 测试和 macOS app 通过，macOS 测试因没有机器被取消
+**现状**：分支 `claude/quirky-planck-mnqf2g`，PR #3 开着，没有合并、标签或发布。各提交的 CI 看 PR；最近全绿的是 `18d9453`（CI 51740913654、macOS app 51740913655）；之后的提交 Linux 都通过，Mac 检查多次因没有机器被取消，见下面的 CI 终局记录
 **规矩**：全量测试 → 推 PR #3 → 核三项 CI；不合并、不打 tag、不发布；G13 搁置，不索取真实 key；评分公式的改动由 Jimin 决定。推送会取消还在排队的检查，攒好一批再推。先读 `AGENTS.md`。
 
 | 派单 | 状态 | 证据 |
@@ -20,6 +20,7 @@
 | AJ-131、AJ-136（AJ-128 的线索、名录） | 四条线索复现并修好；完整清单没有收到；名录无变化 | 下面“AJ-131 / AJ-136” |
 | AJ-143（AJ-139 规格、`f1318a3` 名录） | 9 条全部复现并修好；名录 241 → 253 家 | 下面“AJ-143” |
 | AJ-147（AJ-146 复核、共板冲突、`8f2a015` 名录） | 共板已处理；名录 253 → 288 家；AJ-146 的清单没有收到 | 下面“AJ-147” |
+| AJ-150（代 Codex 自查、`be0b571` 名录、冻结清单） | 修了两处误淘汰、一处同类问题和保存接口；名录 288 → 351 家 | 下面“AJ-150” |
 | AJ-104 / AJ-106（代替 Codex 深审） | 查出并修好 4 个问题，等 Codex 复核 | 下面“AJ-106”表 |
 | AJ-110（按 README 从零走一遍，真实模型） | 完成 | 下面“AJ-110”表 |
 | AJ-111（合并就绪包） | 完成，等 Codex 复核 | 下面“合并、回滚” |
@@ -27,15 +28,28 @@
 | AJ-123（对抗预审） | 完成，修了 4 个 P1 | 下面“AJ-123”表 |
 | AJ-112（发布候选终验） | 完成；Codex 对 `740497e` 之后的复核还没有到（05:20 UTC 查远程分支） | 下面“AJ-112”表 |
 
-## 发布候选冻结：决策包与二改入口（AJ-117、AJ-122）
+## 发布候选冻结：决策包与二改入口（AJ-117、AJ-122，AJ-150 更新）
 **判定：代码 GO；合并 NO-GO，直到下面四个条件都满足；发布 NO-GO，合并后另行决定。**
 
 | 合并条件 | 现状 | 谁来定 |
 |---|---|---|
 | 1. 最新提交三项 CI | 编号和结果在 PR 说明 “For the reviewer”。Linux、macOS 测试必须通过；macOS app 见下面的“基础设施限制” | CI；例外由 Jimin 定 |
-| 2. Codex 独立复核 `740497e` 之后的提交 | 没有到。远程只有已处理完的 aj038、aj082、aj091、aj139、b1-spec；AJ-139 复核的是 `49afacc`，9 条已修，等复验 | Codex |
+| 2. Codex 独立复核 `740497e` 之后的提交 | 部分到。AJ-139 复核了 `49afacc`，9 条已修。AJ-146 复核 `55705c5` 时中断：原过滤样例和 16 种退出场景通过，另外两条线索和保存接口已在 AJ-150 自查修好。Codex 恢复后要独立复核 `55705c5..HEAD` | Codex |
 | 3. AJ-097 十四项没有遗漏 | 清单没有收到；按能查到的来源写了 14 行证据，见“AJ-126” | Iris 对照原清单确认 |
 | 4. 最后一个提交删除本文件，再等一次 CI | 前三项满足后才做 | 合并的人 |
+
+**CI 终局记录**（最新提交的结果只写在 PR 说明里，免得为记录再触发一轮检查）
+| 提交 | 内容 | Linux 测试 | macOS 测试 | macOS app |
+|---|---|---|---|---|
+| `18d9453` | AJ-123 | 通过 | 通过 | 通过（最近一次三项全绿） |
+| `4b06b3f` | AJ-126 | 通过 | 没有机器，取消 | 通过 |
+| `49afacc` | AJ-131、AJ-136 | 通过 | 没有机器，取消 | 没有机器，取消 |
+| `55705c5` | AJ-143 | 通过（51750446986） | 被下一个提交取代 | 被下一个提交取代 |
+| `9e027c6` | AJ-147 | 通过（51751075582） | 排队约 10 分钟没有机器，被下一个提交取代 | 同左 |
+
+`18d9453` 之后程序改过，所以合并前最新提交还需要一次 Mac 通过。
+
+**给 Codex 的复核入口（AJ-150 这批）**：`git diff 55705c5..HEAD -- src tests`；重点是 `filters.one_requirement`、`filters.experience`、`App._save_settings`、`local_models.in_braces`、`config.check_profile`。
 
 **基础设施限制**：`7d77cd3` 的 macOS app 检查（运行 51735597285）第一次排队 15 分钟没有分到 Mac，GitHub 取消了它（“not acquired by Runner … capacity constraints”），一步都没有执行，不是测试失败。已手动重跑过一次；再因同样原因取消就不再重跑。**`612f792` 三项全部通过**（CI 51738099822，macOS app 51738099826，含 Linux、macOS 测试）。AJ-123 改了程序，所以之后的提交要有自己的三项结果；下面的例外只适用于之后只改文档的提交，基准换成最近一次三项全绿、程序相同的提交。原来的证据是 `e3b53ca` 的运行 51735081849：打包、解压、打开、窗口、样例、导出、重启全部通过。引用它要同时满足：
 - 被取消的运行 0 个步骤；有任何一步失败都按真失败处理。
@@ -47,7 +61,7 @@
 | G13 真实 Claude / OpenAI 写作 | 没有 key，不索取；已写进已知限制 |
 | B1 评分公式 | 保持现状，不改；A/B 对照见“AJ-099 / B1”，等 Jimin 决定 |
 | “仍要打开”、Cmd+Q、任务运行中退出、真实 Ollama 的子进程 | 发布前由 Jimin 在自己的 Mac 上试，约 10 分钟 |
-| 96 家名录公司在本环境连不上（76 Workday、18 BambooHR、2 EU Lever；按平台推算，没有重跑整份名录） | 在自己的网络上跑一次 `accuratejob run --no-tailor`，看总结里没读到多少家 |
+| 136 家名录公司在本环境连不上（115 Workday、19 BambooHR、2 EU Lever；按平台推算，没有重跑整份名录） | 在自己的网络上跑一次 `accuratejob run --no-tailor`，看总结里没读到多少家 |
 
 **合并顺序、删除本文件的时机、回滚**：见下面“合并、回滚”。删除要在 Codex 复核和二改都结束之后：本文件是复核的入口，删早了复核的人就没有步骤可看。
 
@@ -56,6 +70,27 @@
 2. 逐项分级。冻结期只修 P0、P1；P2 以下写进中英文更新日志的“已知限制”。涉及评分公式的只记录，等 Jimin。
 3. 每项先写会失败的测试，在被复核的提交上确认失败，再修。相关文件：署名 `tailoring/signature.py`，设置与密钥 `privacy.py`、`config.py`，退出清理 `local_models.py`（`Started`、`end_programs`）、`ui/server.py`，首次运行提示 `cli.py`（`_explained`、`_ollama`）、`ats.py`（`crawl`）、`discovery.py`（`_unread`）。
 4. 全量测试、`ruff check .`、推送、核三项 CI，更新 PR 说明里的提交号和编号，在本节逐项写结果。
+
+## AJ-150：代 Codex 自查，`be0b571` 名录
+| 线索 | 复现（在 `9e027c6` 上） | 修复 | 测试 |
+|---|---|---|---|
+| “yrs.” 后接大写技能名，丢了优先条件 | **P0**：“5 yrs. Python experience preferred.” 被当成两句，按 5 年淘汰 | 先当一句读。明确是愿望就不算要求；一句两句都说得通（“Minimum 5 yrs. Python preferred.”）就给提示 | `test_a_wish_is_a_wish_before_a_name_with_a_capital`、`test_what_may_be_one_sentence_or_two_is_a_note`；反例 `test_a_requirement_before_a_wish_still_drops_the_job` |
+| 较短的 “2 yr exp” 路径被忽略 | **P0**：“5 years of experience, or 2 yr exp with a Master's degree” 按 5 年淘汰 | 简写的年限和同一句的其他路径一起比较 | `test_a_shorter_way_in_counts_in_its_short_form` |
+| 自查新发现：括号里的愿望 | **P0**：“5+ years of experience (preferred)” 按 5 年淘汰 | 括号里只有愿望时，说的就是这个年限；“(banking preferred)” 仍算要求 | `test_a_wish_in_brackets_is_about_the_years`；反例 `test_a_wish_about_the_field_leaves_the_years_required` |
+| 保存接口：设置 | **P1**：设置文件是 `{}` 时，选云端或本地模型会把文件写坏，界面打不开 | 所有入口都先校验整份新设置，再备份和写入；`{}`、`{a: 1}` 写法在括号里加 | `test_settings_in_braces_stay_readable`、`test_a_model_is_not_saved_over_settings_with_a_mistake` |
+| 保存接口：资料、故事、答案 | **P1**：能存下界面读不回来的资料；故事项写错报 500；半个表情符号存成坏文件 | 保存和读取用同一套检查；拒绝时不写任何文件 | `test_a_refused_save_writes_nothing` |
+
+另用脚本对所有保存接口发了 636 种请求：要么 400 且没有写文件，要么存下后所有页面都能读。164 条真实职位的结果没有变化。
+
+**名录**：`be0b571`（590 行：确信 463、待验证 127），包含 `7eb2090`。与 `8f2a015` 比新增 10 行、改 80 行、没有删行。
+- 对账：确信且平台可读 359，减 Magna、5 家同名公司、dbt Labs、Beckman Coulter = **351 家**（大 111、中 104、小 136）。没收录 239 行：待验证 127，确信但平台读不了 104，按规则排除 8。
+- 由待验证变为收录 53 家。Workday 39 家：AGF、AIG、Adobe、Banner Health、BlackRock、Bristol Myers Squibb、Broadcom、CPP Investments、Canadian Tire、Cigna、Danaher、Elevance Health、Eli Lilly、FedEx（只有加拿大 FedEx Express 的招聘板）、Fidelity、GE HealthCare、GSK、HP、Humana、Insulet、Intact、Kimberly-Clark、Kraft Heinz、Manulife、Morgan Stanley、Novartis、OMERS、PayPal、Pfizer、Philips、Regeneron、Roche、Salesforce、Sanofi、T. Rowe Price、Thermo Fisher、UPS、Verizon、Walmart。Greenhouse 7 家：Alnylam、Coinbase、Dropbox、Natera、SolarWinds、Sweetgreen、Wiz。SmartRecruiters 4 家：AECOM、AbbVie、Intuitive Surgical、Reitmans。其他：Acuity Insights（Workable）、Sprott（BambooHR）、Veeva（Lever）。
+- 新行直接收录 10 家：AltaML、Digital Extremes、Fullscript、Gumloop、Mistplay、Nakisa、RAVL、SkyBox Labs、Tali AI、Trolley。
+- 共板不收录 1 家：Beckman Coulter 用的是母公司 Danaher 的招聘板，已登记在 `directory._SHARED`。
+- 改为确信但平台读不了 21 家：Booster Juice、Cactus Club、Certn、Coast Hotels、DAVIDsTEA、Earls、Groupe Germain、Home Hardware、IGM、Laurentian Bank、Leon's、London Drugs、Mackenzie、Meridian、Osmow's、SaskTel、Silver Hotel Group、Sleep Country、The Brick、The Keg、White Spot。
+- 仍待验证、只改备注 5 家：Canadian Western Bank（已并入 National Bank）、InnVest Hotels、Kinaxis、MEC、Nestlé。
+- 核对：23 家用官方接口看过公司名或职位介绍；40 家（Workday、BambooHR）在本环境连不上，依据是名录里的核实记录。
+- 新的已知限制：SmartRecruiters 每家只看前 2,000 个职位，影响 AECOM 和 AbbVie。
 
 ## AJ-147：共板冲突与 `8f2a015` 名录
 **AJ-146 复核清单没有收到**：远程只有 aj038、aj082、aj091、aj139、b1-spec 五个 codex 分支，PR 没有新评论。到了先读全文，再逐条改。
@@ -69,8 +104,6 @@
 - 改为确信但平台读不了 23 家（链接指向 SuccessFactors、Oracle、iCIMS、Dayforce、JazzHR、Rippling 等）：Aldo、Arolytics、ATB、Black & McDonald、Blue J、Calgary Co-op、Choices Markets、Coast Capital、Cozey、Definity、Etsy、EXP、FortisBC、Mary Brown's、Moxies、nesto、PCL、Purdys、Symend、Tangerine、Trimac、Unito、Wajax。
 - 仍待验证、只改备注 12 家：Acuity Insights、Home Hardware、Klipfolio、London Drugs、Longo's、Mackenzie、Mappedin、Meridian、Pizza Pizza、RVezy、St-Hubert、Vancity。
 - 核对：29 家用官方接口看过公司名或职位介绍，都是同一家公司。没能核对的 6 家：5 家 Workday（Aviva、CI、Clio、Giant Tiger、Pet Valu）在本环境连不上，COBS Bread 的 Workable 接口两次限流。依据是名录里的核实记录。
-
-**还有更新的 `7eb2090`**（AJ-144，590 行），派单没有点名，没有导入。试运行：比现在再多 14 家，没有新的共板。
 
 ## AJ-143：AJ-139 规格逐条结果
 规格全文：`codex/aj139-spec`（`01cb730`）的 `docs/aj139-spec.md`，复核的是 `49afacc`。9 条都先复现、再修。新测试在 `49afacc` 上失败、现在通过。
@@ -207,10 +240,10 @@ P2，不修：`resume import` 途中按 Ctrl+C 会打印一段 Python traceback�
 **数字口径**：
 | 数字 | 含义 | 可以写在哪里 |
 |---|---|---|
-| **288** | 随程序提供、每次运行会读的公司（`companies.json`） | README、更新日志、发布说明、界面只用这一个 |
-| 295 | CSV `8f2a015` 里“确信”且平台可直接读取的行；减 Magna、5 家同名公司和 dbt Labs（与 Fivetran 共板）= 288 | 只在本文件 |
-| 202 | CSV `8f2a015` 里待验证的行，没有收录 | 只在本文件 |
-| 378 / 580 | CSV `8f2a015` 里“确信”的行 / 总行数（378 + 202 = 580） | 只在本文件 |
+| **351** | 随程序提供、每次运行会读的公司（`companies.json`） | README、更新日志、发布说明、界面只用这一个 |
+| 359 | CSV `be0b571` 里“确信”且平台可直接读取的行；减 Magna、5 家同名公司和 2 家共板的（dbt Labs、Beckman Coulter）= 351 | 只在本文件 |
+| 127 | CSV `be0b571` 里待验证的行，没有收录 | 只在本文件 |
+| 463 / 590 | CSV `be0b571` 里“确信”的行 / 总行数（463 + 127 = 590） | 只在本文件 |
 
 **冻结**：从 AJ-115 起只修 P0、P1，其余写进两份更新日志的“已知限制”。
 

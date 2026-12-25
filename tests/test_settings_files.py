@@ -452,3 +452,51 @@ def test_a_value_of_the_wrong_type_is_found_by_its_line(web, text, line):
     for status, error in (saved, web.ask("GET", "/api/overview")):
         assert status == 400 and f"line {line} doesn't fit its type" in error and "indentation" not in error, error
     assert SECRET_TEXT not in web.said()
+
+
+# ------------------------------------------------------------ AJ-150: what a page saves can be read again, and a refused change writes nothing
+def files(root):
+    return {p: p.read_bytes() for d in ("config", "data") for p in (root / d).rglob("*") if p.is_file()}
+
+
+@pytest.mark.parametrize("text", ["{}\n", "{}", "# mine\n{}  # none yet\n", "{routing: {focus_min_score: 4}}\n", "{routing: {focus_min_score: 4},}\n", "---\n{}\n", ""])
+@pytest.mark.parametrize("path,body,key", [("/api/cloud-model/use", {"backend": "openai"}, "cloud_model"), ("/api/local-model/use", {"backend": "ollama", "model": "qwen3:8b"}, "local_model"),
+                                           ("/api/settings/internships", {"enabled": True}, "filters"), ("/api/settings/search", {"changes": {"max_years_required": 4}}, "filters")])
+def test_settings_in_braces_stay_readable(web, text, path, body, key):
+    """The settings {} are what an empty file is asked to be; a line after the brace broke the file."""
+    web.settings.write_text(text, encoding="utf-8")
+    before = files(web.root)
+    status, error = web.ask("POST", path, body)
+    if status == 200:
+        saved = yaml.safe_load(web.settings.read_text(encoding="utf-8"))
+        assert key in saved and ("routing" in saved) == ("routing" in text)
+    else:                                       # a form that can't change such a file says so
+        assert error and files(web.root) == before
+    assert web.ask("GET", "/api/overview")[0] == 200
+    if path.endswith("/use") or key == "filters" and "internships" in path:
+        assert status == 200, error
+
+
+def test_a_model_is_not_saved_over_settings_with_a_mistake(web):
+    web.settings.write_text(f"routing: {{quick_min_score: {SECRET_TEXT}}}\n", encoding="utf-8")
+    before = files(web.root)
+    for path, body in (("/api/cloud-model/use", {"backend": "openai"}), ("/api/local-model/use", {"backend": "ollama", "model": "qwen3:8b"}), ("/api/settings/internships", {"enabled": True})):
+        status, error = web.ask("POST", path, body)
+        assert status == 400 and "routing.quick_min_score" in error and files(web.root) == before
+    assert SECRET_TEXT not in web.said()
+
+
+@pytest.mark.parametrize("path,body", [
+    ("/api/profile", {"profile": {"basics": "x"}}), ("/api/profile", {"profile": {"work_authorization": ["x"]}}), ("/api/profile", {"profile": {"experience": ["x"]}}), ("/api/profile", {"profile": {"skills": 7}}),
+    ("/api/profile", {"profile": {"experience": [{"company": "a", "bullets": [7]}]}}), ("/api/profile", {"profile": {"stale_after_days": "x"}}), ("/api/profile", {"profile": {"basics": {"city": "\ud83d"}}}),
+    ("/api/stories", {"stories": ["x"]}), ("/api/stories", {"stories": [{"id": "ab", "facts": 7}]}), ("/api/answers", {"answers": [{"id": "ab", "story_ids": 7}]}), ("/api/answers", {"answers": [{"id": "ab", "question_type": ["x"]}]}),
+    ("/api/config", {"text": 7}), ("/api/config", {"text": "a: \ud83d"})])
+def test_a_refused_save_writes_nothing(web, path, body):
+    before = files(web.root)
+    status, error = web.ask("POST", path, body)
+    assert status == 400 and "Error" not in error and files(web.root) == before, (status, error)
+
+
+def test_a_whole_emoji_is_fine(web):
+    assert web.ask("POST", "/api/profile", {"profile": {"basics": {"city": "Toronto \U0001F600"}}})[0] == 200
+    assert web.ask("GET", "/api/profile")[0] == 200

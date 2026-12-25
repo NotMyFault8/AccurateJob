@@ -207,6 +207,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, result)
             upload = method == "POST" and url.path in RAW_UPLOADS
             body = raw if upload else (json.loads(raw.decode("utf-8")) if raw else {})
+            if not upload and b"\\ud" in raw.lower():
+                try:
+                    json.dumps(body, ensure_ascii=False).encode("utf-8")
+                except UnicodeEncodeError:             # half an emoji: it couldn't be read again
+                    raise ApiError("The text has a broken character, such as half an emoji. Remove it and save again") from None
             if not upload and not isinstance(body, dict):
                 raise ApiError("Request body must be a JSON object")
             for m, pat, fn in self.table:

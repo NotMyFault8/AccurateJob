@@ -27,7 +27,7 @@ from typing import Any
 
 import yaml
 
-from ..config import ROOT, Explained, Settings, _load_yaml, as_mapping, bank_items, load_personal, load_profile, load_settings, parse_yaml, read_text, strip_template
+from ..config import ROOT, Explained, Settings, _load_yaml, as_mapping, bank_items, check_profile, load_personal, load_profile, load_settings, parse_yaml, read_text, strip_template
 from ..llm import CLOUD, cloud_key, cloud_missing
 from ..privacy import as_written, error_text, has_secret, hide_settings, hide_values, redact, repeated_name, secret_in_comment
 from ..local_models import Helpers
@@ -75,6 +75,9 @@ def set_in_yaml(text: str, path: list[str], value: str) -> str:
             rest = f"{{{k}: {rest}}}"
         child = next((v for k, v in node.value if k.value == key), None)
         if child is None:
+            if depth == 0 and node.flow_style:
+                from ..local_models import in_braces
+                return in_braces(text, node, f"{key}: {rest}")
             if depth == 0:
                 return text.rstrip("\n") + f"\n\n{key}: {rest}\n"
             if node.flow_style:
@@ -213,6 +216,15 @@ class App:
         """The one way settings are saved, whichever page or command changes them."""
         self._guard_write()
         self._no_secrets(text)
+        with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False, encoding="utf-8") as tmp:       # what is saved can be read again
+            tmp.write(text)
+        try:
+            parse_yaml(text, "settings.yaml")
+            apply_profile(load_settings(Path(tmp.name)), None)
+        except Explained as exc:
+            raise ApiError(f"Config validation failed: {exc}") from None
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
         path = self._settings_file()
         backup = self._backup_and_write(path, text)
         if self._cli_settings:                       # a command read them before this change
@@ -633,6 +645,9 @@ class App:
         for key in ("education", "experience", "projects"):
             if key in data and not isinstance(data[key], list):
                 raise ApiError(f"{key} must be a list")
+        if not isinstance(data.get("skills") or [], list) or any(g and not isinstance(g, (str, list)) for g in data.get("skills") or []):
+            raise ApiError("skills must be a list")
+        check_profile(data, "profile.yaml")
         data["skills"] = [([g] if isinstance(g, str) else [str(x) for x in g]) for g in data.get("skills") or [] if g]
         for proj in data.get("projects") or []:
             if isinstance(proj, dict) and "tech" in proj:
@@ -867,7 +882,7 @@ class App:
             raise ApiError("answers must be a list")
         clean, seen = [], set()
         for i, a in enumerate(items):
-            if not isinstance(a, dict):
+            if not isinstance(a, dict) or not isinstance(a.get("story_ids") or [], list):
                 raise ApiError(f"Item {i + 1} is not an object")
             aid = str(a.get("id") or "").strip()
             if not re.fullmatch(r"[\w-]{2,60}", aid):
@@ -876,7 +891,7 @@ class App:
                 raise ApiError(f"Duplicate id: {aid}")
             seen.add(aid)
             qt = a.get("question_type") or "other"
-            if qt not in QUESTION_TYPES:
+            if not isinstance(qt, str) or qt not in QUESTION_TYPES:
                 raise ApiError(f"{aid}: unknown question type {qt}")
             row = {"id": aid, "question": str(a.get("question") or "").strip(), "question_type": qt}
             if a.get("story_ids"):
@@ -982,7 +997,9 @@ class App:
             raise ApiError("stories must be a list")
         clean, seen = [], set()
         for i, x in enumerate(items):
-            sid = str((x or {}).get("id") or "").strip()
+            if not isinstance(x, dict) or not all(isinstance(x.get(k) or [], list) for k in ("tags", "facts")):
+                raise ApiError(f"Item {i + 1} is not an object")
+            sid = str(x.get("id") or "").strip()
             if not re.fullmatch(r"[\w-]{2,60}", sid) or sid in seen:
                 raise ApiError(f"Story {i + 1}: invalid or duplicate id: {sid!r}")
             seen.add(sid)
@@ -1637,15 +1654,6 @@ class App:
         self._no_secrets(text)
         if data is None:
             raise ApiError("The settings are empty. To go back to the defaults, write {} instead")
-        with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False, encoding="utf-8") as tmp:
-            tmp.write(text)
-        try:
-            s = load_settings(Path(tmp.name))
-            apply_profile(s, None)
-        except Explained as exc:
-            raise ApiError(f"Config validation failed: {exc}") from None
-        finally:
-            Path(tmp.name).unlink(missing_ok=True)
         return self._save_settings(text)
 
     def init_personal(self) -> dict[str, Any]:

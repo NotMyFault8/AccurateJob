@@ -521,6 +521,14 @@ def set_cloud_model(text: str, choice: dict[str, Any]) -> str:
     return _set_top(text, "cloud_model", value, "Who writes in the cloud (System → Cloud writing, or accuratejob setup-cloud). Your API key stays in .env")
 
 
+def in_braces(text: str, node: yaml.MappingNode, line: str) -> str:
+    """The settings {} or {a: 1} with one more entry: nothing may follow the closing brace."""
+    if not node.value:
+        return text[:node.start_mark.index] + line + text[node.end_mark.index:]
+    end = node.end_mark.index - 1
+    return text[:end] + (" " if text[:end].rstrip().endswith(",") else ", ") + line + text[end:]
+
+
 def _set_top(text: str, key: str, value: dict[str, Any], comment: str) -> str:
     flow = yaml.safe_dump(value, default_flow_style=True, sort_keys=False, width=10**6).strip()
     node = parse_yaml(text, "settings.yaml", yaml.compose) if text.strip() else None
@@ -529,6 +537,8 @@ def _set_top(text: str, key: str, value: dict[str, Any], comment: str) -> str:
             if k.value == key:
                 block = isinstance(v, yaml.MappingNode) and not v.flow_style and v.value    # ends at the next key's line
                 return text[:k.start_mark.index] + f"{key}: " + flow + ("\n" if block else "") + text[v.end_mark.index:]
+        if node.flow_style:
+            return in_braces(text, node, f"{key}: {flow}")
     sep = "" if text.endswith("\n") or not text else "\n"
     return text + sep + f"\n# {comment}\n{key}: {flow}\n"
 

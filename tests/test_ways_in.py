@@ -91,3 +91,48 @@ def test_ambiguous_shorthand_is_kept_with_a_note(text):
 
 def test_preferred_years_alone_pass():
     assert look("5 yrs. of experience preferred.")[1] == K
+
+
+# ------------------------------------------------------------ AJ-150: a dot after "yrs" before a capital letter, and a short second way in
+@pytest.mark.parametrize("yrs", ["yrs.", "Yrs.", "YRS.", "yr."])
+@pytest.mark.parametrize("skill", ["Python", "SQL", "Power BI", "AWS", "Java"])
+@pytest.mark.parametrize("wish", ["experience preferred.", "experience is a plus.", "experience is an asset", "experience (nice to have)", "exp. preferred"])
+def test_a_wish_is_a_wish_before_a_name_with_a_capital(yrs, skill, wish):
+    text = f"5 {yrs} {skill} {wish}"
+    assert experience(text)[0] is None and look(text)[1] != D, text
+
+
+@pytest.mark.parametrize("text", ["5 yrs. Python preferred.", "Minimum 5 yrs. Python experience preferred.", "At least 5 yrs. Strong SQL skills preferred.", "Junior - 5 yr exp"])
+def test_what_may_be_one_sentence_or_two_is_a_note(text):
+    assert experience(text) == (None, 5) and look(text)[1] == N
+
+
+@pytest.mark.parametrize("text", [
+    "5 yrs. Python", "5 yrs. Python required.", "5+ yrs. Python experience.", "5 yrs. SQL required. Python preferred.", "Minimum 5 yrs. We prefer Python.", "5 yrs. of experience. Bachelor's degree preferred.",
+    "Minimum 5 yrs. Bachelor's degree preferred.", "At least 5 yrs. BSc preferred.", "At least 5 yrs.\nPython preferred.", "Minimum 5 yoe", "At least 5 yrs exp", "5 years of experience required. 2 yr exp in SQL."])
+def test_a_requirement_before_a_wish_still_drops_the_job(text):
+    assert experience(text) == (5, None) and look(text)[1] == D, text
+
+
+@pytest.mark.parametrize("short", ["2 yr exp", "2 yrs exp", "2 yr. exp.", "2 yrs. exp", "2 yoe", "2 YOE", "2+ yrs of exp"])
+@pytest.mark.parametrize("line", ["5 years of experience, or {} with a Master's degree", "5+ years of experience or\n{} with an MSc.", "Requires 5 years of experience or {} with a Master's.",
+                                  "Master's with {} or Bachelor's with 5 years of experience", "{} with a Master's; 5 years of experience with a Bachelor's", "Bachelor's and 5 years of experience\nor\nMaster's and {}"])
+def test_a_shorter_way_in_counts_in_its_short_form(line, short):
+    text = line.format(short)
+    assert experience(text) == (2, 5) and look(text)[1] == N, text
+
+
+def test_a_way_in_with_its_dot_before_a_capital():
+    assert experience("5 yrs. Python experience or a Master's degree.") == (None, 5)
+    assert experience("5 yrs. Python with a Bachelor's or 2 yrs. Python with a Master's")[0] == 2
+
+
+@pytest.mark.parametrize("wish", ["preferred", "nice to have", "a plus", "strongly preferred", "preferred, not required", "an asset", "optional"])
+@pytest.mark.parametrize("what", ["5+ years of experience", "5 years of Python experience", "5 yrs. Python experience", "Bachelor's degree and 5 years of experience"])
+def test_a_wish_in_brackets_is_about_the_years(what, wish):
+    assert look(f"{what} ({wish})")[1] != D and look(f"Requirements:\n- {what} ({wish})\n- SQL")[1] != D
+
+
+@pytest.mark.parametrize("text", ["5 years of experience (banking preferred)", "5 years of experience required (Python preferred)", "5 years of experience, ideally in banking"])
+def test_a_wish_about_the_field_leaves_the_years_required(text):
+    assert look(text)[1] == D

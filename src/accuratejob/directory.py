@@ -181,8 +181,9 @@ _NAMESAKES = {
 }
 
 
-# Companies that joined another one and use its board: (company, board) → whose board it is. Any other shared board is a clash and stops the list
-_SHARED = {("dbt labs", "greenhouse:fivetran"): "Fivetran"}
+# Companies that belong to another one and use its board: (company, board) → whose board it is. Any other shared board is a clash and stops the list
+_SHARED = {("dbt labs", "greenhouse:fivetran"): "Fivetran",
+           ("beckman coulter", "workday:https://danaher.wd1.myworkdayjobs.com/danaherjobs"): "Danaher"}
 
 
 def merge(rows: list[dict[str, Any]], path: Path | None = None, *, approved: list[dict[str, Any]] | None = None,

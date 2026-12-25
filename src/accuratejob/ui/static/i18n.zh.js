@@ -383,6 +383,8 @@ window.I18N_ZH = {
   "Invalid {}: it must be a list of texts; put quotes around a number": "{} 的值无效：必须是文字列表；数字请加引号",
   "The posting requires a PhD, and your profile names no degree; please add yours or confirm that you have one": "职位要求博士学位，而你的资料里没有写学历；请补上学历，或确认你有博士学位",
   "JD asks for a PhD or something instead; please confirm that you meet it: {}": "JD 要求博士学位或其他条件之一，请确认你符合：{}",
+  "The text has a broken character, such as half an emoji. Remove it and save again": "文字里有损坏的字符（例如只剩一半的表情符号）。请删掉后再保存",
+  "skills must be a list": "skills 必须是列表",
   "The settings are empty. To go back to the defaults, write {} instead": "设置内容是空的。想恢复默认值，请改写成 {}",
   "One of your files can't be read. Often a colon, a quote or the indentation is wrong": "你的某个文件无法读取。常见原因是冒号、引号或缩进写错",
   "{} can't be read. Often a colon, a quote or the indentation is wrong": "{} 无法读取。常见原因是冒号、引号或缩进写错",

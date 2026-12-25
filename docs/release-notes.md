@@ -4,7 +4,7 @@ English · [简体中文](release-notes.zh-CN.md)
 
 **AccurateJob finds jobs on company career pages, scores them against your experience and prepares each application in your own words, on your own computer. You review everything and submit it yourself.**
 
-- **Company pages only.** 288 companies come with the program, and you can add your own. LinkedIn, Indeed and other job sites are never read.
+- **Company pages only.** 351 companies come with the program, and you can add your own. LinkedIn, Indeed and other job sites are never read.
 - **Your own facts.** Each sentence a model writes needs a line of your materials that backs it. What isn't confirmed doesn't reach your resume or letter.
 - **Clear reasons.** A job is dropped only when the posting clearly rules you out, and every score says what it is based on.
 - **Private by default.** A local model on your computer does the work, with no usage data and no account. Cloud writing with your own Claude or OpenAI key is optional. [Every connection it makes](network.md).
