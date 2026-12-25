@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from dataclasses import asdict, dataclass, field
 from typing import Any
+
+
+# also the marks that turn the direction of writing around
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]+")
 
 
 def job_id_for(url: str, company: str = "", title: str = "") -> str:
@@ -24,6 +29,10 @@ class Job:
     date_posted: str = ""
     is_remote: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        # A posting is somebody else's text: in its title a line break could forge a line of the log, and an escape code could steer the terminal
+        self.title, self.company, self.location = (_CONTROL.sub(" ", x).strip() if isinstance(x, str) else x for x in (self.title, self.company, self.location))
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

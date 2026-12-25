@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 from .config import Explained, Settings
 from .models import Job, job_id_for
-from .privacy import redact
+from .privacy import hide_link
 
 log = logging.getLogger(__name__)
 
@@ -80,7 +80,7 @@ def collect(settings: Settings, *, sample: Path | None = None, sleep=None):
     fetcher = Fetcher(http, title_ok=title_matcher(kw, exclude), max_jobs=int(cfg.get("max_jobs_per_board", 40)),
                       search_terms=kw, max_pages=int(cfg.get("max_pages", 3)), locations_any=cfg.get("locations_any", []) or [])
     counts = crawl(reg, fetcher, fetcher.locations, run.capture)
-    log.info("ATS direct: %d boards, %d requests, results %s", len(reg.boards), http.requests, counts)
+    log.info("ATS direct: %d boards, %d requests, results %s", len(reg.boards), http.requests, {hide_link(k): n for k, n in counts.items()})
     unread = _unread(reg, counts)
     for notice in unread:
         log.warning(notice)
@@ -96,7 +96,7 @@ def _unread(reg, counts: dict[str, int]) -> list[str]:
     mine += [p["name"] for p in reg.problems if p["source"] == "config"]
     out = []
     if mine:
-        names = redact(", ".join(mine[:10]))              # an address may have a password in it
+        names = ", ".join(map(hide_link, mine[:10]))       # an address may have a password in it
         out.append(f"Couldn't read these companies you added: {names}{' …' if len(mine) > 10 else ''}. Check their links under Search & filters")
     if (n := sum(b.source != "config" for b in failed)) * 10 > (total := sum(b.source != "config" for b in reg.boards.values())):
         out.append(f"{n} of the {total} companies in the directory couldn't be read this time. They are tried again on the next run")

@@ -116,7 +116,7 @@ llm:
   local:
     backend: ollama                  # ollama | none
     model: qwen3:8b
-    host: http://localhost:11434     # this computer only; other addresses and Ollama's cloud models get nothing
+    host: http://localhost:11434     # this computer only. While a model profile is active, set the address under local_model above instead
   # Cloud tier: writing tasks (open questions, cover letters). Falls back to the local tier without an API key
   cloud:
     backend: anthropic               # anthropic | openai | none

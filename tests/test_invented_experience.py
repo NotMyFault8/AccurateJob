@@ -205,6 +205,7 @@ def test_numbers_in_words():
 def test_claims_and_their_sources():
     assert {k for k, _ in hard_claims("As a senior manager at Google I hold an MBA and led 40 people.")} == {"title", "name", "credential", "number"}
     assert not hard_claims("At Northwind I checked it by hand with my team for the first time in May.") - {("name", "northwind")}
-    assert not missing_claims("I worked twelve weeks as an analyst at Northwind’s office.", "title: Data Analyst Intern\ncompany: Northwind\n12 weeks")
+    assert not missing_claims("I worked twelve weeks as an analyst intern at Northwind’s office.", "title: Data Analyst Intern\ncompany: Northwind\n12 weeks")
+    assert missing_claims("I worked twelve weeks as an analyst at Northwind’s office.", "title: Data Analyst Intern\ncompany: Northwind\n12 weeks") == [("title", "analyst")]
     assert not missing_claims("I hold a bachelor's degree.", "degree: BSc")
     assert missing_claims("I was a data manager.", "Data Analyst Intern\nPresented to the product manager") == [("title", "data manager")]

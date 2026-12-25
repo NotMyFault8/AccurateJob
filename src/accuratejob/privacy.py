@@ -12,7 +12,7 @@ import yaml
 
 SECRET_NAME = re.compile(r"key|token|secret|passw|credential", re.I)
 _LOOKS_SECRET = re.compile(r"\b(?:sk|sk-ant|sk-proj|ghp|gho|github_pat|xox[abp])[-_][\w-]{8,}|(?<=[Bb]earer )[\w.~+/-]{8,}=*")
-_IN_URL = re.compile(r"(?<=://)[^/\s@]+@")
+_IN_URL = re.compile(r"(?<=://)[^/\s?#]+@")                  # up to the last @: a password may have one
 # what a key or password is called in settings; max_tokens or title_keywords is neither
 _NAMES = r"(?:[\w-]*(?:api[_-]?key|(?:access|auth|bearer|refresh|session)[_-]?token|secret|passw|credential)[\w-]*|(?:[\w-]*[_-])?(?:pwd|key|token))"
 _YAML_SECRET = re.compile(rf"(?mi)^(([ \t]*)(?:-\s*)?[\"']?{_NAMES}[\"']?\s*:[ \t]*)(?=\S|\n\2[ \t]+\S)(?!null\b|~)[^\n]*(?:\n\2[ \t]+[^\n]*)*")
@@ -20,6 +20,8 @@ _FLOW_SECRET = re.compile(rf"(?i)([{{,]\s*[\"']?{_NAMES}[\"']?\s*:\s*)(?:\"[^\"]
 _SECRET_KEY = re.compile(_NAMES, re.I)
 # in a comment only what looks like a value: "password: goes into .env" is an explanation
 _COMMENT_SECRET = re.compile(rf"(?im)(#.*?(?<![\w-]){_NAMES}[\"']?\s*[:=]\s*)[\"']?(?=[^\s\"']*\d)(?=[^\s\"']*[a-z])[^\s\"']{{8,}}")
+_LINK_LOGIN = re.compile(r"(?<![\w/:.@+-])(?!mailto:)(?://)?[\w.+%-]+:[^/\s?#\"']*@(?=[\w-]+(?:\.[\w-]+)*)", re.I)      # no https:// in front
+_LINK_KEY = re.compile(rf"(?i)([?&#;](?:{_NAMES}|auth|sig|signature)=)[^&#;\s\"'<>]+")
 HIDDEN = "(hidden)"
 
 
@@ -33,6 +35,15 @@ def redact(text: str) -> str:
     for value in _values():
         text = text.replace(value, HIDDEN)
     return _IN_URL.sub("", _LOOKS_SECRET.sub(HIDDEN, text))
+
+
+def hide_link(data: Any) -> Any:
+    """What a report, a log or a saved batch may say about a company you added: its link without a login and without a key."""
+    if isinstance(data, dict):
+        return {k: hide_link(v) for k, v in data.items()}
+    if isinstance(data, (list, tuple)):
+        return [hide_link(v) for v in data]
+    return _LINK_KEY.sub(rf"\1{HIDDEN}", _LINK_LOGIN.sub("", redact(data))) if isinstance(data, str) else data
 
 
 def hide_settings(text: str) -> str:

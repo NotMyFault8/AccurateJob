@@ -41,6 +41,7 @@ from urllib.parse import urljoin, urlsplit
 
 from . import __version__, cancel
 from .identity import TRACKING, host_of, is_job_site
+from .privacy import hide_link
 
 log = logging.getLogger(__name__)
 
@@ -703,8 +704,8 @@ class BoardRegistry:
                     b = Board.from_cfg({**c, "source": source} if isinstance(c, dict) else c)
                     self.boards.setdefault(b.key, b)              # your own entry for the same board wins
                 except (ValueError, TypeError, AttributeError) as exc:
-                    self.problems.append({"ats": str(c.get("ats") if isinstance(c, dict) else "?"), "entry": str(c), "source": source, "error": str(exc),
-                                          "name": str((c.get("company") or c.get("board") or c.get("url") or "?") if isinstance(c, dict) else c)})
+                    self.problems.append({"ats": str(c.get("ats") if isinstance(c, dict) else "?"), "entry": hide_link(str(c)), "source": source, "error": hide_link(str(exc)),
+                                          "name": hide_link(str((c.get("company") or c.get("board") or c.get("url") or "?") if isinstance(c, dict) else c))})
 
 
 def registry_for(settings) -> BoardRegistry:
@@ -717,7 +718,9 @@ class NoInternet(RuntimeError):
     for_user = True
 
 
-FIRST_TRIES = 8         # when not one of so many companies on several hosts can be reached, the rest isn't tried: 241 would take minutes
+FIRST_TRIES = 8         # when not one of so many companies can be reached, the rest isn't tried: 241 would take minutes
+# Each of these serves all its companies from one address. The others have one for each company: eight dead links of yours don't mean there is no internet
+_SHARED_HOST = {"greenhouse", "lever", "ashby", "smartrecruiters", "workable"}
 
 
 def _no_connection(exc: BaseException) -> bool:
@@ -733,9 +736,9 @@ def crawl(registry: BoardRegistry, fetcher: Fetcher, locations_any: list[str],
         capture(p["ats"], {"board": p["entry"], "source": p["source"]}, [], status="error", errors={"exception": p["error"]})
     unreached: set[str] | None = set()          # the kinds of job board that couldn't be reached so far; None once anything answered
     for b in registry.boards.values():
-        if unreached is not None and len(counts) >= FIRST_TRIES and len(unreached) >= 3:
+        if unreached is not None and len(counts) >= FIRST_TRIES and len(unreached) >= 3 and len(unreached & _SHARED_HOST) >= 2:
             raise NoInternet(f"No internet connection: none of the first {len(counts)} companies could be reached. Check the connection or the proxy, then run again")
-        params = {"ats": b.ats, "board": b.board or b.url, "company": b.company, "source": b.source}
+        params = hide_link({"ats": b.ats, "board": b.board or b.url, "company": b.company, "source": b.source})
         try:
             rows = [r for r in fetcher.fetch(b) if location_ok(r, locations_any)]
             capture(b.ats, params, rows, status="ok" if rows else "empty")
@@ -744,8 +747,8 @@ def crawl(registry: BoardRegistry, fetcher: Fetcher, locations_any: list[str],
         except Exception as exc:
             if unreached is not None:
                 unreached = unreached | {b.ats} if _no_connection(exc) else None
-            log.warning("ATS %s failed: %s", b.key, exc)
-            capture(b.ats, params, [], status="error", errors={"exception": str(exc)})
+            log.warning("ATS %s failed: %s", hide_link(b.key), hide_link(str(exc)))
+            capture(b.ats, params, [], status="error", errors={"exception": hide_link(str(exc))})
             counts[b.key] = -1
     return counts
 
