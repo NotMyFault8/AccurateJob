@@ -23,6 +23,7 @@ _COMMENT_SECRET = re.compile(rf"(?im)(#.*?(?<![\w-]){_NAMES}[\"']?\s*[:=]\s*)[\"
 _LINK_LOGIN = re.compile(r"(?<![\w/:.@+-])(?!mailto:)(?://)?[\w.+%-]+:[^/\s?#\"']*@(?=[\w-]+(?:\.[\w-]+)*)", re.I)      # no https:// in front
 _LINK_KEY = re.compile(rf"(?i)([?&#;](?:{_NAMES}|auth|sig|signature)=)[^&#;\s\"'<>]+")
 HIDDEN = "(hidden)"
+_CODES = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]+")
 
 
 def _values() -> list[str]:
@@ -173,9 +174,9 @@ def failure(exc: BaseException, provider: str, task: str) -> dict[str, Any]:
 
 
 class SafeFormatter(logging.Formatter):
-    """Every log line passes redact(), tracebacks included."""
+    """Every log line passes hide_link(), tracebacks included, and holds no code that steers the terminal."""
     def format(self, record: logging.LogRecord) -> str:
-        return redact(super().format(record))
+        return _CODES.sub(" ", hide_link(super().format(record)))
 
 
 def quiet_clients() -> None:

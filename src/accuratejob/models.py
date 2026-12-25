@@ -12,6 +12,10 @@ from typing import Any
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]+")
 
 
+def one_line(text: Any) -> str:
+    return _CONTROL.sub(" ", str(text)).strip()
+
+
 def job_id_for(url: str, company: str = "", title: str = "") -> str:
     key = (url or f"{company}|{title}").strip().lower()
     return hashlib.sha1(key.encode()).hexdigest()[:12]
@@ -32,7 +36,7 @@ class Job:
 
     def __post_init__(self) -> None:
         # A posting is somebody else's text: in its title a line break could forge a line of the log, and an escape code could steer the terminal
-        self.title, self.company, self.location = (_CONTROL.sub(" ", x).strip() if isinstance(x, str) else x for x in (self.title, self.company, self.location))
+        self.title, self.company, self.location = (one_line(x) if isinstance(x, str) else x for x in (self.title, self.company, self.location))
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

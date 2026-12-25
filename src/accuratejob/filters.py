@@ -126,7 +126,7 @@ def clearance(text: str) -> tuple[bool, str]:
 
 # "Up to 5 years", "5 years or less": the most they want, not the least. "No less than 5" is a minimum again
 AT_MOST_BEFORE = re.compile(r"(?:\bup to|(?<!\bno )(?<!\bnot )\b(?:less|fewer) than|\bunder|\bbelow|\b(?:no|not) (?:more|greater|longer) than|\bnot (?:to )?exceed(?:ing)?|\bat (?:the )?most|"
-                            r"\bmax(?:imum|\.)?(?: of)?:?|不超过|最多|(?<!不)少于|(?<!不)低于|(?<!不)小于)\s*(?:an?\s+|about\s+)?$", re.I)
+                            r"\bmax(?:imum|\.)?(?: of)?:?|<\s*=?|≤|不超过|最多|(?<!不)少于|(?<!不)低于|(?<!不)小于)\s*(?:an?\s+|about\s+)?$", re.I)
 AT_MOST_AFTER = re.compile(r"\s*(?:of\s+(?:[\w-]+\s+){0,4}?experience\s*)?,?\s*\(?(?:or|and)\s+(?:less|fewer|under|below)\b|\s*(?:of\s+(?:[\w-]+\s+){0,3})?\(?max(?:imum)?\b|\s*(?:及)?(?:以下|以内|之内)", re.I)
 _DEGREE = r"(?:degree|diploma|bachelor\w*|master\w*|m\.?sc|mba|ph\.?\s?d|doctorate|education|certification)"
 # "5 years of experience or a degree", "… or equivalent": another way in, unless a degree is asked for on top
@@ -169,36 +169,45 @@ def _optional_here(clause: str, start: int, end: int) -> bool | None:
     return False if REQUIRED.search(part) or detail else None
 
 
+def _of_a_degree(before: str, after: str) -> bool:
+    """ "Master's with 3 years", "6+ years with a Bachelor's": the years that go with one degree, also where only the last of them says "experience"."""
+    return bool(re.search(rf"(?:{_DEGREE}|b\.?\s?sc?|[bm]\.?\s?a|m\.?s)(?:['’]?s)?(?:\s+degree)?\s*(?:,\s*)?(?:\bwith\b|\band\b|\bplus\b|\+|&)\s*(?:(?:at least|a minimum of|minimum)\s+)?$", before, re.I)
+                or re.match(rf"(?:['’]?\s*(?:of\s+)?(?:[\w-]+\s+){{0,3}}experience)?\s+with\s+(?:an?\s+)?(?:{_DEGREE}|b\.?\s?sc?|[bm]\.?\s?a|m\.?s)\b", after, re.I))
+
+
 def experience(text: str) -> tuple[int | None, int | None]:
     """(years the posting requires, years it names where the requirement isn't clear).
 
     Among several requirements the largest minimum counts. Upper limits ("up to 5 years"), extras and other people's years don't.
     Alternatives ("a degree and 2 years, or 5 years", one line per level) need only the smallest, and the largest is reported as unclear."""
     sure, unclear, levels = [], [], []
-    group: list[list] = []                  # [years, has another way in] of the sentence being read
+    group: list[list] = []                  # [years, has another way in, goes with a degree] of the sentence being read
     def close():
         if not group:
             return
-        low, high = min(n for n, _ in group), max(n for n, _ in group)
+        low, high = min(n for n, *_ in group), max(n for n, *_ in group)
         if alternatives:
             sure.append(low)
             unclear.append(high)
-        elif any(other for _, other in group):           # a degree or "equivalent" will do instead
+        elif any(other for _, other, _ in group):           # a degree or "equivalent" will do instead
             unclear.append(high)
+        elif all(degree for *_, degree in group):        # a line for each degree reads like a line for each level
+            levels.append(high)
         else:
             sure.append(high)
         group.clear()
     alternatives = False
     for sentence, extra in _with_headings(re.split(r"\n|;|(?<=[.!?])\s+|(?<=[。；！？])|…", affirmed(text, "job").lower() if text else "")):
         close()
-        alternatives, last, heading = False, None, extra and not OPTIONAL.search(sentence)
+        alternatives, last, heading, degree = False, None, extra and not OPTIONAL.search(sentence), False
         for m in sorted([*YEARS_CN.finditer(sentence), *YEARS_RE.finditer(sentence)], key=lambda m: m.start()):
             before, after = sentence[:m.start()], sentence[m.end():]
             n = WORDNUM.get(m["n"]) or int(m["n"])
+            by_degree = m.re is YEARS_RE and "experience" in sentence and _of_a_degree(before, after)
             if m.re is YEARS_CN:
                 if not (re.search(r"至少|最少|不少于|要求|需要|具有|具备", before) or not re.search(r"公司|我们|团队|本店|集团|拥有", before)):
                     continue
-            elif not _own_years(re.split(r",\s+(?=\d)", before)[-1] if not re.search(r",\s+$", before) else "", after):
+            elif not by_degree and not _own_years(re.split(r",\s+(?=\d)", before)[-1] if not re.search(r",\s+$", before) else "", after):
                 continue
             if span := SPAN.search(before):
                 n = WORDNUM.get(span["n"]) or int(span["n"])
@@ -207,15 +216,15 @@ def experience(text: str) -> tuple[int | None, int | None]:
             optional = True if heading else _optional_here(sentence, m.start(), m.end())
             if optional:
                 continue
-            if last is not None and re.search(r"\bor\b|/|或", sentence[last:m.start()]):
+            if last is not None and (re.search(r"\bor\b|/|或", sentence[last:m.start()]) or degree and by_degree):
                 alternatives = True
-            last = m.end()
+            last, degree = m.end(), by_degree
             if optional is None:
                 unclear.append(n)
             elif LEVEL.match(sentence):
                 levels.append(n)
             else:
-                group.append([n, bool(DEGREE_OR.search(before) or OR_ELSE.search(after))])
+                group.append([n, bool(DEGREE_OR.search(before) or OR_ELSE.search(after)), by_degree])
     close()
     if len(set(levels)) > 1:                 # one posting for several levels
         sure.append(min(levels))

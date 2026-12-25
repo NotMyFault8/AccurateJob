@@ -1,4 +1,4 @@
-# AccurateJob 交接摘要（2026-12-25，AJ-123 后）
+# AccurateJob 交接摘要（2026-12-25，AJ-126 后）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
@@ -14,7 +14,8 @@
 | PR 上两条 Codex 行内意见 | 早已修好 | 删掉的面试记录不再计入：`calibration.load_outcomes` 只看有效历史；建议分数低于快速档下限：`App.apply_calibration` 会一起下调 |
 | AJ-096（AJ-091 规格） | 修完，等 Codex 复核 | 下面“AJ-091”表 |
 | AJ-100：AJ-099（`codex/b1-spec`，`bfc4e04`）| 不改变评分的部分已修，公式等 Jimin 决定 | 下面“AJ-099 / B1”表 |
-| AJ-100：AJ-097 | 没有收到全文 | 远程没有对应分支；AJ-106 点名的三项已处理，见下 |
+| AJ-097 | 没有收到全文 | 证据表和缺口见“AJ-126” |
+| AJ-126（AJ-097 证据表、测试盲区） | 完成，修了 1 个 P0、3 个 P1 | 下面“AJ-126” |
 | AJ-104 / AJ-106（代替 Codex 深审） | 查出并修好 4 个问题，等 Codex 复核 | 下面“AJ-106”表 |
 | AJ-110（按 README 从零走一遍，真实模型） | 完成 | 下面“AJ-110”表 |
 | AJ-111（合并就绪包） | 完成，等 Codex 复核 | 下面“合并、回滚” |
@@ -29,7 +30,7 @@
 |---|---|---|
 | 1. 最新提交三项 CI | 编号和结果在 PR 说明 “For the reviewer”。Linux、macOS 测试必须通过；macOS app 见下面的“基础设施限制” | CI；例外由 Jimin 定 |
 | 2. Codex 独立复核 `740497e` 之后的提交 | 没有到。远程只有已处理完的 aj038、aj082、aj091、b1-spec | Codex |
-| 3. AJ-097 除已点名的三项外没有别的 | 等确认 | Iris |
+| 3. AJ-097 十四项没有遗漏 | 清单没有收到；按能查到的来源写了 14 行证据，见“AJ-126” | Iris 对照原清单确认 |
 | 4. 最后一个提交删除本文件，再等一次 CI | 前三项满足后才做 | 合并的人 |
 
 **基础设施限制**：`7d77cd3` 的 macOS app 检查（运行 51735597285）第一次排队 15 分钟没有分到 Mac，GitHub 取消了它（“not acquired by Runner … capacity constraints”），一步都没有执行，不是测试失败。已手动重跑过一次；再因同样原因取消就不再重跑。**`612f792` 三项全部通过**（CI 51738099822，macOS app 51738099826，含 Linux、macOS 测试）。AJ-123 改了程序，所以之后的提交要有自己的三项结果；下面的例外只适用于之后只改文档的提交，基准换成最近一次三项全绿、程序相同的提交。原来的证据是 `e3b53ca` 的运行 51735081849：打包、解压、打开、窗口、样例、导出、重启全部通过。引用它要同时满足：
@@ -51,6 +52,39 @@
 2. 逐项分级。冻结期只修 P0、P1；P2 以下写进中英文更新日志的“已知限制”。涉及评分公式的只记录，等 Jimin。
 3. 每项先写会失败的测试，在被复核的提交上确认失败，再修。相关文件：署名 `tailoring/signature.py`，设置与密钥 `privacy.py`、`config.py`，退出清理 `local_models.py`（`Started`、`end_programs`）、`ui/server.py`，首次运行提示 `cli.py`（`_explained`、`_ollama`）、`ats.py`（`crawl`）、`discovery.py`（`_unread`）。
 4. 全量测试、`ruff check .`、推送、核三项 CI，更新 PR 说明里的提交号和编号，在本节逐项写结果。
+
+## AJ-126：“AJ-097 十四项”关闭证据（请 Iris 核对）
+**先说缺口：AJ-097 的清单从来没有收到。** 远程没有对应分支，派单里也没有逐项内容。记录里唯一的“14 项”是 Codex 的 AJ-046（过滤与资格，6 个 P0、6 个 P1、2 个 P2），`codex/aj046-spec` 也没有推送过，只在 AJ-050 派单里列了 11 个主题名。下表按这 11 个主题，加上 AJ-106 派单点名的 3 项（派单说它们属于 AJ-099）。加起来恰好 14 行，**但这不证明它们就是 AJ-097 的十四项**：请对照原清单，把缺的发过来。
+
+| 主题（来源） | 修复提交 | 对抗测试 | 仍存风险 |
+|---|---|---|---|
+| 1. 永久居民、公民、绿卡（AJ-050） | `39afe9f` | `test_eligibility.py::test_us_citizens_green_cards_and_blanks`、`test_canadian_citizens_permanent_residents_and_permits` | P2：“Canadian citizenship (PR is not sufficient)” 不会淘汰永久居民，要自己看 |
+| 2. non-citizen（AJ-050） | `39afe9f` | `test_only_the_choices_of_the_form_count_as_a_status` | 没有已知的 |
+| 3. 没填身份（AJ-050） | `39afe9f` | 同 1、2 | P2：加拿大身份空着时，“must be eligible to work in Canada” 没有提示 |
+| 4. 年限上限（AJ-050） | `39afe9f`、AJ-126 | `test_an_upper_limit_is_no_minimum` | 本批查出 `< 5 years`、`≤ 5 years` 被当成至少 5 年而误淘汰，已修 |
+| 5. 多条路径 OR（AJ-050） | `39afe9f`、AJ-126 | `test_one_of_several_ways_in_goes_to_you` | 本批查出 “Master’s with 3 years, or Bachelor’s with 6 years of experience” 和分行写法误淘汰，已修。P2：用分号隔开、又只有一处写 experience 的仍可能按大的算 |
+| 6. 必须与优先（AJ-050） | `39afe9f` | `test_extras_and_other_peoples_years_ask_nothing`、`test_a_clear_minimum_still_drops_the_job` | 没有已知的 |
+| 7. 注册、在读学生（AJ-050） | `39afe9f`、`2d3dde2` | `test_a_professional_register_is_no_school`、`test_hard_rules.py` 的学生部分 | 没有已知的 |
+| 8. 地点不明（AJ-050） | `2d3dde2`、`41c738f` | `test_hard_rules.py::test_a_location_that_names_no_city_is_not_out_of_range`、`test_a_job_in_several_places_needs_one_that_suits_you` | 国外的现场职位只提示、不淘汰（原有设计） |
+| 9. 美国工作许可与住在美国（AJ-050） | `39afe9f` | `test_us_work_permits_are_not_us_addresses` | 没有已知的 |
+| 10. 招聘网站零请求（AJ-050） | `f344ddc`、`39afe9f`、`4e35c72` | `test_job_sites.py`、`test_no_spelling_of_a_job_site_gets_through`、`test_where_links_lead.py` | 名单靠域名维护，新的招聘网站要加进 `identity.py` |
+| 11. 职位名评分（AJ-050） | `39afe9f` | `test_titles_match_in_their_usual_spellings`、`test_a_short_keyword_is_a_word_not_a_part_of_one` | 罕见缩写会漏；公式没有动，等 B1 决定 |
+| 12. P0 改名后的旧署名（AJ-099） | `b95152b`、`3f08afc` | `test_reused_letters.py`（125 个） | 你自己写进正文的姓名是正文的一部分，会随正文发送 |
+| 13. P1 重复 YAML 与凭据进备份（AJ-099） | `b95152b`、`3f08afc` | `test_settings_files.py`（199 个） | 注释里的凭据要有字母和数字、至少 8 位才认得出 |
+| 14. P1 一个程序异常中断清理（AJ-099） | `b95152b`、`3f08afc` | `test_ending.py`（44 个）；AJ-123 真实进程 11 种情况 | 两个信号同一瞬间到达时，等待中的命令可能晚一步结束 |
+
+AJ-055 另外修的（被过滤的职位重判、加拿大身份、担保要求、中文职位名）见该节。
+
+### AJ-123 新测试的覆盖盲区
+| 盲区 | 结果 |
+|---|---|
+| 资料里的职称写成 “Data Analyst, Summer Intern”“(Work Term)” 等 8 种；句子写成 “My Data Analyst role at …”“Data Analyst at Northwind, I …” 等 8 种 | **P1，已修**：64 种组合里 44 种能绕过上一批的修复。真的是 Data Analyst 的人，24 种组合全部照常通过 |
+| 按链接导入（`import-url`）和逐页读取的招聘板，凭据写进日志和错误提示 | **P1，已修**：所有日志行统一经过 `hide_link` |
+| 导入时的日志行带着职位名里的换行和终端代码 | **P1，已修**：所有日志行去掉控制代码 |
+| 过滤规则（AJ-123 没有覆盖） | **P0，已修**：上表第 4、5 项的误淘汰。164 份真实职位描述重跑，只有 1 份结果改变（“PhD 3+ / MS or MA 6+ / BS or BA 8+”，以前没读到年限，现在提示） |
+
+新测试放到 `18d9453` 上有 57 个失败，修复后全部通过。仍未覆盖：Windows、非英文的求职信、真实云端服务、招聘板改版后的页面。
+P2，不修：`resume import` 途中按 Ctrl+C 会打印一段 Python traceback，数据没有损坏。
 
 ## AJ-123：对抗预审 `740497e` 之后的提交（由修复者做，不能代替 Codex）
 攻击写成 `tests/test_new_attacks.py`，原样放到 `612f792` 上有 44 个失败，修复后全部通过。

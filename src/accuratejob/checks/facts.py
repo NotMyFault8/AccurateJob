@@ -195,11 +195,16 @@ _CREDENTIALS = {k: re.compile(rf"(?<!\w)(?:{p})(?!\w)", re.I) for k, p in {
     "bachelor's degree": r"bachelor['’]?s?|b\.?sc\.?|b\.?a\.? in",
     "CPA": r"cpa|(?:certified|chartered) (?:public |professional )?accountant", "CFA": r"cfa", "PMP": r"pmp",
     "certification": r"certifi(?:ed|cations?|cates?)", "license": r"licen[sc]ed", "award": r"awards?|award-winning"}.items()}
-_TITLE = re.compile(r"\b(?:as|was|am|became|been|being)\s+(?:an?\s+|the\s+)?((?:[\w-]+\s+){0,3}?(?:manager|director|lead|leader|head|vp|president|"
-                    r"engineer|scientist|consultant|accountant|founder|officer|architect|supervisor|executive|analyst|developer)"
-                    r"(?:\s+(?:intern|trainee|apprentice|assistant|associate|student|volunteer|co-?op))?)\b", re.I)
+_JOB = (r"((?:[\w-]+\s+){0,3}?(?:manager|director|lead|leader|head|vp|president|"
+        r"engineer|scientist|consultant|accountant|founder|officer|architect|supervisor|executive|analyst|developer)"
+        r"(?:\s+(?:intern|trainee|apprentice|assistant|associate|student|volunteer|co-?op))?)")
+# "as an analyst", "as Northwind's analyst" | "my analyst role", "the analyst position at Northwind" | "Analyst at Northwind, I built …"
+_TITLE = [re.compile(x, re.I) for x in (rf"\b(?:as|was|am|became|been|being)\s+(?:(?:an?|the|their|its)\s+)?(?:[\w-]+['’]s\s+)?{_JOB}\b",
+                                        rf"\bmy\s+{_JOB}\s+(?:role|position|job|post)\b", rf"\b(?:the|an?)\s+{_JOB}\s+(?:role|position|job|post)\s+(?:at|with)\b",
+                                        rf"^(?![^,]*?\b(?:as|in|for|with|my|the|an?)\b[^,]*?\bat\b){_JOB}\s+at\s+\w[^,]*,\s+I\b")]
 # "Data Analyst Intern" is no source for "as a Data Analyst": these words next to a title make it a smaller one
-_SMALLER = {"intern", "internship", "trainee", "apprentice", "assistant", "associate", "junior", "jr", "student", "volunteer", "co-op", "coop", "acting", "interim", "deputy", "vice", "aspiring"}
+_SMALLER = {"intern", "internship", "trainee", "apprentice", "assistant", "associate", "junior", "jr", "student", "volunteer", "co-op", "coop", "acting", "interim", "deputy", "vice", "aspiring",
+            "placement", "practicum", "term"}
 _AHEAD = re.compile(r"\b(?:would|will|appl(?:y|ying)|interested|hop(?:e|ing)|want|like to|look forward|excit\w+)\b|['’](?:d|ll)\b", re.I)
 _ORG = re.compile(r"\b(?:[Aa]t|[Ff]or|[Ww]ith|[Jj]oin(?:ed|ing)?|[Ff]rom|[Bb]y)\s+(?:the\s+)?([A-Z][\w&'’-]*(?:\s+[A-Z][\w&'’-]*)*)")
 _NOT_NAMES = {"i", "i'm", "i’m", "i've", "i’ve", "the", "my", "we", "our"}
@@ -218,7 +223,7 @@ def hard_claims(text: str) -> set[tuple[str, str]]:
     """The parts of a sentence that are either in your materials or false: (number | credential | title | name, value)."""
     out = {("number", n) for n in _numbers(text) if re.search(r"\d", n) and not re.fullmatch(r"\d", n)}
     out |= {("credential", name) for name, pattern in _CREDENTIALS.items() if pattern.search(text)}
-    out |= {("title", " ".join(w for w in tokens(m[1]) if w not in _PRAISE)) for m in _TITLE.finditer(text)}
+    out |= {("title", " ".join(w for w in tokens(m[1]) if w not in _PRAISE)) for pattern in _TITLE for m in pattern.finditer(text)}
     for m in _ORG.finditer(text):
         words = [w for w in _name_words(m[1]) if w not in _NOT_NAMES]
         if words and not set(words) <= _NOT_TOOLS:
@@ -230,6 +235,8 @@ def _smaller(title: list[str], line: list[str]) -> bool:
     """Whether the line has the title only with a word next to it that the claim leaves out: an intern, an assistant, a junior."""
     if set(title) & _SMALLER:
         return False
+    if line[:1] == ["title"] or len(line) <= 8:             # a line that is a title, not a sentence: "Data Analyst, Summer 2023 Intern"
+        return bool(set(line) & _SMALLER)
     places = [i for i in range(len(line) - len(title) + 1) if line[i:i + len(title)] == title]
     return bool(places) and all(set(line[max(0, i - 1):i] + line[i + len(title):i + len(title) + 1]) & _SMALLER for i in places)
 
@@ -242,7 +249,8 @@ def missing_claims(text: str, allowed: str, names: str = "") -> list[tuple[str, 
     have, numbers = hard_claims(allowed), _numbers(allowed) | _numbers(names)
     lines = [tokens(x) for x in re.split(r"[\n;]+", allowed)]
     theirs = set(_name_words(names))
-    elsewhere = [n for kind, n in claims if kind == "name" and not set(n.split()) <= theirs]        # it speaks of another employer than this one
+    orgs = [set(n.split()) <= theirs for kind, n in claims if kind == "name"]
+    elsewhere, here = not all(orgs), any(orgs)              # it speaks of another employer, or of this one
     known = set(_name_words(allowed)) | set(_name_words(names))
 
     def sourced(kind, value):
@@ -255,6 +263,6 @@ def missing_claims(text: str, allowed: str, names: str = "") -> list[tuple[str, 
         if kind == "title":              # all words in one line of yours: "data" and "manager" from two lines are no title
             words = value.split()
             mine = [line for line in lines if set(words) <= set(line)]
-            return any(not _smaller(words, line) for line in mine) or set(words) <= set(tokens(names)) and not elsewhere and (not mine or bool(_AHEAD.search(text)))
+            return any(not _smaller(words, line) for line in mine) or set(words) <= set(tokens(names)) and not elsewhere and (not mine or here or bool(_AHEAD.search(text)))
         return kind == "name" and set(value.split()) <= known
     return [c for c in sorted(claims) if not sourced(*c)]

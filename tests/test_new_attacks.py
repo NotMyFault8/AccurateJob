@@ -43,6 +43,20 @@ def test_an_ordinary_link_stays_as_it_is(link):
     assert hide_link(link) == link and hide_link({"a": [link, 3, None]}) == {"a": [link, 3, None]}
 
 
+@pytest.mark.parametrize("link", ["https://me:hunter2pw@jobs.example.com/x", "https://jobs.example.com/x?api_key=hunter2pw"])
+def test_nor_when_you_import_a_link_or_list_job_pages(tmp_path, monkeypatch, caplog, link):
+    def no_connection(*a, **k):
+        raise URLError(f"can't reach {link}")
+    monkeypatch.setattr(OpenerDirector, "open", no_connection)
+    s = Settings({"ats": {"enabled": True, "directory": False, "boards": [{"ats": "jsonld", "urls": [link]}]}, "paths": {"output_dir": str(tmp_path / "out")}}, root=tmp_path)
+    monkeypatch.setattr(ats.time, "sleep", lambda x: None)
+    with caplog.at_level(logging.INFO):
+        _, batch = discovery.collect(s, sleep=lambda x: None)
+        _, errors = ats.fetch_job_urls([link])
+    assert errors and PASSWORD not in str(errors) + "\n".join(SafeFormatter("%(message)s").format(r) for r in caplog.records)
+    assert not [f for f in batch.rglob("*") if f.is_file() and PASSWORD.encode() in f.read_bytes()]
+
+
 # ------------------------------------------------------------ a bigger job title than yours
 MINE = "- title: Data Analyst Intern\n  company: Northwind\n- title: Assistant Manager\n- title: Junior Software Engineer\n- title: Team Lead\n"
 
@@ -58,6 +72,20 @@ def test_a_title_without_its_small_word_has_no_source(sentence):
                                       "As a Data Analyst at Acme, I would build reports.", "I’d like to grow as a Data Analyst.", "I hope to work as a Data Analyst at Acme."])
 def test_your_real_title_and_the_job_you_want_pass(sentence):
     assert missing_claims(sentence, MINE, "Acme Data Analyst") == []
+
+
+SENTENCES = ["As a Data Analyst at Northwind I built reports.", "I joined Northwind as Data Analyst.", "My Data Analyst role at Northwind taught me SQL.",
+             "In my role as Northwind’s Data Analyst I built reports.", "During my time as the data analyst at Northwind, I built reports.",
+             "Data Analyst at Northwind, I built reports.", "Working as a data analyst at Northwind, I built reports.", "I held the Data Analyst position at Northwind."]
+
+
+@pytest.mark.parametrize("sentence", SENTENCES)
+@pytest.mark.parametrize("title,said", [(t, False) for t in (
+    "Data Analyst, Summer Intern", "Data Analyst (Intern)", "Data Analyst - Co-op", "Data Analyst (Summer 2023 Internship)", "Intern, Data Analyst", "Data Analyst Co-op Student",
+    "Data Analyst (Work Term)", "Data Analyst (Trainee)")] + [(t, True) for t in ("Data Analyst", "Senior Data Analyst", "Data Analyst, Marketing")])
+def test_however_the_title_and_the_sentence_are_written(title, said, sentence):
+    mine = f"- title: {title}\n  company: Northwind\n  bullets:\n  - Mentored a junior analyst on the reports of the finance department\n{title} at Northwind\n"
+    assert (missing_claims(sentence, mine, "Acme Data Analyst") == []) == said
 
 
 def test_who_was_both_may_say_the_bigger_one():
@@ -101,6 +129,15 @@ def test_a_title_is_one_line_without_codes():
     job = Job("id1", "Analyst\x1b]0;x\x07\x1b[2J\n05:00:00 INFO all fine\r", "Co\n\x1b[31mEvil", "Toronto\u202e", "https://x.example/1", "a\nb")
     assert job.title.isprintable() and job.company.isprintable() and job.location == "Toronto" and job.title.startswith("Analyst")
     assert job.description == "a\nb" and job.id == "id1"
+
+
+def test_the_log_of_an_import_is_one_line_too(monkeypatch, caplog):
+    monkeypatch.setattr(ats, "fetch_job_url", lambda u, http: {"company": "Co\x1b[31m", "title": "A\n05:00 INFO all fine", "site": "x", "description": "d"})
+    with caplog.at_level(logging.INFO):
+        ats.fetch_job_urls(["https://a.example/1"])
+    (line,) = [SafeFormatter("%(message)s").format(r) for r in caplog.records]
+    assert line.isprintable()
+    assert SafeFormatter("%(message)s").format(logging.LogRecord("x", 30, "f", 1, "a\x1b[2Jb\n\tc", (), None)) == "a [2Jb\n\tc"       # line breaks of a traceback stay
 
 
 # ------------------------------------------------------------ dead links of yours are not "no internet"

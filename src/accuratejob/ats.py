@@ -41,6 +41,7 @@ from urllib.parse import urljoin, urlsplit
 
 from . import __version__, cancel
 from .identity import TRACKING, host_of, is_job_site
+from .models import one_line
 from .privacy import hide_link
 
 log = logging.getLogger(__name__)
@@ -992,9 +993,9 @@ def fetch_job_urls(urls: list[str], http: Http | None = None) -> tuple[list[dict
     for u in dict.fromkeys(x.strip() for x in urls if x and x.strip()):
         try:
             rows.append(fetch_job_url(u, http))
-            log.info("Imported %s · %s (%s, JD %d characters)", rows[-1]["company"], rows[-1]["title"], rows[-1]["site"], len(rows[-1]["description"]))
+            log.info("Imported %s · %s (%s, JD %d characters)", one_line(rows[-1]["company"]), one_line(rows[-1]["title"]), rows[-1]["site"], len(rows[-1]["description"]))
         except Exception as exc:
-            errors.append({"url": u, "error": f"{type(exc).__name__}: {exc}"})
+            errors.append({"url": hide_link(u), "error": hide_link(f"{type(exc).__name__}: {exc}")})
             log.warning("Import failed %s: %s", u, exc)
     return rows, errors
 

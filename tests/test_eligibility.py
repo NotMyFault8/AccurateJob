@@ -89,6 +89,7 @@ def test_us_work_permits_are_not_us_addresses(text, us, location, want):
 @pytest.mark.parametrize("text", [
     "Up to 5 years of experience.", "Less than 5 years of experience.", "Fewer than 5 years experience required.", "No more than 5 years of experience.", "Maximum of 5 years of experience.",
     "Not more than 6 years of experience", "under 5 years of experience", "5 years of experience or less.", "5 years or fewer of experience", "5 years of experience maximum.", "Entry level (max 5 years of experience).",
+    "Experience: < 5 years", "Experience: <=5 years", "Experience ≤ 5 years",
     "不超过5年工作经验", "5年以下工作经验", "最多5年工作经验",
 ])
 def test_an_upper_limit_is_no_minimum(text):
@@ -100,7 +101,7 @@ def test_an_upper_limit_is_no_minimum(text):
     "Over 5 years of experience required", "至少5年工作经验", "不少于5年工作经验", "Experience: 5+ years", "Must have 5+ years of experience; Python preferred.", "5+ years of experience required, Python preferred.",
     "5+ years of experience required (SQL is an asset).", "5+ years of experience, preferably in banking.", "5+ years of experience (banking preferred).", "5+ years of experience, ideally in a startup.",
     "Requirements:\n- 5+ years in data analysis or a related field\n- SQL", "Work with SQL daily and bring 5+ years of experience.", "5+ years of experience in SQL or Python.",
-    "Bachelor's degree and 5+ years of experience.", "5+ years of experience and a bachelor's or master's degree.", "5+ years of experience with SQL and a degree in math or statistics.",
+    "Bachelor's degree with 5+ years of experience.", "Master's degree with 3 years of Python and 5 years of SQL experience.", "> 5 years of experience", "- Bachelor's degree and 5+ years of experience\n- 3+ years of SQL experience", "Bachelor's degree and 5+ years of experience.", "5+ years of experience and a bachelor's or master's degree.", "5+ years of experience with SQL and a degree in math or statistics.",
     "Minimum Qualifications:\n- 5+ years of experience\nPreferred Qualifications:\n- SQL", "Must-haves:\n- 5+ years of experience\nNice-to-haves:\n- Tableau",
     "Required skills:\n- 5+ years of Python\nPreferred skills:\n- 8+ years of SQL", "Nice to have\n- 9+ years of Python\nRequirements\n- 5+ years of experience",
 ])
@@ -120,6 +121,11 @@ def test_extras_and_other_peoples_years_ask_nothing(text):
 @pytest.mark.parametrize("text,years", [
     ("Master's with 2 years of experience or Bachelor's with 5 years of experience.", (2, 5)), ("BSc + 5 years of experience or MSc + 2 years of experience.", (2, 5)),
     ("5+ years of experience, or a Master's degree and 2 years of experience.", (2, 5)), ("5 years of experience or a bachelor's degree.", (None, 5)), ("5+ years of experience or equivalent education.", (None, 5)),
+    ("PhD, or Master's with 3 years, or Bachelor's with 6 years of experience.", (3, 6)), ("Master's with 2 years or Bachelor's with 5 years of experience.", (2, 5)),
+    ("- PhD with 3+ years, MS or MA with 6+ years, or BS or BA with 8+ years of data science experience", (3, 8)),
+    ("One of:\n- Bachelor's degree and 5+ years of experience\n- Master's degree and 2+ years of experience", (2, 5)),
+    ("5+ years with a Bachelor's, 2+ years with a Master's (relevant experience).", (2, 5)), ("5 years' experience with a BSc, 2 years with an MSc.", (2, 5)),
+    ("Master's degree and 2 years, or Bachelor's degree and at least 5 years of related experience.", (2, 5)),
     ("PhD required or 5 years of equivalent experience.", (None, 5)), ("Senior: 6+ years of experience. Junior: 1+ years of experience.", (1, 6)), ("Level I: 0-2 years of experience\nLevel II: 5+ years of experience", (0, 5)),
 ])
 def test_one_of_several_ways_in_goes_to_you(text, years):
