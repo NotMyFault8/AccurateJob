@@ -36,6 +36,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Ada",
+   "ats": "greenhouse",
+   "board": "ada18",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "Aecon",
    "ats": "smartrecruiters",
    "board": "AeconConstructionGroupInc",
@@ -78,6 +85,13 @@
    "confidence": "verified"
   },
   {
+   "company": "AON3D",
+   "ats": "greenhouse",
+   "board": "aon3d",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "Aritzia",
    "ats": "workday",
    "url": "https://aritzia.wd3.myworkdayjobs.com/External",
@@ -99,6 +113,20 @@
    "confidence": "verified"
   },
   {
+   "company": "Auvik",
+   "ats": "greenhouse",
+   "board": "auviknetworks",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "AVNAN",
+   "ats": "bamboohr",
+   "board": "avnan",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "Bank of America",
    "ats": "workday",
    "url": "https://ghr.wd1.myworkdayjobs.com/lateral-us",
@@ -113,10 +141,24 @@
    "confidence": "verified"
   },
   {
+   "company": "BenchSci",
+   "ats": "ashby",
+   "board": "benchsci",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "Beneva",
    "ats": "workday",
    "url": "https://beneva.wd10.myworkdayjobs.com/BenevaSite_carriere",
    "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "BioRender",
+   "ats": "ashby",
+   "board": "biorender-inc",
+   "size": "small",
    "confidence": "verified"
   },
   {
@@ -127,10 +169,45 @@
    "confidence": "verified"
   },
   {
+   "company": "BlueDot",
+   "ats": "workable",
+   "board": "bluedot-inc",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "Boeing",
    "ats": "workday",
    "url": "https://boeing.wd1.myworkdayjobs.com/EXTERNAL_CAREERS",
    "size": "large",
+   "confidence": "verified"
+  },
+  {
+   "company": "Borrowell",
+   "ats": "workable",
+   "board": "borrowell",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Botpress",
+   "ats": "workable",
+   "board": "botpress",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Brookfield",
+   "ats": "workday",
+   "url": "https://brookfield.wd5.myworkdayjobs.com/brookfield",
+   "size": "large",
+   "confidence": "verified"
+  },
+  {
+   "company": "Canadian Strategic Missions",
+   "ats": "bamboohr",
+   "board": "csmc",
+   "size": "small",
    "confidence": "verified"
   },
   {
@@ -145,6 +222,13 @@
    "ats": "workday",
    "url": "https://capitalone.wd12.myworkdayjobs.com/Capital_One",
    "size": "large",
+   "confidence": "verified"
+  },
+  {
+   "company": "CarbonCure",
+   "ats": "bamboohr",
+   "board": "carboncure",
+   "size": "small",
    "confidence": "verified"
   },
   {
@@ -166,6 +250,13 @@
    "ats": "workday",
    "url": "https://cibc.wd3.myworkdayjobs.com/search",
    "size": "large",
+   "confidence": "verified"
+  },
+  {
+   "company": "Cineplex",
+   "ats": "workday",
+   "url": "https://cineplex.wd3.myworkdayjobs.com/Cineplex",
+   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -225,6 +316,20 @@
    "confidence": "verified"
   },
   {
+   "company": "Convverge",
+   "ats": "bamboohr",
+   "board": "convverge",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Critical Environment Technologies",
+   "ats": "bamboohr",
+   "board": "cetci",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "CrowdStrike",
    "ats": "workday",
    "url": "https://crowdstrike.wd5.myworkdayjobs.com/crowdstrikecareers",
@@ -253,6 +358,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Duolingo",
+   "ats": "greenhouse",
+   "board": "duolingo",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
    "company": "Edwards Lifesciences",
    "ats": "workday",
    "url": "https://edwards.wd5.myworkdayjobs.com/EdwardsCareers",
@@ -274,9 +386,58 @@
    "confidence": "verified"
   },
   {
+   "company": "Encepta",
+   "ats": "bamboohr",
+   "board": "encepta",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "Felix Health",
    "ats": "ashby",
    "board": "felix",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Fellow",
+   "ats": "ashby",
+   "board": "fellowai",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Figma",
+   "ats": "greenhouse",
+   "board": "figma",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "FISPAN",
+   "ats": "bamboohr",
+   "board": "fispan",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Fivetran",
+   "ats": "greenhouse",
+   "board": "fivetran",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "Flare",
+   "ats": "bamboohr",
+   "board": "flare",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Flashfood",
+   "ats": "greenhouse",
+   "board": "flashfood",
    "size": "small",
    "confidence": "verified"
   },
@@ -288,10 +449,31 @@
    "confidence": "verified"
   },
   {
+   "company": "FundThrough",
+   "ats": "bamboohr",
+   "board": "fundthrough",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "General Magic",
+   "ats": "ashby",
+   "board": "generalmagic",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "General Mills",
    "ats": "workday",
    "url": "https://genmills.wd1.myworkdayjobs.com/GMI_External_Careers",
    "size": "large",
+   "confidence": "verified"
+  },
+  {
+   "company": "Giatec Scientific",
+   "ats": "bamboohr",
+   "board": "giatecscientific",
+   "size": "small",
    "confidence": "verified"
   },
   {
@@ -306,6 +488,13 @@
    "ats": "greenhouse",
    "board": "gitlab",
    "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "GVF Group",
+   "ats": "bamboohr",
+   "board": "gvf",
+   "size": "small",
    "confidence": "verified"
   },
   {
@@ -344,6 +533,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Indigo",
+   "ats": "smartrecruiters",
+   "board": "IndigoBooksMusic",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
    "company": "Intel",
    "ats": "workday",
    "url": "https://intel.wd1.myworkdayjobs.com/External",
@@ -365,6 +561,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Jane",
+   "ats": "ashby",
+   "board": "jane",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "Johnson Controls",
    "ats": "workday",
    "url": "https://jci.wd5.myworkdayjobs.com/JCI",
@@ -376,6 +579,13 @@
    "ats": "ashby",
    "board": "klue",
    "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "KOHO",
+   "ats": "ashby",
+   "board": "koho",
+   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -393,10 +603,31 @@
    "confidence": "verified"
   },
   {
+   "company": "Lillio",
+   "ats": "lever",
+   "board": "Lillio",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "Linear",
    "ats": "ashby",
    "board": "linear",
    "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Loopio",
+   "ats": "ashby",
+   "board": "loopio",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "Magnet Forensics",
+   "ats": "lever",
+   "board": "magnetforensics",
+   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -428,6 +659,20 @@
    "confidence": "verified"
   },
   {
+   "company": "Miovision",
+   "ats": "ashby",
+   "board": "miovision",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "Mirego",
+   "ats": "lever",
+   "board": "mirego",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "Miro",
    "ats": "greenhouse",
    "board": "realtimeboardglobal",
@@ -435,9 +680,30 @@
    "confidence": "verified"
   },
   {
+   "company": "Modal",
+   "ats": "ashby",
+   "board": "modal",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "MongoDB",
    "ats": "greenhouse",
    "board": "mongodb",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "Mux",
+   "ats": "ashby",
+   "board": "mux",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Neo Financial",
+   "ats": "ashby",
+   "board": "neofinancial",
    "size": "medium",
    "confidence": "verified"
   },
@@ -449,10 +715,31 @@
    "confidence": "verified"
   },
   {
+   "company": "Newton",
+   "ats": "lever",
+   "board": "newton",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Nomic AI",
+   "ats": "ashby",
+   "board": "nomic",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "Northland Power",
    "ats": "workday",
    "url": "https://northlandpower.wd3.myworkdayjobs.com/ExternalCS",
    "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "NorthStar Earth & Space",
+   "ats": "bamboohr",
+   "board": "northstarearthandspace",
+   "size": "small",
    "confidence": "verified"
   },
   {
@@ -470,10 +757,24 @@
    "confidence": "verified"
   },
   {
+   "company": "OneVest",
+   "ats": "greenhouse",
+   "board": "onevest",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "Ontario Teachers’ Pension Plan",
    "ats": "workday",
    "url": "https://otppb.wd3.myworkdayjobs.com/OntarioTeachers_Careers",
    "size": "large",
+   "confidence": "verified"
+  },
+  {
+   "company": "OpsLevel",
+   "ats": "ashby",
+   "board": "OpsLevel",
+   "size": "small",
    "confidence": "verified"
   },
   {
@@ -491,9 +792,30 @@
    "confidence": "verified"
   },
   {
+   "company": "Pine",
+   "ats": "greenhouse",
+   "board": "pine",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Plooto",
+   "ats": "lever",
+   "board": "plooto",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "Procurify",
    "ats": "ashby",
    "board": "procurify",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Prodigy Education",
+   "ats": "ashby",
+   "board": "prodigy-education",
    "size": "small",
    "confidence": "verified"
   },
@@ -508,6 +830,13 @@
    "company": "PurposeMed",
    "ats": "greenhouse",
    "board": "purposemed",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Rally Assets",
+   "ats": "bamboohr",
+   "board": "rallyassets",
    "size": "small",
    "confidence": "verified"
   },
@@ -540,9 +869,58 @@
    "confidence": "verified"
   },
   {
+   "company": "Rewind",
+   "ats": "ashby",
+   "board": "rewind",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Robinhood",
+   "ats": "greenhouse",
+   "board": "robinhood",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "SideFX",
+   "ats": "bamboohr",
+   "board": "sidefx",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Snyk",
+   "ats": "ashby",
+   "board": "Snyk",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
    "company": "Solace",
    "ats": "ashby",
    "board": "solace",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Solink",
+   "ats": "ashby",
+   "board": "solink",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Spaceium",
+   "ats": "greenhouse",
+   "board": "spaceium",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Spellbook",
+   "ats": "ashby",
+   "board": "spellbook.com",
    "size": "small",
    "confidence": "verified"
   },
@@ -551,6 +929,13 @@
    "ats": "workday",
    "url": "https://statestreet.wd1.myworkdayjobs.com/Global",
    "size": "large",
+   "confidence": "verified"
+  },
+  {
+   "company": "Stay22",
+   "ats": "greenhouse",
+   "board": "stay22",
+   "size": "small",
    "confidence": "verified"
   },
   {
@@ -582,6 +967,20 @@
    "confidence": "verified"
   },
   {
+   "company": "Supabase",
+   "ats": "ashby",
+   "board": "supabase",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "SWTCH Energy",
+   "ats": "workable",
+   "board": "swtch-energy",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "TD",
    "ats": "workday",
    "url": "https://td.wd3.myworkdayjobs.com/TD_Bank_Careers",
@@ -610,9 +1009,23 @@
    "confidence": "verified"
   },
   {
+   "company": "Thentia",
+   "ats": "bamboohr",
+   "board": "thentia",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
    "company": "Thinkific",
    "ats": "ashby",
    "board": "thinkific",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "TobogganLabs",
+   "ats": "greenhouse",
+   "board": "tobogganlabs",
    "size": "small",
    "confidence": "verified"
   },
@@ -634,6 +1047,13 @@
    "company": "Trulioo",
    "ats": "ashby",
    "board": "trulioo",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Tulip",
+   "ats": "bamboohr",
+   "board": "tulip",
    "size": "small",
    "confidence": "verified"
   },
@@ -680,10 +1100,24 @@
    "confidence": "verified"
   },
   {
+   "company": "Waterworth",
+   "ats": "workable",
+   "board": "waterworth",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "Wealthsimple",
    "ats": "ashby",
    "board": "wealthsimple",
    "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "Wisedocs",
+   "ats": "workable",
+   "board": "627456",
+   "size": "small",
    "confidence": "verified"
   },
   {
@@ -697,6 +1131,20 @@
    "company": "Workleap",
    "ats": "greenhouse",
    "board": "workleap",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Xradar",
+   "ats": "bamboohr",
+   "board": "xradar",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "ZayZoon",
+   "ats": "ashby",
+   "board": "zayzoon",
    "size": "small",
    "confidence": "verified"
   },

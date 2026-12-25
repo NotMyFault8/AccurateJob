@@ -33,6 +33,11 @@ _UNSURE = {"low", "低"}
 # any other word, or none, means nobody has confirmed the row
 _SURE = {"high": "verified", "verified": "verified", "高": "verified", "确信": "verified", "已验证": "verified",
          "medium": "medium", "mid": "medium", "中": "medium"}
+# "确信（官网招聘页链接Ashby；API当前返回0职位）": the word with a remark in one pair of brackets after it, unless the remark takes the word back
+_REMARK = re.compile(r"(?P<word>[^（()）]+?)\s*(?:（(?P<cn>[^（）]*)）|\((?P<en>[^()]*)\))")
+_DOUBT = re.compile(r"待(?:验证|核验|核实|确认|查|定)|[未没](?:经|能|有)?(?:验证|核验|核实|确认|找到|发现)|(?:无法|不能|难以)(?:验证|核验|核实|确认|访问|打开)|不(?:确定|确信|确认|一致|匹配|对应|是官方)|尚未|存疑|疑似|可能|也许|大概|猜测|推测|估计|"
+                    r"失效|已停用|已关闭|已迁移|旧(?:链接|版|站)|错误|低置信|低确信|40[134]|410|[?？]|\b(?:un(?:verified|confirmed|certain|sure|clear)|(?:not|never|yet to be|to be|isn['’]t|wasn['’]t|couldn['’]t|cannot|can['’]t) "
+                    r"(?:be |been |yet |fully )*(?:verif\w+|confirm\w+|check\w+|official|reach\w*|open\w*)|maybe|perhaps|probably|likely|guess\w*|assum\w+|doubt\w*|broken|dead link|outdated|low|pending|tbd|tbc|todo)\b", re.I)
 _FIELDS = ("company", "ats", "board", "region", "url", "link_pattern", "size", "careers")
 
 
@@ -62,17 +67,25 @@ def _normalize(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def _confidence(r: dict[str, Any]) -> str:
-    """The agreed word that somebody confirmed the row; ValueError for anything else, nothing included."""
-    said = str(r.get("confidence", "")).lower()
+    """The agreed word that somebody confirmed the row; ValueError for anything else, nothing included.
+
+    A remark after the word is fine when the row's own link is a job board this program reads: the link is then the evidence, and the remark only
+    says how it was found. A remark that takes the word back ("确信（待验证）") is a doubt, and so is anything not in one pair of brackets."""
+    said = " ".join(str(r.get("confidence", "")).lower().split())
     if not said:
         raise ValueError("no confidence given; nobody has confirmed this row")
-    if said in _UNSURE:
+    word, remark = said, ""
+    if m := _REMARK.fullmatch(said):
+        word, remark = m["word"], (m["cn"] or m["en"] or "").strip()
+    if word in _UNSURE:
         raise ValueError("marked as low confidence; check it by hand")
-    if said not in _SURE:
-        word = next((w for w in _SURE if re.match(rf"{re.escape(w)}\s*[（(]", said)), "")
-        raise ValueError(f"the confidence says more than the word {word!r}; check the remark: {said}" if word
-                         else f"not verified yet (confidence: {said})")
-    return _SURE[said]
+    if word not in _SURE:
+        raise ValueError(f"not verified yet (confidence: {said})")
+    if _DOUBT.search(remark):
+        raise ValueError(f"the remark takes the word {word!r} back; check it by hand: {remark}")
+    if remark and not any(board_from_url(str(r[k])) for k in ("url", "careers") if r.get(k)):
+        raise ValueError(f"the confidence has a remark, and the link is no job board that could back it; check it by hand: {remark}")
+    return _SURE[word]
 
 
 def _company(r: dict[str, Any]) -> dict[str, Any]:

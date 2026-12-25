@@ -12,7 +12,7 @@ def test_the_shipped_directory_is_valid():
     rows = directory.load()
     assert [directory.entry(r) for r in rows] == rows
     assert len({Board.from_cfg(r).key for r in rows}) == len(rows)
-    assert len(rows) == 101 and {r["confidence"] for r in rows} == {"verified"}       # the approved list of 2026-12-24
+    assert len(rows) == 165 and {r["confidence"] for r in rows} == {"verified"}       # approved by AJ-037 (101) and AJ-056 (64 with a remark)
 
 
 OK = {"confidence": "确信"}
@@ -76,8 +76,51 @@ def test_a_row_that_says_nothing_about_its_confidence_stays_out(tmp_path):
     for r in (row, {**row, "confidence": ""}, {**row, "confidence": None}, {**row, "确信度": "  "}):
         with pytest.raises(ValueError, match="no confidence"):
             directory.entry(r)
-    with pytest.raises(ValueError, match="says more than the word"):               # a remark isn't the agreed word
-        directory.entry({**row, "confidence": "确信（官网招聘页链接Ashby；API当前返回0职位）"})
+
+
+REMARKS_FINE = ["确信（官网招聘页链接Ashby；API当前返回0职位）", "确信（官网职业页直链Workable；官方职位API有效、当前无职位；解析器识别直链）", "确信 (ok)", "High (seen on the careers page)", "高（官网确认）", "确信（API请求遇429限流；官网职位链接进入Workday板）", "确信（）"]
+REMARKS_DOUBTFUL = ["确信（待验证）", "确信（官网未确认）", "确信（链接未能验证）", "确信（无法访问官网）", "确信（可能是旧链接）", "确信（官网返回404）", "确信（尚未核实）", "确信？", "确信（？）", "确信（疑似同名公司）", "确信（公司名与招聘板不一致）",
+                    "high (not verified)", "high (unconfirmed)", "verified (link broken)", "high (probably)", "high (couldn't be confirmed)", "high (to be checked)", "verified (pending)"]
+NOT_THE_WORD = ["确信但待验证", "确信度低（官网确认）", "待验证（官网确认，确信）", "不确信（官网确认）", "确信（官网确认）待验证", "（确信）", "确信（官网）（待验证）", "low (confirmed on the site)", "highly doubtful", "not verified (Ashby)", "unverified (high)", "基本确信（官网确认）"]
+DIRECT = {"company": "Acme", "careers_url": "https://jobs.ashbyhq.com/acme", "ats": "Ashby"}
+
+
+@pytest.mark.parametrize("said", REMARKS_FINE)
+def test_a_remark_after_the_word_is_fine_with_a_direct_link(said):
+    """Iris's ruling AJ-056: the confirmed word and a supported direct link are enough; how it was confirmed may follow."""
+    assert directory.entry({**DIRECT, "confidence": said}) | {"confidence": "verified"} == {"company": "Acme", "ats": "ashby", "board": "acme", "confidence": "verified"}
+
+
+@pytest.mark.parametrize("said", REMARKS_DOUBTFUL + NOT_THE_WORD)
+def test_a_remark_that_takes_the_word_back_and_look_alikes_stay_out(said):
+    with pytest.raises(ValueError, match="takes the word|not verified yet|low confidence"):
+        directory.entry({**DIRECT, "confidence": said})
+
+
+@pytest.mark.parametrize("row", [
+    {"company": "Acme", "ats": "Ashby", "board": "acme", "careers_url": "https://acme.example/careers"},          # a board somebody typed, without a link to it
+    {"company": "Acme", "ats": "Ashby", "board": "acme"}, {"company": "Acme", "ats": "jsonld", "url": "https://acme.example/careers"},
+])
+def test_a_remark_needs_a_direct_link(row):
+    with pytest.raises(ValueError, match="could back it"):
+        directory.entry({**row, "confidence": "确信（官网确认）"})
+    assert directory.entry({**row, "confidence": "确信"})["company"] == "Acme"                                   # the bare word is judged as before
+
+
+@pytest.mark.parametrize("row,why", [
+    ({"careers_url": "https://jobs.example.com/x", "ats": "其他"}, "Unsupported ATS"), ({"careers_url": "https://www.linkedin.com/company/acme/jobs", "ats": "Ashby"}, "job site"),
+    ({"careers_url": "http://jobs.ashbyhq.com/acme"}, "https"), ({"careers_url": "https://jobs.ashbyhq.com/acme", "ats": "Lever"}, "contradict"), ({"careers_url": "https://jobs.ashbyhq.com/acme", "board": "other"}, "contradict"),
+    ({"careers_url": "https://jobs.ashbyhq.com.evil.example/acme", "ats": "Ashby"}, "could back it|contradict|board"), ({"company": "", "careers_url": "https://jobs.ashbyhq.com/acme"}, "no company"),
+])
+def test_a_remark_opens_no_other_gate(row, why):
+    with pytest.raises(ValueError, match=why):
+        directory.entry({"company": "Acme", **row, "confidence": "确信（官网招聘页链接Ashby；解析器识别直链）"})
+
+
+def test_a_remark_does_not_hide_a_clash(tmp_path):
+    rows = [{**DIRECT, "confidence": "确信"}, {**DIRECT, "company": "Other", "confidence": "确信（官网确认）"}]
+    res = directory.merge(rows, tmp_path / "companies.json", approved=[DIRECT])
+    assert not res["written"] and not (tmp_path / "companies.json").exists() and "already used by Acme" in res["problems"][0]
 
 
 @pytest.mark.parametrize("change, why", [
