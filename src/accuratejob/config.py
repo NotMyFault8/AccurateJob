@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import sys
 from copy import deepcopy
@@ -185,6 +186,23 @@ def _filled_in(story: dict[str, Any]) -> bool:
     return not all(str(story.get(k) or "").strip() in {"...", "…"} for k in ("action", "result"))
 
 
+# What learn_habits writes and the writing steps read
+HABITS = {"markers": dict, "marker_rate": float, "short_share": float, "sent_len": float, "contractions": dict, "lexicon": dict, "topic_terms": list, "cannot_learn": list,
+          "mask": str, "fw": list}
+
+
+def usable_style(style: Any) -> dict[str, Any]:
+    """The style profile, without habits that are cut off or edited by hand into something unreadable: those stopped the whole run.
+    What is left of the profile stays as private as before."""
+    if not isinstance(style, dict):
+        return {}
+    habits = style.get("habits")
+    if not habits or isinstance(habits, dict) and all(isinstance(habits.get(k), (int, float) if t is float else t) for k, t in HABITS.items()):
+        return style
+    logging.getLogger("accuratejob").warning("The habits in style_profile.yaml are incomplete, so they are not used; build the style profile again")
+    return {**{k: v for k, v in style.items() if k != "habits"}, "incomplete": True}
+
+
 def load_personal(settings: Settings) -> PersonalData:
     d = settings.data_dir
     fb: list[str] = []
@@ -194,7 +212,7 @@ def load_personal(settings: Settings) -> PersonalData:
     stories = [s for s in _bank_items(_personal_file(d, "story_bank", fb), "stories")
                if s.get("approved", True) is True and _filled_in(s)]
     answers = _bank_items(_personal_file(d, "answer_bank", fb), "answers")
-    style = _load_yaml(d / "style_profile.yaml")
+    style = usable_style(_load_yaml(d / "style_profile.yaml"))
     return PersonalData(profile=profile, stories=stories, answers=answers, style=style, using_examples=fb)
 
 
