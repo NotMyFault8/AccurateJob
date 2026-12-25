@@ -79,6 +79,7 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
     focus_min = settings.get("routing.focus_min_score", settings.get("matching.min_score_to_tailor", 4))
     threshold = min(focus_min, settings.get("routing.quick_min_score", 3))
     retry = llm.has("score")             # a model is there again: jobs it couldn't read before get another try
+    reopened = db.reopen_filtered(lambda job: apply_filters(job, settings, pd.profile).passed)
     discovery_error = None
     if bronze_run:
         jobs = load_bronze(bronze_run)
@@ -114,7 +115,7 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
                 continue
             if row["status"] in {"new", "scored", "filtered_out", "deferred"}:
                 pending[jid] = db.refresh_pending(jid, job)
-    summary: dict[str, Any] = {"scraped": len(jobs), "new": len(fresh), "pending": len(pending), "bronze_run": str(bronze_path),
+    summary: dict[str, Any] = {"scraped": len(jobs), "new": len(fresh), "pending": len(pending), "reopened": reopened, "bronze_run": str(bronze_path),
                                "merged": db.merges, "possible_duplicates": db.possible_dups,
                                "web_fetches": resolver.fetched if resolver else 0, "models": models}
     if gone:

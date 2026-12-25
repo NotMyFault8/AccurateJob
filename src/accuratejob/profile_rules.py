@@ -35,10 +35,23 @@ _ELSEWHERE = re.compile(r"\b(?:uk|u\.k\.|united kingdom|england|scotland|wales|i
 _SEVERAL = re.compile(r"[;/|]|\b(?:or|and)\b")
 
 
+def provinces_in(location: str) -> set[str]:
+    """Every province a location names: "Toronto, ON or Vancouver, BC" is two places, and either may suit you."""
+    parts = re.split(r"[;/|\n]|(?i:\s+or\s+)", location or "")
+    return {p for part in [location or "", *parts] if (p := _province(part))}
+
+
 def detect_province(location: str) -> str | None:
+    """The province of a location, the first one when it names several places."""
+    return _province(location) or next((p for part in re.split(r"[;/|\n]|(?i:\s+or\s+)", location or "") if (p := _province(part))), None)
+
+
+def _province(location: str) -> str | None:
     loc = (location or "").lower()
     # Greenhouse / Lever often write "Toronto, ON, CA": the CA after a province code is the country, not California
     loc = re.sub(rf",\s*({'|'.join(c.lower() for c in PROVINCES)})\s*,\s*ca\s*$", r", \1, canada", loc)
+    # "Toronto, CA": no city of that name in California
+    loc = re.sub(r"\b(toronto|ottawa|mississauga|markham|scarborough|etobicoke|brampton|kitchener|montr[eé]al|vancouver|burnaby|calgary|edmonton|winnipeg|halifax)\s*,\s*ca\s*$", r"\1, canada", loc)
     if re.search(r"\b(?:united states|usa|u\.s\.a\.|us)\b|,\s*(?:wa|ny|ca|tx|mi|fl|or|il|ma|oh|pa|nj)\s*(?:,|$)", loc):
         return None
     if _ELSEWHERE.search(loc) and not _SEVERAL.search(loc) and not re.search(rf"\bcanada\b|,\s*(?:{'|'.join(c.lower() for c in PROVINCES)})\s*(?:,|$)", loc):
@@ -75,12 +88,12 @@ def can_relocate_to(profile: dict[str, Any], location: str, is_remote: bool = Fa
     if home and re.search(rf"(?<!\w){re.escape(home)}(?!\w)", loc) and is_canada(location):
         return True
     if rule == "all_canada":
-        return True if is_canada(location) else None
+        return True if is_canada(location) or is_remote and re.search(r"\bnorth america\b", loc) and r.get("remote_ok") is True else None
     if rule == "provinces":
-        p = detect_province(location)
-        return (p in set(r.get("provinces", []))) if p else None
+        found = provinces_in(location)
+        return bool(found & set(r.get("provinces") or [])) if found else None
     if rule == "cities":
-        if any(c.lower() in loc for c in r.get("cities", [])):
+        if any(re.search(rf"(?<!\w)(?<!new ){re.escape(str(c).lower())}(?!\w)", loc) for c in r.get("cities") or [] if c):
             return True
         return False if names_a_city(location) else None
     if rule == "none":

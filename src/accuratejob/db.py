@@ -143,6 +143,14 @@ class JobDB:
         self.conn.commit()
         return self._row_job(self.get(jid))
 
+    def reopen_filtered(self, passes) -> int:
+        """Jobs the filters left out that pass now, because your profile, your settings or the rules changed, go back to new."""
+        rows = self.conn.execute("SELECT * FROM jobs WHERE status='filtered_out' AND COALESCE(package_dir,'')=''").fetchall()
+        back = [r["id"] for r in rows if passes(self._row_job(r))]
+        for jid in back:
+            self.update(jid, pending_only=True, status="new", notes=None)
+        return len(back)
+
     def pending(self, threshold=4, *, retry=False) -> list[Job]:
         """retry: with the jobs that were left out only because the model gave no answer."""
         rows = self.conn.execute(f"""SELECT * FROM jobs WHERE status IN ('new','deferred')

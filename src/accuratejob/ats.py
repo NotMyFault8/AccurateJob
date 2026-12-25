@@ -609,7 +609,7 @@ def title_matcher(keywords: list[str], exclude: list[str]) -> Callable[[str], bo
         t = f" {title.casefold()} "
         if any(title_has(t, e) for e in exc):
             return False
-        return not inc or any(k in t for k in inc)
+        return not inc or any(title_has(t, k) if len(k.strip()) <= 3 else k in t for k in inc)
     return ok
 
 

@@ -8,10 +8,11 @@ import re
 from datetime import date
 from typing import Any
 
+from . import eligibility
 from .config import Settings
 from .models import FilterResult, Job
 from .negation import affirmed
-from .profile_rules import can_relocate_to, detect_province, is_canada
+from .profile_rules import can_relocate_to, is_canada, provinces_in
 
 # "3+ years", "minimum of 5 years", "5-7 years of experience", "at least two years", "five (5) years", "至少3年工作经验"
 WORDNUM = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "twelve": 12, "fifteen": 15,
@@ -29,35 +30,40 @@ NOT_EXPERIENCE_BEFORE = re.compile(r"\b(?:lived|living|resid\w+|commit\w*|valid|
 
 # ---------------------------------------------------------------- the US. "US" in capitals only: "not only us" is about people
 US = r"(?:united states(?: of america)?|(?-i:U\.?S\.?(?:A\.?)?)|usa)(?!\w)"
+US_WORK = re.compile(
+    rf"\b(?:must be|only) (?:legally )?authorized to work in (?:the )?{US}|"
+    rf"\bauthorization to work in (?:the )?{US}\s+(?:is )?(?:required|mandatory)|\b{US} work authorization (?:is )?(?:required|mandatory)|"
+    rf"\b(?:must have|requires?) (?:valid |a valid )?(?:{US} work authorization|authorization to work in (?:the )?{US})", re.I)
 US_ONLY = re.compile(
     rf"\b{US}[- ](?:based (?:applicants|candidates|residents) |residents? |citizens? |applicants? )?only|\bonly (?:in |within )?(?:the )?{US}|"
     rf"\b(?:must|required to|need to) (?:be |currently )?(?:physically )?(?:located|based|reside|live|work) (?:in|within) (?:the )?{US}|"
-    rf"\b(?:must be|only) (?:legally )?authorized to work in (?:the )?{US}|"
-    rf"\bauthorization to work in (?:the )?{US}\s+(?:is )?(?:required|mandatory)|\b{US} work authorization (?:is )?(?:required|mandatory)|"
-    rf"\b(?:must have|requires?) (?:valid |a valid )?(?:{US} work authorization|authorization to work in (?:the )?{US})|"
     rf"\b(?:remote|residents?|candidates?) (?:in|within) (?:the )?{US}\s+only", re.I)
 CANADA_TOO = re.compile(r"\bcanad(?:a|ian)\b|\bnorth america|\bworldwide\b|\banywhere in the world\b", re.I)
 HIRES = re.compile(r"\b(?:candidates?|applicants?|hir(?:e|es|ing)|eligible|open to|authorized|welcome|resid\w+|based|located|remote)\b", re.I)
 DENIES = re.compile(r"\b(?:not|cannot|unable|exclud\w+|except)\b|n['’]t\b", re.I)
 
 # Names the US as the place or the people, without saying "only"
-US_NAMED = re.compile(rf"\b{US}\s+person\b|\b(?:candidates|applicants|residents|people|anyone) (?:located |based |residing |living )?(?:in|of|within) (?:the )?{US}|"
+US_NAMED = re.compile(rf"\b(?:candidates|applicants|residents|people|anyone) (?:located |based |residing |living )?(?:in|of|within) (?:the )?{US}|"
                       rf"\b(?:position|role|job|opportunity) is (?:based|located|remote)[^.;]{{0,20}}\b(?:in|within) (?:the )?{US}|\bcontingent\b[^.;]{{0,60}}\b{US}", re.I)
-
-US_CITIZEN = re.compile(rf"\b(?:{US}|us)\s+citizen(?:s|ship)?\b", re.I)
-CITIZEN_NEEDED = re.compile(
-    rf"\bmust (?:be|have|hold|possess|provide)\b[^,.;]{{0,30}}\b(?:{US}|us)\s+citizen|\b(?:{US}|us)\s+citizen(?:s|ship)?\b[^.;]{{0,45}}\b(?:is |are )?(?:required|mandatory|a must)\b|"
-    rf"\brequires?:?\s+(?:proof of\s+)?(?:{US}|us)\s+citizen|\b(?:{US}|us)\s+citizens?\s+only\b|\bonly\s+(?:{US}|us)\s+citizens\b", re.I)
 
 # "Master's or PhD required" / "MS/PhD required" also accepts the lower degree
 PHD = r"\b(?:ph\.?\s?d\b\.?|doctorate(?: degree)?|doctoral degree)(?![- ](?:level|students?|researchers?|candidates?|scientists?|colleagues))"
-PHD_NEEDED = re.compile(rf"{PHD}[^,.;]{{0,60}}?\b(?:required|mandatory|a must)\b|"
+PHD_NEEDED = re.compile(rf"{PHD}[^,.;]{{0,60}}?\b(?:required|mandatory|a must|a requirement|necessary|essential)\b|"
                         rf"\b(?:requires?|required|must (?:have|hold|possess)|needs?|minimum)\s*:?\s+(?:of\s+)?(?:(?:a|an|completed|earned)\s+)*{PHD}", re.I)
 PHD_LISTED = re.compile(rf"^\W*(?:an?\s+)?(?:completed\s+)?{PHD}", re.I)
 _LOWER = r"(?:master\w*|bachelor\w*|m\.?\s?sc?\b|b\.?\s?sc?\b|m\.?eng|mba|graduate degree|advanced degree)"
 OTHER_DEGREE = re.compile(rf"{_LOWER}[^.;]*(?:\bor\b|/)|(?:\bor\b|/)[^.;]*{_LOWER}|\bor\s+(?:an?\s+)?{PHD}|/\s*{PHD}|{PHD}\s*/|"
                           rf"{PHD}[^.;]*\bor\b[^.;]*\b(?:equivalent|comparable|years?|experience|industry)\b", re.I)
 OPTIONAL = re.compile(r"\b(?:preferred|nice[- ]to[- ]have|optional|a plus|desirable|desired|an asset|a bonus|an advantage|advantageous|beneficial)\b|优先(?!级)|加分", re.I)
+EXTRA_YEARS = re.compile(OPTIONAL.pattern + r"|\b(?:ideally|preferably|good to have|great to have|would be (?:nice|great|ideal)|stand out|not essential)\b", re.I)
+REQUIRED = re.compile(r"\b(?:required|mandatory|must|minimum|at least|a requirement)\b|至少|必须", re.I)
+# Headings of a list of extras, and headings that end one
+EXTRAS = re.compile(r"(?:preferred|desired|optional|bonus|additional|nice[- ]to[- ]haves?|good[- ]to[- ]haves?|great[- ]to[- ]haves?|assets?|pluses|extra credit|"
+                    r"加分项?|优先(?:条件|考虑)?)(?:\s+(?:points?|qualifications?|skills?|experience|requirements?|if|but not required|attributes?|credentials?))*\s*[:：]?|"
+                    r"[\w ]{0,40}\((?:preferred|optional|nice to have|bonus|assets?)\)\s*:?|"
+                    r"[\w ,'’]{0,30}\b(?:stand out|set you apart|even better if|(?:it['’]s|it is) a (?:plus|bonus) if|bonus (?:points )?if|not required but)\b[\w ,'’]{0,30}:?", re.I)
+CORE = re.compile(r"(?:requirements|qualifications|minimum|required|what you(?:['’]ll| will)? (?:need|bring|have)|must[- ]haves?|basic|about you|who you are|you have|your (?:background|experience|skills)|"
+                  r"responsibilities|what you(?:['’]ll| will) do|what we offer|benefits|about us|任职要求|岗位要求|职位要求|岗位职责|工作职责)(?!\w)", re.I)
 CLEARANCE = r"(?:security clearance|secret clearance|top[- ]secret(?: clearance)?)"
 CLEARANCE_NEEDED = re.compile(      # stated as required, whatever else the sentence calls optional
     rf"{CLEARANCE}[^,.;\n]{{0,30}}(?<!not )\b(?:required|mandatory|a must)\b|"
@@ -81,10 +87,10 @@ def _with_headings(chunks):
     preferred = False
     for chunk in chunks:
         clause = chunk.strip(" #*-•\t")
-        if re.fullmatch(r"(?:preferred(?: qualifications| skills)?|nice[- ]to[- ]haves?|bonus(?: points)?|assets?):?", clause, re.I):
+        if EXTRAS.fullmatch(clause):
             preferred = True
             continue
-        if re.match(r"(?:requirements|qualifications|minimum|required|what you need|responsibilities)\b", clause, re.I):
+        if CORE.match(clause):
             preferred = False
         yield clause, preferred or bool(OPTIONAL.search(clause))
 
@@ -109,42 +115,124 @@ def needs_clearance(text: str) -> bool:
     return clearance(text)[0]
 
 
-def required_years(text: str) -> int | None:
-    """The largest minimum among explicit year requirements; conditions marked as preferred or not required are ignored."""
-    vals = []
+# "Up to 5 years", "5 years or less": the most they want, not the least. "No less than 5" is a minimum again
+AT_MOST_BEFORE = re.compile(r"(?:\bup to|(?<!\bno )(?<!\bnot )\b(?:less|fewer) than|\bunder|\bbelow|\b(?:no|not) (?:more|greater|longer) than|\bnot (?:to )?exceed(?:ing)?|\bat (?:the )?most|"
+                            r"\bmax(?:imum|\.)?(?: of)?:?|不超过|最多|(?<!不)少于|(?<!不)低于|(?<!不)小于)\s*(?:an?\s+|about\s+)?$", re.I)
+AT_MOST_AFTER = re.compile(r"\s*(?:of\s+(?:[\w-]+\s+){0,4}?experience\s*)?,?\s*\(?(?:or|and)\s+(?:less|fewer|under|below)\b|\s*(?:of\s+(?:[\w-]+\s+){0,3})?\(?max(?:imum)?\b|\s*(?:及)?(?:以下|以内|之内)", re.I)
+_DEGREE = r"(?:degree|diploma|bachelor\w*|master\w*|m\.?sc|mba|ph\.?\s?d|doctorate|education|certification)"
+# "5 years of experience or a degree", "… or equivalent": another way in, unless a degree is asked for on top
+OR_ELSE = re.compile(rf"^(?:(?!\band\b|\bwith\b|\bplus\b|\bor\b|{_DEGREE}\b)[^.;])*?,?\s*\bor\s+(?:(?:an?|the|any|related|relevant|advanced|in lieu|equivalent|comparable|graduate|university|college|completed)\s+)*"
+                     rf"(?:{_DEGREE}\b|equivalent\b)", re.I)
+SPAN = re.compile(rf"\bbetween\s+(?P<n>{_NUM})\s+(?:years?\s+)?(?:and|to)\s+$", re.I)          # "between 1 and 5 years"
+OTHERS_YEARS = re.compile(r"\b(?:report(?:s|ing)? to|mentor(?:ed|ship)? (?:by|from)|mentor\w* (?:who|with)|led by|learn(?:ing)? from|(?:work(?:ing)?|collaborat\w+) (?:closely )?(?:with|alongside)|alongside)\b[^.;:]*\b(?:with|who (?:has|have|brings?)|having)\s+(?:over\s+|more than\s+|at least\s+)?$", re.I)
+LEVEL = re.compile(r"^\W*(?:(?:level|grade|tier|band|l)\s*(?:\d|i{1,3}v?|iv)\b|(?:(?:junior|intermediate|mid(?:dle|[- ]level)?|senior|entry[- ]level|lead|staff|principal|associate)\b[^:.;]{0,30}[:–—-]))", re.I)
+
+
+def _own_years(before: str, after: str) -> bool:
+    """Whether the years between these two texts are experience the applicant must have."""
     from .matching import COMMON_SKILLS, _mentions
-    for clause, optional in _clauses(affirmed(text, "job")):
-        if optional:
-            continue
-        for m in YEARS_CN.finditer(clause):
-            before = clause[:m.start()]
-            if re.search(r"至少|最少|不少于|要求|需要|具有|具备", before) or not re.search(r"公司|我们|团队|本店|集团|拥有", before):
-                vals.append(WORDNUM.get(m["n"]) or int(m["n"]))
-        for m in YEARS_RE.finditer(clause):
-            before, after = clause[:m.start()], clause[m.end():]
-            if DEGREE_OR.search(before):     # "Bachelor's degree or 5 years of experience": either will do
+    if AGE.match(after):                     # "at least 18 years of age", "a 25 years old firm"
+        return False
+    if re.match(r"\s+(?:of\s+)?(?:combined|collective)\b", after) or not re.search(r"\bexperience\b", after[:60]) and (NOT_EXPERIENCE.match(after) or NOT_EXPERIENCE_BEFORE.search(before)):
+        return False
+    if OTHERS_YEARS.search(before):          # the years of your manager or colleagues
+        return False
+    explicit = re.search(r"\b(you have|you bring|candidate|minimum|at least|required|must|need|seeking|looking for)\b", before)
+    if not explicit and re.search(r"\b(we|our|company|firm|team|combined|founded|serving|has|brings)\b", before):
+        return False
+    if not explicit and re.match(r"\s+of industry experience", after) and not re.search(r"required", after):
+        return False
+    return bool(explicit or not (before.strip() or after.strip(" .:")) or re.match(r"['’]?\s*(?:of\s+)?(?:[\w-]+\s+){0,4}experience\b", after)
+                or not before.strip(" -•*:") and re.match(r"\s+(?:in|as|working|using|doing|with)\s+(?!(?:the\s+)?(?:business|industry|market)\b)", after)
+                or any(_mentions(after[:55], skill) for skill in COMMON_SKILLS) or re.search(r"\bexperience\b", before))
+
+
+def _optional_here(clause: str, start: int, end: int) -> bool | None:
+    """Whether an optional word in this clause is about these years: True, False, or None when the clause can be read both ways."""
+    if not EXTRA_YEARS.search(clause):
+        return False
+    cut = [0, *(m.end() for m in re.finditer(r",|[()（），]|\s[–—-]\s|\bbut\b", clause)), len(clause)]
+    left, right = max(c for c in cut if c <= start), min(c for c in cut if c >= end)
+    part = clause[left:right]
+    if EXTRA_YEARS.search(part):
+        return True
+    detail = re.match(r"[,(（]?\s*(?:(?:ideally|preferably)\b|[^()]*\))", clause[max(right - 1, 0):], re.I)      # ", ideally in banking", "(banking preferred)"
+    return False if REQUIRED.search(part) or detail else None
+
+
+def experience(text: str) -> tuple[int | None, int | None]:
+    """(years the posting requires, years it names where the requirement isn't clear).
+
+    Among several requirements the largest minimum counts. Upper limits ("up to 5 years"), extras and other people's years don't.
+    Alternatives ("a degree and 2 years, or 5 years", one line per level) need only the smallest, and the largest is reported as unclear."""
+    sure, unclear, levels = [], [], []
+    group: list[list] = []                  # [years, has another way in] of the sentence being read
+    def close():
+        if not group:
+            return
+        low, high = min(n for n, _ in group), max(n for n, _ in group)
+        if alternatives:
+            sure.append(low)
+            unclear.append(high)
+        elif any(other for _, other in group):           # a degree or "equivalent" will do instead
+            unclear.append(high)
+        else:
+            sure.append(high)
+        group.clear()
+    alternatives = False
+    for sentence, extra in _with_headings(re.split(r"\n|;|(?<=[.!?])\s+|(?<=[。；！？])|…", affirmed(text, "job").lower() if text else "")):
+        close()
+        alternatives, last, heading = False, None, extra and not OPTIONAL.search(sentence)
+        for m in sorted([*YEARS_CN.finditer(sentence), *YEARS_RE.finditer(sentence)], key=lambda m: m.start()):
+            before, after = sentence[:m.start()], sentence[m.end():]
+            n = WORDNUM.get(m["n"]) or int(m["n"])
+            if m.re is YEARS_CN:
+                if not (re.search(r"至少|最少|不少于|要求|需要|具有|具备", before) or not re.search(r"公司|我们|团队|本店|集团|拥有", before)):
+                    continue
+            elif not _own_years(re.split(r",\s+(?=\d)", before)[-1] if not re.search(r",\s+$", before) else "", after):
                 continue
-            if AGE.match(after):             # "at least 18 years of age", "a 25 years old firm"
+            if span := SPAN.search(before):
+                n = WORDNUM.get(span["n"]) or int(span["n"])
+            if AT_MOST_BEFORE.search(before) or AT_MOST_AFTER.match(after):
                 continue
-            if re.match(r"\s+(?:of\s+)?(?:combined|collective)\b", after) or not re.search(r"\bexperience\b", after[:60]) and (NOT_EXPERIENCE.match(after) or NOT_EXPERIENCE_BEFORE.search(before)):
+            optional = True if heading else _optional_here(sentence, m.start(), m.end())
+            if optional:
                 continue
-            explicit = re.search(r"\b(you have|you bring|candidate|minimum|at least|required|must|need|seeking|looking for)\b",before)
-            if not explicit and re.search(r"\b(we|our|company|firm|team|combined|founded|serving|has|brings)\b",before):
-                continue
-            if not explicit and re.match(r"\s+of industry experience",after) and not re.search(r"required",after):
-                continue
-            if not (explicit or not (before.strip() or after.strip(" .:")) or re.match(r"['’]?\s*(?:of\s+)?(?:[\w-]+\s+){0,4}experience\b",after)
-                    or any(_mentions(after[:55], skill) for skill in COMMON_SKILLS)
-                    or re.search(r"\bexperience\b",before)):
-                continue
-            vals.append(WORDNUM.get(m["n"]) or int(m["n"]))
-    return max(vals) if vals else None
+            if last is not None and re.search(r"\bor\b|/|或", sentence[last:m.start()]):
+                alternatives = True
+            last = m.end()
+            if optional is None:
+                unclear.append(n)
+            elif LEVEL.match(sentence):
+                levels.append(n)
+            else:
+                group.append([n, bool(DEGREE_OR.search(before) or OR_ELSE.search(after))])
+    close()
+    if len(set(levels)) > 1:                 # one posting for several levels
+        sure.append(min(levels))
+        unclear.append(max(levels))
+    else:
+        sure += levels
+    need, seen = max(sure, default=None), max(unclear, default=None)
+    return need, seen if seen is not None and seen > (need or 0) else None
+
+
+def only_upper_limit(text: str) -> bool:
+    """Whether every number of years here is the most they want ("up to 5 years")."""
+    found = [*YEARS_RE.finditer(text or ""), *YEARS_CN.finditer(text or "")]
+    return bool(found) and all(AT_MOST_BEFORE.search(text[:m.start()]) or AT_MOST_AFTER.match(text[m.end():]) for m in found)
+
+
+def required_years(text: str) -> int | None:
+    """The years of experience a posting clearly requires."""
+    return experience(text)[0]
 
 
 # Jobs only for current students (co-op / internship / summer student). Only explicit enrolment requirements count;
 # a sentence that also accepts graduates (completed, recent graduate, or equivalent...) does not.
 STUDENT_ONLY = re.compile(
-    r"currently (?:enrolled|registered|attending|studying)\b|"
+    r"currently (?:enrolled|attending|studying)\b|"
+    r"currently registered (?:as|in|at)\b[^.\n]{0,50}\b(?:student|universit\w+|college|school|program(?:me)?|degree|course)|"
     r"currently pursuing (?:[\w'’/-]+ ){0,6}?(?:degree|diploma|bachelor\w*|master\w*|ph\.?d|undergraduate|graduate|studies|education|program(?:me)?|certificate)\b|"
     r"\b(?:must|need to|required to|should) be (?:a |an )?(?:current(?:ly)?|full[- ]time|part[- ]time|registered|enrolled)\b"
     r"[^.\n]{0,30}?\b(?:student|enrolled|in (?:a|an) [^.\n]{0,40}?program)|"
@@ -155,6 +243,9 @@ STUDENT_ONLY = re.compile(
     r"\bstudent\s*/\s*co-?op\b|"
     r"\b(?:co-?op|internship) (?:work term|placement)s? (?:through|with|from) (?:your|an? (?:accredited )?)"
     r"(?:school|university|college|institution|post-secondary)", re.I)
+# Enrolled in or registered with something that isn't a school: a professional body, a licence, a benefits plan
+NOT_SCHOOL = re.compile(r"\b(?:enrolled|registered|registration)\b[^.\n]{0,40}\b(?:cfa|cpa|cga|cma|frm|pmp|p\.?\s?eng|professional engineers|chartered|in good standing|licen[cs]\w+|regulat\w+|"
+                        r"association|benefits?|plan|fintrac|osc|ciro|iiroc|insurance)\b|\bregistered with\b", re.I)
 GRADS_OK = re.compile(r"\b(?:completed|recent(?:ly)? graduat|new grad|graduated|or equivalent|"
                       r"have (?:a|an) (?:bachelor|degree))", re.I)
 
@@ -208,7 +299,7 @@ def enrolled(profile: dict[str, Any], today: date | None = None) -> tuple[bool |
 
 def _student_sentence(description: str, unclear: bool) -> str:
     for sentence in re.split(r"(?<=[.!?])\s+|\n+", description or ""):
-        if STUDENT_ONLY.search(sentence) and not GRADS_OK.search(sentence) and not COMPANY_DOES.search(sentence) and not OPTIONAL.search(sentence) \
+        if STUDENT_ONLY.search(sentence) and not GRADS_OK.search(sentence) and not NOT_SCHOOL.search(sentence) and not COMPANY_DOES.search(sentence) and not OPTIONAL.search(sentence) \
                 and bool(STUDENTS_TOO.search(sentence)) is unclear:
             return sentence.strip(" *-•\t")[:160]
     return ""
@@ -225,14 +316,16 @@ def _split(text: str) -> list[str]:
                     r"(?!(?:Citizen|Work|Gov|Person|Resident|Based|Only|Permanent|Department|Security))", text)
 
 
-def us_only(job: Job) -> tuple[str, str, bool]:
-    """The sentence that limits the job to the US, the first one that only names the US, and whether another speaks for Canada."""
+def us_only(job: Job) -> tuple[str, str, str, bool]:
+    """The sentence that says you must be in the US, the one that says you must be allowed to work there, the first one that only names
+    the US, and whether another speaks for Canada."""
     lines = [s.strip(" *-•\t") for s in _split(affirmed(f"{job.title}\n{job.description}", "job"))]
     lines_us = [s for s in lines if not CANADA_TOO.search(s) or DENIES.search(s)]
     found = next((s for s in lines_us if US_ONLY.search(s)), "")
+    work = next((s for s in lines_us if US_WORK.search(s)), "")
     named = next((s for s in lines_us if US_NAMED.search(s)), "")
     canada = any(CANADA_TOO.search(s) and HIRES.search(s) and not DENIES.search(s) for s in lines)
-    return found[:160], named[:160], canada
+    return found[:160], work[:160], named[:160], canada
 
 
 def _stated(text: str, mention, needed, *, fine=None) -> tuple[bool, str]:
@@ -249,15 +342,13 @@ def _stated(text: str, mention, needed, *, fine=None) -> tuple[bool, str]:
 
 
 def blockers(job: Job, profile: dict[str, Any]) -> tuple[list[str], list[str]]:
-    """US citizenship, a PhD or a security clearance that the posting requires and your profile doesn't show: (reasons, notes)."""
+    """Citizenship, a work permit, a PhD or a security clearance that the posting requires and your profile doesn't show: (reasons, notes)."""
     reasons, notes = [], []
     text = job.description or ""
-    if "citizen" not in str((profile.get("work_authorization") or {}).get("us") or "").casefold():
-        needed, unclear = _stated(text, US_CITIZEN, CITIZEN_NEEDED, fine=lambda s: re.search(r"\bcanadian\b|\bor (?:be )?(?:legally )?authorized\b", s, re.I))
-        if needed:
-            reasons.append("Requires US citizenship")
-        elif unclear:
-            notes.append(f"JD mentions US citizenship; please confirm whether it is required: {unclear}")
+    sentences = list(_with_headings(_split(affirmed(text, "job"))))
+    found, unclear = eligibility.check(sentences, text, is_canada(job.location), profile)
+    reasons += found
+    notes += unclear
     if not any(re.search(PHD, str(e.get("degree") or ""), re.I) for e in profile.get("education") or [] if isinstance(e, dict)):
         needed, _ = _stated(text, re.compile(PHD, re.I), PHD_NEEDED, fine=OTHER_DEGREE.search)
         _, unclear = _stated(text, PHD_LISTED, PHD_NEEDED, fine=OTHER_DEGREE.search)
@@ -290,7 +381,7 @@ def apply_filters(job: Job, settings: Settings, profile: dict[str, Any]) -> Filt
             reasons.append(f"Title has an excluded word: {bad}")
             break
     inc = cfg.get("title_include_any") or []
-    if inc and not any(w.lower() in title for w in inc):
+    if inc and not any(title_has(title, w) if len(w.strip()) <= 3 else w.lower() in title for w in inc):       # "ai" isn't in "maintenance"
         reasons.append("Title has none of the target keywords")
     if job.company.lower() in {c.lower() for c in cfg.get("company_blocklist", [])}:
         reasons.append("Company is blocklisted")
@@ -302,19 +393,22 @@ def apply_filters(job: Job, settings: Settings, profile: dict[str, Any]) -> Filt
         posted = None
     if posted and (date.today() - posted).days > stale_days:
         notes.append(f"Posted over {stale_days} days ago; may be filled")
-    yrs = required_years(job.description)
+    yrs, maybe_yrs = experience(job.description)
     max_yrs = cfg.get("max_years_required", 3)
     if yrs is not None and yrs > max_yrs:
         reasons.append(f"Requires {yrs}+ years (limit {max_yrs})")
     elif yrs:
         notes.append(f"JD asks for about {yrs} years")
+    if maybe_yrs and maybe_yrs > max_yrs and not (yrs or 0) > max_yrs:
+        notes.append(f"JD also names {maybe_yrs} years of experience, perhaps as one of several ways in; please confirm")
 
     stated, unclear = blockers(job, profile)
     reasons += stated
     notes += unclear
 
     remote = job.is_remote or bool(re.search(r"\bremote\b", job.location+" "+job.title, re.I))
-    restricted, named, canada_too = us_only(job)
+    restricted, work, named, canada_too = us_only(job)
+    us_status = eligibility.work_status(profile, "us")
     if remote and (profile.get("relocation") or {}).get("remote_ok") is False:
         reasons.append("Your settings don't accept remote jobs")
     elif (profile.get("basics") or {}).get("country", "Canada").casefold() in {"canada", "ca"}:
@@ -322,20 +416,24 @@ def apply_filters(job: Job, settings: Settings, profile: dict[str, Any]) -> Filt
         us_location = remote and not is_canada(job.location) and re.search(rf"\b{US}|,\s*(?:WA|CA|TX|NY|FL|MA|IL|NJ|PA)\b", job.location)
         if (restricted or us_location) and not canada_too and not unsure and (remote or not is_canada(job.location)):
             reasons.append("Remote role limited to the US")
-        elif restricted or us_location or unsure and remote or named and not canada_too:
-            notes.append(f"The posting names the US; please confirm it takes applicants in Canada: {restricted or named or job.location}")
+        elif work and remote and not canada_too and us_status == eligibility.NO:
+            reasons.append("Requires a permit to work in the US")
+        elif restricted or us_location or unsure and remote or (named or work and us_status not in {eligibility.CITIZEN, eligibility.PERMANENT}) and not canada_too:
+            notes.append(f"The posting names the US; please confirm it takes applicants in Canada: {restricted or work or named or job.location}")
     rule = profile.get("relocation") or {}
-    province = detect_province(job.location)
-    if remote and rule.get("rule") == "provinces" and province and province not in rule.get("provinces", []):
+    places = provinces_in(job.location)
+    if remote and rule.get("rule") == "provinces" and places and not places & set(rule.get("provinces") or []):
         reasons.append("Remote role outside your chosen provinces")
     intern = "" if cfg.get("include_internships", False) else internship(job)
+    is_student, when = enrolled(profile)
+    if intern and is_student is None and not intern.startswith("title contains"):
+        intern = ""                          # only the text asks for students, and your profile doesn't say whether you are one
     if intern:
         reasons.append(f"Internship / co-op jobs are off: {intern}")
     elif MAYBE_INTERN.search(ABOUT_STUDENTS.sub(" ", job.title)) and not internship(job):
         notes.append(f"The title mentions students or placements; please confirm what kind of job it is: {job.title}")
     only = "" if intern else student_only(job.description)
     if only:
-        is_student, when = enrolled(profile)
         if is_student is False:
             reasons.append(f"Students only; you graduated in {when}: {only}")
         elif is_student is None:

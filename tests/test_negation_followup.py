@@ -210,7 +210,7 @@ def test_an_extra_inside_a_not_required_list_stays_nice():
 
 
 @pytest.mark.parametrize("jd, years", [
-    ("This role does not require travel and requires 5+ years of experience.", 5), ("No more than 2 years of experience required.", 2),
+    ("This role does not require travel and requires 5+ years of experience.", 5), ("No more than 2 years of experience required.", None),
     ("You don't need a degree but 5+ years of experience is required.", 5), ("Must have 5+ years experience and a degree is not required.", 5),
     ("We do not require 5+ years of experience.", None),
 ])

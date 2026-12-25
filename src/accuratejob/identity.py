@@ -190,7 +190,8 @@ _JOB_SITE = re.compile(r"(?:^|\.)(?:(?:linkedin|indeed|glassdoor|ziprecruiter|mo
 
 
 def is_job_site(url: str) -> bool:
-    return bool(_JOB_SITE.search(unquote(urlsplit(str(url or "").strip()).hostname or "").lower().rstrip(".")))
+    host = unicodedata.normalize("NFKC", unquote(urlsplit(str(url or "").strip()).hostname or ""))      # "linkedin。com" opens linkedin.com
+    return bool(_JOB_SITE.search(re.sub("[\u3002\uff61]", ".", host).lower().rstrip(".")))
 
 
 def is_aggregator(host: str) -> bool:

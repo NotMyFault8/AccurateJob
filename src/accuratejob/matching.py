@@ -166,11 +166,23 @@ def job_skill_rows(job: Job, pd: PersonalData, table) -> list[dict[str, Any]]:
     return skill_rows(job.description, evidence_units(pd), skill_groups(pd.profile), table)
 
 
+_SHORT = {"ml": "machine learning", "ai": "artificial intelligence", "bi": "business intelligence", "swe": "software engineer", "sde": "software engineer",
+          "qa": "quality assurance", "dba": "database administrator", "nlp": "natural language processing"}
+
+
+def _title_words(text: str) -> set[str]:
+    words = re.findall(r"[^\W_]+", str(text or "").casefold())
+    words = " ".join(_SHORT.get(w, w) for w in words).split()
+    return {w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith(("ss", "us", "is")) else w for w in words}
+
+
 def title_match(title: str, roles: list[str]) -> float | None:
     """How well the job title fits your target roles: 1 when it contains every word of one, otherwise the squared share,
     because half a role ("analyst" in "Policy Analyst") says little. None without target roles."""
-    words = set(re.findall(r"[^\W_]+", (title or "").casefold()))
-    wanted = [set(re.findall(r"[^\W_]+", str(r).casefold())) for r in roles or []]
+    if any(re.search(r"[\u4e00-\u9fff]", str(r)) and str(r).strip().casefold() in str(title or "").casefold() for r in roles or []):
+        return 1.0                          # Chinese has no spaces between words
+    words = _title_words(title)
+    wanted = [_title_words(r) for r in roles or []]
     shares = [len(w & words) / len(w) for w in wanted if w]
     return max(shares) ** 2 if shares else None
 
@@ -515,8 +527,10 @@ def check_requirements(response, jd: str, source, *, profile: dict[str, Any] | N
         if status == "met" and unit and unit[0] in {"skills", "role"}:
             status = "partial"          # only in the skills line, or only a job title was quoted: related, but not direct proof
         if kind == "years" and years is not None:
-            from .filters import required_years
+            from .filters import only_upper_limit, required_years
             need = required_years(row["requirement"])
+            if need is None and only_upper_limit(row["requirement"]):
+                need = 0                    # "up to 5 years" asks for no minimum
             if need is None:
                 m = YEARS_REQ.search(row["requirement"])
                 need = float(re.match(r"\d+(?:\.\d+)?", m.group()).group()) if m else None
