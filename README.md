@@ -260,7 +260,7 @@ Your profile is never expanded. Instead, each skill a posting asks for is expand
 .venv/bin/python -m pytest -q
 ```
 
-The tests run without network access or models. GitHub Actions runs them on Linux and macOS for every push and pull request, with the exact versions in `uv.lock` (`uv sync --locked --extra dev --extra ui --extra cloud` installs the same set). After changing dependencies in `pyproject.toml`, run `uv lock`. [AGENTS.md](AGENTS.md) has a code map and the project's conventions.
+The tests run without network access or models. GitHub Actions runs them on Linux and macOS for every pull request and every change to `main` (other branches: start it by hand), with the exact versions in `uv.lock` (`uv sync --locked --extra dev --extra ui --extra cloud` installs the same set). After changing dependencies in `pyproject.toml`, run `uv lock`. [AGENTS.md](AGENTS.md) has a code map and the project's conventions.
 
 ```
 config/             settings

@@ -194,3 +194,27 @@ def test_the_tuning_program_gets_no_keys_and_its_error_no_text(tmp_path, monkeyp
     steps = []
     nightly._step(steps, "tune", lambda: nightly._tune(Settings({"paths": {"output_dir": "output"}}, root=tmp_path)))
     assert steps[0]["detail"] == "RuntimeError: tuning stopped with exit code 1 (openai.AuthError)" and KEY not in json.dumps(got["env"]) and "PATH" in got["env"]
+
+
+def test_a_key_that_can_not_be_sent_counts_as_missing_and_is_not_shown(monkeypatch, caplog):
+    from accuratejob.llm import cloud_key, cloud_missing
+    monkeypatch.setenv("OPENAI_API_KEY", "  sk-MARKKEY1234567890 \n")
+    assert cloud_key("openai") == "sk-MARKKEY1234567890" and cloud_missing("openai") == ""
+    for bad in ("sk-MARKKEY12\n34567890", "sk-MARKKEY12 34567890", "sk-MARKKEY\u200b1234567890"):
+        monkeypatch.setenv("OPENAI_API_KEY", bad)
+        assert cloud_key("openai") == "" and cloud_missing("openai") == "key"
+    assert "OPENAI_API_KEY" in caplog.text and "MARKKEY" not in caplog.text
+
+
+def test_init_makes_a_key_file_only_you_can_read(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from accuratejob import cli
+    data = tmp_path / "data"
+    data.mkdir()
+    for name in ("profile", "story_bank", "answer_bank"):
+        (data / f"{name}.example.yaml").write_text("{}")
+    (tmp_path / ".env.example").write_text("OPENAI_API_KEY=\n")
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    cli.cmd_init(None, SimpleNamespace(data_dir=data))
+    assert (tmp_path / ".env").stat().st_mode & 0o777 == 0o600 and (tmp_path / ".env").read_text() == "OPENAI_API_KEY=\n"

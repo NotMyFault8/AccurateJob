@@ -170,9 +170,19 @@ CLOUD = {
 }
 
 
+def cloud_key(backend: str) -> str:
+    """Your API key as a header can carry it: without spaces around it, "" when one is inside. Its text never goes into a message."""
+    name = CLOUD.get(backend, CLOUD["anthropic"])["key"]
+    key = os.environ.get(name, "").strip()
+    if key and not re.fullmatch(r"[\x21-\x7e]+", key):
+        log.warning("%s has a space, line break or other character that can't be part of a key; copy it again", name)
+        return ""
+    return key
+
+
 def cloud_missing(backend: str = "anthropic") -> str:
     """What cloud writing still needs on this computer: "key", "package" or "" when it is ready."""
-    if not os.environ.get(CLOUD.get(backend, CLOUD["anthropic"])["key"]):
+    if not cloud_key(backend):
         return "key"
     return "" if backend == "openai" or importlib.util.find_spec("anthropic") else "package"
 
@@ -211,7 +221,7 @@ class AnthropicBackend(Backend):
 
         if json_schema:
             prompt += "\n\nReturn ONLY a JSON object matching this schema:\n" + json.dumps(json_schema)
-        resp = anthropic.Anthropic(timeout=120.0).messages.create(
+        resp = anthropic.Anthropic(api_key=cloud_key("anthropic"), timeout=120.0).messages.create(
             model=model or self.model, max_tokens=self.MAX_TOKENS,
             system=system, messages=[{"role": "user", "content": prompt}],
         )
@@ -246,7 +256,7 @@ class OpenAIBackend(Backend):
 
         from .ats import ssl_context
         req = Request(self.URL, data=json.dumps(payload).encode(), headers={
-            "Content-Type": "application/json", "Authorization": f"Bearer {os.environ.get('OPENAI_API_KEY', '')}"})
+            "Content-Type": "application/json", "Authorization": f"Bearer {cloud_key('openai')}"})
         try:
             with urlopen(req, timeout=120, context=ssl_context()) as resp:
                 return json.load(resp)

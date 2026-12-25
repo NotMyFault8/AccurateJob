@@ -254,7 +254,7 @@ accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:12
 .venv/bin/python -m pytest -q
 ```
 
-测试不联网，也不调用模型。每次推送和 PR，GitHub Actions 都会按 `uv.lock` 里的确切版本在 Linux 和 macOS 上运行测试（`uv sync --locked --extra dev --extra ui --extra cloud` 安装同一组依赖）。改了 `pyproject.toml` 里的依赖后，运行 `uv lock`。代码地图和约定见 [AGENTS.zh-CN.md](AGENTS.zh-CN.md)。
+测试不联网，也不调用模型。每个 PR 和 `main` 的每次改动，GitHub Actions 都会按 `uv.lock` 里的确切版本在 Linux 和 macOS 上运行测试，其他分支可手动启动（`uv sync --locked --extra dev --extra ui --extra cloud` 安装同一组依赖）。改了 `pyproject.toml` 里的依赖后，运行 `uv lock`。代码地图和约定见 [AGENTS.zh-CN.md](AGENTS.zh-CN.md)。
 
 ```
 config/             设置

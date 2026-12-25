@@ -288,6 +288,10 @@ def test_location_country_code_and_sparse_skill_evidence():
 
     assert detect_province("Toronto, ON, CA") == "ON" and is_canada("Toronto, ON, CA")
     assert detect_province("San Jose, CA") is None
+    for place in ("Victoria, Australia", "Surrey, UK", "Hamilton, New Zealand", "Waterloo, IA", "Richmond, Virginia", "London, England", "Ontario, California"):
+        assert not is_canada(place), place
+    for place, code in (("Victoria, BC", "BC"), ("Surrey, British Columbia, Canada", "BC"), ("Hamilton, Ontario", "ON"), ("Toronto; London, UK", "ON"), ("St. John's, NL", "NL")):
+        assert detect_province(place) == code, place
     cov, matched, _ = skill_coverage("Forecasting role. Advanced Excel required.", [["excel"], ["python"]])
     assert matched == ["excel"] and cov < 0.7                    # only 1 skill word found: not full marks
     assert skill_coverage("Python, SQL and Excel", [["python"], ["sql"], ["excel"]])[0] == 1.0

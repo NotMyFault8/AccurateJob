@@ -70,7 +70,8 @@ def cmd_init(args, settings) -> None:
             print(f"Created: {dst.relative_to(ROOT)}  ← fill this in")
     env = ROOT / ".env"
     if not env.exists():
-        shutil.copy(ROOT / ".env.example", env)
+        env.touch(mode=0o600)                 # it will hold your API key
+        env.write_bytes((ROOT / ".env.example").read_bytes())
         print("Created: .env  ← add your own ANTHROPIC_API_KEY or OPENAI_API_KEY if you want cloud writing (accuratejob setup-cloud)")
 
 
