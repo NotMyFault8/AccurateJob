@@ -11,6 +11,7 @@ The first public release. "Changed" and "Removed" compare it with the version on
 - Old databases are upgraded when opened. The first live run may move old waiting jobs to "Closed"; set a job's status back to reopen it.
 - Install again with `pip install -e ".[dev,ui,cloud]"`: the `scrape` extra is gone.
 - Letters written by an older version can't be exported until the job is run again or you edit them.
+- An answer that an older version learned from your edits may hold a name you had then. If it looks like that, it isn't sent to a cloud service until you put [Your Name] in its place in the answer bank. Two words with capitals, such as Google Sheets, count too.
 - For an old application only the current status is known: add an interview that came before a rejection by hand on the job page.
 - A model on another computer in your home no longer works; it has to run on this one.
 
@@ -56,5 +57,5 @@ The first public release. "Changed" and "Removed" compare it with the version on
 - The fact check is strict: true sentences in new words are sometimes left out. Without a graphics card one answer of the model took about two minutes on 4 processor cores, and a job with full materials needs many: let such a run work overnight.
 - A small local model sometimes adds true but unrelated sentences from your profile to a short answer. Such drafts say "Needs review"; delete what doesn't belong.
 - The filters and lists are made for jobs in Canada and the US.
-- Files must be saved as UTF-8. In another encoding, with a damaged database or an unknown profile name, a command still ends with Python's own error text.
+- Files must be saved as UTF-8. With a damaged database or an unknown profile name, a command still ends with Python's own error text.
 - Windows is not supported.

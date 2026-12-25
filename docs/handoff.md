@@ -1,9 +1,9 @@
-# AccurateJob 交接摘要（2026-12-25，AJ-126 后）
+# AccurateJob 交接摘要（2026-12-25，AJ-136 后）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
 ## 先看这里
-**现状**：分支 `claude/quirky-planck-mnqf2g`，PR #3 开着，没有合并、标签或发布。各提交的 CI 看 PR；最近几个全绿的是 `740497e`（CI 51720947379、macOS app 51720947375）和 `e564a75`（CI 51729150793、macOS app 51729150784）。
+**现状**：分支 `claude/quirky-planck-mnqf2g`，PR #3 开着，没有合并、标签或发布。各提交的 CI 看 PR；最近全绿的是 `18d9453`（CI 51740913654、macOS app 51740913655）；`4b06b3f` 的 Linux 测试和 macOS app 通过，macOS 测试因没有机器被取消
 **规矩**：全量测试 → 推 PR #3 → 核三项 CI；不合并、不打 tag、不发布；G13 搁置，不索取真实 key；评分公式的改动由 Jimin 决定。推送会取消还在排队的检查，攒好一批再推。先读 `AGENTS.md`。
 
 | 派单 | 状态 | 证据 |
@@ -16,6 +16,8 @@
 | AJ-100：AJ-099（`codex/b1-spec`，`bfc4e04`）| 不改变评分的部分已修，公式等 Jimin 决定 | 下面“AJ-099 / B1”表 |
 | AJ-097 | 没有收到全文 | 证据表和缺口见“AJ-126” |
 | AJ-126（AJ-097 证据表、测试盲区） | 完成，修了 1 个 P0、3 个 P1 | 下面“AJ-126” |
+| AJ-129（关闭清单、三项 P2） | 完成，三项都已修（`b787d3c`） | 下面“AJ-129” |
+| AJ-131、AJ-136（AJ-128 的线索、名录） | 四条线索复现并修好；完整清单没有收到；名录无变化 | 下面“AJ-131 / AJ-136” |
 | AJ-104 / AJ-106（代替 Codex 深审） | 查出并修好 4 个问题，等 Codex 复核 | 下面“AJ-106”表 |
 | AJ-110（按 README 从零走一遍，真实模型） | 完成 | 下面“AJ-110”表 |
 | AJ-111（合并就绪包） | 完成，等 Codex 复核 | 下面“合并、回滚” |
@@ -53,16 +55,63 @@
 3. 每项先写会失败的测试，在被复核的提交上确认失败，再修。相关文件：署名 `tailoring/signature.py`，设置与密钥 `privacy.py`、`config.py`，退出清理 `local_models.py`（`Started`、`end_programs`）、`ui/server.py`，首次运行提示 `cli.py`（`_explained`、`_ollama`）、`ats.py`（`crawl`）、`discovery.py`（`_unread`）。
 4. 全量测试、`ruff check .`、推送、核三项 CI，更新 PR 说明里的提交号和编号，在本节逐项写结果。
 
+## AJ-131 / AJ-136：四条线索的自行复现与修复
+**Codex 的 AJ-128 完整清单还没有收到**（07:25 UTC：远程没有 `codex/aj128-spec`，PR 没有新评论）。派单里提到的四条只当线索，下面都是自己复现的结果；清单到了要逐项对照，不能把本表当成它的替代。
+
+修复 `2b0a9cf`，之前 `b787d3c`，共 33 个新测试在之前的版本上失败。
+| 线索 | 复现结果 | 修复 | 对抗测试 | 仍存的已知限制（P2） |
+|---|---|---|---|---|
+| 损坏的 YAML 进响应和日志 | **P1**：设置页的部分接口返回 500，响应和日志都引用文件原文；`!!int 内容` 这类写法不算 YAML 错误，读任何数据文件都会把内容写进日志 | 所有读取都走 `config.parse_yaml`，只报行号；服务器再兜底一层。非 UTF-8 的设置和资料文件也有了明确提示 | `test_settings_files.py::test_a_damaged_file_is_reported_without_its_text`（13 种，12 个失败）；另用脚本试过 17 种损坏、5 个文件、几乎所有接口（下载、联网的除外），没有泄漏 | 数据库损坏仍是 Python 报错 |
+| 旧学习信里的旧姓名进云端请求 | **P1**：没有署名来源的旧答案，末行、句中、标题里的旧姓名 20 种写法有 18 种放行 | 来源不明的旧答案，有相邻的两个大写开头的词、邮箱或很短的末行，就只在本机使用 | `test_reused_letters.py::test_a_name_from_before_you_changed_it_stays_here_in_every_kind_of_answer`（12 个失败）；反例 `test_an_old_answer_without_a_name_still_goes` | 宁可多留：“Google Sheets” 也会让旧答案留在本机，要你确认。句子中间单独的名或姓认不出 |
+| 跨行、`yr.` 缩写的年限 | **P0**：“2 yrs. of experience” 的句点被当成句子结尾；换行后的 “or …” 被拆开，都按大的年限淘汰 | 先接上缩写、折行和 “or” 开头的行 | `test_eligibility.py::test_one_of_several_ways_in_goes_to_you`（7 个失败）；反例 `test_a_clear_minimum_still_drops_the_job` | “5 yoe”、“5 yr exp” 这类写法读不出，不会淘汰，也没有提示 |
+| 子进程登记前收到 SIGTERM | **P1**：夜间调优脚本在登记前收到信号会残留；界面退出时，解压 Ollama 的程序不会跟着结束 | `local_models.Helpers`：启动和登记之间不处理信号，退出时一起结束；界面收到第二个信号也不会跳过清理 | `test_ending.py`：`test_a_signal_during_the_nightly_tuning_leaves_nothing`、`test_closing_the_app_ends_an_unpacker_and_starts_no_other` | 强制结束（SIGKILL）拦不住 |
+
+**CI**：`4b06b3f` 的 Linux 测试（51742631839）和 macOS app（51742631848）通过；macOS 测试排队 15 分钟没有分到机器，被 GitHub 取消，0 个步骤。没有重跑，由更新的提交接替。
+
+**名录**：`copilot/company-directory` 最新仍是 `c79c01e`（556 行，确信 298、待验证 258）。用 `directory.merge` 试运行：新增 0、差异 0，`companies.json` 不变（241 家）。没导入的 315 行：待验证 258，确信但平台读不了 51，按规则排除 6（Magna 和 5 家同名公司）。这个提交只改了 OpenText、Starbucks、CIMA+ 三行的备注，都仍是待验证。
+
+## AJ-129：关闭清单（Codex、Iris 核对用）
+每行可以单独核对：把测试文件拷到“之前”那个提交上运行，标出的测试会失败；在 HEAD 上全部通过。
+```bash
+git worktree add --detach /tmp/before 4b06b3f
+cp tests/test_eligibility.py tests/test_new_attacks.py /tmp/before/tests/
+(cd /tmp/before && PYTHONPATH=/tmp/before/src python -m pytest -q tests/test_eligibility.py tests/test_new_attacks.py)
+```
+
+**一、AJ-126 的四项严重问题**（修复 `4b06b3f`，之前 `18d9453`，当时共 57 个失败）
+| # | 级别 | 问题 | 对抗测试 | 仍存的已知限制（P2） |
+|---|---|---|---|---|
+| 1 | P0 | “硕士 3 年，或本科 6 年”“< 5 years” 被误淘汰 | `test_eligibility.py`：`test_one_of_several_ways_in_goes_to_you`、`test_an_upper_limit_is_no_minimum`；反例 `test_a_clear_minimum_still_drops_the_job` | 只认年限和学历的常见写法；读不出的写法可能没有提示 |
+| 2 | P1 | 实习职称写成正式职称 | `test_new_attacks.py`：`test_however_the_title_and_the_sentence_are_written`（44 个失败，24 个真实职称的反例通过） | 只查职称表里的词；两件真事错误拼接时，部分情况要靠检查模型 |
+| 3 | P1 | 导入链接、职位页面的凭据进日志和错误提示 | `test_new_attacks.py`：`test_nor_when_you_import_a_link_or_list_job_pages` | 只认常见的参数名（key、token、auth、sig 等）；自造的参数名认不出 |
+| 4 | P1 | 导入时职位名伪造日志行 | `test_new_attacks.py`：`test_the_log_of_an_import_is_one_line_too` | 没有已知的 |
+
+**二、三项 P2 的处理：都能低风险直接修，已修**（修复 `b787d3c`，之前 `4b06b3f`，12 个失败；测试都在 `test_eligibility.py`）
+| 项 | 现在的行为 | 测试 | 仍存的已知限制 |
+|---|---|---|---|
+| “PR is not sufficient” | 永久居民被淘汰；公民通过；没填的提示 | `test_canadian_citizens_permanent_residents_and_permits` | 只认 “PR/permanent residents … not sufficient/eligible/accepted/qualify” 一类写法，其余照旧通过 |
+| 加拿大身份没填 | “must be eligible to work in Canada” 给出提示，不淘汰 | 同上 | 只说 “valid work permit”、没有写 “to work in Canada” 的句子没有提示 |
+| 分号隔开的多条年限路径 | 按较低的算，并提示较高的 | `test_one_of_several_ways_in_goes_to_you`；反例 `test_a_clear_minimum_still_drops_the_job` | “5 years required. Alternatively, a Master’s and 2 years.” 这样分成两句、第一句又没有写学历的，仍按大的算 |
+
+- 顺带修了一个误淘汰：没有加拿大工作许可的人遇到 “If you are not authorized to work in Canada, we will sponsor you.” 会被淘汰，现在只提示。
+- 自查时发现第一版会误淘汰永久居民（“or PR (expired PR cards are not accepted)” 等 4 种写法），推送前已改，反例在同一个测试里。
+- 164 份真实职位描述重跑：只有 1 份改变，从误淘汰变成提示（“M.S. … 4+ years …; or a Ph.D. … 2+ years”），即分号那一项在真实职位里发生过。
+- 过滤规则和提示有变化，评分公式没有动。
+
+**三、AJ-097 十四项**：逐行见下一节的表。原清单仍没有收到，等 Iris 对照。
+
+**四、AJ-123 的四个 P1**（修复 `18d9453`，之前 `612f792`，44 个失败）：见“AJ-123”一节的表。
+
 ## AJ-126：“AJ-097 十四项”关闭证据（请 Iris 核对）
 **先说缺口：AJ-097 的清单从来没有收到。** 远程没有对应分支，派单里也没有逐项内容。记录里唯一的“14 项”是 Codex 的 AJ-046（过滤与资格，6 个 P0、6 个 P1、2 个 P2），`codex/aj046-spec` 也没有推送过，只在 AJ-050 派单里列了 11 个主题名。下表按这 11 个主题，加上 AJ-106 派单点名的 3 项（派单说它们属于 AJ-099）。加起来恰好 14 行，**但这不证明它们就是 AJ-097 的十四项**：请对照原清单，把缺的发过来。
 
 | 主题（来源） | 修复提交 | 对抗测试 | 仍存风险 |
 |---|---|---|---|
-| 1. 永久居民、公民、绿卡（AJ-050） | `39afe9f` | `test_eligibility.py::test_us_citizens_green_cards_and_blanks`、`test_canadian_citizens_permanent_residents_and_permits` | P2：“Canadian citizenship (PR is not sufficient)” 不会淘汰永久居民，要自己看 |
+| 1. 永久居民、公民、绿卡（AJ-050） | `39afe9f` | `test_eligibility.py::test_us_citizens_green_cards_and_blanks`、`test_canadian_citizens_permanent_residents_and_permits` | “PR is not sufficient” 已在 `b787d3c` 修好；少见的否定写法照旧通过 |
 | 2. non-citizen（AJ-050） | `39afe9f` | `test_only_the_choices_of_the_form_count_as_a_status` | 没有已知的 |
-| 3. 没填身份（AJ-050） | `39afe9f` | 同 1、2 | P2：加拿大身份空着时，“must be eligible to work in Canada” 没有提示 |
-| 4. 年限上限（AJ-050） | `39afe9f`、AJ-126 | `test_an_upper_limit_is_no_minimum` | 本批查出 `< 5 years`、`≤ 5 years` 被当成至少 5 年而误淘汰，已修 |
-| 5. 多条路径 OR（AJ-050） | `39afe9f`、AJ-126 | `test_one_of_several_ways_in_goes_to_you` | 本批查出 “Master’s with 3 years, or Bachelor’s with 6 years of experience” 和分行写法误淘汰，已修。P2：用分号隔开、又只有一处写 experience 的仍可能按大的算 |
+| 3. 没填身份（AJ-050） | `39afe9f` | 同 1、2 | “must be eligible to work in Canada” 没有提示，已在 `b787d3c` 修好 |
+| 4. 年限上限（AJ-050） | `39afe9f`、`4b06b3f` | `test_an_upper_limit_is_no_minimum` | 本批查出 `< 5 years`、`≤ 5 years` 被当成至少 5 年而误淘汰，已修 |
+| 5. 多条路径 OR（AJ-050） | `39afe9f`、`4b06b3f` | `test_one_of_several_ways_in_goes_to_you` | 本批查出 “Master’s with 3 years, or Bachelor’s with 6 years of experience” 和分行写法误淘汰，已修。分号隔开的已在 `b787d3c` 修好；分成两句、第一句没有写学历的仍按大的算 |
 | 6. 必须与优先（AJ-050） | `39afe9f` | `test_extras_and_other_peoples_years_ask_nothing`、`test_a_clear_minimum_still_drops_the_job` | 没有已知的 |
 | 7. 注册、在读学生（AJ-050） | `39afe9f`、`2d3dde2` | `test_a_professional_register_is_no_school`、`test_hard_rules.py` 的学生部分 | 没有已知的 |
 | 8. 地点不明（AJ-050） | `2d3dde2`、`41c738f` | `test_hard_rules.py::test_a_location_that_names_no_city_is_not_out_of_range`、`test_a_job_in_several_places_needs_one_that_suits_you` | 国外的现场职位只提示、不淘汰（原有设计） |
