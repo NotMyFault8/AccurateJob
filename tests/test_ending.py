@@ -305,3 +305,68 @@ def test_a_missing_window_package_is_said_and_doesnt_hang(tmp_path, monkeypatch)
     with ThreadPoolExecutor(1) as pool, pytest.raises(SystemExit, match="pywebview"):
         pool.submit(server.serve, port=0, native=True, root=tmp_path).result(10)
     assert before == (signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGINT))
+
+
+# ------------------------------------------------------------ programs that are waited for: the nightly tuning, unpacking Ollama
+@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGINT])
+@pytest.mark.parametrize("moment", ["before it is known", "while it works"])
+def test_a_signal_during_the_nightly_tuning_leaves_nothing(tmp_path, monkeypatch, number, moment):
+    from accuratejob import cli, nightly
+    (tmp_path / "optimize").mkdir()
+    (tmp_path / "optimize/dspy_tune.py").write_text("import time; time.sleep(60)")
+    (tmp_path / "output").mkdir()
+    (tmp_path / "output/feedback.jsonl").write_text("{}\n" * 30)
+    monkeypatch.setattr(nightly.importlib.util, "find_spec", lambda name: True)
+    made, start = [], subprocess.Popen.__init__
+    usual = signal.signal(signal.SIGINT, signal.default_int_handler)      # a shell that runs the tests in the background has it ignored
+
+    def init(self, *a, **k):
+        start(self, *a, **k)
+        made.append(self)
+        if moment == "before it is known":
+            signal.raise_signal(number)
+        else:
+            threading.Timer(.3, os.kill, (os.getpid(), number)).start()
+    monkeypatch.setattr(subprocess.Popen, "__init__", init)
+    before = time.monotonic()
+    try:
+        with pytest.raises(KeyboardInterrupt), cli._ends_cleanly():
+            nightly._tune(Settings({"paths": {"output_dir": "output"}}, root=tmp_path))
+        assert len(made) == 1 and gone(made[0].pid) and time.monotonic() - before < 15
+    finally:
+        signal.signal(signal.SIGINT, usual)
+        for p in made:
+            p.kill()
+            p.wait(5)
+
+
+def test_closing_the_app_ends_an_unpacker_and_starts_no_other(app):
+    failed = []
+
+    def work():
+        try:
+            app.helpers.run(SLEEP, env=dict(os.environ), timeout=60, check=True)
+        except subprocess.CalledProcessError as exc:
+            failed.append(exc)
+    t = threading.Thread(target=work)
+    t.start()
+    end = time.monotonic() + 10
+    while not app.helpers._programs and time.monotonic() < end:
+        time.sleep(.01)
+    (program,) = app.helpers._programs
+    app.end()
+    t.join(10)
+    assert not t.is_alive() and failed and gone(program.pid) and not app.helpers._programs
+    with pytest.raises(lm.SetupError):
+        app.helpers.run(SLEEP, env=dict(os.environ), timeout=60)
+
+
+def test_a_helper_is_waited_for_like_any_other_program():
+    helpers = lm.Helpers()
+    done = helpers.run([sys.executable, "-c", "print('hello')"], env=dict(os.environ), timeout=20, capture=True, text=True)
+    assert (done.returncode, done.stdout) == (0, "hello\n") and not helpers._programs
+    with pytest.raises(subprocess.TimeoutExpired):
+        helpers.run(SLEEP, env=dict(os.environ), timeout=.2)
+    with pytest.raises(subprocess.CalledProcessError):
+        helpers.run([sys.executable, "-c", "raise SystemExit(3)"], env=dict(os.environ), timeout=20, check=True)
+    assert not helpers._programs

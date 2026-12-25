@@ -27,9 +27,10 @@ from typing import Any
 
 import yaml
 
-from ..config import ROOT, Settings, _load_yaml, load_personal, load_settings, strip_template
+from ..config import ROOT, Explained, Settings, _load_yaml, load_personal, load_settings, parse_yaml, strip_template
 from ..llm import CLOUD, cloud_key, cloud_missing
 from ..privacy import as_written, error_text, has_secret, hide_settings, hide_values, redact, repeated_name, secret_in_comment
+from ..local_models import Helpers
 from ..model_profiles import apply_profile, availability, profiles
 from ..tailoring.style import private_style
 from .catalog import COMMON_QUESTIONS, QUESTION_TYPES, STORY_TAGS
@@ -65,7 +66,7 @@ def _question_key(text: Any) -> str:
 
 def set_in_yaml(text: str, path: list[str], value: str) -> str:
     """Change one value in a settings file; everything else, comments included, stays as it is."""
-    node = yaml.compose(text) if text.strip() else None
+    node = parse_yaml(text, "settings.yaml", yaml.compose) if text.strip() else None
     if node is None:
         node = yaml.MappingNode("tag:yaml.org,2002:map", [])
     for depth, key in enumerate(path):
@@ -117,6 +118,7 @@ class App:
         self.tasks = TaskManager(root / "output" / "ui_tasks.jsonl")
         self.tasks.scope = self.workspace
         self.ollama_procs: list[subprocess.Popen] = []
+        self.helpers = Helpers()
         self._ollama_lock = threading.Lock()      # starting one and noting it down is one step, so ending the app can't miss it
         self._ending = False
 
@@ -202,7 +204,7 @@ class App:
                               (new, "There is an API key or password in this file. Remove that line and put the key in the .env file")):
             try:
                 data = yaml.safe_load(text)
-            except yaml.YAMLError:
+            except Exception:                    # a broken file, or a value such as "!!int abc"
                 data = None
             if has_secret(data) or has_secret(as_written(text)) or redact(text) != text or secret_in_comment(text) or data is None and hide_settings(text) != text:
                 raise ApiError(message)
@@ -449,7 +451,7 @@ class App:
                     task.logs.append(f"Ollama download {pct}% of {total / 1e6:.0f} MB")
                     last["pct"] = pct
             task.logs.append("Downloading Ollama from github.com/ollama/ollama (latest release)…")
-            res = lm.install_ollama(self.root, progress=progress)
+            res = lm.install_ollama(self.root, progress=progress, helpers=self.helpers)
             task.logs.append(f"Installed Ollama {res['version']} in .runtime/ (checked against sha256sum.txt); starting it…")
             st = self.start_ollama()
             task.logs.append("Ollama is running" if st.get("running") else "Installed, but it didn't start; see output/logs/ollama_ui.log")
@@ -474,6 +476,7 @@ class App:
         self._ending = True
         if self._end_ollama():
             self._end_ollama()
+        self.helpers.end()
 
     def schedule_status(self) -> dict[str, Any]:
         from ..local_models import _child_env
@@ -1626,9 +1629,9 @@ class App:
     def save_config(self, text: str) -> dict[str, Any]:
         self._guard_write()
         try:
-            data = yaml.safe_load(text)
-        except yaml.YAMLError as exc:
-            raise ApiError(f"YAML syntax error: {hide_settings(str(exc))}")
+            data = parse_yaml(text, "settings.yaml")
+        except Explained as exc:
+            raise ApiError(str(exc)) from None
         self._no_secrets(text)
         if not isinstance(data, dict):
             raise ApiError("Config must be a mapping")

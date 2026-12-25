@@ -27,6 +27,9 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, unquote, urlsplit
 
+import yaml
+
+from ..config import Explained
 from ..privacy import redact
 from .api import ApiError, App
 
@@ -214,6 +217,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(exc.status, {"error": redact(exc)})
         except RuntimeError as exc:           # e.g. mutually exclusive tasks
             return self._json(409, {"error": redact(exc)})
+        except Explained as exc:              # written for you, and it quotes nothing
+            return self._json(400, {"error": redact(exc)})
+        except yaml.YAMLError as exc:         # its text would quote your file
+            log.error("bad request: %s", type(exc).__name__)
+            return self._json(400, {"error": "One of your files can't be read. Often a colon, a quote or the indentation is wrong"})
         except (ValueError, KeyError, TypeError) as exc:
             log.exception("bad request")
             return self._json(400, {"error": redact(f"{type(exc).__name__}: {exc}")})
@@ -308,13 +316,18 @@ def serve(port: int = 8765, workspace: str = "main", open_browser: bool = True, 
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"AccurateJob UI: {url}  (Ctrl+C to quit)")
 
+    ending = threading.Event()
+
     def _term(*_):                      # also go through finally when killed: stops the Ollama started by the interface
-        raise KeyboardInterrupt
+        if not ending.is_set():         # once: a second one must not cut the way there short
+            ending.set()
+            raise KeyboardInterrupt
     main_thread = threading.current_thread() is threading.main_thread()
     serving = None
     before = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM)}
     if main_thread:
         signal.signal(signal.SIGTERM, _term)
+        signal.signal(signal.SIGINT, _term)
     try:
         if native:
             try:

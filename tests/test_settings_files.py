@@ -281,3 +281,47 @@ def test_the_score_stays_between_1_and_5(tmp_path, w, jd):
     emb = Mock(backend="tfidf", **{"similarity.side_effect": lambda q, d: np.full((len(q), len(d)), .4)})
     m = score_job(Job("j", "Data Analyst", "Acme", "Toronto", "u", jd), pd, s, LLMRouter(s), emb)
     assert 1 <= m.score <= 5
+
+
+# ------------------------------------------------------------ a file with a mistake: its text is in no answer and in no log
+SECRET_TEXT = "Zmarkerpw7Q"
+DAMAGED = {"an open quote": f"a: 1\nb: \"{SECRET_TEXT}\nc: 2\n", "indentation": f"a: 1\n  {SECRET_TEXT}: x\n b: 2\n", "two colons": f"a: {SECRET_TEXT}: x: y\n", "a tab": f"a:\n\t{SECRET_TEXT}: 1\n",
+           "an alias": f"a: *{SECRET_TEXT}\n", "a tag": f"a: !{SECRET_TEXT} x\n", "a list": f"a: [1, {SECRET_TEXT}\nb: 2\n", "a merge": f"<<: {SECRET_TEXT}\n", "a key": f"? [{SECRET_TEXT}]\n: 1\n",
+           "no number": f"a: !!int {SECRET_TEXT}\n", "no date": f"a: !!timestamp {SECRET_TEXT}\n", "no bytes": f"a: !!binary {SECRET_TEXT}é\n", "another encoding": f"a: é {SECRET_TEXT}\n".encode("latin-1")}
+
+
+@pytest.mark.parametrize("case", DAMAGED)
+def test_a_damaged_file_is_reported_without_its_text(tmp_path, caplog, case):
+    import json
+    import logging
+    import threading
+    from http.client import HTTPConnection
+
+    from accuratejob.privacy import SafeFormatter
+    from accuratejob.ui.server import make_server
+    text = DAMAGED[case]
+    for name in ("config/settings.yaml", "data/profile.yaml", "data/answer_bank.yaml", "data/stories.yaml", "data/style_profile.yaml"):
+        root = tmp_path / name.replace("/", "_")
+        (root / name).parent.mkdir(parents=True)
+        (root / "config").mkdir(exist_ok=True)
+        (root / "config/settings.yaml").write_text(CLEAN, encoding="utf-8")
+        (root / name).write_bytes(text if isinstance(text, bytes) else text.encode())
+        app = App(root, probe_ollama=False)
+        server, token = make_server(app, 0)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            for method, path, body in [("GET", "/api/overview", {}), ("GET", "/api/profile", {}), ("GET", "/api/answers", {}), ("GET", "/api/stories", {}), ("GET", "/api/writing", {}), ("GET", "/api/architecture", {}),
+                                       ("GET", "/api/settings/search", {}), ("POST", "/api/settings/search", {"changes": {"max_years_required": 4}}), ("POST", "/api/settings/internships", {"include": True}),
+                                       ("POST", "/api/cloud-model", {"backend": "openai"}), ("POST", "/api/config", {"text": text if isinstance(text, str) else ""}), ("POST", "/api/style/build", {"offline": True})]:
+                c = HTTPConnection("127.0.0.1", server.server_address[1], timeout=20)
+                with caplog.at_level(logging.INFO):
+                    c.request(method, path, json.dumps(body), {"X-AccurateJob-Token": token})
+                    r = c.getresponse()
+                    said = r.read().decode()
+                assert SECRET_TEXT not in said and r.status != 500, (name, path, r.status, said[:300])
+        finally:
+            server.shutdown()
+            server.server_close()
+            app.tasks.close()
+        logged = "\n".join(SafeFormatter("%(message)s").format(r) for r in caplog.records)
+        assert SECRET_TEXT not in logged + json.dumps(app.tasks.list(app.workspace)), name

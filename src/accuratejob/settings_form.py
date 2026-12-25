@@ -11,7 +11,7 @@ from typing import Any
 
 import yaml
 
-from .config import Settings
+from .config import Settings, parse_yaml
 
 # form field → place in the settings file, default when it's missing
 FIELDS: dict[str, tuple[tuple[str, ...], Any]] = {
@@ -163,7 +163,7 @@ def _insert(text: str, node: yaml.Node | None, path: tuple[str, ...], value: Any
 
 def apply(text: str, changes: dict[str, Any]) -> str:
     """The settings text with these form fields changed."""
-    want = yaml.safe_load(text) or {}
+    want = parse_yaml(text, "settings.yaml") or {}
     for name, value in changes.items():
         path, _ = FIELDS[name]
         text = _replace(text, path, value)
@@ -175,7 +175,7 @@ def apply(text: str, changes: dict[str, Any]) -> str:
         node[path[-1]] = value
     try:
         same = yaml.safe_load(text) == want
-    except yaml.YAMLError:
+    except Exception:
         same = False
     if not same:
         raise FormError("The settings file is written in a way the form can't change safely. Edit it under System → Config files")

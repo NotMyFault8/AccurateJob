@@ -186,14 +186,14 @@ def test_ordinary_settings_are_shown_as_they_are():
 
 
 def test_the_tuning_program_gets_no_keys_and_its_error_no_text(tmp_path, monkeypatch):
-    from accuratejob import nightly
+    from accuratejob import local_models, nightly
     (tmp_path / "optimize").mkdir()
     (tmp_path / "optimize/dspy_tune.py").write_text("x")
     (tmp_path / "output").mkdir()
     (tmp_path / "output/feedback.jsonl").write_text("{}\n" * 30)
     monkeypatch.setattr(nightly.importlib.util, "find_spec", lambda name: True)
     got = {}
-    monkeypatch.setattr(nightly.subprocess, "run", lambda cmd, **kw: got.update(kw) or SimpleNamespace(returncode=1, stdout="", stderr=f"Traceback\nopenai.AuthError: {KEY} {PROMPT}"))
+    monkeypatch.setattr(local_models.Helpers, "run", lambda self, cmd, **kw: got.update(kw) or SimpleNamespace(returncode=1, stdout="", stderr=f"Traceback\nopenai.AuthError: {KEY} {PROMPT}"))
     steps = []
     nightly._step(steps, "tune", lambda: nightly._tune(Settings({"paths": {"output_dir": "output"}}, root=tmp_path)))
     assert steps[0]["detail"] == "RuntimeError: tuning stopped with exit code 1 (openai.AuthError)" and KEY not in json.dumps(got["env"]) and "PATH" in got["env"]
@@ -232,6 +232,6 @@ def test_programs_that_need_no_key_get_none(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", KEY)
     monkeypatch.setenv("HTTPS_PROXY", "http://me:secretpw@proxy.example:8080")
     assert KEY not in str(_child_env()) and "secretpw" not in str(_child_env()) and _child_env()["PATH"]
-    calls = [(p.name, m.group(0)) for p in (ROOT / "src").rglob("*.py") for m in re.finditer(r"subprocess\.(?:run|Popen)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)", p.read_text(encoding="utf-8"))]
+    calls = [(p.name, m.group(0)) for p in (ROOT / "src").rglob("*.py") for m in re.finditer(r"(?:subprocess|[Hh]elpers(?:\(\))?)\.(?:run|Popen)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)", p.read_text(encoding="utf-8"))]
     without = [c for c in calls if "env=" not in c[1]]
     assert len(calls) >= 7 and all('"sysctl"' in c or '"open"' in c for _, c in without), without          # two tools of macOS that only read the memory size and show a folder

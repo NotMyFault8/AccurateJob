@@ -38,6 +38,7 @@ from urllib.request import Request, build_opener
 import yaml
 
 from . import cancel
+from .config import parse_yaml
 from .ollama_api import NotInstalled, NotLocal, OllamaAPI, OllamaError, chat_ollama_host, embedding_ollama_host, is_loopback, local_opener, not_local_reason, same_host, shown
 from .privacy import error_text
 
@@ -247,6 +248,37 @@ class Started(list):
             self[:] = end_programs(self)
 
 
+class Helpers:
+    """Programs that are waited for, such as an unpacker or the nightly tuning. Each is on the list from the moment it runs, so neither a signal
+    nor the end of the app leaves one behind; after end() no other starts."""
+    def __init__(self) -> None:
+        self._lock, self._programs, self._closed = threading.Lock(), Started(), False
+
+    def run(self, command: list[str], timeout: float, env: dict[str, str], check: bool = False, capture: bool = False, **options) -> subprocess.CompletedProcess:
+        out = subprocess.PIPE if capture else None
+        proc = None
+        try:
+            with self._lock:
+                if self._closed:
+                    raise SetupError("AccurateJob is closing")
+                with signals_wait():
+                    proc = subprocess.Popen(command, env=env, stdout=out, stderr=out, **options)
+                    self._programs.append(proc)
+            said, errors = proc.communicate(timeout=timeout)
+        finally:
+            with self._lock, signals_wait():
+                if proc is not None and not end_programs([proc]) and proc in self._programs:
+                    self._programs.remove(proc)
+        if check and proc.returncode:
+            raise subprocess.CalledProcessError(proc.returncode, command)
+        return subprocess.CompletedProcess(command, proc.returncode, said, errors)
+
+    def end(self) -> None:
+        self._closed = True
+        with self._lock:
+            self._programs.terminate()
+
+
 def ensure_ollama(settings, log: Path | None = None, wait: float = 10, started: Started | None = None) -> Started | None:
     """When the settings use Ollama on this computer and it isn't answering, start the installed program and wait for it,
     once for each address. Returns what it started (the caller stops it), or None: not needed, nothing to start, or it didn't come up.
@@ -401,10 +433,10 @@ def _reaching_github():
                          if isinstance(exc, HTTPError) else NO_GITHUB) from None
 
 
-def install_ollama(root: Path, opener=None, progress=None, system: str | None = None, arch: str | None = None) -> dict[str, Any]:
+def install_ollama(root: Path, opener=None, progress=None, system: str | None = None, arch: str | None = None, helpers: Helpers | None = None) -> dict[str, Any]:
     """Download the Ollama program from github.com/ollama/ollama (latest release), check its SHA-256 against the release's
     sha256sum.txt, unpack it into .runtime/ and link .runtime/ollama to it. The interface starts it from there."""
-    system, arch = system or platform.system(), (arch or platform.machine()).lower()
+    system, arch, helpers = system or platform.system(), (arch or platform.machine()).lower(), helpers or Helpers()
     patterns = _asset_patterns(system, arch)
     if not patterns:
         raise SetupError(f"No automatic install for {system} {arch}: install Ollama from ollama.com, then detect again")
@@ -449,9 +481,9 @@ def install_ollama(root: Path, opener=None, progress=None, system: str | None = 
         with tarfile.open(archive) as tar:
             tar.extractall(dist, filter="data")
     elif name.endswith(".tar.zst"):
-        subprocess.run(["tar", "--zstd", "-xf", str(archive), "-C", str(dist), "--no-same-owner"], check=True, timeout=900, env=_child_env())
+        helpers.run(["tar", "--zstd", "-xf", str(archive), "-C", str(dist), "--no-same-owner"], check=True, timeout=900, env=_child_env())
     elif system == "Darwin" and shutil.which("ditto"):
-        subprocess.run(["ditto", "-x", "-k", str(archive), str(dist)], check=True, timeout=600, env=_child_env())
+        helpers.run(["ditto", "-x", "-k", str(archive), str(dist)], check=True, timeout=600, env=_child_env())
     else:
         raise SetupError(f"Can't unpack {name} here; install Ollama from ollama.com")
     archive.unlink(missing_ok=True)
@@ -491,7 +523,7 @@ def set_cloud_model(text: str, choice: dict[str, Any]) -> str:
 
 def _set_top(text: str, key: str, value: dict[str, Any], comment: str) -> str:
     flow = yaml.safe_dump(value, default_flow_style=True, sort_keys=False, width=10**6).strip()
-    node = yaml.compose(text) if text.strip() else None
+    node = parse_yaml(text, "settings.yaml", yaml.compose) if text.strip() else None
     if isinstance(node, yaml.MappingNode):
         for k, v in node.value:
             if k.value == key:

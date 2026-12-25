@@ -22,6 +22,12 @@ _CAP = r"[^\W\d_a-z][\w'’.-]*"
 _INTRODUCED = re.compile(rf"\b(?:[Mm]y name\b|(?:I(?: am|['’]m)|[Tt]his is),? {_CAP} {_CAP})|\u6211\u53eb|\u6211\u662f")          # also the Chinese for "I am called" and "I am"
 _GREETING = re.compile(r"^(?:dear|hi|hello)\b[^.]*[,:]?$", re.I)
 _PARTICLES = {"de", "da", "di", "do", "dos", "del", "der", "den", "la", "le", "van", "von", "bin", "al", "el", "y", "e"}         # Ana de la Cruz
+_PAIR = re.compile(r"(?<![\w\[])(?=([^\W\d_a-z][^\W\d_A-Z][\w'’-]*),?\s+(?:(?:[A-Z]\.|de|da|di|del|der|la|van|von|bin|al|el)\s+)*[^\W\d_a-z][^\W\d_A-Z][\w'’-]*)")
+_FIRST_WORDS = set("a an the my our your i we you it he she they in at on of for from to by with without as after before since while when where which what who how why this that these those "
+                   "if and but or so then also both during using through under over about into each every all some many most more one two three because although though dear hi hello "
+                   "best kind warm yours sincerely regards thanks thank".split())
+_NO_NAME = re.compile(r"^(?:dear|hi|hello)\s+(?:the\s+)?(?:(?:hiring|recruiting|recruitment|talent|people|selection|hr)\s+)?(?:team|manager|committee|managers|recruiter)\b[^\w]*$", re.I)
+_LAST_WORD = re.compile(rf"[,–—]\s*{_CAP}[.!]?$")                               # "Thanks, Alex"
 _NAME_AT_THE_END = re.compile(rf"[,–—-]\s*{_CAP}(?: {_CAP})+$")               # "I look forward to hearing from you, Alex Demo."
 
 
@@ -93,6 +99,14 @@ def _nothing_signed(text: str, bullets: bool = False) -> bool:
     return True
 
 
+def _perhaps_a_name(text: str) -> bool:
+    """Two words with capitals next to each other, an address, or a short last line. Your profile no longer has the name you had when this
+    was written, so a product such as Google Sheets counts too: the text then stays here until you confirm it with [Your Name]."""
+    lines = [x.strip() for x in text.splitlines() if x.strip() and not SIGN_HERE.match(x) and not _SIGN_OFF.match(x.strip()) and not _NO_NAME.match(x.strip())]
+    pairs = (m for x in lines for m in _PAIR.finditer(x) if m[1].casefold() not in _FIRST_WORDS)
+    return "@" in text or any(pairs) or len(lines) > 1 and len(lines[-1].split()) < 4 or bool(lines) and bool(_LAST_WORD.search(lines[-1]))
+
+
 def unsigned(item: dict[str, Any], name: str) -> dict[str, Any]:
     """An answer bank entry as the base for another text. The entry itself, with the final you confirmed, isn't changed.
     A name the program added becomes [Your Name] again, and so does the one in your profile now, which you may have put in its place
@@ -116,5 +130,5 @@ def unsigned(item: dict[str, Any], name: str) -> dict[str, Any]:
         text = "\n".join(lines)
         return {**item, "answer": text, "only_here": mentions(text, auto) or mentions(text, name) or not _nothing_signed(text, bullets=True)}
     letter = item.get("question_type") == "cover_letter" or any(_SIGN_OFF.match(x.strip()) or _SIGNED_LINE.match(x) for x in text.splitlines())
-    unclear = letter and not _nothing_signed(text) or bool(_INTRODUCED.search(text)) or mentions(text, name)
+    unclear = letter and not _nothing_signed(text) or bool(_INTRODUCED.search(text)) or mentions(text, name) or _perhaps_a_name(text)
     return {**item, "only_here": unclear}

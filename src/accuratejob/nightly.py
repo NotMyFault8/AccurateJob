@@ -12,7 +12,6 @@ import json
 import logging
 import os
 import re
-import subprocess
 import sys
 import time
 from datetime import datetime
@@ -69,8 +68,9 @@ def _tune(settings: Settings) -> str:
         raise Skip(f"{n} of {TUNE_MIN_EDITS} edited answers so far")
     if not script.exists() or importlib.util.find_spec("dspy") is None:
         raise Skip('needs the optional package dspy: pip install -e ".[optimize]"')
-    r = subprocess.run([sys.executable, str(script)], cwd=settings.root, capture_output=True, text=True, timeout=TUNE_LIMIT_S,
-                       env={k: v for k, v in os.environ.items() if not SECRET_NAME.search(k)})        # it uses the local model, so it needs no key
+    from .local_models import Helpers
+    r = Helpers().run([sys.executable, str(script)], cwd=settings.root, capture=True, text=True, timeout=TUNE_LIMIT_S,
+                      env={k: v for k, v in os.environ.items() if not SECRET_NAME.search(k)})        # it uses the local model, so it needs no key
     last = ((r.stdout if r.returncode == 0 else r.stderr).strip().splitlines() or [""])[-1]
     if r.returncode:                         # the kind of error only: its text may quote your answers
         kind = re.match(r"[\w.]*(?:Error|Exception|Exit)\b", last)

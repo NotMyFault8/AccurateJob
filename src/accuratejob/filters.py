@@ -177,6 +177,9 @@ def _of_a_degree(before: str, after: str) -> bool:
 
 def _ways_in(text: str) -> str:
     """ "…; or …" and "MSc and 2 years; BSc and 5 years of experience" are one sentence: a semicolon must not cut the ways in apart."""
+    text = re.sub(r"\b(yrs?)\.(?=[\s,;)]*(?:[a-z(]|$))", r"\1", text)                            # "2 yrs. of experience": no end of a sentence
+    text = re.sub(r"(\d\+?|\b(?:years?|yrs?|of|with|and|an?))[ \t]*\n[ \t]*(?=[a-z])", r"\1 ", text)      # a line that was only wrapped
+    text = re.sub(r"[ \t,;.]*\n\s*(?:[-*•]\s*)?or\b[ \t:,]*\n?\s*(?:[-*•]\s*)?", ", or ", text)          # a line that goes on with "or"
     lines = []
     for line in text.split("\n"):
         parts = re.split(r";\s*", line)

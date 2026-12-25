@@ -167,6 +167,28 @@ def test_when_nobody_can_tell_the_letter_is_only_used_here(wire, case, local):
     assert (out.model.startswith("ollama:")) is bool(local)
 
 
+OLD_NAME = "Jane Oldname"            # what the profile said when these were learned; it says NAME now
+OLD_FINALS = {"answer, last line": ("why_company", f"{MINE}\n\n{OLD_NAME}"), "a dash": ("why_company", f"{MINE}\n— {OLD_NAME}"), "end of the line": ("why_role", f"{MINE} I look forward to it, {OLD_NAME}."),
+              "first name": ("why_role", f"{MINE}\n\nJane"), "in Chinese": ("why_company", "我做过报表。\n张三"), "signed": ("why_company", f"{MINE} Signed, {OLD_NAME}."), "above": ("why_company", f"{OLD_NAME}: why Oldco\n{MINE}"),
+              "with a degree": ("why_company", f"{MINE}\n{OLD_NAME}, BSc (Hons), Toronto."), "a letter with a title": ("cover_letter", f"{LETTER}\n{OLD_NAME}, Data Analyst at Northwind Traders."),
+              "in a sentence": ("cover_letter", LETTER.replace(MINE, f"As {OLD_NAME} I built reports for twelve stores. {MINE}")), "a subject": ("cover_letter", f"Subject: Application of {OLD_NAME} for the Clerk role.\n\n{LETTER}"),
+              "an address": ("cover_letter", LETTER.replace(MINE, f"{MINE} Write to me at jane.oldname@example.com."))}
+
+
+@pytest.mark.parametrize("case", OLD_FINALS)
+def test_a_name_from_before_you_changed_it_stays_here_in_every_kind_of_answer(case):
+    kind, text = OLD_FINALS[case]
+    item = {"id": "a", "learned_job_id": "1", "question_type": kind, "answer": text}
+    assert unsigned(item, NAME)["only_here"] is True and unsigned({**item, "auto_signature": None}, NAME)["only_here"] is True
+    assert unsigned({"id": "a", "question_type": kind, "answer": text}, NAME) == {"id": "a", "question_type": kind, "answer": text}, "your own entry is yours to send"
+
+
+@pytest.mark.parametrize("kind,text", [("why_company", MINE), ("why_company", f"{MINE}\n\nI would like to do the same work for your stores."), ("cover_letter", GOOD),
+                                       ("why_role", "In my last job I wrote SQL every day. At night I read about Python.")])
+def test_an_old_answer_without_a_name_still_goes(kind, text):
+    assert unsigned({"id": "a", "learned_job_id": "1", "question_type": kind, "answer": text}, NAME)["only_here"] is False
+
+
 @pytest.mark.parametrize("answer", [LETTER, f"{LETTER}\n[Your Name]"])
 def test_an_old_final_without_a_name_may_go(wire, answer):
     w = wire(replies=[GOOD])

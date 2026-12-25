@@ -13,7 +13,7 @@ import sys
 from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import yaml
 
@@ -39,16 +39,25 @@ def _root() -> Path:
 ROOT = _root()
 
 
+def parse_yaml(text: str, name: Any, load: Callable[[str], Any] = yaml.safe_load) -> Any:
+    """What this text says. A mistake in it is reported by its line alone: the library's own message quotes the text around it, and for
+    a value such as "!!int secret" it isn't even a YAMLError."""
+    try:
+        return load(text)
+    except Exception as exc:
+        mark = getattr(exc, "problem_mark", None)
+        raise BrokenYaml(f"{name} can't be read" + (f": look at line {mark.line + 1} and the one before it" if mark else "")
+                         + ". Often a colon, a quote or the indentation is wrong") from None
+
+
 def _load_yaml(path: Path) -> dict[str, Any]:
     if not path.exists():
         return {}
-    with path.open(encoding="utf-8") as f:
-        try:
-            data = yaml.safe_load(f) or {}
-        except yaml.YAMLError as exc:
-            mark = getattr(exc, "problem_mark", None)
-            raise BrokenYaml(f"{path} can't be read" + (f": look at line {mark.line + 1} and the one before it" if mark else "")
-                             + ". Often a colon, a quote or the indentation is wrong") from None
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        raise BrokenYaml(f"{path} isn't saved as UTF-8. Save it again in that encoding") from None
+    data = parse_yaml(text, path) or {}
     if not isinstance(data, dict):
         raise Explained(f"YAML must contain a mapping: {path}")
     return data
