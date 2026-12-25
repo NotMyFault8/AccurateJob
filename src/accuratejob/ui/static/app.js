@@ -1431,6 +1431,7 @@ async function cloudModelPane() {
     card("What is sent", null, h("ul", { class: "small" },
       h("li", {}, "Sent to the provider you chose: the job posting, the one answer, or the resume bullets and education, that a draft is based on, and the stories you linked to that answer."),
       h("li", {}, "Never sent: your other answers, your profile, your style profile and writing samples. Scoring, fact checks and resume reading always use your local model. When a cloud call fails, that draft stays on this computer."),
+      h("li", {}, "Keep your local model running: it checks what the cloud model wrote. Without it, most cloud drafts are replaced by your own text."),
       h("li", {}, "Nothing is sent under the local profile, or when no key is set."))));
 }
 PAGES.system = async (sub) => {

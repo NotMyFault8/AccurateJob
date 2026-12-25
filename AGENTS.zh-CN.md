@@ -15,7 +15,7 @@
 | 界面怎么启动、每页做什么 | `README.md` 的 “Quick start”；`accuratejob ui [--demo]` |
 | 投递分档（精投 / 快投），逻辑和验收测试 | 实现 `src/accuratejob/routing.py`，测试 `tests/test_routing.py` |
 | 求职信逐句溯源、公司自建 Greenhouse 页 | `src/accuratejob/tailoring/letters.py`，验收测试 `tests/test_letters.py` |
-| 编造经历：程序自己能查出什么，已知查不出什么（标为预期失败） | `src/accuratejob/checks/grounding.py`、`checks/facts.py`（`hard_claims`），测试 `tests/test_invented_experience.py` |
+| 事实怎么核查：出处（`evidence.py`）、句子比出处多说了什么（`grounding.py`、`relations.py`）、模型的逐句结论（`sentence_verifier.py`）、哪些能交付（`finalize.py`） | `src/accuratejob/checks/`，测试 `tests/test_sentence_verifier.py`、`test_fact_delivery.py`、`test_relations.py`、`test_invented_experience.py`（`tests/fake_checker.py` 是一个什么都同意的模型） |
 | 什么算本地模型 | `src/accuratejob/ollama_api.py`（`not_local_reason`），测试 `tests/test_local_only.py` |
 | 从一篇样本学写作习惯、按习惯扩写 | `src/accuratejob/tailoring/voice.py`，验收测试 `tests/test_voice_habits.py` |
 | 从本人公开 GitHub README 补充项目 | `src/accuratejob/github_import.py`，测试 `tests/test_github_import.py` |
@@ -50,6 +50,7 @@
 - 样本职位是虚构的：正式工作区要用户同意（`allow_sample`）才会运行。`output/imports/` 里的是真实职位（`ats.is_import`）。
 - 新技能名加到 `COMMON_SKILLS`；同时也是日常用词的，还要在 `WRITTEN_AS` 里加一条。传给 `_mentions` 的文本要保留大小写。
 - 许可证：PolyForm Noncommercial 1.0.0（`LICENSE`）。不要把项目称为“开源”，也不要加入许可证与此冲突的代码。
+- 模型写的文字必须带有 `checks.finalize` 的 `delivery` 记录才能交付；`report.write_package` 和 `export.export` 会扣下其他文字。能声称什么由用户自己写的文字决定（`facts.skill_permission`），不由匹配决定。
 - 风格档案和写作样本从不发给云端模型：`style.private_style` 会把这类写作任务交给本地模型。
 - CI（`.github/workflows/ci.yml`）用 `uv.lock` 里的版本运行 `ruff check` 和测试；改了依赖后运行 `uv lock`。
 - 测试全部离线：`.venv/bin/python -m pytest -q`。网络和模型都用假实现注入；不要在测试里联网。

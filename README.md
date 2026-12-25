@@ -8,7 +8,7 @@ AccurateJob is not a mass-apply bot. It concentrates on two questions: which job
 
 - **Matching.** Hard filters, skill coverage, semantic similarity and an optional LLM score combine into a 1–5 rating, with reasons.
 - **Tailoring.** It picks and orders resume bullets without rewording them, and makes minimal edits to answers you wrote yourself.
-- **Fact checks.** Numbers, skills and claims in drafts are checked against your profile and stories. Anything without a source is removed or flagged.
+- **Fact checks.** Every sentence a model writes is checked against your profile, stories and answers. What can't be confirmed is left out, and your own text is used instead ([how](#how-facts-are-checked)).
 - **Local first.** A local model on your computer does the scoring, checks and writing, so your materials stay with you and nothing is paid per use. The interface picks a model size that fits your computer and can install it for you. Claude or OpenAI can take the writing step if you add your own API key and have no style profile. Without any model, rules are used as a fallback.
 - **You submit.** AccurateJob never submits an application for you.
 
@@ -162,7 +162,9 @@ This is optional. AccurateJob has no account or server of its own: you bring an 
 | Claude | `claude-haiku-5-5` | `claude-sonnet-5-5` |
 | OpenAI | `gpt-6.1-terra` | `gpt-6.2-sol` |
 
-You can name other models in the same place (`--model`, `--strong-model`). Only the job posting and the answers, stories and facts a draft is based on are sent. Scoring, fact checks and resume reading stay on your local model.
+You can name other models in the same place (`--model`, `--strong-model`). Only the job posting, the one answer (or resume bullets) a draft is based on and the stories linked to it are sent; see [Privacy](#privacy). Scoring, fact checks and resume reading stay on your local model.
+
+**Keep a local model running too.** It checks what the cloud model wrote. Without one, AccurateJob keeps only sentences that your own words prove, so most cloud drafts are replaced by your own text.
 
 ### Choose a profile
 
@@ -184,10 +186,22 @@ discover ─► dedupe ─► filter ─► score ─► tailor ─► check ─
 | Filter | Experience, title, location and work permit rules |
 | Score | Skills, semantic similarity and an optional requirement check by a model |
 | Tailor | Sorts jobs into **focused** (full materials) and **quick apply** (resume choice, short letter if the form takes one) |
-| Check | Sources for facts, share of your wording kept, style similarity, clichés and length. If an answer still says something about you that your materials don't, after a retry, your own text is used instead |
+| Check | Sources for facts, share of your wording kept, style similarity, clichés and length. A sentence that your materials don't confirm is left out, or your own text is used instead ([how](#how-facts-are-checked)) |
 | Export | The resume in the order chosen for the job and the edited letter as Word or PDF: one column, selectable text, your own words. `resume.sections` sets the order of the sections |
 | Track | Each job page keeps the steps of your application with dates and notes, and reminds you to follow up (10 days after applying by default, `tracking.follow_up_days`) |
 | Learn | Your edited finals go into the answer bank. Once you confirm one, it can be the base for other jobs, with the company and role swapped; your own general text still comes first. Interview results help calibrate the scoring, and suggested weights apply only when you accept them |
+
+### How facts are checked
+
+The program splits a draft into sentences and numbers them. Sentences that are yours, word for word, need no check. For each of the others:
+
+1. **The program looks for a source in your own words.** It compares who did it, what was done (helping isn't leading, a prototype isn't production), for whom, with which tools and numbers, and whether you denied it. A sentence that adds something your materials don't say is out, whatever a model thinks.
+2. **Your local model gives a verdict on each sentence** and quotes the line that backs it. The program looks the quote up. An invented quote, half of a denial, a quote about something else or a missing verdict confirms nothing.
+3. **Only confirmed text is handed over.** An answer with an unconfirmed sentence is written again once, then replaced by your own text. In a letter the sentence is removed; if nothing is left, the letter quotes your resume. The report says what was left out and why. Files in Word or PDF are made from this text only.
+
+If the model doubts a sentence that your own words prove, the sentence stays and is marked for you to look at. A skill that only the matching inferred (PySpark from Spark) is never a fact about you, and neither is anything in the posting or your writing samples.
+
+This compares a draft with what you wrote; it can't know whether what you wrote is true, and no such check is perfect. **Read every draft before you send it.** On a computer without a graphics card the check can add several minutes per draft. `tailoring.fact_check_seconds` limits it (600 seconds by default); when the time is up, only proven sentences are kept.
 
 ### Application record
 
@@ -219,7 +233,7 @@ Your profile is never expanded. Instead, each skill a posting asks for is expand
 - A requirement takes the **highest** weight among the skills you show; weights are never added up.
 - ≥ 0.8 counts as **have**, 0.3–0.8 as **related**, below 0.3 as a **gap**. Required and nice-to-have skills are averaged separately (0.8 / 0.2 by default, `matching.skill_priority_weights`).
 - Every row is traceable, for example `machine learning ✓ ← XGBoost 0.85 (from project NYC Taxi Fare Prediction)`, in the report and on the job page.
-- **Related** only counts toward the score. It never leads a cover letter, and the fact check still flags a draft that claims such a skill.
+- All of this counts toward the score only. Neither **have** nor **related** lets a draft say you know a skill: that takes your own words.
 - The weights come from your local model, once per term, cached in `output/cache/evidence/`. Without a model, a built-in table is used. `matching.evidence_weights` overrides any term.
 
 ## Commands

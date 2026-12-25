@@ -15,7 +15,7 @@ A personal job search agent: collect jobs (company career pages) → filter → 
 | Starting the interface | "Quick start" in `README.md`; `accuratejob ui [--demo]` |
 | Tiers (focus / quick) | `src/accuratejob/routing.py`, tests `tests/test_routing.py` |
 | Sentence-level sources for letters, company-built Greenhouse pages | `src/accuratejob/tailoring/letters.py`, tests `tests/test_letters.py` |
-| Invented experience: what the program checks itself, and what it is known to miss (expected failures) | `src/accuratejob/checks/grounding.py`, `checks/facts.py` (`hard_claims`), tests `tests/test_invented_experience.py` |
+| How facts are checked: sources (`evidence.py`), what a sentence adds to its source (`grounding.py`, `relations.py`), the model's verdict per sentence (`sentence_verifier.py`), what may be handed over (`finalize.py`) | `src/accuratejob/checks/`, tests `tests/test_sentence_verifier.py`, `test_fact_delivery.py`, `test_relations.py`, `test_invented_experience.py` (`tests/fake_checker.py` is a model that agrees with everything) |
 | What counts as a local model | `src/accuratejob/ollama_api.py` (`not_local_reason`), tests `tests/test_local_only.py` |
 | Learning writing habits from one sample | `src/accuratejob/tailoring/voice.py`, tests `tests/test_voice_habits.py` |
 | Projects from public GitHub READMEs | `src/accuratejob/github_import.py`, tests `tests/test_github_import.py` |
@@ -49,6 +49,7 @@ A personal job search agent: collect jobs (company career pages) → filter → 
 - Sample jobs are fictional: the main workspace runs them only after a yes (`allow_sample`). Files in `output/imports/` are real postings (`ats.is_import`).
 - New skill names go in `COMMON_SKILLS`; names that are also everyday words also need an entry in `WRITTEN_AS`. Pass text to `_mentions` with its capital letters.
 - License: PolyForm Noncommercial 1.0.0 (`LICENSE`). Don't call the project open source, and don't add code whose license forbids these terms.
+- A text a model wrote leaves only with a `delivery` record from `checks.finalize`; `report.write_package` and `export.export` withhold anything else. What you may say comes from the user's own words (`facts.skill_permission`), never from matching.
 - The style profile and writing samples never go to a cloud model: `style.private_style` sends those writing tasks to the local model.
 - CI (`.github/workflows/ci.yml`) runs `ruff check` and the tests with the versions in `uv.lock`; run `uv lock` after changing dependencies.
 - `tests/fake_ollama.py` is a stand-in server for tests that should go through the real model client.

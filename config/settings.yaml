@@ -95,6 +95,8 @@ tailoring:
   min_retention: 0.70                # minimal edits: keep at least 70% of the original sentences
   max_retries: 1                     # rewrites with feedback after a failed check
   predict_questions: 4               # open questions predicted per job
+  llm_fact_check: true               # your local model gives a verdict on every sentence; false = only sentences the program can prove are kept
+  fact_check_seconds: 600            # time limit of that check per draft; what is left then counts as not confirmed
 
 # ---------- Model profiles (src/accuratejob/model_profiles.py) ----------
 # Built in: auto | local | hybrid | cloud (see accuratejob models). Setting one overrides the llm / embeddings sections below;

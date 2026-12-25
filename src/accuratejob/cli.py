@@ -468,6 +468,7 @@ CLOUD_LINES = [
     "A Claude, ChatGPT or Codex subscription is not an API key: the API is billed separately.",
     "Sent to the provider: the job posting, the one answer, or the resume bullets and education, that a draft is based on, and the stories you linked to that answer.",
     "Never sent: your other answers, your profile, your style profile and writing samples. With a style profile, your local model writes everything.",
+    "Keep a local model running too: it checks what the cloud model wrote. Without it, most cloud drafts are replaced by your own text.",
 ]
 
 

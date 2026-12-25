@@ -341,6 +341,7 @@ window.I18N_ZH = {
   "Restart AccurateJob. The key is never shown here, saved in the settings or written to logs.": "重新启动 AccurateJob。key 不会显示在这里，不会存进设置，也不会写进日志。",
   "What is sent": "会发送什么",
   "Sent to the provider you chose: the job posting, the one answer, or the resume bullets and education, that a draft is based on, and the stories you linked to that answer.": "发给你选择的服务商：职位描述、草稿所依据的那一条回答（或那几条简历要点和学历），以及你关联到该回答的故事。",
+  "Keep your local model running: it checks what the cloud model wrote. Without it, most cloud drafts are replaced by your own text.": "请保持本地模型运行：云端模型写的内容由它核查。没有它时，大多数云端草稿会换回你的原文。",
   "Never sent: your other answers, your profile, your style profile and writing samples. Scoring, fact checks and resume reading always use your local model. When a cloud call fails, that draft stays on this computer.": "从不发送：其他回答、个人档案、风格档案和写作样本。打分、事实核查和简历读取始终使用本地模型。云端调用失败后，这份草稿就只留在本机。",
   "Nothing is sent under the local profile, or when no key is set.": "使用 local 配置档，或没有设置 key 时，什么都不会发送。",
   "Cannot combine offline and require_ollama": "offline 和 require_ollama 不能同时使用",
