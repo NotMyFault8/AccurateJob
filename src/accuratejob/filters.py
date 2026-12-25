@@ -175,6 +175,19 @@ def _of_a_degree(before: str, after: str) -> bool:
                 or re.match(rf"(?:['’]?\s*(?:of\s+)?(?:[\w-]+\s+){{0,3}}experience)?\s+with\s+(?:an?\s+)?(?:{_DEGREE}|b\.?\s?sc?|[bm]\.?\s?a|m\.?s)\b", after, re.I))
 
 
+def _ways_in(text: str) -> str:
+    """ "…; or …" and "MSc and 2 years; BSc and 5 years of experience" are one sentence: a semicolon must not cut the ways in apart."""
+    lines = []
+    for line in text.split("\n"):
+        parts = re.split(r";\s*", line)
+        whole = parts[0]
+        for before, part in zip(parts, parts[1:]):
+            joined = not EXTRA_YEARS.search(part) and (re.match(r"or\b", part) or all(any(_of_a_degree(p[:m.start()], p[m.end():]) for m in YEARS_RE.finditer(p)) for p in (before, part)))
+            whole += (", " if joined else "; ") + part
+        lines.append(whole)
+    return "\n".join(lines)
+
+
 def experience(text: str) -> tuple[int | None, int | None]:
     """(years the posting requires, years it names where the requirement isn't clear).
 
@@ -197,7 +210,7 @@ def experience(text: str) -> tuple[int | None, int | None]:
             sure.append(high)
         group.clear()
     alternatives = False
-    for sentence, extra in _with_headings(re.split(r"\n|;|(?<=[.!?])\s+|(?<=[。；！？])|…", affirmed(text, "job").lower() if text else "")):
+    for sentence, extra in _with_headings(re.split(r"\n|;|(?<=[.!?])\s+|(?<=[。；！？])|…", _ways_in(affirmed(text, "job").lower()) if text else "")):
         close()
         alternatives, last, heading, degree = False, None, extra and not OPTIONAL.search(sentence), False
         for m in sorted([*YEARS_CN.finditer(sentence), *YEARS_RE.finditer(sentence)], key=lambda m: m.start()):

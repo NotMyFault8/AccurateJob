@@ -989,6 +989,8 @@ window.I18N_ZH = {
   "JD asks for a US person (citizen, permanent resident and a few others); please confirm: {}": "JD 要求 US person（公民、永久居民和少数其他身份），请确认：{}",
   "JD mentions Canadian citizenship; please confirm whether it is required: {}": "JD 提到加拿大公民身份，请确认是不是硬性要求：{}",
   "JD mentions US or Canadian citizenship; please confirm whether it is required: {}": "JD 提到美国或加拿大公民身份，请确认是不是硬性要求：{}",
+  "Your profile doesn't say whether you may work in Canada; please confirm: {}": "资料里没有写你能否在加拿大工作，请确认：{}",
+  "You have no permit to work in Canada; please confirm this job is open to you: {}": "你没有加拿大的工作许可，请确认这份工作是否接受你：{}",
   "Your work permit is for one employer; please confirm you can take this job: {}": "你的工签限定雇主，请确认能否接受这份工作：{}",
   "JD also names {} years of experience, perhaps as one of several ways in; please confirm": "JD 还写了 {} 年经验，可能只是几种途径之一，请确认",
   "Requires a PhD": "要求博士学位",
