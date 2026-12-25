@@ -46,6 +46,7 @@ class Task:
     params: dict[str, Any] = field(default_factory=dict)
     workspace: str = ""
     stop: threading.Event = field(default_factory=threading.Event, repr=False)
+    over: threading.Event = field(default_factory=threading.Event)       # set last, after the history is written
 
     def view(self, since: int = 0, with_result: bool = True) -> dict[str, Any]:
         return {"id": self.id, "kind": self.kind, "title": self.title, "status": self.status,
@@ -126,6 +127,7 @@ class TaskManager:
             cancel.unbind()
             self.by_thread.pop(threading.get_ident(), None)
             self._persist(t)
+            t.over.set()
 
     def _persist(self, t: Task) -> None:
         if not self.history_path:
@@ -155,10 +157,9 @@ class TaskManager:
                 if workspace is None or t.workspace == workspace]
 
     def wait(self, task_id: str, timeout: float = 30) -> Task:
-        end = time.time() + timeout
+        """Until the task is over and in the history."""
         t = self.tasks[task_id]
-        while t.status in ("queued", "running") and time.time() < end:
-            time.sleep(0.05)
+        t.over.wait(timeout)
         return t
 
     def close(self) -> None:

@@ -2,6 +2,7 @@
 import io
 import json
 import logging
+import time
 import urllib.request
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -98,6 +99,8 @@ def test_a_failed_run_of_personal_writing_is_saved_without_it(tmp_path):
 def test_task_history_logs_and_errors(tmp_path):
     from accuratejob.ui.tasks import TaskManager
     tasks = TaskManager(tmp_path / "history.jsonl")
+    write = tasks._persist
+    tasks._persist = lambda t: (time.sleep(0.2), write(t))         # a slow disk: waiting for a task includes its history
     try:
         def job(task):
             logging.getLogger("accuratejob.x").warning("calling with %s", KEY)
