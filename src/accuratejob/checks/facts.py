@@ -1,10 +1,10 @@
 """Fact check: every hard fact about you in generated text must have a source in your materials.
 
-Rule layer (always runs):
+These rules always run:
   - numbers / percentages → must appear in the profile, story bank or base answer
   - technology names (Python, Spark...) → must be among your skills or stories
     (skills in the JD that you don't have are what models most easily slip in; these are the main target)
-LLM layer (optional): the local model lists unsupported claims about the candidate one by one.
+The verdict on each sentence, with a quote from your materials, is in sentence_verifier.py.
 """
 
 from __future__ import annotations
@@ -13,25 +13,11 @@ import re
 from enum import Enum
 from typing import Any
 
-from ..llm import LLMRouter
 from ..matching import COMMON_SKILLS, _mentions
 from ..negation import asserted
 from ..skill_evidence import ALIASES
 
 NUM_RE = re.compile(r"(?<!\w)[$€£]?\d+(?:,\d{3})*(?:\.\d+)?(?:\s*(?:%|×|percent(?:age points?)?\b|million\b|billion\b|[kmx]\b|times\b|years?\b|projects?\b|people\b|engineers?\b|teams?\b|clients?\b|users?\b|reports?\b|rows?\b|months?\b|weeks?\b|days?\b|hours?\b|minutes?\b|seconds?\b|ms\b|gb\b|tb\b|fold\b|\+))?", re.I)
-
-CLAIM_SCHEMA = {
-    "type": "object",
-    "properties": {"unsupported": {"type": "array", "items": {"type": "string"}}},
-    "required": ["unsupported"],
-}
-CLAIM_SYSTEM = (
-    "You verify a job application answer. List every claim ABOUT THE CANDIDATE (their experience, "
-    "skills, results, numbers, employers, tools used) that is NOT supported by the SOURCE FACTS. "
-    "Statements about the employer or the job are fine and must not be listed. "
-    "Return an empty list if everything is supported."
-)
-
 
 _SCALE = {"k": 1_000, "m": 1_000_000, "million": 1_000_000, "b": 1_000_000_000, "billion": 1_000_000_000}
 
@@ -55,6 +41,12 @@ def _norm_num(s: str) -> str:
     elif len(unit) > 3 and unit.endswith("s"):
         unit = unit[:-1]
     return cur + value + unit
+
+
+def same_number(n: str, numbers: set[str], words: set[str]) -> bool:
+    """n as _norm_num gives it. "800,000 rows" is backed by "800K+ rows": the value and, by itself, the thing counted."""
+    m = re.fullmatch(r"([$€£]?\d+(?:\.\d+)?)([a-z]{3,})", n)
+    return n in numbers or bool(m) and m[1] in numbers and _stem(m[2] + "s") in words
 
 
 def years_line(profile: dict[str, Any]) -> str:
@@ -121,13 +113,13 @@ def rule_check(text: str, allowed: str, jd: str = "", *, number_text=None, names
     """names: the employer and job title, which a sentence about you may mention.
     "I have never used Spark" in your materials is no source for having used it, only for saying the same."""
     problems = []
-    allowed_nums = {_norm_num(m) for m in NUM_RE.findall(allowed)}
+    allowed_nums, allowed_words = {_norm_num(m) for m in NUM_RE.findall(allowed)}, {_stem(w) for w in tokens(allowed)}
     for m in NUM_RE.findall((text or "") if number_text is None else number_text):
         n = _norm_num(m)
         bare = re.sub(r"[^\d.]", "", n)
         if not bare or re.fullmatch(r"\d", n):
             continue
-        if n not in allowed_nums:
+        if not same_number(n, allowed_nums, allowed_words):
             problems.append(f"Number without a source: {m.strip()}")
 
     text, jd = text or "", jd or ""
@@ -250,65 +242,3 @@ def missing_claims(text: str, allowed: str, names: str = "") -> list[tuple[str, 
             return any(set(value.split()) <= line for line in lines)
         return kind == "name" and set(value.split()) <= known
     return [c for c in sorted(claims) if not sourced(*c)]
-
-
-def literally_supported(claim: str, allowed: str, min_cover: float = 0.85) -> bool:
-    """Clear a warning only when a single source sentence supports the claim by itself; keep it when in doubt."""
-    def neg(text):
-        return {w for w in tokens(text) if w in {"not", "no", "never", "without", "neither", "nor"} or w.endswith(("n't", "n’t"))}
-    def content(text):
-        return [_stem(w) for w in tokens(text) if w not in STOP]
-    wanted = content(claim)
-    if not wanted:
-        return False
-    # YAML strings are kept unwrapped by allowed_text; split at sentence/field boundaries.
-    from .relations import mismatch
-    for sentence in re.split(r"[\n;]+|(?<=[.!?])\s+", allowed):
-        if neg(claim) != neg(sentence):
-            continue
-        if {_norm_num(n) for n in NUM_RE.findall(claim)} - {_norm_num(n) for n in NUM_RE.findall(sentence)}:
-            continue
-        source = content(sentence)
-        # Keep word order and require complete coverage, avoiding bag-of-words role swaps.
-        if any(source[i:i + len(wanted)] == wanted for i in range(len(source) - len(wanted) + 1)) and not mismatch(claim, sentence):
-            return True
-    return False
-
-
-SOURCE_BUDGET = 9000
-
-
-def relevant_source(text: str, allowed: str, budget: int = SOURCE_BUDGET) -> str:
-    """The source facts for one answer. Materials that fit are sent whole; longer ones by relevance to the answer, in their own
-    order. Cutting at a fixed length would drop the stories and the original answer, which come last, and flag true claims."""
-    if len(allowed) <= budget:
-        return allowed
-    wanted = {_stem(w) for w in tokens(text) if w not in STOP}
-
-    def overlap(part: str) -> int:
-        return len(wanted & {_stem(w) for w in tokens(part)})
-    blocks = re.split(r"\n(?=\S)", allowed)           # one role, project, story or paragraph each
-    kept: dict[int, str] = {i: b for i, b in enumerate(blocks) if len(b) < 40}        # section names, company lines
-    left = budget - sum(len(b) + 1 for b in kept.values())
-    for i in sorted((i for i in range(len(blocks)) if i not in kept), key=lambda i: (-overlap(blocks[i]), i)):
-        block = blocks[i]
-        if len(block) + 1 > left:                     # too long for what is left: its most relevant lines
-            lines, room, chosen = block.split("\n"), left, set()
-            for n in sorted(range(len(lines)), key=lambda n: (-overlap(lines[n]), n)):
-                if overlap(lines[n]) and len(lines[n]) + 1 <= room:
-                    chosen.add(n)
-                    room -= len(lines[n]) + 1
-            block = "\n".join(lines[n] for n in sorted(chosen))
-        if block:
-            kept[i] = block
-            left -= len(block) + 1
-    return "\n".join(kept[i] for i in sorted(kept))[:budget]
-
-
-def llm_check(text: str, allowed: str, llm: LLMRouter, employer: str = "", *, include_literal=False) -> list[str]:
-    res = llm.complete_json("fact_check", CLAIM_SYSTEM,
-                            f"EMPLOYER CONTEXT (not evidence of personal experience, ignore employer details and proposed future work when checking claims):\n{employer[:1800]}\nSOURCE FACTS:\n{relevant_source(text, allowed)}\n\nANSWER:\n{text}", CLAIM_SCHEMA)
-    if isinstance(res, dict):
-        claims = [c for c in res.get("unsupported", []) if isinstance(c, str) and (include_literal or not literally_supported(c, allowed))]
-        return [f"LLM judged unsupported: {c}" for c in claims][:5]
-    return ["LLM fact check unavailable; please confirm by hand"]

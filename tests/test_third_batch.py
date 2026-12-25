@@ -2,7 +2,7 @@
 import urllib.error
 
 from accuratejob.ats import USER_AGENT, Board, Fetcher, Http
-from accuratejob.checks.facts import _norm_num, relevant_source, rule_check
+from accuratejob.checks.facts import _norm_num, rule_check
 from accuratejob.identity import PageVisitor
 from test_ui import root
 
@@ -13,17 +13,6 @@ def test_the_same_number_in_another_spelling_is_no_problem():
     assert not rule_check("I cut costs by 30 percent.", "Cut costs by 30%")
     for text in ("I cut costs by 30 percentage points.", "I cut costs by 31 percent.", "I cut 30 reports."):
         assert rule_check(text, "Cut costs by 30%")
-
-
-def test_long_materials_keep_the_story_the_answer_uses():
-    filler = "experience:\n" + "\n".join(f"- bullets:\n  - Handled invoices for branch {i} and filed the monthly paperwork on time\n  company: Shop {i}" for i in range(200))
-    story = "- action: I rewrote the Airflow retry logic after the outage\n  title: Outage"
-    allowed = f"{filler}\nstories:\n{story}\nMy own answer about the outage and retries."
-    assert len(allowed) > 15000
-    got = relevant_source("I rewrote the Airflow retry logic after the outage.", allowed)
-    assert len(got) <= 9000 and "Airflow retry logic" in got and "My own answer about the outage" in got
-    assert got.index("experience:") < got.index("stories:")
-    assert relevant_source("x", "short") == "short"
 
 
 def test_apply_links_are_visited_openly_and_politely():

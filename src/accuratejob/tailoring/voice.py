@@ -275,7 +275,10 @@ def topic_leaks(text, habits, allowed):
 
 
 def expand_text(draft, *, facts, llm, habits, exemplars=(), target=(150, 230), n=2,
-                employer="", allowed="", units=(), skills=(), own_text=None, title="", background=""):
+                employer="", allowed="", units=(), skills=(), own_text=None, title="", background="", evidence=None, fact_check=True):
+    from ..checks import finalize
+    from ..checks.evidence import number
+    from ..checks.sentence_verifier import verify
     originals = [r["sentence"] for r in ground_sentences(draft, [])]
     if not originals:
         raise ValueError("The draft can't be empty")
@@ -357,11 +360,25 @@ def expand_text(draft, *, facts, llm, habits, exemplars=(), target=(150, 230), n
         best = (voice_distance(draft, habits)["score"], draft,
                 ["The expansion changed your sentences; kept the original" if received else "The local model returned no expansion; kept the original"], [], "none")
     score, text, issues, claims, model = best
+    summary = {}
+    if model != "none":
+        rows = ground_sentences(text, known, employer, units=units, skills=skills, title=title, posting=allowed, background=background)
+        own = originals if own_text is None else [r["sentence"] for r in ground_sentences(own_text, [])]
+        summary = verify(rows, evidence or number([*units, *(("answer", "Your answer", s) for s in own)]), llm if fact_check else None,
+                         company=employer, title=title, posting=allowed, skills=skills, verbatim=originals)
+        issues += [r["problem"] for r in rows if not r["supported"]] + finalize.check_note(summary)
+        text = remove_unsupported(text, rows)
+        claims = [r for r in rows if r["origin"] == "model_written" and r["kind"] == "claim" and r["supported"]]
+        if summary["fallback_reason"].startswith("protocol") or not claims and text.split() == draft.split():
+            text, model, claims = draft, "none", []
+        score = voice_distance(text, habits)["score"]
+        summary["fact_status"] = "PASS"                        # what is left in the text
     count = len(sm.words(text))
     if not low <= count <= high:
         issues.append(f"Target {low}–{high} words; now {count}")
     issues.extend(style_problems(text, habits))
     issues.extend(LIMITS[k] for k in habits["cannot_learn"] if k in LIMITS)
-    check = CheckResult(False, {"voice_score": score, "words": count}, issues, claims)
+    check = CheckResult(False, {"voice_score": score, "words": count}, issues, claims, summary)
     return TailoredAnswer("Expand", "other", text, "draft", check=check, model=model,
-                          needs_review=True, attempts=attempts)
+                          needs_review=True, attempts=attempts,
+                          delivery=finalize.record(text, finalize.ORIGINAL if model == "none" else finalize.VERIFIED, summary))

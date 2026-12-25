@@ -1,7 +1,7 @@
 """AJ-038 P06, P08: the same words are not the same statement, and what the matching infers is no fact about you."""
 import pytest
 
-from accuratejob.checks.facts import Permission, allowed_text, literally_supported, rule_check, skill_permission
+from accuratejob.checks.facts import Permission, allowed_text, rule_check, skill_permission
 from accuratejob.checks.grounding import ground_sentences
 from accuratejob.checks.relations import mismatch
 
@@ -27,8 +27,13 @@ SQL = "I used SQL but not Kubernetes for the monthly sales reports sent to our f
 ])
 def test_the_same_words_with_another_meaning(claim, source, why):
     assert mismatch(claim, source) == why
-    assert not literally_supported(claim, source)
     assert ground_sentences(claim, [source])[0]["supported"] is False
+
+
+def test_sentence_boundaries_and_roles():
+    for claim, source in (("I managed production systems.", "I did not manage production systems."), ("I never managed production systems.", "I managed production systems."),
+                          ("Alice managed Bob and I watched.", "Bob managed Alice and I watched them."), ("I trained it on about 9 million rows.", "Trained it on about 2 million rows.")):
+        assert not ground_sentences(claim, [source])[0]["supported"], claim
 
 
 @pytest.mark.parametrize("claim,source", [

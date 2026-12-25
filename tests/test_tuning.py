@@ -33,7 +33,7 @@ def test_drafts_with_a_style_profile_get_a_real_score():
 
 
 def test_unsourced_claims_and_missing_drafts_score_nothing():
-    for problem in ("Number without a source: 40%", "Skill without a source: Rust", "Claim without a source: google · x", "Sentence without a source: x", "LLM judged unsupported: x"):
+    for problem in ("Number without a source: 40%", "Skill without a source: Rust", "Claim without a source: google · x", "Sentence without a source: x", "Couldn't be confirmed from your materials: x"):
         assert score([problem]) == 0
     assert score(text="") == score(model="none") == score(model="anthropic:x") == 0
 

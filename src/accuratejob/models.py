@@ -57,6 +57,7 @@ class CheckResult:
     metrics: dict[str, float]
     problems: list[str] = field(default_factory=list)
     grounding: list[dict[str, Any]] = field(default_factory=list)
+    facts: dict[str, Any] = field(default_factory=dict)            # summary of the sentence check, see checks.sentence_verifier
 
 
 @dataclass
@@ -72,6 +73,7 @@ class TailoredAnswer:
     needs_review: bool = False
     source_ids: list[str] = field(default_factory=list)
     story_ids: list[str] = field(default_factory=list)
+    delivery: dict[str, Any] = field(default_factory=dict)         # how its facts were checked, see checks.finalize
 
 
 @dataclass

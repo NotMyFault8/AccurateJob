@@ -73,7 +73,7 @@ def test_a_bullet_removed_from_the_profile_is_left_out(package):
 
 def test_letter_uses_the_edited_file_and_names_open_slots(package):
     out = export(package, PROFILE, "cover_letter", "docx")
-    assert "I like [company] & data." in docx_text(out["path"]) and out["notices"] == ["Still to fill in: [company]"]
+    assert "I like [company] & data." in docx_text(out["path"]) and out["notices"] == ["Still to fill in: [company]", "You edited this letter, so the earlier fact check no longer covers it"]
     assert export(package, PROFILE, "cover_letter", "pdf")["pages"] == 1
     with pytest.raises(ExportError):
         letter_blocks(PROFILE, " <!-- x --> ")

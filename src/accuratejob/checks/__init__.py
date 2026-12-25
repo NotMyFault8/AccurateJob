@@ -1,17 +1,17 @@
-"""4. Self-check: fact check + style check combined into one CheckResult."""
+"""4. Self-check: the rules for facts, and style and length, in one CheckResult. The verdict on each sentence is in sentence_verifier.py,
+and what may be handed over in finalize.py."""
 
 from __future__ import annotations
 
 from typing import Any
 
-from ..llm import LLMRouter
 from ..models import CheckResult
 from . import facts, style_metrics
 
 
 def run_checks(text: str, *, base: str, corpus: list[str], profile: dict[str, Any],
                stories: list[dict[str, Any]], jd: str, banned: list[str], min_retention: float,
-               llm: LLMRouter | None = None, min_style: float = 0.55, expand: bool = False, employer: str = "", number_text=None,
+               min_style: float = 0.55, expand: bool = False, employer: str = "", number_text=None,
                extra_allowed="", own_text: str | None = None) -> CheckResult:
     """own_text: the base as the applicant wrote it, when base has the job's names filled in. The names come from the
     posting, so only own_text counts as a source of facts; base is still what retention and length are measured against."""
@@ -26,8 +26,6 @@ def run_checks(text: str, *, base: str, corpus: list[str], profile: dict[str, An
     problems = facts.rule_check(checked, allowed, jd, number_text=number_text, names=employer.partition("\n")[0])
     if not text.strip():
         problems.append("Answer is empty")
-    if llm is not None:
-        problems += facts.llm_check(text, allowed, llm, employer)
 
     ret = style_metrics.retention(base, text) if base else 1.0
     sim = style_metrics.style_similarity(text, corpus) if corpus else 1.0

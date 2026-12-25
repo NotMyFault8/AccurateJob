@@ -5,8 +5,8 @@ import re
 
 from ..matching import COMMON_SKILLS, _mentions
 from ..negation import asserted
-from .facts import NUM_RE, STOP, _norm_num, _numbers, _stem, missing_claims, named_tools, tokens, words_to_digits
-from .relations import mismatch
+from .facts import NUM_RE, STOP, _norm_num, _numbers, _stem, missing_claims, named_tools, same_number, tokens, words_to_digits
+from .relations import _ACTS, _content, _covered, _toward, acts, mismatch
 
 _BOUNDARY = re.compile(r"\n+|(?<=[.!?])\s+(?=\S)")
 _FIRST = re.compile(r"\b(?:i|my|me|we|our|mine)\b", re.I)
@@ -34,6 +34,49 @@ _INTENT = re.compile(r"^I(?:['’]m| am)? (?:applying|writing to apply) for\b", 
 _INTENT_WORDS = {"the", "a", "an", "your", "role", "position", "job", "opening", "at", "with", "in", "team", "on", "of"}
 
 
+# Small words an edit may add without saying more about you
+_HARMLESS = {_stem(w) for w in """also first then later next finally once while because since when where which mainly mostly often usually again part time
+    work job role there here there's i'd i'll during within along together myself own each every other another both two same different such only still even
+    using used use as well like some any all one way thing things kind get got""".split()}
+_IRREGULAR = (r"was|were|had|did|got|gave|made|took|told|said|saw|won|led|built|wrote|ran|grew|drove|cut|held|kept|came|became|began|chose|found|brought|bought|"
+              r"taught|thought|sent|sold|spoke|stood|went|relied|loved|knew|felt|heard|met|paid|lost|left")
+_PAST = re.compile(rf"\b(?:{_IRREGULAR})\b|\b(?!(?:need|requir|bas|relat|detail|advanc|unit|embedd|distribut|automat)ed\b)[a-z]{{2,}}ed\b", re.I)
+_NOT_PAST = re.compile(r"\b(?:an?|the|is|are|be|been|being|get|gets|by|of|with|your|well|to|for|and|or|in|on|how|more|most|clearly|properly|not|can|will|would)\s+$", re.I)
+_COMPARED = re.compile(r"\b(?:nobody|no one|no-one|everyone|everybody|(?:any|some)(?:one|body)(?: else)?|(?:the|my|our) (?:last|former|previous|old)\b|than (?:others|anyone|anybody|my|the rest|peers)|as (?:fast|well|good) as)\b", re.I)
+_OUTSIDER = re.compile(r"\b(?:board|executives?|ceo|cfo|cto|leadership|clients?|customers?|banks?|investors?|managers?|directors?|colleagues?|peers?|judges?|partners?|users?|press)\b", re.I)
+_POINTS_BACK = re.compile(r"\b(?:it|this|these|those|them)\b", re.I)
+
+
+def tells_the_past(sentence: str) -> bool:
+    """A sentence without "I" that still tells what happened: "The board praised it.", "Trusted by three banks."."""
+    if re.match(r"^[A-Z]\w+ed\s+(?:by|across|for|at|in|with)\b", sentence):
+        return True
+    for m in _PAST.finditer(sentence):
+        if not _NOT_PAST.search(sentence[:m.start()]):
+            return True
+    return False
+
+
+def _about_others(sentence: str, known: str) -> bool:
+    """What people did with your work, how you compare, what happened: claims, unless the posting says the same."""
+    if _content(sentence) <= _content(known) | _HARMLESS:
+        return False
+    outsiders = {_stem(w.lower()) for w in _OUTSIDER.findall(sentence)} - _content(known)
+    return tells_the_past(sentence) or bool(_COMPARED.search(sentence)) or bool(outsiders and _POINTS_BACK.search(sentence))
+
+
+def added_words(sentence: str, source: str, labels=frozenset()) -> set[str]:
+    """What the sentence says beyond its source, as stems. Numbers are compared elsewhere, by value."""
+    mild = _covered(set().union(*(acts(c) for c in re.split(r"[,;]|\band\b", source))))
+    allowed = {_stem(w) for k in mild for m in _ACTS[k].finditer(sentence) for w in tokens(m[0])}
+    allowed |= {_stem(w) for m in _ACTS["assist"].finditer(sentence) for w in tokens(m[0])}
+    return {w for w in _content(sentence) if not w[0].isdigit()} - _content(source) - set(labels) - _HARMLESS - allowed
+
+
+def split_sentences(text: str) -> list[str]:
+    return [p.strip() for p in _BOUNDARY.split(text or "") if p.strip()]
+
+
 def _kind(sentence, employer, signed, title="", posting=""):
     """What a sentence is; whatever its form, it becomes a claim when it says something about you that the posting doesn't say."""
     form = _form(sentence, employer, signed)
@@ -45,8 +88,14 @@ def _kind(sentence, employer, signed, title="", posting=""):
         for name in (title, employer.rstrip(".")):
             rest = re.sub(re.escape(name), "", rest, flags=re.I) if name else rest
         return "claim" if set(tokens(rest)) - _INTENT_WORDS else form
+    if form == "plan":                      # "I would use the pipeline that saved the bank millions"
+        return "claim" if tells_the_past(sentence) and not _content(sentence) <= _content(f"{posting} {names}") | _HARMLESS else form
     if form not in {"bridge", "question"}:
         return form
+    if form == "bridge" and _about_others(sentence, f"{posting} {names}"):
+        return "claim"
+    if form == "question" and re.search(r"\b(?:that|which|who|after|since|because)\b", sentence, re.I) and tells_the_past(sentence) and not _content(sentence) <= _content(f"{posting} {names}") | _HARMLESS:
+        return "claim"
     digits = words_to_digits(sentence)
     missing = missing_claims(sentence, posting, names)
     career = _CAREER.search(digits)
@@ -128,14 +177,45 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=(), title="",
     mine = "\n".join([background, *(f for f, _ in sources), *(o for os in owners.values() for o in os)])
     labels = {f: {_stem(w) for o in os for w in tokens(o)} for f, os in owners.items()}
 
+    everything = {}
+    for f, os in owners.items():
+        for o in os:
+            everything.setdefault(o, set()).update(_content(f))
+    loose = set().union(*(_content(f) for f in facts if f and f not in owners))       # the text being adapted, one piece of writing
+
+    elsewhere = {_stem(w) for name in names.values() for w in tokens(name)}
+
+    def beyond(sentence, fact):
+        """("exact" | "near" | "", words): nothing added; only words from the same work or answer, for the model to confirm; more than that."""
+        words = added_words(sentence, fact, labels.get(fact, set()) | (elsewhere if fact in owners else set()))      # another employer's name: see "Wrong attribution"
+        same = set().union(*(everything[o] for o in owners[fact])) if fact in owners else loose
+        wider = {w for w in _content(sentence) if w in {"two", "both"}} - _content(fact)
+        reached = _toward(sentence).get("to", set()) - _content(fact) - labels.get(fact, set()) - _HARMLESS
+        if words - same or reached:
+            return "", words
+        new_verb = {_stem(w) for p in _ACTS.values() for m in p.finditer(sentence) for w in tokens(m[0]) if w not in STOP} - _content(fact) - {"us"}
+        return ("near" if words or wider or new_verb else "exact"), words
+
     def support(sentence):
+        whole = _support(sentence)
+        if whole[0] is not None:
+            return whole
+        # "I wrote X, and I presented Y": true when each half is, about the same work
+        halves = [h for h in re.split(r"\s*[,;]?\s+(?:and|but|then)\s+(?=I\b)|;\s*(?=I\b)", sentence) if h]
+        got = [_support(h) for h in halves] if len(halves) > 1 else []
+        if not got or any(f is None for f, *_ in got):
+            return whole
+        shared = set.intersection(*(owners.get(f, {"your text"}) for f, *_ in got))
+        return (got[0][0], "exact" if all(p == "exact" for _, p, _ in got) else "near", set().union(*(a for *_, a in got))) if shared else whole
+
+    def _support(sentence):
         words, nums, tools, denied, neg = _features(sentence, vocabulary)
         named = {w for name in named_tools(sentence) for w in tokens(name)} - set(tokens(employer))
         # Sharing most words doesn't allow turning "took part" into leading, doing it alone or winning an award.
         responsibilities = words & {"led", "manag", "own", "direct", "independently", "solely", "won", "supervis"}
-        best, score = None, 0.0
+        best, score = (None, "", set()), 0.0
         for fact, (known, values, known_tools, known_denied, negative) in sources:
-            if not words or not nums <= values or not tools <= known_tools or not denied <= known_denied or neg != negative:
+            if not words or not all(same_number(n, values, known) for n in nums) or not tools <= known_tools or not denied <= known_denied or neg != negative:
                 continue
             if not responsibilities <= known:
                 continue
@@ -143,7 +223,9 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=(), title="",
                 continue
             ratio = len(words & known) / max(1, len(words - (labels.get(fact, set()) - known)))
             if ratio >= .60 and ratio > score and not mismatch(sentence, fact, skills):
-                best, score = fact, ratio
+                proof, added = beyond(sentence, fact)
+                if proof:
+                    best, score = (fact, proof, added), ratio
         return best
 
     rows = []
@@ -154,12 +236,12 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=(), title="",
             continue
         kind = _kind(sentence, employer, signed, title, posting)
         signed = bool(_CLOSING.fullmatch(sentence))
-        source = None
+        source, proof, added = None, "", set()
         if kind == "claim":
-            source = support(sentence)
+            source, proof, added = support(sentence)
             # High overlap in the first half can't cover up a new personal claim in the second.
             clauses = re.split(r"(?:[,;]\s*|\s+(?:and|but)\s+)(?=I\s|we\s)", sentence, flags=re.I)
-            if len(clauses) > 1 and any(not support(c) for c in clauses if _FIRST.search(c)):
+            if len(clauses) > 1 and any(support(c)[0] is None for c in clauses if _FIRST.search(c)):
                 source = None
         problem = ""
         if kind == "plan":
@@ -188,7 +270,7 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=(), title="",
                 rows.append(dict(sentence=sentence, problem=problem, kind=kind, supported=False, source=None))
                 continue
         rows.append(dict(sentence=sentence, problem=problem, kind=kind, supported=kind != "claim" or source is not None,
-                         source=source))
+                         source=source, proof=proof if source else "", added=sorted(added), sources=[source] if source else []))
     return rows
 
 

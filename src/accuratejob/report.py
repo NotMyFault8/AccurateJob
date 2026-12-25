@@ -22,6 +22,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from .checks.finalize import gate
 from .models import ApplicationPackage, TailoredAnswer
 
 
@@ -35,6 +36,10 @@ def queue_dir(output_dir: Path, day: date | None = None) -> Path:
     return d
 
 
+FACTS = {"VERIFIED_DRAFT": "every sentence confirmed from your materials", "ORIGINAL": "your own text", "EXTRACTIVE": "only what your own words prove",
+         "NEEDS_INPUT": "nothing to hand over yet"}
+
+
 def _check_line(a: TailoredAnswer) -> str:
     if not a.check:
         return "⚠️ Needs review" if a.needs_review else ""
@@ -43,6 +48,8 @@ def _check_line(a: TailoredAnswer) -> str:
     metric = (f"Claims sourced {m['grounded_claims']:.0%}" if "grounded_claims" in m else
               f"Retention {m['retention']:.0%}" if "retention" in m else "To check")
     line = (f"{status} · {metric} · Style similarity {m.get('style_similarity', 0):.2f} · {int(m.get('words', 0))} words · Model {a.model} · Attempts {a.attempts}")
+    if a.delivery:
+        line += f" · Facts: {FACTS[a.delivery['delivery_status']]}"
     if "voice_score" in m:
         line += f" · Close to your writing {m['voice_score']:.2f}"
     if m.get("habit_gaps"):
@@ -161,6 +168,8 @@ def write_package(pkg: ApplicationPackage, qdir: Path) -> Path:
     notes = pkg.filter.notes + pkg.warnings
     if notes:
         rep += ["", "## Notes", *[f"- {n}" for n in notes]]
+    for a in pkg.answers + ([pkg.cover_letter] if pkg.cover_letter else []):
+        gate(a)
     rep += ["", "## Checks on tailored materials"]
     for a in pkg.answers + ([pkg.cover_letter] if pkg.cover_letter else []):
         rep += [f"**{a.question}** (based on `{a.base_answer_id}`)", _check_line(a) or "—",

@@ -260,15 +260,3 @@ def test_baseline_experiment_grid(tmp_path):
     assert res["jobs_passed_filter"] == 4 and len(res["filtered"]) == 2
     assert (out / "report.md").read_text().count("| baseline | any |") == 1 and (out / "results.csv").exists()
     assert list((out / "drafts").glob("*.json"))
-
-
-# ---------------------------------------------------------------- false alarms in the fact check
-def test_literal_support_filters_checker_false_positives_only():
-    from accuratejob.checks.facts import literally_supported
-    allowed = ("stories: built a bike rental model on about 2 million rows; switched to a time-ordered split; "
-               "rmse about 14.6 on unseen months. skills: python, sql, docker").lower()
-    assert literally_supported("built a bike rental model on about 2 million rows", allowed)
-    assert not literally_supported("The RMSE on unseen months was about 14.6", allowed)  # ambiguous paraphrase remains flagged
-    assert not literally_supported("I managed their datasets for seven years at Stripe", allowed)
-    assert not literally_supported("trained on about 9 million rows", allowed)          # new number
-    assert not literally_supported("I built Spark streaming pipelines", allowed)       # new skill

@@ -1,8 +1,10 @@
-"""Invented experience must not pass, in whatever kind of sentence it hides. The model fact check here always finds nothing,
-as a weak model often does, so only the program's own checks count."""
+"""Invented experience must not pass, in whatever kind of sentence it hides. The checking model here agrees with everything
+and quotes real lines of yours for it, as a weak model often does, so only the program's own checks count."""
+import json
 from unittest.mock import Mock
 
 import pytest
+from fake_checker import json_task, says
 
 from accuratejob.checks.facts import hard_claims, missing_claims, words_to_digits
 from accuratejob.config import PersonalData, Settings
@@ -29,7 +31,7 @@ def model(*replies):
     replies = list(replies)
     m = Mock(writing_tier="local")
     m.complete.side_effect = lambda *a, **k: (replies.pop(0) if len(replies) > 1 else replies[0], "ollama:qwen3:8b")
-    m.complete_json.side_effect = lambda task, *a, **k: {"unsupported": []} if task == "fact_check" else None
+    m.complete_json.side_effect = json_task()
     return m
 
 
@@ -49,9 +51,6 @@ def answer(tmp_path, *replies, base=BASE, profile=PROFILE):
     pd = PersonalData(profile=profile, answers=[base])
     return Rewriter(settings, pd, model(*replies), AnswerBank(pd.answers, [], emb)).tailor(
         "Tell us about a project you are proud of.", "project", JOB, "build weekly KPI reports with SQL")
-
-
-miss = pytest.mark.xfail(strict=True, reason="needs a verdict per sentence from the model (not built yet) or a person")
 
 
 @pytest.mark.parametrize("sentence", [
@@ -74,9 +73,9 @@ miss = pytest.mark.xfail(strict=True, reason="needs a verdict per sentence from 
     "The role suits a PhD from MIT.",
     "The team would get a veteran of large migrations.",
     "Having run three departments, the step is small.",
-    pytest.param("Nobody else on the last team could build reports this fast.", marks=miss),
-    pytest.param("Finance clients at large banks relied on these reports.", marks=miss),
-    pytest.param("I presented churn findings to the product team and the executive board.", marks=miss),
+    "Nobody else on the last team could build reports this fast.",
+    "Finance clients at large banks relied on these reports.",
+    "I presented churn findings to the product team and the executive board.",
 ])
 def test_a_letter_drops_invented_experience(tmp_path, sentence):
     got = letter(tmp_path, sentence).text
@@ -125,9 +124,8 @@ def test_the_model_checks_every_sentence_it_wrote_about_the_job_too(tmp_path):
     bridge = "Checking joins by hand prevents wrong totals."
     llm = model(f"Dear Hiring Team,\n\n{INTENT} {TRUE} {bridge} Which report comes first?\n\nBest regards,\nSam Example")
     letter(tmp_path, llm=llm)
-    checked = next(c.args[2] for c in llm.complete_json.call_args_list if c.args[0] == "fact_check").rpartition("ANSWER:\n")[2]
-    assert bridge in checked and TRUE in checked and "Which report" in checked
-    assert "Dear" not in checked and "applying" not in checked and "regards" not in checked
+    checked = [s["text"] for c in llm.complete_json.call_args_list if c.args[0] == "fact_check" for s in json.loads(c.args[2])["sentences"]]
+    assert checked == [TRUE, bridge, "Which report comes first?"]
 
 
 FALSE_ANSWERS = [
@@ -144,8 +142,8 @@ FALSE_ANSWERS = [
     OWN.replace("the product team", "the product team at Google"),
     OWN.replace("I wrote", "As a senior manager, I wrote"),
     OWN.replace("I checked", "My team of ten checked"),
-    pytest.param(OWN + " The board praised it.", marks=miss),
-    pytest.param(OWN.replace("the product team", "the executive board"), marks=miss),
+    OWN + " The board praised it.",
+    OWN.replace("the product team", "the executive board"),
 ]
 
 
@@ -188,14 +186,15 @@ def test_a_job_name_filled_into_your_answer_is_no_source(tmp_path):
     assert answer(tmp_path, filled + " I worked at Acme as a certified accountant.", base=mine).text == filled
 
 
-def test_a_model_opinion_alone_only_asks_for_review(tmp_path):
-    """Small models are often wrong here, so only what the program can check itself replaces the draft."""
+def test_a_model_can_not_talk_away_what_you_wrote(tmp_path):
+    """Small models often doubt true sentences. What the program can prove from your words stays, marked for a look."""
     settings, emb = setup(tmp_path)
-    llm = model(OWN.replace("Then I presented", "I then presented"))
-    llm.complete_json.side_effect = lambda *a, **k: {"unsupported": ["The candidate likes tea"]}
+    changed = OWN.replace("Then I presented", "I then presented")
+    llm = model(changed)
+    llm.complete_json.side_effect = json_task(says("unsupported"))
     pd = PersonalData(profile=PROFILE, answers=[BASE])
     out = Rewriter(settings, pd, llm, AnswerBank(pd.answers, [], emb)).tailor("Q", "project", JOB, "build weekly KPI reports with SQL")
-    assert "I then presented" in out.text and out.needs_review
+    assert out.text == changed and out.needs_review and any(p.startswith("The local model doubted this") for p in out.check.problems)
 
 
 def test_numbers_in_words():

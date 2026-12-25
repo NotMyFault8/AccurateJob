@@ -26,6 +26,7 @@ _CLAUSE = re.compile(r"\s*[,;:]\s*(?:and\s+|but\s+|then\s+|while\s+)?|\s+(?:and|
 _OTHERS = re.compile(r"\b(?:(?:my|the|our|a|another)\s+(?:[\w-]+\s+){0,2}?(?:team|manager|colleagues?|supervisor|mentor|boss|co-?workers?|classmates?|partners?|director|department|company)|they|he|she|we|someone(?: else)?)\s+"
                      r"(?:(?:then|also|later|already)\s+)?((?:\w+ed|built|wrote|led|ran|made|won|cut|did|grew|drove|sold|set|got|chose|began)\b)", re.I)
 _MINE = re.compile(r"\bI\s+(?:(?:then|also|later|already|have|had)\s+)*(\w+)", re.I)
+_WHO = re.compile(r"\b([A-Z][a-z]+)\s+(\w+ed|led|taught|paid|beat)\s+([A-Z][a-z]+)\b")
 _TOWARD = re.compile(r"\b(to|for|from)\s+((?:(?!to\b|for\b|from\b|by\b|with\b|in\b|on\b|at\b|and\b|so\b|that\b|which\b)[\w'’&-]+\s*){1,5})", re.I)
 
 
@@ -86,6 +87,20 @@ def _numbers_of(clause: str) -> set[str]:
     return {_norm_num(n) for n in NUM_RE.findall(words_to_digits(clause))}
 
 
+_AMOUNT = re.compile(r"(?:\b(over|more than|at least|above|under|less than|fewer than|nearly|almost|about|around|approximately|roughly|up to)\s+)?"
+                     r"(?<![\w.,])[$€£]?(\d+(?:,\d{3})*(?:\.\d+)?)\s*(k|m|million|billion)?\b\s*(\+)?", re.I)
+_MORE, _LESS = {"over", "more than", "at least", "above", "+"}, {"under", "less than", "fewer than", "nearly", "almost", "up to"}
+
+
+def _amounts(text: str) -> dict[str, str]:
+    """value → more | less | about | "" ("800K+" and "over 800,000" are the same)."""
+    out = {}
+    for m in _AMOUNT.finditer(words_to_digits(text)):
+        word = (m[1] or m[4] or "").lower()
+        out[_norm_num(m[2] + (m[3] or ""))] = "more" if word in _MORE else "less" if word in _LESS else "about" if word else ""
+    return out
+
+
 def _negative(text: str) -> bool:
     return any(w in {"never", "not", "no", "without", "neither", "nor", "nobody", "none"} or w.endswith(("n't", "n’t")) for w in tokens(text))
 
@@ -108,11 +123,17 @@ def mismatch(claim: str, source: str, skills=()) -> str:
         places = [a for c, a in theirs if _mentions(c, s)]
         if places and any(places) and not set().union(*(a for c, a in mine if _mentions(c, s))) <= _covered(set().union(*places)):
             return "action"
+    who = {(a, b) for a, _, b in _WHO.findall(source)}
+    if any((b, a) in who and (a, b) not in who for a, _, b in _WHO.findall(claim)):
+        return "actor"
     others, own = _by_others(source)
     claimed_others, _ = _by_others(claim)
     verbs = {_stem(w) for w in tokens(claim)}
     if (others - own - claimed_others) & verbs and not (own & verbs):
         return "actor"
+    known = _amounts(source)
+    if any(n in known and how != known[n] and (how, known[n]) != ("", "more") for n, how in _amounts(claim).items()):
+        return "number"
     for c, _ in mine:                                    # "A saved 20% and B saved 5%"
         for n in _numbers_of(c):
             with_n = [x for x, _ in theirs if n in _numbers_of(x)]

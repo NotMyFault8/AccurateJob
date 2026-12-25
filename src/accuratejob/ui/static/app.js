@@ -1134,6 +1134,7 @@ PAGES.job = async (id) => {
   const files = pkg.files || {};
   const drafts = { ...files };
   const updateDirty = () => { state.dirty = Object.keys(drafts).some(k => drafts[k] !== files[k]); };
+  const FACTS_OF = { VERIFIED_DRAFT: "Every sentence confirmed", ORIGINAL: "Your own text", EXTRACTIVE: "Only what your own words prove", NEEDS_INPUT: "Nothing to hand over yet" };
   const T = [
     ["Materials", () => {
       if (!pkg.dir) return empty(j.status === "deferred" ? "This job is scheduled to be tailored tomorrow." : "No materials for this job (filtered or below cutoff).");
@@ -1158,7 +1159,7 @@ PAGES.job = async (id) => {
           toast(`Edited answers learned: ${r.edited_by_you} · new in the answer bank: ${r.added_to_bank} (confirm them there)`, "good"); } }, "Learn from this final")));
     }],
     ["Checks", () => meta.answers ? h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["Question", "Base", "Retention / source trace", "Style", "Attempts", "Problems"].map(x => h("th", {}, x)))),
-      h("tbody", {}, meta.answers.map(a => h("tr", {}, h("td", {}, raw(a.question) || a.question_type, a.needs_review ? h("div", {}, badge("Needs review", "warn")) : null), h("td", { class: "small mono" }, a.base_answer_id || "—"),
+      h("tbody", {}, meta.answers.map(a => h("tr", {}, h("td", {}, raw(a.question) || a.question_type, a.needs_review ? h("div", {}, badge("Needs review", "warn")) : null, FACTS_OF[a.delivery_status] ? h("div", { class: "small muted" }, FACTS_OF[a.delivery_status]) : null), h("td", { class: "small mono" }, a.base_answer_id || "—"),
         h("td", {}, a.metrics?.grounded_claims != null ? "Sourced " + Math.round(a.metrics.grounded_claims * 100) + "%" : fmt.n(a.metrics?.retention, 2)), h("td", {}, a.metrics?.voice_score != null ? "Close to your writing " + fmt.n(a.metrics.voice_score, 2) : fmt.n(a.metrics?.style_similarity, 2)), h("td", {}, a.attempts ?? "—"),
         h("td", { class: "small" }, (a.problems || []).join("; ") || badge("Pass", "good"))))))) : empty("No check data")],
     ["Report", () => files["report.md"] ? md(files["report.md"]) : empty("No report")],

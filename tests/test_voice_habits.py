@@ -7,6 +7,8 @@ from unittest.mock import Mock
 
 import pytest
 
+from fake_checker import agree, json_task, says
+
 from accuratejob.config import PersonalData, Settings
 from accuratejob.models import Job
 
@@ -121,7 +123,7 @@ def llm_returning(*texts):
     llm = Mock()
     llm.writing_tier = "local"
     llm.complete.side_effect = [t if isinstance(t, Exception) else (t, "fake") for t in texts]
-    llm.complete_json.return_value = None
+    llm.complete_json.side_effect = json_task()
     return llm
 
 
@@ -191,7 +193,7 @@ def test_facts_letter_uses_habits_and_users_own_opening(tmp_path):
     llm = Mock()
     llm.writing_tier = "local"
     llm.complete.return_value = (body, "fake")
-    llm.complete_json.side_effect = lambda task, *a, **k: {"unsupported": []} if task == "fact_check" else None
+    llm.complete_json.side_effect = json_task()
 
     class Emb:
         backend = "mock"
@@ -426,15 +428,14 @@ def structured_letter(tmp_path, commentary, fact_check):
     emb = Mock()
     emb.similarity.side_effect = lambda queries, docs: [[0.4] * len(docs)]
     llm = llm_returning(commentary, commentary)
-    llm.complete_json.side_effect = lambda task, *a, **k: fact_check if task == "fact_check" else None
+    llm.complete_json.side_effect = json_task(fact_check)
     job = Job("j", "Analyst", "Acme Inc.", "", "", "Weekly KPI reports and churn findings for product teams.")
     settings = Settings({"routing": {"focus_letter_words": [20, 200]}}, root=tmp_path)
     return cover_letter_from_facts(job, settings, pd, llm, AnswerBank([], [], emb), [], hook="weekly KPI reports")
 
 
 def test_assembled_letter_reads_like_a_letter(tmp_path):
-    anchor = "I wrote Snowflake SQL to join 800K+ sensor readings with weather tables for weekly KPI reports."
-    out = structured_letter(tmp_path, COMMENTARY, {"unsupported": [anchor]})
+    out = structured_letter(tmp_path, COMMENTARY, says("unsupported"))
     t = out.text
     assert t.count("Snowflake SQL") == 1 and t.count("hurn findings to the product team") == 1   # W2 no restating
     assert "Review the data sources" not in t and "Check that every chart" not in t              # W3 no instructions
@@ -493,7 +494,7 @@ COMMENTARY4 = ("I would first look at how weekly KPI reports are defined, becaus
 
 
 def test_letter_keeps_job_talk_and_drops_projection_filler_and_this_openers(tmp_path):
-    out = structured_letter(tmp_path, COMMENTARY4, {"unsupported": []})
+    out = structured_letter(tmp_path, COMMENTARY4, agree)
     t, problems = out.text, out.check.problems
     for kept in ("I would first look at how weekly KPI reports are defined",
                  "I’m curious how the product team uses churn findings today.",
@@ -524,7 +525,7 @@ COMMENTARY4B = ("I would first look at how weekly KPI reports are defined. The j
 
 
 def test_letter_drops_prompt_labels_posting_echo_and_questions_about_own_past(tmp_path):
-    out = structured_letter(tmp_path, COMMENTARY4B, {"unsupported": []})
+    out = structured_letter(tmp_path, COMMENTARY4B, agree)
     t, problems = out.text, out.check.problems
     assert "job line" not in t.lower() and any("prompt labels" in p for p in problems)
     assert "The role requires" not in t and any("restating the posting" in p for p in problems)

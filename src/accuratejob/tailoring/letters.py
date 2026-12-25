@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import re
 
-from ..checks import facts, run_checks
-from ..checks.grounding import ground_sentences, remove_unsupported
+from ..checks import facts, finalize, run_checks
+from ..checks.evidence import collect
+from ..checks.grounding import ground_sentences, remove_unsupported, split_sentences
+from ..checks.sentence_verifier import verify
 from .retrieval import original
 from ..checks.style_metrics import words
 from ..matching import _mentions, evidence_units, skill_groups
@@ -250,7 +252,26 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, sign, tra
         body = remove_unsupported(body, [dict(r, supported=r["kind"] not in {"greeting", "intent"})
                                          for r in ground_sentences(body, [], job.company, **about)])
         body = prefix + "\n\n" + body
-    text = body.strip() + "\n\n" + ending
+    # The program's own sentences and yours need no check; everything the model wrote gets a verdict, and only confirmed sentences stay.
+    placed = [s for x in [*(anchors or []), *(map(first_person, base["bullets"][:2]) if model == "extractive" else ()), opening] for s in split_sentences(x)]
+
+    def confirm(text, use_llm):
+        rows = ground_sentences(text, [*sources, *split_sentences(opening)], job.company, skills=skills, units=units, background=f"{background}\n{opening}", **about)
+        found = verify(rows, collect(rw.pd, opening), rw.llm if use_llm else None, company=job.company, skills=skills, verbatim=[*placed, name], seconds=rw.fact_seconds, **about)
+        return rows, found
+    rows, summary = confirm(body.strip() + "\n\n" + ending, rw.fact_check and model != "extractive")
+    text = remove_unsupported(body.strip() + "\n\n" + ending, rows)
+    delivery = finalize.EXTRACTIVE if model == "extractive" or summary["fallback_reason"] else finalize.VERIFIED
+    if model != "extractive":
+        notes += [r["problem"] for r in rows if not r["supported"]]
+        notes += ["The local model doubted this, but your own words say it: " + s for s in summary["disagreed"]]
+        notes += finalize.check_note(summary)
+        confirmed = {r["sentence"] for r in rows if r["supported"]}
+        kept = [r for r in rows if r["kind"] == "claim" and r["supported"]]
+        claims = [r for r in claims if r["sentence"] not in confirmed and not r["supported"]] + [r for r in rows if r["kind"] == "claim"]
+        if not kept:
+            text, model, delivery = _extract(job, base["bullets"], profile), "extractive", finalize.EXTRACTIVE
+            notes.append("No verifiable model statements; built an excerpt letter from resume text.")
     personal = "\n".join(r["sentence"] for r in ground_sentences(text, [], job.company, **about) if r["kind"] == "claim")
     check = run_checks(text, base="", extra_allowed=opening, corpus=rw.corpus, profile=profile, stories=rw.pd.stories, jd=job.description,
                        banned=rw.banned, min_retention=0, number_text=personal)
@@ -271,22 +292,9 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, sign, tra
         check.problems.append(f"Cover letter should be {low}–{high} words; now {count}")
     if job.company.casefold() not in text.casefold():
         check.problems.append("Cover letter is missing the company name")
-    # W6: source sentences inserted by code and your own opening aren't sent to the model for checking, only the model's sentences.
-    copied = anchors + [opening] * bool(opening)
-    written = "\n".join(r["sentence"] for r in ground_sentences(text, [], job.company, **about)
-                        if r["kind"] not in {"greeting", "intent", "closing"} and r["sentence"] != name and not any(r["sentence"] in c for c in copied))
-    if kept and written and rw.settings.get("tailoring.llm_fact_check", True):
-        warnings = facts.llm_check(written, facts.allowed_text(profile, rw.pd.stories, opening), rw.llm,
-                                   f"{job.title} at {job.company}\n{hook}", include_literal=True)
-        warnings = [w for w in warnings if not any(w.partition(": ")[2] in c for c in copied)]
-        for warning in warnings:
-            if warning.startswith("LLM judged unsupported: "):
-                claim = warning.partition(": ")[2]
-                source = next((r["source"] for r in kept if claim.casefold() in r["sentence"].casefold()
-                               or facts.literally_supported(claim, r["source"])), None)
-                if source:
-                    warning = f"Model said unsupported, but a source was found: {source}; please check"
-            check.problems.append(warning)
+    check.facts = {**summary, "fact_status": finalize.PASS}               # of the text that is left
+    check.problems = list(dict.fromkeys(check.problems))
     check.passed = False
     return TailoredAnswer("Cover letter", "cover_letter", text, base["id"], hook=hook, check=check,
-                          attempts=attempt, model=model, needs_review=True, **trace)
+                          attempts=attempt, model=model, needs_review=True,
+                          delivery=finalize.record(text, delivery, check.facts), **trace)

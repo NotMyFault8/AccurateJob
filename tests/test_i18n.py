@@ -155,8 +155,8 @@ def test_chinese_rules(tmp_path):
         "Before you apply: Application page not read; can't tell whether sign-in or a CAPTCHA is needed":
             "投递前注意：" + _table()["Application page not read; can't tell whether sign-in or a CAPTCHA is needed"],
         # two table texts that each contain "; ", joined with "; "
-        "LLM fact check unavailable; please confirm by hand; No job-specific detail beyond the base answer; please check by hand":
-            "LLM 事实核查不可用，需人工确认；未找到区别于底稿的岗位细节，请人工核对",
+        "Checking the facts took too long, so only what your own words prove was kept; No job-specific detail beyond the base answer; please check by hand":
+            "事实核查用时过长，所以只保留了你的原文能证明的内容；未找到区别于底稿的岗位细节，请人工核对",
         "Skill order: pandas, sql, machine learning, scikit-learn": "技能排序：pandas, sql, machine learning, scikit-learn",
         "Ran the old export by hand every Monday  <!-- Over the bullet limit · 0.15 -->": "Ran the old export by hand every Monday  <!-- 超出条数上限 · 0.15 -->",
         "I wrote weekly SQL reports.": "I wrote weekly SQL reports.",     # your text isn't in the table, so it stays as written

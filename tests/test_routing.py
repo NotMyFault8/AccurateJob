@@ -175,7 +175,7 @@ def test_cover_letter_from_facts_when_answer_bank_empty(tmp_path):
                                      highlights=["Data Analyst Intern at Northwind"])
     assert letter.base_answer_id == "facts" and letter.needs_review is True
     assert "I wrote SQL for weekly KPI reports" in letter.text and letter.check is not None
-    assert letter.model == "fake" and any("fact check unavailable" in p for p in letter.check.problems)
+    assert letter.model == "fake" and any("couldn't check the facts" in p for p in letter.check.problems)
 
 
 def test_pipeline_routes_jobs(demo):

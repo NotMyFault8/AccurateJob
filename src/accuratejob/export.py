@@ -20,6 +20,8 @@ from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape
 
+from .checks.finalize import deliverable
+
 FORMATS = ("docx", "pdf")
 KINDS = ("resume", "cover_letter")
 SECTIONS = ["education", "experience", "projects", "skills"]
@@ -381,7 +383,11 @@ def export(package: Path, profile: dict[str, Any], kind: str, fmt: str, *, secti
         text = letter.read_text(encoding="utf-8")
         blocks, notices = letter_blocks(profile, text)
         made = (meta.get("generated_sha256") or {}).get("cover_letter.md")
-        if (meta.get("cover_letter") or {}).get("needs_review") and made == sha256(text.encode()).hexdigest():
+        if made != sha256(text.encode()).hexdigest():
+            notices.append("You edited this letter, so the earlier fact check no longer covers it")
+        elif not deliverable((meta.get("cover_letter") or {}).get("delivery"), text):
+            raise ExportError("The facts in this letter weren't checked sentence by sentence. Run the job again, or edit the letter yourself")
+        elif (meta.get("cover_letter") or {}).get("needs_review"):
             notices.append("This letter is marked for review and hasn't been edited yet")
     title = f"{blocks[0][1]} - {'Resume' if kind == 'resume' else 'Cover letter'}"
     pages = None

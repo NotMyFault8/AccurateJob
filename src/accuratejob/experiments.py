@@ -36,7 +36,7 @@ from .models import Job
 
 log = logging.getLogger(__name__)
 BASELINE = "baseline"                # no model: rule scores and your own text, only to compare the profiles with
-UNSOURCED = ("Number without a source", "Skill without a source", "Claim without a source:", "Sentence without a source:", "LLM judged unsupported")
+UNSOURCED = ("Number without a source", "Skill without a source", "Claim without a source:", "Sentence without a source:", "Couldn't be confirmed from your materials:")
 
 
 def load_jobs(jobs: Path | None = None, bronze_run: Path | None = None) -> list[Job]:

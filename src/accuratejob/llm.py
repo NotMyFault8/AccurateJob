@@ -294,13 +294,20 @@ def _make(cfg: dict[str, Any], kind: str) -> Backend:
     return Backend()
 
 
+def _once(pairs):
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        raise OllamaError("The model's JSON names a key twice")
+    return out
+
+
 def _extract_json(text: str) -> Any:
     text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip()
     try:
-        return json.loads(text)
+        return json.loads(text, object_pairs_hook=_once)
     except json.JSONDecodeError:
         m = re.search(r"\{.*\}", text, flags=re.S)
-        return json.loads(m.group(0)) if m else None
+        return json.loads(m.group(0), object_pairs_hook=_once) if m else None
 
 
 def _valid_schema(value: Any, schema: dict) -> bool:

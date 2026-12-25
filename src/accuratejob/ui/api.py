@@ -1107,7 +1107,8 @@ class App:
                         "warnings": full.get("warnings"), "resume": full.get("resume"),
                         "answers": [{k: a.get(k) for k in ("question", "question_type", "needs_review", "attempts", "model",
                                                            "base_answer_id", "hook", "source_ids", "story_ids")}
-                                    | {"metrics": (a.get("check") or {}).get("metrics"), "problems": (a.get("check") or {}).get("problems")}
+                                    | {"metrics": (a.get("check") or {}).get("metrics"), "problems": (a.get("check") or {}).get("problems"),
+                                       "delivery_status": (a.get("delivery") or {}).get("delivery_status") or ""}
                                     for a in full.get("answers", []) + ([full["cover_letter"]] if full.get("cover_letter") else [])]}
             pkg = {"dir": self._rel(pdir), "files": files, "meta": meta}
         d["readonly"] = self.readonly
