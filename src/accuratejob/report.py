@@ -304,7 +304,7 @@ def render_index(qdir: Path, rows: list[dict[str, Any]], summary: dict[str, Any]
 
 
 def unscored_notice(n: int) -> str:
-    return f"The model gave no usable answer for {n} job(s). They were scored by rules for now and are scored again on the next run with a model."
+    return f"{n} job(s) were scored by rules for now, without a usable answer from a model. They are scored again on the next run with a model."
 
 
 def write_index(qdir: Path, rows: list[dict[str, Any]], summary: dict[str, Any]) -> Path:

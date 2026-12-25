@@ -703,7 +703,8 @@ class BoardRegistry:
                     b = Board.from_cfg({**c, "source": source} if isinstance(c, dict) else c)
                     self.boards.setdefault(b.key, b)              # your own entry for the same board wins
                 except (ValueError, TypeError, AttributeError) as exc:
-                    self.problems.append({"ats": str(c.get("ats") if isinstance(c, dict) else "?"), "entry": str(c), "source": source, "error": str(exc)})
+                    self.problems.append({"ats": str(c.get("ats") if isinstance(c, dict) else "?"), "entry": str(c), "source": source, "error": str(exc),
+                                          "name": str((c.get("company") or c.get("board") or c.get("url") or "?") if isinstance(c, dict) else c)})
 
 
 def registry_for(settings) -> BoardRegistry:

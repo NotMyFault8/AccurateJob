@@ -131,13 +131,15 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
     scored = []
     summary["unscored"] = 0
     summary["routes"] = dict(focus=0, quick=0, skip=0)
-    for job in pending.values():
+    for i, job in enumerate(pending.values(), 1):
         cancel.check()
         f = apply_filters(job, settings, pd.profile)
         if not f.passed:
             db.update(job.id, pending_only=True, status="filtered_out", notes={"filter": f.reasons},
                       score=None, raw_score=None, components=None, match_detail=None)
             continue
+        if models.get("mode") != "none":           # minutes per job on a computer without a graphics chip; without a model it takes no time
+            log.info("Scoring job %d of %d: %s · %s", i, len(pending), job.title, job.company)
         m = score_job(job, pd, settings, llm, emb, **score_options)
         plan = route(job, m, settings, pd, emb, same_company=db.recent_company_count(job.id))
         tier = plan["tier"]
@@ -170,8 +172,10 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
     stale = stale_fields(pd.profile)
     by_type = defaultdict(list)
     generated = 0
-    for job, f, m, plan in selected:
+    for i, (job, f, m, plan) in enumerate(selected, 1):
         cancel.check()
+        if tailor:
+            log.info("Preparing job %d of %d: %s · %s", i, len(selected), job.title, job.company)
         failed_before = len(llm.cloud_failures)
         quick = plan["tier"] == "quick"
         count = db.recent_company_count(job.id)

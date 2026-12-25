@@ -87,5 +87,5 @@ def test_jobs_dropped_by_an_earlier_version_get_another_try(strict, monkeypatch)
 
 def test_the_count_is_shown(tmp_path):
     text = write_index(tmp_path, [], {"unscored": 3}).read_text(encoding="utf-8")
-    assert "The model gave no usable answer for 3 job(s)" in text and "scored again" in text
+    assert "3 job(s) were scored by rules for now" in text and "scored again" in text
     assert "no usable answer" not in write_index(tmp_path, [], {"unscored": 0}).read_text(encoding="utf-8")

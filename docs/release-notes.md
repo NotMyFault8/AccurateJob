@@ -17,7 +17,7 @@ English · [简体中文](release-notes.zh-CN.md)
 - Read every draft before you send it. The fact check compares a draft with what you wrote; it can't know whether that is true.
 - Writing with the real Claude and OpenAI services has not been tried yet.
 - The macOS app is not notarized by Apple: allow it once under System Settings → Privacy & Security.
-- Local models need memory: a computer with 10 GB or more for the recommended Qwen3 8B.
+- Local models need memory: a computer with 10 GB or more for the recommended Qwen3 8B. Without a graphics card they are slow; let a run work overnight.
 
 **Licence:** PolyForm Noncommercial 1.0.0. Free for noncommercial use, your own job search included; commercial use is not allowed.
 

@@ -656,7 +656,7 @@ def score_job(job: Job, pd: PersonalData, settings: Settings, llm: LLMRouter,
     cap, reasons = 5, []
     failed = response is None
     if failed:
-        reasons.append("The model gave no usable answer; scored by rules for now and scored again on the next run")
+        reasons.append("No usable answer from a model; scored by rules for now and scored again on the next run")
     if counted:
         # After JobFit Agent ("the model only extracts, code computes the score"): required 70%, nice to have 20%, years 10%, linear in coverage.
         # A single required item without evidence no longer caps the score: 8B models often miss evidence, and a cap would turn that into a whole point.

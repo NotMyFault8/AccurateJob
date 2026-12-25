@@ -214,6 +214,13 @@ def test_the_descriptions_of_the_profiles_have_a_chinese_version(tmp_path):
 
 
 @needs_js
+def test_the_progress_of_a_run_has_a_chinese_version(tmp_path):
+    lines = [f"12:00:01 INFO    accuratejob.pipeline \u00b7 {what} job 2 of 6: Data Analyst \u00b7 Maple Freight" for what in ("Scoring", "Preparing")]
+    for got in _run(tmp_path, lines, "zh")["out"]:
+        assert HAN.search(got) and "Data Analyst \u00b7 Maple Freight" in got and " of " not in got
+
+
+@needs_js
 def test_model_notices_have_a_chinese_version(tmp_path):
     from accuratejob.model_profiles import cloud_failure_notice
     failed = cloud_failure_notice(["AuthenticationError 401", "incomplete reply (max_tokens)"])

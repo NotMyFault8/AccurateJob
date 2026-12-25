@@ -80,8 +80,25 @@ def collect(settings: Settings, *, sample: Path | None = None, sleep=None):
                       search_terms=kw, max_pages=int(cfg.get("max_pages", 3)), locations_any=cfg.get("locations_any", []) or [])
     counts = crawl(reg, fetcher, fetcher.locations, run.capture)
     log.info("ATS direct: %d boards, %d requests, results %s", len(reg.boards), http.requests, counts)
+    unread = _unread(reg, counts)
+    for notice in unread:
+        log.warning(notice)
+    run.notices += unread
     jobs = run.finish()
     return jobs, run.path
+
+
+def _unread(reg, counts: dict[str, int]) -> list[str]:
+    """Companies that gave an error, so that a quiet day isn't mistaken for a day without jobs. One of the directory now and then is normal."""
+    failed = [reg.boards[k] for k, n in counts.items() if n < 0]
+    mine = [b.company or b.board or b.url for b in failed if b.source == "config"]
+    mine += [p["name"] for p in reg.problems if p["source"] == "config"]
+    out = []
+    if mine:
+        out.append(f"Couldn't read these companies you added: {', '.join(mine[:10])}{' …' if len(mine) > 10 else ''}. Check their links under Search & filters")
+    if (n := sum(b.source != "config" for b in failed)) * 10 > (total := sum(b.source != "config" for b in reg.boards.values())):
+        out.append(f"{n} of the {total} companies in the directory couldn't be read this time. They are tried again on the next run")
+    return out
 
 
 def _no_longer_read(settings: Settings, reg) -> list[str]:

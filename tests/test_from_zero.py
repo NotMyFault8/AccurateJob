@@ -137,6 +137,60 @@ def test_auto_is_ready_with_a_local_model_alone(tmp_path, monkeypatch, local, em
     assert mp.availability(s, "hybrid")["ready"] is (local and embeddings and key)
 
 
+# ------------------------------------------------------------ companies that couldn't be read
+def _registry(own, directory):
+    from accuratejob.ats import BoardRegistry
+    return BoardRegistry([{"ats": "lever", "board": b, "company": b.title()} for b in own] + [{"ats": "nonsense", "board": "typo"}],
+                         [{"ats": "greenhouse", "board": f"b{i}"} for i in range(directory)])
+
+
+@pytest.mark.parametrize("bad,said", [(1, False), (2, False), (3, True), (20, True)])
+def test_the_summary_says_when_many_companies_could_not_be_read(bad, said):
+    from accuratejob.discovery import _unread
+    reg = _registry(["mine", "other"], 20)
+    counts = {b.key: 0 for b in reg.boards.values()}
+    counts.update({k: -1 for k in [k for k in counts if "greenhouse" in k][:bad]})
+    got = _unread(reg, counts)
+    assert got[0] == "Couldn't read these companies you added: typo. Check their links under Search & filters"
+    assert [g for g in got[1:]] == ([f"{bad} of the 20 companies in the directory couldn't be read this time. They are tried again on the next run"] if said else [])
+    counts["lever:mine"] = -1
+    assert "added: Mine, typo." in _unread(reg, counts)[0]
+    reg.problems.clear()
+    assert _unread(reg, {b.key: 0 for b in reg.boards.values()}) == []
+
+
+def test_the_notice_reaches_the_summary_of_a_run(tmp_path, monkeypatch):
+    import json
+    from accuratejob import ats, discovery
+
+    def crawl(reg, fetcher, places, capture):
+        return {b.key: -1 for b in reg.boards.values()}
+    monkeypatch.setattr(ats, "crawl", crawl)
+    s = Settings({"ats": {"enabled": True, "directory": False, "boards": [{"ats": "lever", "board": "mine"}], "title_keywords": ["data"]}}, root=tmp_path)
+    monkeypatch.setattr(Settings, "output_dir", property(lambda self: tmp_path / "output"))
+    _, path = discovery.collect(s, sleep=lambda x: None)
+    assert "mine" in json.loads((path / "manifest.json").read_text(encoding="utf-8"))["notices"][0].lower()
+
+
+# ------------------------------------------------------------ a run that takes an hour isn't silent
+@pytest.mark.parametrize("mode", ["model", "none"])
+def test_a_run_says_which_job_it_is_working_on(tmp_path, monkeypatch, caplog, mode):
+    from accuratejob import pipeline
+    from accuratejob.config import ROOT, load_settings
+    s = load_settings(ROOT / "samples/demo_settings.yaml")
+    s.raw["llm"]["local"]["backend"] = "none"
+    s.raw["embeddings"]["backend"] = "tfidf"
+    s.raw["paths"].update(db_path=str(tmp_path / "jobs.sqlite"), output_dir=str(tmp_path / "out"))
+    real = pipeline.model_mode
+    monkeypatch.setattr(pipeline, "model_mode", lambda *a, **k: {**real(*a, **k), "mode": mode})
+    with caplog.at_level("INFO"):
+        out = pipeline.run(s, sample=ROOT / "samples/jobs.json")
+    said = [r.getMessage() for r in caplog.records]
+    assert out["tailored"] == sum(x.startswith("Preparing job ") for x in said) == 4
+    assert any(x.startswith("Preparing job 1 of 4: ") and " \u00b7 " in x for x in said)
+    assert sum(x.startswith("Scoring job ") for x in said) == (out["passed_filter"] if mode == "model" else 0)
+
+
 # ------------------------------------------------------------ installing
 def installer(tmp_path, monkeypatch, yes=False, answer=None):
     def ask(prompt):
