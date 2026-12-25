@@ -82,7 +82,7 @@
 | 自动测试 | 看 CI | `CI` 工作流：ubuntu 和 macOS |
 | macOS 应用打包、打开、重启 | 看 CI | 新工作流 `macOS app`（`.github/workflows/app.yml`，脚本 `scripts/check_app.py`）：真 Mac 上打包、打开、看到窗口、跑样例、导出、重启后数据还在。第一次跑就查出一个真缺陷并修复：按 Cmd+Q 或收到结束信号时，Python 的收尾不执行，界面启动的 Ollama 会留在后台（`server._clean_up_when_the_app_ends`、`tests/test_app_ends.py`） |
 | macOS 首次启动的“仍要打开” | 未验证，需 Jimin 本机 | CI 机器上的应用没有“从网上下载”的标记，步骤见下 |
-| 公司名录 | GO | CSV `e759209`：556 行，295 行确信，241 家收录；5 家同名公司继续排除 |
+| 公司名录 | GO | CSV `baf56e5`：556 行，298 行确信，其中 247 行平台可读；减 Magna 和 5 家同名公司 = 241 家收录，和 `ae79c59` 时相同（后来的提交只改了不可读公司的说明） |
 | 密钥与个人数据 | GO | 所有分支的全部历史和当前文件都没有密钥；邮箱都是示例地址 |
 | 隐私默认、联网清单 | GO | `docs/network.md`，`tests/test_docs.py` 检查代码里的新网址必须写进清单 |
 | 抓取安全 | GO（本批修复） | 公司页面里的 `file://`、本机和局域网链接原来会被打开，现在拒绝：`ats.refuse_private`、`tests/test_outside_requests.py` |

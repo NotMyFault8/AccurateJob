@@ -24,13 +24,14 @@ LOG = HOME / "output/logs/app.log"
 
 
 def wait(what: str, check, seconds: float = 60):
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
+    begin = time.monotonic()
+    while time.monotonic() < begin + seconds:
         if found := check():
-            print(f"ok: {what}")
+            print(f"ok: {what} ({time.monotonic() - begin:.1f} s)", flush=True)
             return found
         time.sleep(0.5)
-    raise SystemExit(f"FAILED: {what} (waited {seconds:.0f} s)\n--- app.log\n{LOG.read_text(encoding='utf-8')[-3000:] if LOG.exists() else 'missing'}")
+    logs = [f"--- {p.name}\n{p.read_text(encoding='utf-8')[-3000:]}" for p in sorted(LOG.parent.glob("*.log"))]
+    raise SystemExit("\n".join([f"FAILED: {what} (waited {seconds:.0f} s)", *logs]))
 
 
 def windows() -> list[dict]:
@@ -55,7 +56,7 @@ class Page:
     def api(self, path: str, body: dict | None = None) -> dict:
         req = urllib.request.Request(self.url + path, data=None if body is None else json.dumps(body).encode(),
                                      headers={"X-AccurateJob-Token": self.token, "Content-Type": "application/json", "Origin": self.url.rstrip("/")})
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with urllib.request.urlopen(req, timeout=120) as r:
             return json.load(r)
 
 
@@ -73,15 +74,17 @@ def start_model(page: Page) -> None:
     program = HOME / ".runtime/ollama"
     program.parent.mkdir(exist_ok=True)
     program.write_text(f"""#!{sys.executable}
-import http.server
+import http.server, socketserver
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200); self.end_headers(); self.wfile.write(b'{{"models": []}}')
-http.server.HTTPServer(("127.0.0.1", 11434), H).serve_forever()
+socketserver.TCPServer.allow_reuse_address = True
+print("stand-in for Ollama: starting", flush=True)
+socketserver.TCPServer(("127.0.0.1", 11434), H).serve_forever()        # not HTTPServer: that one looks up this computer's name first
 """, encoding="utf-8")
     program.chmod(0o755)
-    page.api("api/ollama/start", {})
-    wait("the app started the model program", model_programs, 20)
+    status = page.api("api/ollama/start", {})
+    wait(f"the app started the model program, which {'answers' if status['running'] else 'does not answer'}", lambda: status["running"] and model_programs(), 5)
 
 
 def model_programs() -> list[str]:
