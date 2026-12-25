@@ -3,7 +3,8 @@
     .venv/bin/python scripts/check_app.py dist/AccurateJob-0.1.0-macos-arm64.zip [--screenshot FILE]
 
 Unpacks the archive, opens the app with `open` (no terminal, no environment of ours), waits for its window and its page, runs the
-fictional sample jobs, quits it, opens it again and checks that your files are still there. It uses the app's real data folder,
+fictional sample jobs, quits it, opens it again and checks that your files are still there. A stand-in for Ollama, started by the app,
+has to be gone each time the app is. It uses the app's real data folder,
 ~/Library/Application Support/AccurateJob, so it refuses to start when that folder already exists.
 """
 from __future__ import annotations
@@ -67,10 +68,36 @@ def start(app: Path) -> Page:
     return page
 
 
-def stop(app: Path) -> None:
+def start_model(page: Page) -> None:
+    """A tiny program in place of Ollama, so that nothing has to be downloaded."""
+    program = HOME / ".runtime/ollama"
+    program.parent.mkdir(exist_ok=True)
+    program.write_text(f"""#!{sys.executable}
+import http.server
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200); self.end_headers(); self.wfile.write(b'{{"models": []}}')
+http.server.HTTPServer(("127.0.0.1", 11434), H).serve_forever()
+""", encoding="utf-8")
+    program.chmod(0o755)
+    page.api("api/ollama/start", {})
+    wait("the app started the model program", model_programs, 20)
+
+
+def model_programs() -> list[str]:
+    return subprocess.run(["pgrep", "-f", str(HOME / ".runtime/ollama")], capture_output=True, text=True).stdout.split()
+
+
+def stop(app: Path, how: str) -> None:
+    """quit: as with Cmd+Q or logging out. kill: the signal a shutdown sends to programs that are left."""
+    from AppKit import NSRunningApplication
     for pid in processes(app):
-        subprocess.run(["kill", str(pid)], check=False)
-    wait("the app quits", lambda: not processes(app), 30)
+        if how == "quit":
+            NSRunningApplication.runningApplicationWithProcessIdentifier_(pid).terminate()
+        else:
+            subprocess.run(["kill", str(pid)], check=False)
+    wait(f"the app ends ({how})", lambda: not processes(app), 30)
+    wait("and the model program with it", lambda: not model_programs(), 10)
 
 
 def main() -> None:
@@ -103,14 +130,18 @@ def main() -> None:
                 print("screenshot:", args.screenshot if args.screenshot.exists() else f"not possible here ({shot.stderr.strip()})")
             settings = HOME / "config/settings.yaml"
             settings.write_text(settings.read_text(encoding="utf-8") + "\n# mine\n", encoding="utf-8")
-            stop(app)
+            start_model(page)
+            stop(app, "quit")
             page = start(app)
             assert settings.read_text(encoding="utf-8").endswith("# mine\n"), "the settings were overwritten"
             page.api("api/workspace", {"name": "demo"})
             assert len(page.api("api/queue")["rows"]) == 4, "the queue is gone after a restart"
             print("ok: your files survive a restart")
+            start_model(page)
+            stop(app, "kill")
         finally:
-            stop(app)
+            for pid in [*processes(app), *map(int, model_programs())]:
+                subprocess.run(["kill", "-9", str(pid)], check=False)
     print("AccurateJob.app works")
 
 

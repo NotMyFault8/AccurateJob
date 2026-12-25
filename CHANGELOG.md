@@ -32,6 +32,7 @@ The first public release. "Changed" and "Removed" compare it with the version on
 - **Scores:** without evidence a score is at most 2, and a job the model failed on is scored again next time.
 - **Local models** must run on this computer. Qwen3 8B is recommended; others work, without a promise about quality.
 - **Cloud models** get the posting, the one text a draft is based on and the stories linked to it, and nothing once a style profile exists or a call failed.
+- **macOS app:** quitting it also stops the Ollama it started, which used to stay in memory.
 
 ### Removed
 

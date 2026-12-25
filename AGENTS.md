@@ -20,7 +20,7 @@ A personal job search agent: collect jobs (company career pages) → filter → 
 | Learning writing habits from one sample | `src/accuratejob/tailoring/voice.py`, tests `tests/test_voice_habits.py` |
 | Projects from public GitHub READMEs | `src/accuratejob/github_import.py`, tests `tests/test_github_import.py` |
 | Importing prepared Q&A files | `src/accuratejob/qa_import.py`, tests `tests/test_qa_import.py` |
-| The standalone macOS app | `scripts/build_app.py`, `scripts/check_app.py`, `src/accuratejob/desktop.py`, tests `tests/test_desktop.py` |
+| The standalone macOS app | `scripts/build_app.py`, `scripts/check_app.py`, `src/accuratejob/desktop.py`, tests `tests/test_desktop.py`, `tests/test_app_ends.py` |
 
 ## Code map (src/accuratejob/)
 

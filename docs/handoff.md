@@ -80,7 +80,7 @@
 |---|---|---|
 | 从零安装（README 中、英文各一遍） | GO | Linux、Python 3.12 新克隆，命令直接从 README 提取，全部成功；全量测试通过 |
 | 自动测试 | 看 CI | `CI` 工作流：ubuntu 和 macOS |
-| macOS 应用打包、打开、重启 | 看 CI | 新工作流 `macOS app`（`.github/workflows/app.yml`，脚本 `scripts/check_app.py`）：真 Mac 上打包、打开、看到窗口、跑样例、导出、重启后数据还在 |
+| macOS 应用打包、打开、重启 | 看 CI | 新工作流 `macOS app`（`.github/workflows/app.yml`，脚本 `scripts/check_app.py`）：真 Mac 上打包、打开、看到窗口、跑样例、导出、重启后数据还在。第一次跑就查出一个真缺陷并修复：按 Cmd+Q 或收到结束信号时，Python 的收尾不执行，界面启动的 Ollama 会留在后台（`server._clean_up_when_the_app_ends`、`tests/test_app_ends.py`） |
 | macOS 首次启动的“仍要打开” | 未验证，需 Jimin 本机 | CI 机器上的应用没有“从网上下载”的标记，步骤见下 |
 | 公司名录 | GO | CSV `e759209`：556 行，295 行确信，241 家收录；5 家同名公司继续排除 |
 | 密钥与个人数据 | GO | 所有分支的全部历史和当前文件都没有密钥；邮箱都是示例地址 |

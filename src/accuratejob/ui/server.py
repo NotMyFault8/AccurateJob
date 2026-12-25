@@ -14,6 +14,7 @@ import hmac
 import json
 import logging
 import mimetypes
+import os
 import re
 import secrets
 import signal
@@ -260,6 +261,32 @@ def _mac_app_identity(root: Path) -> None:
         pass
 
 
+def _clean_up_when_the_app_ends(clean_up) -> None:
+    """The window runs in macOS's own event loop, so Python code after it isn't reached when the app is quit (Cmd+Q, the menu, logging
+    out), and a Python signal handler never gets its turn. Without this the Ollama started here would stay behind."""
+    try:
+        from AppKit import NSApplicationWillTerminateNotification, NSNotificationCenter
+        NSNotificationCenter.defaultCenter().addObserverForName_object_queue_usingBlock_(
+            NSApplicationWillTerminateNotification, None, None, lambda _: clean_up())
+    except ImportError:                 # not macOS
+        pass
+    if threading.current_thread() is not threading.main_thread():
+        return
+    read, write = os.pipe()             # Python writes the signal number here at once, whatever the main thread is doing
+    os.set_blocking(write, False)
+    signal.signal(signal.SIGTERM, lambda *_: None)
+    signal.set_wakeup_fd(write, warn_on_full_buffer=False)
+
+    def wait() -> None:
+        while signal.SIGTERM not in os.read(read, 1):
+            pass
+        try:
+            clean_up()
+        finally:
+            os._exit(0)
+    threading.Thread(target=wait, daemon=True).start()
+
+
 def serve(port: int = 8765, workspace: str = "main", open_browser: bool = True, root: Path | None = None,
           native: bool = False) -> None:
     from ..config import ROOT
@@ -294,6 +321,7 @@ def serve(port: int = 8765, workspace: str = "main", open_browser: bool = True, 
                     return False
                 return True
             window.events.closing += _closing
+            _clean_up_when_the_app_ends(app.stop_ollama)
             _mac_app_identity(app.root)
             # private_mode=False: interface settings such as the language survive a restart
             webview.start(private_mode=False, storage_path=str(app.root / "output" / "webview"))
