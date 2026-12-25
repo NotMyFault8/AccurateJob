@@ -96,7 +96,7 @@ grep AccurateJob-0.1.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c
 
 **只读取公司招聘页。** AccurateJob 读取公司在 Greenhouse、Lever、Ashby、Workday、SAP SuccessFactors 等系统上的公开页面：
 
-- **公司名录**随程序提供：409 家大、中、小公司，招聘页在整理名单时都已确认（2026 年 12 月）。在 `config/settings.yaml` 里设 `ats.directory: false` 可以关闭。
+- **公司名录**随程序提供：1502 家大、中、小公司，招聘页在整理名单时都已确认（2026 年 12 月）。在 `config/settings.yaml` 里设 `ats.directory: false` 可以关闭。
 - **你自己的公司**：在“搜索与过滤”页粘贴链接，或写进设置文件：
 
 ```yaml

@@ -73,7 +73,7 @@ def test_release_documents_match_in_both_languages(name):
         text = parts(file)[0]
         for link in re.findall(r"\]\((?!https?:)([^)#]+)", text):
             assert ((ROOT / file).parent / link).exists(), (file, link)
-        for number in re.findall(r"(\d{3}) (?:companies|家公司)", text):
+        for number in re.findall(r"(\d{3,}) (?:companies|家公司)", text):
             assert int(number) == len(directory.load()), file
         assert not re.search(r"accuratejob/\d", text) or f"accuratejob/{__version__} " in text, file
 

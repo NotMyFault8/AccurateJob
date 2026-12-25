@@ -14,7 +14,7 @@ def test_the_shipped_directory_is_valid():
     rows = directory.load()
     assert [directory.entry(r) for r in rows] == rows
     assert len({Board.from_cfg(r).key for r in rows}) == len(rows)
-    assert len(rows) == 409 and {r["confidence"] for r in rows} == {"verified"}       # approved by AJ-037 (101), AJ-056 (64 with a remark), AJ-060 (51), AJ-066 (7) and AJ-072 (21 new, 3 namesakes taken out), AJ-143 (12), AJ-147 (35), AJ-150 (63), AJ-159 and AJ-162 (26 + 19), AJ-172 (1), AJ-180 (1 new, 5 taken out, then the 9 on SmartRecruiters), AJ-201 (26 on their own career sites), AJ-215 (Bolt taken out)
+    assert len(rows) == 1502 and {r["confidence"] for r in rows} == {"verified"}       # approved by AJ-037 (101), AJ-056 (64 with a remark), AJ-060 (51), AJ-066 (7) and AJ-072 (21 new, 3 namesakes taken out), AJ-143 (12), AJ-147 (35), AJ-150 (63), AJ-159 and AJ-162 (26 + 19), AJ-172 (1), AJ-180 (1 new, 5 taken out, then the 9 on SmartRecruiters), AJ-201 (26 on their own career sites), AJ-215 (Bolt taken out), AJ-220 (1,093 of the lists of AJ-202 and AJ-209)
 
 
 OK = {"confidence": "确信"}
@@ -265,7 +265,8 @@ def test_the_board_of_a_namesake_stays_out(company, url, tmp_path):
     assert not result["written"] and "another company of the same name" in result["problems"][0]
     assert directory.merge([{**row, "company": f"{company} Labs"}], tmp_path / "companies.json", dry_run=True)["added"] == 1       # under its own name it is welcome
     from accuratejob.ats import board_from_url
-    assert board_from_url(url).key not in {Board.from_cfg(r).key for r in directory.load()}
+    listed = {Board.from_cfg(r).key: r["company"] for r in directory.load()}              # AJ-220 brought three of them in as who they are
+    assert listed.get(board_from_url(url).key) == {"Fable": "Fable Security", "Ritual": "Ritual", "Solace": "Solace"}.get(company)
 
 
 def test_a_company_that_moved_to_anothers_board_is_left_out_and_stops_nothing(tmp_path):
@@ -330,6 +331,27 @@ def test_a_long_reading_says_how_far_it_is(caplog):
         return [r.getMessage() for r in caplog.records]
     lines = said(directory.load())
     n = len(directory.load())
-    assert lines[0].startswith(f"Reading the career pages of {n} companies, about ") and 30 <= int(re.search(r"about (\d+)", lines[0]).group(1)) <= 60
+    assert lines[0].startswith(f"Reading the career pages of {n} companies, about ") and 60 <= int(re.search(r"about (\d+)", lines[0]).group(1)) <= 180
     assert lines[1] == f"Read 20 of {n} companies" and len(lines) == 1 + (n - 1) // 20
     assert not said([{"ats": "lever", "board": f"mine{i}"} for i in range(20)])          # a short list of your own needs no lines
+
+
+def test_a_remark_behind_the_name_stays_out_of_letters(tmp_path):
+    """The list writes "Flex（租金支付）" to say which Flex it means. The name goes into letters, so the remark doesn't."""
+    assert not [r["company"] for r in directory.load() if re.search(r"[（）\u4e00-\u9fff]", r["company"])]
+    said = {"company": "Flex（租金支付）", "careers_url": "https://boards.greenhouse.io/flex", **OK}
+    assert directory.entry(said)["company"] == "Flex" and directory.entry({**said, "company": "Allen Institute for AI (Ai2)"})["company"] == "Allen Institute for AI (Ai2)"
+    # the same board under the plain name still means the Canadian company, which it isn't
+    rows = [{"company": name, "careers_url": "https://jobs.ashbyhq.com/solace", **OK} for name in ("Solace", "Solace（医疗导航）")]
+    assert [directory.merge([r], tmp_path / "c.json", dry_run=True)["added"] for r in rows] == [0, 1]
+    assert [r["board"] for r in directory.load() if r["company"] == "Flex"] == ["flex", "flex"]          # two companies, one on Ashby and one on Greenhouse
+
+
+@pytest.mark.parametrize("said,sure", [("确信（德州家居零售（Chip & Joanna），非CMS公司）", True), ("verified (their site (US) links here)", True), ("确信（官网链接（待验证））", False), ("确信（一）（二）", False), ("确信（一（二）", False)])
+def test_brackets_inside_the_remark(said, sure):
+    row = {"company": "Magnolia", "careers_url": "https://boards.greenhouse.io/magnolia", "confidence": said}
+    if sure:
+        assert directory.entry(row)["confidence"] == "verified"
+    else:
+        with pytest.raises(ValueError):
+            directory.entry(row)

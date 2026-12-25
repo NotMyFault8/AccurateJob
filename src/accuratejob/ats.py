@@ -202,12 +202,14 @@ class Http:
                 return
 
     def _hold(self, url: str, seconds: float) -> None:
-        """"Too many requests" from one address counts for all that the same servers answer for, and from then on this one is asked half as often."""
+        """"Too many requests" from one address counts for all that the same servers answer for, and from then on this one is asked half as often.
+        Requests that were under way together all get the answer; it is one warning, and slows down once."""
         host = urlsplit(url).hostname or ""
         with self._lock:
-            now = max(self.min_interval_s, self.apart.get(host, 0))
-            self.apart[host] = max(now, min(2 * now, 30))         # never less than what its robots.txt asks for
             group = family(host)
+            if self.held.get(group, 0) <= self.clock():
+                now = max(self.min_interval_s, self.apart.get(host, 0))
+                self.apart[host] = max(now, min(2 * now, 30))     # never less than what its robots.txt asks for
             self.held[group] = max(self.held.get(group, 0), self.clock() + seconds)
 
     def obey(self, url: str) -> None:

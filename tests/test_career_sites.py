@@ -394,8 +394,20 @@ def test_stopping_a_run_stops_the_threads_and_keeps_what_came_in():
     assert not [t for t in threading.enumerate() if t.name.startswith("boards")]
 
 
-def test_a_thousand_companies_take_minutes_not_hours():
-    """The estimate a run starts with, for a directory of the same mix as today's and a thousand companies."""
+def test_the_whole_directory_takes_minutes_not_hours():
+    """The estimate a run starts with."""
     listed = [ats.Board.from_cfg(e) for e in directory.load()]
-    thousand = [listed[i % len(listed)] for i in range(1000)]
-    assert ats._minutes(listed, 1) >= 30 and ats._minutes(listed, 12) <= 10 and ats._minutes(thousand, 12) <= 25
+    assert len(listed) > 1000 and ats._minutes(listed, 1) >= 60 and ats._minutes(listed, 12) <= 30
+
+
+def test_one_warning_slows_down_once():
+    """Three requests under way at the same time all get "too many requests": Greenhouse went from 1.5 to 12 seconds apart in a run of 1,502 companies."""
+    now = [100.0]
+    http = ats.Http(min_interval_s=1.5, clock=lambda: now[0], sleep=lambda s: None)
+    url = "https://boards-api.greenhouse.io/v1/boards/a/jobs"
+    for _ in range(3):
+        http._hold(url, 20)
+    assert http.apart["boards-api.greenhouse.io"] == 3
+    now[0] += 60
+    http._hold(url, 20)                                        # still too many at the new pace
+    assert http.apart["boards-api.greenhouse.io"] == 6

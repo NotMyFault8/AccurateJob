@@ -1,9 +1,10 @@
-# AccurateJob 交接摘要（2026-12-25，AJ-215）
+# AccurateJob 交接摘要（2026-12-25，AJ-220）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
-## 接手速览（AJ-215）
-- **最新一批（AJ-215）**：Codex 在 AJ-212（`codex/aj212-spec`，`ebd9b64`）复核 `36ec062`，AJ-200 十二项里 2 项关闭、10 项只算部分关闭，另有 2 项新的 P0。12 项都已二改，结果在“AJ-215”。同时撤下 Bolt，名录 410 → **409 家**。
+## 接手速览（AJ-220）
+- **最新一批（AJ-220）**：按项目负责人的决定导入上游名录 `0b4c90a`，409 → **1502 家**（大 186、中 489、小 827），见“AJ-220”。
+- **上一批（AJ-215）**：Codex 在 AJ-212（`codex/aj212-spec`，`ebd9b64`）复核 `36ec062`，AJ-200 十二项里 2 项关闭、10 项只算部分关闭，另有 2 项新的 P0。12 项都已二改，结果在“AJ-215”。同时撤下 Bolt，名录 410 → 409 家。
 - **上一批（AJ-211）**：同一份规格的 AJ-207 增量节（`c892cc9`）：P0 四项、P1 七项修完，P2 两项写进已知限制，见“AJ-211”。
 - **AJ-208**：按 Codex 的 AJ-200 完整复核（`codex/aj200-spec`，`a1f7652`）逐项二改，P0 五项、P1 五项、P2 两项都已处理，结果在下面“AJ-208”；AJ-212 的复核意见见“AJ-215”。
 - **更早（AJ-201、AJ-203）**：新增四个平台的解析器（SAP SuccessFactors、Phenom、Avature、Eightfold），导入 26 家，名录 384 → 410 家；多家公司同时读取，整份名录从约 45 分钟降到约 6 分钟；读公司网站前先查 robots.txt。Oracle 和 iCIMS 还没做，原因和要放行的主机都在下面“AJ-201”。
@@ -28,6 +29,7 @@
 | AJ-096（AJ-091 规格） | 修完，等 Codex 复核 | 下面“AJ-091”表 |
 | AJ-100：AJ-099（`codex/b1-spec`，`bfc4e04`）| 不改变评分的部分已修，公式等项目负责人决定 | 下面“AJ-099 / B1”表 |
 | AJ-211（AJ-207 增量深审的二改） | P0、P1 共 11 项修完，P2 两项记为已知限制 | 下面“AJ-211” |
+| AJ-220（导入 1000 家） | 新增 1,093 家，共 1502 家；整份读取实测 | 下面“AJ-220” |
 | AJ-215（AJ-212 复核的二改） | 10 项部分关闭和 2 项新 P0 都已修，等 Codex 再复核；名录 409 家 | 下面“AJ-215” |
 | AJ-208（AJ-200 完整复核的二改） | AJ-212 复核：P1-3、P2-1 关闭，其余转到 AJ-215 | 下面“AJ-208” |
 | AJ-097 | **关闭**：Codex 找回了派单和回执，14 例全部有结论 | “AJ-208”第 4 点；“AJ-126”那张表是另一回事 |
@@ -116,19 +118,43 @@
 | 全量 | `.venv/bin/python -m pytest -q`，`.venv/bin/ruff check .` |
 | 过滤回归 | `.venv/bin/python -m pytest -q tests/test_aj212.py tests/test_aj200_filters.py tests/test_ways_in.py tests/test_eligibility.py tests/test_hard_rules.py tests/test_negation*.py tests/test_regressions.py` |
 | 保存接口 | `.venv/bin/python -m pytest -q tests/test_settings_files.py` |
-| 名录 | `git show d4f9d36:company-directory.csv > /tmp/dir.csv`，再 `.venv/bin/accuratejob ats merge /tmp/dir.csv docs/directory-sites.csv --approved src/accuratejob/companies.json --dry-run`：应当新增 0 家、共 409 家、与批准清单没有差异，大 140、中 117、小 152；237 行没有收录（比以前多 Bolt 和 Nomic AI 两行），其中 27 行在 `docs/directory-sites.csv` 里另有一行，真正没有收录的是 210 家 |
+| 名录 | `git show 0b4c90a:company-directory.csv > /tmp/dir.csv`，再 `.venv/bin/accuratejob ats merge /tmp/dir.csv docs/directory-sites.csv --approved src/accuratejob/companies.json --dry-run`：应当新增 0 家、共 1502 家、与批准清单没有差异，大 186、中 489、小 827；234 行没有收录，其中 26 行在 `docs/directory-sites.csv` 里另有一行，真正没有收录的是 208 家（逐类见“AJ-220”） |
 | 下载页 | 打开 `docs/download/index.html`；`tests/test_download_page.py` |
 
 **请独立回答**（请自己写句子，不要用测试里的例子）：
 1. 过滤：还有没有真实写法会把用户够格的职位淘汰？重点：缩写后的句号和大写词、括号里的愿望、“or” 两边的年限、跨行列表，以及这一批新加的：加分项（bonus、extra points、even better）、一句话里的几个级别（`FOR_LEVEL`）、“Analyst II:” 开头的行（`LEVEL`）、欢迎应届生（`_graduates_may_apply`，AJ-208 起按句判断是不是这个职位）、历史数据的年数（`OLD_DATA`）。反过来，明确的硬性要求有没有被放过？
 2. 保存：有没有一种请求返回 200，之后某个页面却读不回来？有没有一种请求返回 400，文件却已经变了？
 3. 名录：抽查 AJ-150 的 63 家、AJ-162 的 45 家、Magna 和 Nymi，公司名和招聘板是不是同一家？整份名录里有 75 家在实现环境连不上（名单见“AJ-172”），最需要抽查。还有没有像 Tim Hortons 那样混着其他品牌职位的招聘板？`_NAMESAKES`、`_SHARED`、`_MIXED`、`_CLOSED`、`_UNPROVEN` 的登记对不对？
-4. 公开数字 409 在两份 README、更新日志、发布说明、下载页、PR 说明里是否一致？PR 说明里还有大 140、中 117、小 152。
+4. 公开数字 1502 在两份 README、更新日志、发布说明、下载页、PR 说明里是否一致？PR 说明里还有大 186、中 489、小 827。
 5. 下载页：有没有向其他网站发请求？校验步骤在真实 Mac 上走得通吗？
 
 **实现环境没能验证的**：真实职位的对比（以前 164 条，这次 2,346 条）用的是没有进仓库的数据，要自己抓一批才能重跑；真实 Mac 上的“仍要打开”；真实 key 的写作（G13，搁置）。
 
 **意见请放在** `codex/<编号>-spec` 分支，写明输入、实际结果、期望结果和级别（P0、P1、P2）。评分公式（B1）等项目负责人定，不在本次范围。
+
+## AJ-220：导入上游名录（1502 家）
+来源：`copilot/company-directory` 的 `0b4c90a`（AJ-202、AJ-209、AJ-214、AJ-216），1710 行，直链 1480。项目负责人已决定扩到 1000 家以上。
+
+**结果**：新增 **1,093** 家，原有 409 家一家没动，共 **1502** 家（大 186、中 489、小 827）：Greenhouse 711、Ashby 402、Lever 178、Workday 125、Workable 39、BambooHR 21、四个自有网站平台 26。用这份 CSV 加 `docs/directory-sites.csv` 从空文件重建，逐字节相同，差异 0。
+
+**没有收录的 234 行**
+| 原因 | 行数 | 说明 |
+|---|---|---|
+| 平台程序读不了（“其他”） | 213 | 其中 26 家在 `docs/directory-sites.csv` 里另有一行，已在名录里；真正没有的 187 家 |
+| robots.txt 不许访问 | 15 | SmartRecruiters 9 家（登记在 `_CLOSED`）：Indigo、AbbVie、Intuitive Surgical、Aecon、AECOM、Northwestern Medicine、Reitmans Canada、CIMA+、Assent；Workday 6 家：eBay、Kraft Heinz、Verizon、T-Mobile、Thermo Fisher Scientific、Zoom |
+| 共板 | 3 | Beckman Coulter 在 Danaher 的板上，dbt Labs 在 Fivetran 的板上，各读一次；Tim Hortons 的板混有 Restaurant Brands International 其他品牌的职位 |
+| 同名 | 1 | Super.com：板属于另一家 Super Technologies |
+| 待验证 | 2 | MEC、Bolt |
+
+**同名公司**：上游用括号注明是哪一家，例如 “Flex（租金支付）”。括号只用来核对身份，不写进公司名，否则会进申请信（`directory._WHICH`）。Fable Security、Ritual（加密 AI）、Solace（医疗导航）现在以真实身份收录；旧名单里指加拿大同名公司的行仍会被拒绝。名录里有 6 对同名但不同的公司：Flex、Disco、Extend、Nooks、Orchard、Radar。
+
+**核对过什么**（只有实现者测过）：601 家新增的 Greenhouse 板逐家读了板名，和公司名对得上，只有三处是改名或缩写：Intercom 现名 Fin，Pure Storage 现名 Everpure，Allen Institute for AI；申请信用的是招聘板返回的名字。Ashby、Lever、Workable 的新增公司没有逐家核对，依据是上游 AJ-202、AJ-209 的核验（职位接口有应答、正文或板名对得上）。
+
+**整份读取实测**：**推送时还没跑完**，最终数字写在 PR 说明里。默认设置（12 家同时、间隔 1.5 秒），前 900 家 1,654 秒（约 28 分钟）。Greenhouse 有 711 家，两次回“请求太多”，间隔 1.5 → 3 → 6 秒，所以估计整份约一小时；程序开始时报的 24 分钟没有算上放慢。测试期间本机还对 Greenhouse 多发过约 1,300 次请求（核对板名、第一次试跑），可能让它更早要求放慢。以前的“353 秒”是 410 家时的数。读不通的：75 家连不上（58 Workday、17 BambooHR，本环境的网络挡住，和以前同一批）；Anduril 的列表超过 30 MB 上限被截断（`Http.open` 的 `max_bytes`），已写进已知限制；前 900 家里另有 7 家 Workable 回 429。
+
+**顺带修的一处**：Greenhouse 的几个在途请求同时收到“请求太多”时，间隔被连翻几倍（1.5 → 12 秒），整份读取会拖到一小时以上。现在同一次警告只翻一倍（`Http._hold`，`test_one_warning_slows_down_once`）。
+
+**请特别抽查**：Go RH 是招聘代理，职位多为代客户招聘；Valsoft、Learneo、AutoTrader.ca、Fictiv、Wattpad 的板上有集团或其他品牌的职位，信里可能写成板主的名字；规模是上游按公开印象估计的。
 
 ## AJ-215：AJ-212 复核的二改
 规格：`codex/aj212-spec` 的 `ebd9b64`（`docs/aj212-spec.md`、37 条过滤对照），复核对象 `36ec062`。它的结论：AJ-200 十二项里 P1-3、P2-1 关闭，其余 10 项部分关闭，另有 2 项新的 P0。测试都在 `tests/test_aj212.py`，共 158 项；放到 `2b4c599` 上失败 82 项，其余是对照。
@@ -149,7 +175,7 @@
 
 **名录：撤下 Bolt**（410 → 409；大 140、中 117、小 152）。上游 `6f4d2da`（AJ-214）已把它改成待验证：旧 Ashby 板只有公司名，没有官网，0 个职位，证明不了属于支付公司 Bolt；本批重新请求一次，仍是 0 个职位。登记在 `directory._UNPROVEN`，用旧 CSV 再合并也不会回来。
 
-**旧行和上游 `6f4d2da` 逐家对比**，除 Bolt 外只有一处实质不同，**已按项目负责人 2026-12-25 的决定改名**：“Nomic AI”（Ashby `nomic`）→ “Nomic Bio”。那块招聘板的职位写的是蛋白质组学（nELISA），不改的话申请信会写错公司名。家数不变。旧名字登记在 `directory._NAMESAKES`，新名字在 `docs/directory-sites.csv` 里有一行，所以用旧 CSV 仍能逐字节重建。上游另外新增的公司（AJ-202 的 613 家、AJ-209 的 478 家）没有导入，等决定。
+**旧行和上游 `6f4d2da` 逐家对比**，除 Bolt 外只有一处实质不同，**已按项目负责人 2026-12-25 的决定改名**：“Nomic AI”（Ashby `nomic`）→ “Nomic Bio”。那块招聘板的职位写的是蛋白质组学（nELISA），不改的话申请信会写错公司名。家数不变。旧名字登记在 `directory._NAMESAKES`。上游另外新增的公司（AJ-202 的 613 家、AJ-209 的 478 家）当时没有导入，后来在 AJ-220 导入。
 
 **真实数据对比**（只有实现者测过）：60 家公司的 6,000 条真实职位，新旧规则结果全部相同；第一版曾误放 2 条（把 “top tier consulting”“highest tier of customers” 当成薪酬档位），收窄后写进了测试。Workday 的 135 条真实职位里 2 种情况从直接选定改成请用户确认：Cytiva 的职位挂在 Hyclone 名下，Broadcom 的职位挂在 Avago 名下。
 
@@ -171,7 +197,7 @@
 | P1-3 看不懂的页面当成没有职位 | `Unreadable`；四个平台只有明确说没有职位才算空（用 10 家真实网站的“没有结果”页核对过写法）；SuccessFactors 的职位页也认 JSON-LD | `test_a_page_in_another_form_is_an_error`、`test_a_site_that_says_it_has_none_is_empty` |
 | P1-4 停止的请求没传到线程 | 分派前先查；线程同时听调用方的停止信号；已读完的公司保留 | `test_a_run_that_was_stopped_before_it_begins…`、`test_stopping_reaches_every_thread…` |
 | P1-5 等待时间 | 退避不会短于网站要求的间隔；最后一次 429 的 Retry-After 也对同组公司有效；同一主机的 robots.txt 同时只有一个线程去读 | `test_too_many_requests_never_shortens…`、`test_the_last_retry_after…`、`test_two_threads_never_ask…` |
-| P1-6 名录不能从来源重建 | `docs/directory-sites.csv` 记 26 家的平台和网址（AJ-215 又加了 Nomic Bio）；`ats merge` 可以给几个文件。用 `d4f9d36` 的 CSV 加这份表，从空文件重建出的 `companies.json` 逐字节相同，差异 0，再跑一次新增 0 | `test_the_career_sites_of_the_directory…`、`test_merge_takes_several_files` |
+| P1-6 名录不能从来源重建 | `docs/directory-sites.csv` 记 26 家的平台和网址；`ats merge` 可以给几个文件。用当时的 `d4f9d36` CSV（现在用 `0b4c90a`）加这份表，从空文件重建出的 `companies.json` 逐字节相同，差异 0，再跑一次新增 0 | `test_the_career_sites_of_the_directory…`、`test_merge_takes_several_files` |
 | P1-7 Eightfold 域名猜错，两家变一家 | “co.uk” 这类猜不准的要求写 `board`；同一来源里两家公司用同一个招聘板会报告 | `test_a_domain_that_cannot_be_read…`、`test_two_companies_on_one_board…` |
 
 **P2，记为已知限制，没有改行为**：robots.txt 不许访问首页、却允许下面页面的网站仍然不读，这是产品自己的要求，提示里现在写明是哪个页面；353 秒是一次运行，360 秒是另一次只读 8 家 Workable 的运行，“1000 家约 12 分钟”和 `test_a_thousand_companies…` 都只是估算。
@@ -548,9 +574,9 @@ P2，不修：`resume import` 途中按 Ctrl+C 会打印一段 Python traceback�
 **数字口径**：
 | 数字 | 含义 | 可以写在哪里 |
 |---|---|---|
-| **409** | 随程序提供、每次运行会读的公司（`companies.json`） | README、更新日志、发布说明、界面只用这一个 |
-| 401 | CSV `3484781` 里“确信”且平台可直接读取的行；减 5 家同名公司、2 家共板的（dbt Labs、Beckman Coulter）、Tim Hortons 和 SmartRecruiters 的 9 家 = 384；加 AJ-201 自己导入的 26 家 = 410；AJ-215 撤下 Bolt = 409 | 只在本文件 |
-| 75 / 334 | 名录里本程序还没有实际读过 / 实际读通的公司（75 + 334 = 409；撤下 Bolt 之前是 335） | 75 在更新日志的已知限制 |
+| **1502** | 随程序提供、每次运行会读的公司（`companies.json`） | README、更新日志、发布说明、界面只用这一个 |
+| 401 | CSV `3484781` 里“确信”且平台可直接读取的行；减 5 家同名公司、2 家共板的（dbt Labs、Beckman Coulter）、Tim Hortons 和 SmartRecruiters 的 9 家 = 384；加 AJ-201 自己导入的 26 家 = 410；AJ-215 撤下 Bolt = 409；AJ-220 导入 1,093 家 = 1502 | 只在本文件 |
+| 75 / 334 | AJ-220 之前的 409 家里，本程序还没有实际读过 / 实际读通的公司（75 + 334 = 409）；1502 家的数见“AJ-220” | 75 在更新日志的已知限制 |
 | 1 | CSV 最新 `d4f9d36` 里待验证的行（MEC），没有收录 | 只在本文件 |
 | 618 / 619 | CSV `d4f9d36` 里“确信”的行 / 总行数。它比 `3484781` 只改了一行：Nestlé 由待验证改为“确信、解析器不支持”。它的招聘页对程序返回 403，不收 | 只在本文件 |
 

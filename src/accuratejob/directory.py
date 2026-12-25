@@ -34,7 +34,9 @@ _UNSURE = {"low", "低"}
 _SURE = {"high": "verified", "verified": "verified", "高": "verified", "确信": "verified", "已验证": "verified",
          "medium": "medium", "mid": "medium", "中": "medium"}
 # "确信（官网招聘页链接Ashby；API当前返回0职位）": the word with a remark in one pair of brackets after it, unless the remark takes the word back
-_REMARK = re.compile(r"(?P<word>[^（()）]+?)\s*(?:（(?P<cn>[^（）]*)）|\((?P<en>[^()]*)\))")
+_REMARK = re.compile(r"(?P<word>[^（()）]+?)\s*(?:（(?P<cn>(?:[^（）]|（[^（）]*）)*)）|\((?P<en>(?:[^()]|\([^()]*\))*)\))")
+# "Flex（租金支付）": which of several companies the list means. No part of the name, which goes into letters
+_WHICH = re.compile(r"\s*(?:（[^（）]*）|\([^()]*[\u4e00-\u9fff][^()]*\))\s*$")
 _DOUBT = re.compile(r"待(?:验证|核验|核实|确认|查|定)|[未没](?:经|能|有)?(?:验证|核验|核实|确认|找到|发现)|(?:无法|不能|难以)(?:验证|核验|核实|确认|访问|打开)|不(?:确定|确信|确认|一致|匹配|对应|是官方)|尚未|存疑|疑似|可能|也许|大概|猜测|推测|估计|"
                     r"失效|已停用|已关闭|已迁移|旧(?:链接|版|站)|错误|低置信|低确信|40[134]|410|[?？]|\b(?:un(?:verified|confirmed|certain|sure|clear)|(?:not|never|yet to be|to be|isn['’]t|wasn['’]t|couldn['’]t|cannot|can['’]t) "
                     r"(?:be |been |yet |fully )*(?:verif\w+|confirm\w+|check\w+|official|reach\w*|open\w*)|maybe|perhaps|probably|likely|guess\w*|assum\w+|doubt\w*|broken|dead link|outdated|low|pending|tbd|tbc|todo)\b", re.I)
@@ -90,7 +92,7 @@ def _confidence(r: dict[str, Any]) -> str:
 
 def _company(r: dict[str, Any]) -> dict[str, Any]:
     """Company, board and size of a row, whoever confirmed it or not."""
-    company = str(r.get("company") or "")
+    company = _WHICH.sub("", str(r.get("company") or ""))
     if not company:
         raise ValueError("no company name")
     links = [str(r[k]) for k in ("url", "careers") if r.get(k)]
@@ -228,7 +230,7 @@ def merge(rows: list[dict[str, Any]], path: Path | None = None, *, approved: lis
         try:
             e = _company(r)
             key = _key(e)
-            if other := _NAMESAKES.get((e["company"].casefold(), key)):
+            if other := _NAMESAKES.get((str(r["company"]).casefold(), key)):            # "Solace（医疗导航）" says that it means the other one
                 raise ValueError(f"this board belongs to another company of the same name ({other})")
             if other := _SHARED.get((e["company"].casefold(), key)):
                 raise ValueError(f"its jobs are on the board of {other}, which is read once under that name")
