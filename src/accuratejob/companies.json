@@ -43,9 +43,23 @@
    "confidence": "verified"
   },
   {
+   "company": "Adyen",
+   "ats": "greenhouse",
+   "board": "adyen",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
    "company": "Aecon",
    "ats": "smartrecruiters",
    "board": "AeconConstructionGroupInc",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "Affirm",
+   "ats": "greenhouse",
+   "board": "affirm",
    "size": "medium",
    "confidence": "verified"
   },
@@ -99,6 +113,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Anthropic",
+   "ats": "greenhouse",
+   "board": "anthropic",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
    "company": "AnyScale",
    "ats": "ashby",
    "board": "anyscale",
@@ -123,7 +144,7 @@
    "company": "Asana",
    "ats": "greenhouse",
    "board": "asana",
-   "size": "small",
+   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -246,6 +267,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Bolt",
+   "ats": "ashby",
+   "board": "bolt",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "Borrowell",
    "ats": "workable",
    "board": "borrowell",
@@ -340,7 +368,7 @@
    "company": "Checkr",
    "ats": "greenhouse",
    "board": "checkr",
-   "size": "small",
+   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -456,6 +484,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Databricks",
+   "ats": "greenhouse",
+   "board": "databricks",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
    "company": "Datadog",
    "ats": "greenhouse",
    "board": "datadog",
@@ -480,7 +515,7 @@
    "company": "Discord",
    "ats": "greenhouse",
    "board": "discord",
-   "size": "small",
+   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -494,7 +529,7 @@
    "company": "Druva",
    "ats": "greenhouse",
    "board": "druva",
-   "size": "small",
+   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -516,6 +551,13 @@
    "ats": "workday",
    "url": "https://edwards.wd5.myworkdayjobs.com/EdwardsCareers",
    "size": "large",
+   "confidence": "verified"
+  },
+  {
+   "company": "Elastic",
+   "ats": "greenhouse",
+   "board": "elastic",
+   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -554,10 +596,10 @@
    "confidence": "verified"
   },
   {
-   "company": "Fable",
-   "ats": "ashby",
-   "board": "fable",
-   "size": "small",
+   "company": "Fastly",
+   "ats": "greenhouse",
+   "board": "fastly",
+   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -585,7 +627,7 @@
    "company": "Figure",
    "ats": "greenhouse",
    "board": "figure",
-   "size": "small",
+   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -680,9 +722,23 @@
    "confidence": "verified"
   },
   {
+   "company": "Granola",
+   "ats": "ashby",
+   "board": "granola",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "GVF Group",
    "ats": "bamboohr",
    "board": "gvf",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Harvey",
+   "ats": "ashby",
+   "board": "harvey",
    "size": "small",
    "confidence": "verified"
   },
@@ -768,6 +824,13 @@
    "ats": "ashby",
    "board": "jane",
    "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "JFrog",
+   "ats": "greenhouse",
+   "board": "jfrog",
+   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -911,6 +974,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Mercor",
+   "ats": "ashby",
+   "board": "mercor",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "Metriport",
    "ats": "ashby",
    "board": "metriport",
@@ -1019,7 +1089,7 @@
    "company": "Notion",
    "ats": "ashby",
    "board": "notion",
-   "size": "small",
+   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -1058,10 +1128,24 @@
    "confidence": "verified"
   },
   {
+   "company": "OpenAI",
+   "ats": "ashby",
+   "board": "openai",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
    "company": "OpsLevel",
    "ats": "ashby",
    "board": "OpsLevel",
    "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "PagerDuty",
+   "ats": "greenhouse",
+   "board": "pagerduty",
+   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -1076,6 +1160,13 @@
    "ats": "workday",
    "url": "https://paloaltonetworks.wd5.myworkdayjobs.com/panwexternalcareers",
    "size": "large",
+   "confidence": "verified"
+  },
+  {
+   "company": "Peloton",
+   "ats": "greenhouse",
+   "board": "peloton",
+   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -1096,7 +1187,7 @@
    "company": "Pinterest",
    "ats": "greenhouse",
    "board": "pinterest",
-   "size": "small",
+   "size": "large",
    "confidence": "verified"
   },
   {
@@ -1110,6 +1201,13 @@
    "company": "Plotly",
    "ats": "ashby",
    "board": "plotly",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Poolside",
+   "ats": "ashby",
+   "board": "poolside",
    "size": "small",
    "confidence": "verified"
   },
@@ -1166,7 +1264,7 @@
    "company": "Ramp",
    "ats": "ashby",
    "board": "ramp",
-   "size": "small",
+   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -1187,6 +1285,13 @@
    "company": "Relay",
    "ats": "ashby",
    "board": "relayfi",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Replit",
+   "ats": "ashby",
+   "board": "replit",
    "size": "small",
    "confidence": "verified"
   },
@@ -1215,13 +1320,34 @@
    "company": "Roblox",
    "ats": "greenhouse",
    "board": "roblox",
-   "size": "small",
+   "size": "large",
+   "confidence": "verified"
+  },
+  {
+   "company": "Rubrik",
+   "ats": "greenhouse",
+   "board": "rubrik",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "Samsara",
+   "ats": "greenhouse",
+   "board": "samsara",
+   "size": "large",
    "confidence": "verified"
   },
   {
    "company": "Scale AI",
    "ats": "greenhouse",
    "board": "scaleai",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "Scribe",
+   "ats": "ashby",
+   "board": "scribe",
    "size": "small",
    "confidence": "verified"
   },
@@ -1258,13 +1384,6 @@
    "ats": "greenhouse",
    "board": "sofi",
    "size": "medium",
-   "confidence": "verified"
-  },
-  {
-   "company": "Solace",
-   "ats": "ashby",
-   "board": "solace",
-   "size": "small",
    "confidence": "verified"
   },
   {
@@ -1342,13 +1461,6 @@
    "ats": "ashby",
    "board": "supabase",
    "size": "medium",
-   "confidence": "verified"
-  },
-  {
-   "company": "Super.com",
-   "ats": "greenhouse",
-   "board": "super",
-   "size": "small",
    "confidence": "verified"
   },
   {
@@ -1436,6 +1548,14 @@
    "confidence": "verified"
   },
   {
+   "company": "Trellis",
+   "ats": "lever",
+   "board": "trellis",
+   "region": "eu",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "Trulioo",
    "ats": "ashby",
    "board": "trulioo",
@@ -1453,7 +1573,7 @@
    "company": "Twitch",
    "ats": "greenhouse",
    "board": "twitch",
-   "size": "small",
+   "size": "large",
    "confidence": "verified"
   },
   {
@@ -1488,7 +1608,7 @@
    "company": "Vercel",
    "ats": "greenhouse",
    "board": "vercel",
-   "size": "small",
+   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -1558,6 +1678,14 @@
    "company": "Zensurance",
    "ats": "lever",
    "board": "zensurance",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Zocks",
+   "ats": "lever",
+   "board": "zocks",
+   "region": "eu",
    "size": "small",
    "confidence": "verified"
   }

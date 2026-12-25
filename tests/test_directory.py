@@ -12,7 +12,7 @@ def test_the_shipped_directory_is_valid():
     rows = directory.load()
     assert [directory.entry(r) for r in rows] == rows
     assert len({Board.from_cfg(r).key for r in rows}) == len(rows)
-    assert len(rows) == 223 and {r["confidence"] for r in rows} == {"verified"}       # approved by AJ-037 (101), AJ-056 (64 with a remark), AJ-060 (51) and AJ-066 (7)
+    assert len(rows) == 241 and {r["confidence"] for r in rows} == {"verified"}       # approved by AJ-037 (101), AJ-056 (64 with a remark), AJ-060 (51), AJ-066 (7) and AJ-072 (21 new, 3 namesakes taken out)
 
 
 OK = {"confidence": "确信"}
@@ -249,3 +249,15 @@ def test_a_row_listed_twice_counts_once_and_two_names_for_a_board_stop_the_list(
     target.unlink()
     result = directory.merge([row, {**again, "company": "Another Dust"}], target, approved=[row])
     assert not result["ready"] and result["problems"] and not target.exists()
+
+
+@pytest.mark.parametrize("company,url", [("Fable", "https://jobs.ashbyhq.com/fable"), ("Lightspeed", "https://jobs.ashbyhq.com/lightspeed"), ("Ritual", "https://boards.greenhouse.io/ritual"),
+                                         ("Solace", "https://jobs.ashbyhq.com/solace"), ("Super.com", "https://boards.greenhouse.io/super")])
+def test_the_board_of_a_namesake_stays_out(company, url, tmp_path):
+    """The collected list calls these confirmed, but the board is another company's (AJ-072)."""
+    row = {"company": company, "size": "small", "careers_url": url, "confidence": "确信（官方职位API确认）"}
+    result = directory.merge([row], tmp_path / "companies.json", approved=[row])
+    assert not result["written"] and "another company of the same name" in result["problems"][0]
+    assert directory.merge([{**row, "company": f"{company} Labs"}], tmp_path / "companies.json", dry_run=True)["added"] == 1       # under its own name it is welcome
+    from accuratejob.ats import board_from_url
+    assert board_from_url(url).key not in {Board.from_cfg(r).key for r in directory.load()}

@@ -170,6 +170,17 @@ def _write(path: Path, entries: list[dict[str, Any]]) -> None:
         tmp.unlink(missing_ok=True)
 
 
+# (company in the collected list, board) pairs where the board is real but belongs to somebody else with the same name. Seen on the boards
+# themselves on 2026-12-25: the list means the Canadian company
+_NAMESAKES = {
+    ("fable", "ashby:fable"): "a US security company",
+    ("lightspeed", "ashby:lightspeed"): "LightSpeed Build Technologies, construction robots in Illinois",
+    ("ritual", "greenhouse:ritual"): "an AI blockchain company",
+    ("solace", "ashby:solace"): "a US healthcare service",
+    ("super.com", "greenhouse:super"): "Super Technologies, sports and gaming in Europe",
+}
+
+
 def merge(rows: list[dict[str, Any]], path: Path | None = None, *, approved: list[dict[str, Any]] | None = None,
           dry_run: bool = False) -> dict[str, Any]:
     """Add rows to the directory file: all of them or nothing.
@@ -188,6 +199,8 @@ def merge(rows: list[dict[str, Any]], path: Path | None = None, *, approved: lis
         try:
             e = _company(r)
             key = _key(e)
+            if other := _NAMESAKES.get((e["company"].casefold(), key)):
+                raise ValueError(f"this board belongs to another company of the same name ({other})")
             e["confidence"] = _confidence(r)
             if key in have and (why := _clash(have[key], e)):
                 clashes += 1

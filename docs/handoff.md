@@ -1,4 +1,4 @@
-# AccurateJob 交接摘要（2026-12-25，AJ-067 后更新）
+# AccurateJob 交接摘要（2026-12-25，AJ-072 后更新）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
@@ -21,7 +21,7 @@
 1. 用真实 API key 验证 G13（需要用户提供 key）。
 2. Codex 复核 AJ-055（下表）。`codex/aj046-spec` 出来后逐条对照，尤其是“没填身份时只提示、不淘汰”这条。
 3. 请 Iris 确认 AJ-060 里的三个问题（见下）。
-4. 合并前删除本文件（AJ-017 #18）。
+4. 合并前删除本文件（AJ-017 #18）。时机：Codex 复核完、Iris 同意合并之后，作为合并前的最后一个提交，CI 绿了就合并。现在不删，因为复核和接手的会话还要用；删掉后内容仍在分支历史里。没有别的文件引用它，删除不影响程序。
 
 ## AJ-055 (1)：过滤与资格的对抗性复审（39afe9f，测试 `tests/test_eligibility.py`，另有 `tests/test_hard_rules.py`）
 | 级别 | 复审前的问题 | 现在 | 测试 |
@@ -75,6 +75,19 @@
 - 仍排除的 42 家“确信”行，平台程序读不了（Magna 的入口也不支持，Kaiser 的链接不是 https）：RBC、BMO、Scotiabank、American Express、CVS Health、UnitedHealth Group、Kaiser Permanente、GE Aerospace、Magna、Rogers、TELUS、Bell、Marriott International、Atlassian、JPMorgan Chase、PNC Financial Services、Franklin Templeton、Chubb、Fiserv、Cisco、Twilio、Chipotle、Hilton、Four Seasons、Air Canada、Celestica、Canadian Natural Resources、Hydro-Québec、EY Canada、Co‑operators、Fairmont Hotels & Resorts、Arm、Dell Technologies、Hewlett Packard Enterprise、Eaton、Hydro One、Ericsson、Kiewit、Arcadis、R.J. Burnside、Helcim、Axonify
 - 其余 288 行没有人确认过。
 
+## AJ-072：名录更新到 `ae79c59`，查出 5 家同名错配
+556 行 = 291 行“确信” + 265 行待验证。`companies.json` 从 223 家变为 **241 家**（大 64、中 64、小 113）。
+- 247 与 241 的差：247 条是“确信”且平台不是“其他”。减 Magna（写 Workday，链接是官网页面，程序读不了）= 246；再减 5 家同名错配 = 241。
+- **同名错配**（CSV 指加拿大公司，招聘板是另一家公司；`directory._NAMESAKES` 会一直拒收，测试 `test_the_board_of_a_namesake_stays_out`）：
+  - 新增里不收：Lightspeed（`ashby:lightspeed` 是伊利诺伊州的建筑机器人公司）、Ritual（`greenhouse:ritual` 是 AI 区块链公司）。
+  - 从已收录里撤下：Fable（美国安全公司）、Solace（美国医疗服务）、Super.com（`greenhouse:super` 是欧洲的体育游戏公司）。
+  - 请 Copilot 在 CSV 里改正这 5 行。
+- 查法：CSV 地区含加拿大、接口可用的 105 家，逐家看招聘板上有没有加拿大职位；没有的再看公司介绍。81 家有加拿大职位；Ada、BlueDot、BenchSci、ZayZoon、Prodigy Education 当前 0 职位，无法判断；其余除上面 5 家外都是公司本身。Workday、BambooHR 和 EU Lever（Zocks、Trellis）没有查。
+- 新增 21 家：Adyen、Affirm、Anthropic、Bolt、Databricks、Elastic、Fastly、Granola、Harvey、JFrog、Mercor、OpenAI、PagerDuty、Peloton、Poolside、Replit、Rubrik、Samsara、Scribe、Trellis、Zocks。除 EU Lever 的 2 家外都实际读通；Bolt 当前 0 职位。
+- 规模更正 12 家（Discord、Pinterest、Scale AI、Checkr、Ramp、Vercel、Druva、Figure、Notion、Asana、Roblox、Twitch）：门禁不覆盖已有条目，核对只有规模不同后逐条改的。
+- 仍排除的“确信”行 45 家：AJ-066 的 44 家，加上 General Motors（iCIMS）。
+- AJ-067 的修复复查：Workable 用新的等待规则补读，Borrowell 和 Botpress 都读通；多地点、薪资范围、“Remote - USA” 的测试都在 `tests/test_live_findings.py`。
+
 ## AJ-067：官网 ATS 真实抓取冒烟、NO-GO 复核（2026-12-25）
 只读公开接口，用程序自己的连接器，每个主机间隔 1.5 秒，没有带任何个人资料，没有访问 LinkedIn / Indeed。环境里新放行了 8 个主机。
 | 平台 | 试了 | 读通 | 公开职位 | 符合默认职位名和地点 |
@@ -89,7 +102,7 @@
 
 - 146 家里读通 144 家。Borrowell、Botpress 被 Workable 限流（429），没有再反复请求。另外 77 家（60 家 Workday、17 家 BambooHR）没有试。
 - 接口可用但当前 0 个职位：Ada、BenchSci、Prodigy Education、ZayZoon、BlueDot。
-- 同名风险：63 家 Greenhouse 接口返回的公司名全部对得上；AJ-060 列的 34 家也都对得上，或在职位正文里提到了自己的公司名。
+- 同名风险：接口返回的公司名都对得上，但同名不等于同一家，AJ-072 查出 5 家是别的公司。
 - 整轮耗时：Greenhouse 94 秒、Ashby 90 秒，Workday 每家约 16 秒。223 家全跑估计 20 分钟左右，没有实测。
 - 138 条真实职位过了一遍过滤和流水线（无模型）：留下 21 条，淘汰理由逐条核对过。发现并修复，测试在 `tests/test_live_findings.py`：
   - Ashby、Workday、Personio 的多个地点用逗号拼接，“Toronto, CAN, Sunnyvale, CA” 被当成美国职位误淘汰（`ats._places` 改用分号）。
