@@ -16,7 +16,7 @@ Canadian Tire,大,加拿大,https://corp.canadiantire.ca/English/careers/home/de
 The Home Depot,大,美国,https://homedepot.wd5.myworkdayjobs.com/CareerDepot,Workday,确信
 CVS Health,大,美国,https://jobs.cvshealth.com/,其他,确信（解析器不支持；平台：Phenom）
 UnitedHealth Group,大,美国,https://careers.unitedhealthgroup.com/,其他,确信（解析器不支持；平台：Oracle Taleo）
-Kaiser Permanente,大,美国,待验证,其他,确信（解析器不支持；平台：Avature / Oracle Taleo）
+Kaiser Permanente,大,美国,https://www.kaiserpermanente.org/careers,其他,确信（解析器不支持；官网招聘页使用Avature/TalentBrew/Taleo）
 GE Aerospace,大,美国,https://careers.geaerospace.com/,其他,确信（解析器不支持；平台：Phenom）
 Boeing,大,美国,https://boeing.wd1.myworkdayjobs.com/en-US/EXTERNAL_CAREERS,Workday,确信
 Caterpillar,大,美国,https://cat.wd5.myworkdayjobs.com/CaterpillarCareers,Workday,确信
@@ -132,7 +132,7 @@ Kraft Heinz,大,美国/加拿大/全球,https://careers.kraftheinz.com/,待验�
 General Mills,大,美国/加拿大/全球,https://genmills.wd1.myworkdayjobs.com/GMI_External_Careers,Workday,确信
 Kimberly-Clark,大,美国/加拿大/全球,https://www.kimberly-clark.com/en-us/careers,待验证,待验证（官网招聘页返回502；ATS未确认）
 L’Oréal,大,美国/加拿大/全球,https://careers.loreal.com/en_US,其他,待验证
-Dollar Tree,大,美国,待验证,待验证,待验证
+Dollar Tree,大,美国,https://careers.dollartree.com,其他,确信（解析器不支持；官网招聘页使用Phenom）
 eBay,大,美国/加拿大/全球,https://careers.ebayinc.com/,待验证,待验证（官网招聘页返回403；ATS未确认）
 Etsy,中,美国/加拿大/全球,https://careers.etsy.com/,待验证,待验证
 Wayfair,大,美国/加拿大,https://careers.wayfair.com/,待验证,待验证
@@ -243,44 +243,44 @@ FUJIFILM Healthcare Americas,大,美国、全球,https://careers.fujifilm.com/,W
 Myriad Genetics,中,美国、全球,https://myriad.com/careers/,其他,待验证
 Desjardins,大,加拿大,https://desjardins.wd10.myworkdayjobs.com/en-US/Desjardins,Workday,确信
 Laurentian Bank,中,加拿大,https://www.laurentianbank.ca/en/about-us/careers,待验证,待验证
-EQ Bank / EQB,中,加拿大,待验证,待验证,待验证
-Canadian Western Bank,中,加拿大,待验证,待验证,待验证
+EQ Bank / EQB,中,加拿大,https://jobs.lever.co/eqbank,Lever,确信（官网招聘入口链接Lever；官方职位API确认56个职位；解析器识别直链）
+Canadian Western Bank,中,加拿大,https://jobs.cwb.com,其他,待验证（官方招聘入口可访问；未确认受支持ATS board）
 ATB Financial,中,加拿大,https://www.atb.com/careers/,待验证,待验证
 Tangerine,中,加拿大,https://www.tangerine.ca/en/careers,待验证,待验证
 Vancity,中,加拿大,https://www.vancity.com/AboutVancity/Careers/,待验证,待验证
 Meridian,中,加拿大,https://www.meridiancu.ca/about-us/careers,待验证,待验证
-Coast Capital,中,加拿大,待验证,待验证,待验证
+Coast Capital,中,加拿大,https://www.coastcapitalsavings.com/about-us/careers,待验证,待验证（官方职业页可访问；未确认受支持ATS board）
 Intact Financial,大,加拿大,https://careers.intactfc.com/,待验证,待验证（官网职位门户可访问并显示职位；ATS未识别）
 iA Financial Group,大,加拿大,https://ia.wd3.myworkdayjobs.com/Professional,Workday,确信
 Canada Life,大,加拿大,https://careers.canadalife.com/,待验证,待验证（官网Career主页确认；未找到可确认的ATS board链接）
 Co‑operators,大,加拿大,https://recruiting.ultipro.com/COO5000COOP/JobBoard/163383cc-cbae-4201-956e-c5e437bbfeb3/,其他,确信（官网招聘入口跳转UKG Pro/UltiPro；解析器不支持）
-Wawanesa,大,加拿大,待验证,待验证,待验证
-Definity Financial,中,加拿大,待验证,待验证,待验证
+Wawanesa,大,加拿大,https://www.wawanesa.com/canada/careers,待验证,待验证（官方职业入口可访问；未确认受支持ATS board）
+Definity Financial,中,加拿大,https://careers.definityfinancial.com/,待验证,待验证（官方招聘入口待确认；未确认受支持ATS board）
 Beneva,中,加拿大,https://beneva.wd10.myworkdayjobs.com/en-US/BenevaSite_carriere,Workday,确信
-Aviva Canada,中,加拿大,待验证,待验证,待验证
-Fairfax Financial,大,加拿大,待验证,待验证,待验证（尚未找到可确认的官方招聘页URL）
+Aviva Canada,中,加拿大,https://careers.aviva.com/,待验证,待验证（官方集团招聘入口可访问；未确认受支持ATS board）
+Fairfax Financial,大,加拿大,https://www.fairfax.ca/careers,待验证,待验证（官方Career页可访问；未确认受支持ATS board）
 Munich Re,大,德国/全球,https://careers.munichre.com/,待验证,待验证
 Swiss Re,大,瑞士/全球,https://careers.swissre.com/,其他,待验证
 Zurich Insurance,大,瑞士/全球,https://www.zurich.com/careers,待验证,待验证
-AXA,大,法国/全球,待验证,待验证,待验证
-Mackenzie Investments,中,加拿大,待验证,待验证,待验证
-AGF Management,中,加拿大,待验证,待验证,待验证
-CI Financial,中,加拿大,待验证,待验证,待验证
+AXA,大,法国/全球,https://jobs.axa.com/,待验证,待验证（官方招聘入口可访问；未确认受支持ATS board）
+Mackenzie Investments,中,加拿大,https://www.mackenzieinvestments.com/en/careers,待验证,待验证（官方职业页可访问；未确认受支持ATS board）
+AGF Management,中,加拿大,https://www.agf.com/en/careers,待验证,待验证（官方职业页可访问；未确认受支持ATS board）
+CI Financial,中,加拿大,https://www.ci.com/en/careers,待验证,待验证（官方职业页可访问；未确认受支持ATS board）
 IGM Financial,中,加拿大,https://www.igmfinancial.com/en/careers,待验证,待验证
-Sprott,中,加拿大/美国,待验证,待验证,待验证
-T. Rowe Price,大,美国/全球,待验证,待验证,待验证
+Sprott,中,加拿大/美国,https://sprott.com/careers,待验证,待验证（官方职业页可访问；未确认受支持ATS board）
+T. Rowe Price,大,美国/全球,https://careers.troweprice.com/en-us/,待验证,待验证（官方招聘入口可访问；未确认受支持ATS board）
 Invesco,大,美国/全球,https://invesco.wd1.myworkdayjobs.com/IVZ,Workday,确信
 Vanguard,大,美国/全球,https://www.vanguardjobs.com/,Workday,待验证
-PIMCO,大,美国/全球,待验证,待验证,待验证
-Schroders,大,英国/全球,待验证,待验证,待验证
-Janus Henderson,大,美国/全球,待验证,待验证,待验证
-Block,大,美国/全球,待验证,待验证,待验证
+PIMCO,大,美国/全球,https://careers.pimco.com/,待验证,待验证（官方招聘入口可访问；未确认受支持ATS board）
+Schroders,大,英国/全球,https://careers.schroders.com/,其他,确信（解析器不支持；官方招聘页使用Oracle/SAP平台）
+Janus Henderson,大,美国/全球,https://careers.janushenderson.com/,待验证,待验证（官方招聘入口可访问；未确认受支持ATS board）
+Block,大,美国/全球,https://boards.greenhouse.io/block,Greenhouse,确信（官网招聘页嵌入Greenhouse；官方职位API确认174个职位；解析器识别直链）
 Affirm,中,美国/全球,https://www.affirm.com/careers,Greenhouse,待验证（官网显示0个职位；未确认Greenhouse board）
 Robinhood,中,美国,https://boards.greenhouse.io/robinhood,Greenhouse,确信（官网Greenhouse API及board确认）
-Nubank,大,巴西/拉美,待验证,待验证,待验证
-SoFi,中,美国,待验证,待验证,待验证
-Brex,中,美国/全球,待验证,待验证,待验证
-Betterment,中,美国,待验证,待验证,待验证
+Nubank,大,巴西/拉美,https://jobs.ashbyhq.com/nubank,Ashby,确信（官网职业页嵌入Ashby；官方职位API确认92个职位；解析器识别直链）
+SoFi,中,美国,https://boards.greenhouse.io/sofi,Greenhouse,确信（官网招聘页链接Greenhouse；官方职位API确认70个职位；解析器识别直链）
+Brex,中,美国/全球,https://boards.greenhouse.io/brex,Greenhouse,确信（官网招聘页链接Greenhouse；官方职位API确认283个职位；解析器识别直链）
+Betterment,中,美国,https://boards.greenhouse.io/betterment,Greenhouse,确信（官网招聘页链接Greenhouse；官方职位API确认14个职位；解析器识别直链）
 Alimentation Couche-Tard,大,加拿大/全球,https://corporate.couche-tard.com/careers,待验证,待验证（官网Career链接当前404；ATS未确认）
 RONA,大,加拿大,https://www.rona.ca/en/careers,待验证,待验证
 Staples Canada,大,加拿大,https://careers.staples.ca/hcmUI/CandidateExperience/en/sites/StaplesCanada,其他,待验证
@@ -297,7 +297,7 @@ Longo's,中,加拿大安大略,https://www.longos.com/careers,待验证,待验�
 Pattison Food Group,大,加拿大西部,https://www.pattisonfoodgroup.com/careers,待验证,待验证
 Calgary Co-op,中,加拿大阿尔伯塔,https://www.calgarycoop.com/careers/,其他,待验证
 Choices Markets,小,加拿大不列颠哥伦比亚,https://www.choicesmarkets.com/careers,待验证,待验证
-Canada Goose,中,加拿大/全球,待验证,待验证,待验证
+Canada Goose,中,加拿大/全球,https://canadagoose.wd3.myworkdayjobs.com/CanadaGooseCareers,Workday,确信（官网招聘页链接Workday；官方职位board可访问；解析器识别直链）
 Reitmans Canada,中,加拿大,https://www.reitmans.com/pages/careers,待验证,待验证
 Aldo Group,中,加拿大/全球,https://www.aldogroup.com/careers,待验证,待验证
 Holt Renfrew,中,加拿大,https://myview.wd3.myworkdayjobs.com/Holt_Renfrew_External_Career_Site,Workday,确信
