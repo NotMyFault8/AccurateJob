@@ -1,4 +1,4 @@
-# 公司名录扩充报告（AJ-202、AJ-209）
+# 公司名录扩充报告（AJ-202、AJ-209、AJ-214 复查）
 
 - 对象：`company-directory.csv`，分支 `copilot/company-directory`，基线 `d4f9d36`（619 家，直链 401）
 - 日期：2026-12-25（UTC）
@@ -9,28 +9,29 @@
 
 | 类别 | 基线 | 当前 |
 |---|---:|---:|
-| 直链（解析器可识别） | 401 | 1492 |
-| 不支持 | 217 | 217 |
-| 待验证（MEC） | 1 | 1 |
+| 直链（解析器可识别） | 401 | 1480 |
+| 不支持 | 217 | 228 |
+| 待验证（MEC、Bolt） | 1 | 2 |
 | **合计** | **619** | **1710** |
 
-1492 条直链对应 1490 个独立职位板；共用同一板的是：Danaher、Beckman Coulter；Fivetran、dbt Labs。
+1480 条直链对应 1478 个独立职位板；共用同一板的是：Danaher、Beckman Coulter；Fivetran、dbt Labs。
 
 | ATS | 直链家数 | 本次新增 |
 |---|---:|---:|
 | Greenhouse | 713 | 601 |
-| Ashby | 404 | 320 |
-| Lever | 179 | 138 |
+| Ashby | 402 | 319 |
+| Lever | 178 | 137 |
 | Workday | 127 | 1 |
 | Workable | 39 | 31 |
 | BambooHR | 21 | 0 |
-| SmartRecruiters | 9 | 0 |
-| **合计** | **1492** | **1091** |
+| **合计** | **1480** | **1089** |
+
+AJ-214 把 RouteThis（AJ-202）和 LumApps（AJ-209）改为不支持，它们不再计入本节的新增，但仍在 CSV 里：619 + 1089 + 2 = 1710。
 
 | 批次 | 新增 | 大 | 中 | 小 | 有加拿大职位 | 总部或主要业务在加拿大 |
 |---|---:|---:|---:|---:|---:|---:|
-| AJ-202 | 613 | 33 | 207 | 373 | 177 | 39 |
-| AJ-209 | 478 | 13 | 164 | 301 | 164 | 75 |
+| AJ-202 | 612 | 33 | 207 | 372 | 176 | 38 |
+| AJ-209 | 477 | 13 | 164 | 300 | 164 | 75 |
 
 ## 2. 核验方法与限度
 
@@ -224,15 +225,27 @@ Workday 每家公司一个子域名。以下 52 家的官方板地址来自网�
 | Fairstone Bank | 中 | 加拿大 | <https://fairstone.wd3.myworkdayjobs.com/FairstoneCareers> |
 | Cogeco | 大 | 加拿大/美国 | <https://cogeco.wd3.myworkdayjobs.com/Cogeco_Careers> |
 
-## 5. 需要决定：SmartRecruiters 的 robots
+## 5. 已撤下：SmartRecruiters（AJ-214）
 
-`api.smartrecruiters.com/robots.txt` 只对 `LinkedInBot` 开放 `/v1/companies/`，对其他访问者写的是 `Disallow: /`。因此本次没有新增 SmartRecruiters 公司。
+`api.smartrecruiters.com/robots.txt` 只对 `LinkedInBot` 开放 `/v1/companies/`，对其他访问者写的是 `Disallow: /`。项目负责人已决定撤下。基线里的 9 行保留公司，`ats` 改为“其他”，网址改为官方招聘页，不再算直链；与 PR #3 分支的处理一致。
 
-基线里已有 9 家使用它（Indigo、AbbVie、Intuitive Surgical、Aecon、AECOM、Northwestern Medicine、Reitmans Canada、CIMA+、Assent），程序会请求这个 API。这些行本次没有改动，是否撤下需要负责人决定。
+| 公司 | 撤下的职位板 | 现网址 |
+|---|---|---|
+| Indigo | `smartrecruiters:IndigoBooksMusic` | <https://www.indigo.ca/pages/careers> |
+| AbbVie | `smartrecruiters:AbbVie` | <https://careers.abbvie.com/> |
+| Intuitive Surgical | `smartrecruiters:Intuitive` | <https://careers.intuitive.com/en/jobs/> |
+| Aecon | `smartrecruiters:AeconConstructionGroupInc` | <https://jobs.aecon.com/> |
+| AECOM | `smartrecruiters:AECOM2` | <https://aecom.jobs/> |
+| Northwestern Medicine | `smartrecruiters:NorthwesternMedicine` | <https://jobs.nm.org/search-jobs> |
+| Reitmans Canada | `smartrecruiters:ReitmansCanadaLteLtd` | <https://www.reitmanscanadalimited.com/working-at.aspx> |
+| CIMA+ | `smartrecruiters:CIMA2` | <https://www.cima.ca/en/careers/> |
+| Assent | `smartrecruiters:Assent` | <https://www.assent.com/> |
 
 ## 6. 基线旧行复查与更正
 
-基线 401 条直链中，Greenhouse、Ashby、Lever 共 237 条，逐条读了一份职位正文来核对身份。6 行认错了公司或地区，已在 CSV 改正；其余没有发现身份不符。查询时没有在招职位、因此无法核对的有 5 家：Ada、BenchSci、ZayZoon、Prodigy Education、Bolt。Workday、BambooHR、SmartRecruiters、Workable 的旧行没有做这项复查。
+### 6.1 Greenhouse、Ashby、Lever（AJ-209）
+
+基线里共 237 条，逐条读了一份职位正文来核对身份。6 行认错了公司或地区，已改正。
 
 | 原公司名 | 现公司名 | 更正内容 |
 |---|---|---|
@@ -243,9 +256,72 @@ Workday 每家公司一个子域名。以下 52 家的官方板地址来自网�
 | Fable | Fable Security | 该板是美国安全公司，不是加拿大无障碍测试公司 Fable；名称和地区改正，未找到后者的职位板 |
 | Ritual | Ritual（加密AI） | 该板是加密与 AI 公司，不是多伦多订餐应用 Ritual；名称和地区改正，未找到后者的职位板 |
 
+### 6.2 Workday、BambooHR、Workable（AJ-214）
+
+查到职位内容的行里，没有认错公司的。核对深度不同，分开列出。
+
+| ATS | 旧行 | 核对方式 | 家数 |
+|---|---:|---|---:|
+| Workable | 8 | 官方 API 的账号名与职位内容（BlueDot 当前 0 职位，只核对了账号名） | 8 |
+| BambooHR | 21 | 公司官网直接链接或嵌入该板；其中 Sprott、GitKraken、Kobalt.io、Nymi 这次又读了职位正文 | 11 |
+| BambooHR | | 第三方招聘信息指向该公司使用 BambooHR：Rally Assets、AVNAN、Critical Environment Technologies、Xradar | 4 |
+| BambooHR | | **没有复核到**，只能按租户名对应，见下表 | 6 |
+| Workday | 126 | 板上职位内容属于该公司（Walmart 读接口，其余为网页检索收录的该板职位） | 43 |
+| Workday | | 第三方职位的申请链接指向该租户：Caterpillar | 1 |
+| Workday | | 只按租户名或站点名与公司名对应，没有再读职位内容 | 82 |
+
+- **Workday 接口没有逐家实测**。直接访问的 11 家里有 9 家返回人机验证（HTTP 429），随即停止，没有绕过。所以这些行的 robots.txt 和职位数没有更新，仍是以前核验时的结果。优先检索的是租户缩写看不出公司的行（如 `hcmportal`、`mymoose`、`ghr`、`gh`）。
+- 只按名称对应的 82 家：TD、CIBC、Manulife、Capital One、Canadian Tire、The Home Depot、Boeing、NVIDIA、U.S. Bank、BlackRock、State Street、Allstate、Travelers、AIG、PayPal、Mastercard、Visa、OMERS、Adobe、Salesforce、Intel、Palo Alto Networks、CrowdStrike、Red Hat、Aritzia、Unilever、General Mills、Kimberly-Clark、Cineplex、The Cigna Group、Humana、Centene、Pfizer、Amgen、Gilead Sciences、Regeneron、Novartis、Roche、Medtronic、Stryker、Abbott、Jabil、Suncor、ConocoPhillips、Accenture、FedEx、AstraZeneca、Eli Lilly、Bristol Myers Squibb、Sanofi、Johnson & Johnson、GSK、Bayer、Takeda、Illumina、Danaher、ResMed、Philips、Insulet Corporation、Alcon、Labcorp、Beckman Coulter、Mass General Brigham、Banner Health、St. Jude Children's Research Hospital、Desjardins、Intact Financial、Beneva、T. Rowe Price、Invesco、Vanguard、Giant Tiger、Pet Valu、Canada Goose、Broadcom、HP Inc.、Workday、Northland Power、Comcast、EllisDon、Ledcor、Ryder。
+- 第 4 节的 52 个受阻域名没有重试。
+
+需要注意的行，已写进 CSV 的 `confidence` 列：
+
+| 公司 | 说明 |
+|---|---|
+| Encepta | 只能按租户名对应 |
+| GVF Group | 只能按租户名对应 |
+| Canadian Strategic Missions | 只能按租户名对应 |
+| NorthStar Earth & Space | 只能按租户名对应 |
+| Convverge | 只能按租户名对应 |
+| Flare | `flare` 是通用词，有同名风险，最需要优先核对 |
+| Citigroup | 检索到的板上职位止于 2024 至 2025 年，当前职位都在 `jobs.citi.com`；板是否仍在更新没有实测 |
+| AltaGas | 板上含子公司 WGL、SEMCO 的职位 |
+| Pure Storage | Greenhouse 板名现为 Everpure |
+
+### 6.3 当前没有职位的行（AJ-214）
+
+查询时间 2026-12-25 21:00（UTC）左右，接口都返回 200、0 个职位。
+
+| 公司 | 结论 | 依据 |
+|---|---|---|
+| Ada | 身份相符，保留直链 | 板内公司介绍为Ada（AI客服） |
+| BenchSci | 身份相符，保留直链 | Ashby账号登记的官网为benchsci.com |
+| ZayZoon | 身份相符，保留直链 | 检索到的该板历史职位属ZayZoon |
+| Prodigy Education | 身份相符，保留直链 | 检索到的该板历史职位属Prodigy Education |
+| BlueDot | 账号名相符，保留直链 | 账号名为 BlueDot Inc，板上没有正文可进一步核对 |
+| Bolt | 无法证明，撤下直链，改为待验证 | 见 6.4 |
+
+BambooHR 的 FISPAN、FundThrough、CarbonCure 在基线里也标为 0 职位；它们的域名未放行，这次没有重查职位数。
+
+### 6.4 AJ-214 更正
+
+| 公司 | 更正内容 |
+|---|---|
+| RouteThis | 旧板 `ashby:highlightta` 属于代招公司 HighlightTA，混有 Certn、Neon One 等公司的职位，27 个中只有 3 个是 RouteThis。撤下直链，改列官网招聘页。这行由 AJ-202 加入 |
+| Bolt | 旧板 `ashby:bolt` 只有公司名 “Bolt”，没有填官网，0 个职位，也检索不到该板的历史职位，无法证明属于支付公司 Bolt。改为待验证，网址改为官网招聘页 |
+| LumApps | 旧板 `lever:lumapps` 的 3 个职位是 Lever 的模板文案（正文写的是 “Lever is looking for…”），不是真实招聘。撤下直链，改列官方招聘站。这行由 AJ-209 加入 |
+
+这两类错误（代招公司的板、模板板）之前没有专门查，所以对全名录补了一次检查，除上面三家外没有新的问题：
+
+- Ashby 全部 404 个板：核对账号登记的公司名和官网。账号页打不开的 6 家（PostHog、Expensify、Saronic、Form Energy、Lemonade、Skyflow）改看职位正文，均相符。
+- Greenhouse 全部 713 个板：核对板名。
+- Lever 全部 179 个板：每家最多取 40 个职位，看正文是否提到该公司。
+- Workable 39 个板里的 28 个：核对账号名。其余 11 个因接口限流（HTTP 429）停下没有核对，它们都是 AJ-209 加入的行，当时读过职位正文。
+- Greenhouse 和 Ashby 中的基线行，以及职位不超过 6 个的新增行，共 392 家：另外检查了职位正文是否提到公司名。
+
 ## 7. 逐家结果
 
-### AJ-202（613）
+### AJ-202（612）
 
 | 公司 | 职位板 | 查询时间（UTC） | 职位数 | 加拿大 | 美国 |
 |---|---|---|---:|---:|---:|
@@ -711,7 +787,6 @@ Workday 每家公司一个子域名。以下 52 家的官方板地址来自网�
 | Rockstar Games | `greenhouse:rockstargames` | 2026-12-25 20:20 | 18 | 2 | 8 |
 | Roku | `greenhouse:roku` | 2026-12-25 20:21 | 93 | 2 | 59 |
 | Roofstock | `greenhouse:roofstock` | 2026-12-25 20:21 | 13 | 0 | 13 |
-| RouteThis | `ashby:highlightta` | 2026-12-25 20:21 | 27 | 17 | 8 |
 | Royal Vet | `greenhouse:royalvet` | 2026-12-25 20:21 | 21 | 14 | 7 |
 | Rula | `ashby:rula` | 2026-12-25 20:21 | 24 | 0 | 24 |
 | Runway（财务规划） | `ashby:runway` | 2026-12-25 20:20 | 3 | 0 | 3 |
@@ -863,7 +938,7 @@ Workday 每家公司一个子域名。以下 52 家的官方板地址来自网�
 | Zus Health | `ashby:zus-health` | 2026-12-25 20:20 | 4 | 0 | 4 |
 | Zwift | `greenhouse:zwift` | 2026-12-25 20:21 | 7 | 0 | 4 |
 
-### AJ-209（478）
+### AJ-209（477）
 
 | 公司 | 职位板 | 查询时间（UTC） | 职位数 | 加拿大 | 美国 |
 |---|---|---|---:|---:|---:|
@@ -1113,7 +1188,6 @@ Workday 每家公司一个子域名。以下 52 家的官方板地址来自网�
 | Loop Returns | `lever:loopreturns` | 2026-12-25 20:56 | 4 | 0 | 4 |
 | Lucidworks | `lever:lucidworks` | 2026-12-25 20:55 | 4 | 0 | 4 |
 | Lumafield | `lever:lumafield` | 2026-12-25 20:57 | 27 | 0 | 27 |
-| LumApps | `lever:lumapps` | 2026-12-25 20:57 | 3 | 0 | 1 |
 | Lumotive | `lever:lumotive` | 2026-12-25 20:57 | 14 | 3 | 7 |
 | Lyra Health | `lever:lyrahealth` | 2026-12-25 20:55 | 423 | 1 | 361 |
 | M13 | `ashby:m13` | 2026-12-25 20:38 | 4 | 0 | 4 |
