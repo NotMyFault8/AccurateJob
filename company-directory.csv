@@ -476,7 +476,7 @@ Certn,小,加拿大,https://certn.co/careers/,待验证,待验证（官网职业
 Unito,小,加拿大,https://unito.io/careers/,待验证,待验证（官网职业页确认Montreal-based；未确认ATS board）
 Shakepay,小,加拿大,https://shakepay.com/careers,待验证,待验证（官网职业页可访问；未确认ATS board）
 Symend,小,加拿大,https://www.symend.com/company/careers,待验证,待验证（官网职业页可访问；未确认ATS board）
-Arolytics,小,加拿大,https://www.arolytics.com/careers,待验证,待验证（官网职业页可访问；未确认ATS board）
+Arolytics,小,加拿大,https://www.arolytics.com/careers,待验证,待验证（官网职业页明示小团队、Calgary roots；未确认ATS board）
 Kobalt.io,小,加拿大,https://kobalt.io/careers/,待验证,待验证（官网职业页可访问；未确认ATS board）
 Blue J,小,加拿大,https://www.bluej.com/careers,待验证,待验证（官网职业页可访问；未确认ATS board）
 Mappedin,小,加拿大,https://www.mappedin.com/careers/,待验证,待验证（官网职业页可访问；未确认ATS board）
@@ -487,3 +487,10 @@ Helcim,小,加拿大,https://helcim.careers.hibob.com/,其他,确信（官网职
 Axonify,小,加拿大,https://jobs.gem.com/axonify,其他,确信（官网职业页直链GEM招聘门户；解析器不支持）
 RVezy,小,加拿大,https://www.rvezy.com/careers,待验证,待验证（官网职业页可访问；未确认ATS board）
 Clarity,小,加拿大,https://www.clarity.com/careers,待验证,待验证（官网职业页确认Hiive更名Clarity；未确认ATS board）
+OpsLevel,小,加拿大,https://jobs.ashbyhq.com/OpsLevel,Ashby,确信（官网职业页直链Ashby；官方职位API返回Toronto职位；解析器识别直链）
+Wisedocs,小,加拿大,https://apply.workable.com/627456/,Workable,确信（官网职业页嵌入Workable账号627456；官方API返回Toronto职位；解析器识别直链）
+BlueDot,小,加拿大,https://apply.workable.com/bluedot-inc/,Workable,确信（官网职业页直链Workable；官方职位API有效、当前无职位；解析器识别直链）
+CarbonCure,小,加拿大,https://carboncure.bamboohr.com/careers/list,BambooHR,确信（官网职业页嵌入BambooHR；官方职位API有效、当前0职位；解析器识别直链）
+Klipfolio,小,加拿大（安大略省）,https://www.klipfolio.com/about/careers,待验证,待验证（官网职业页确认Ottawa-founded；当前无公开职位，未确认ATS board）
+Nymi,小,加拿大（安大略省）,https://www.nymi.com/careers,待验证,待验证（官网职业页确认招聘入口；未确认ATS board）
+Thentia,中,加拿大/美国,https://thentia.bamboohr.com/careers/list,BambooHR,确信（官网招聘页嵌入BambooHR；官方职位API返回1个职位；解析器识别直链）
