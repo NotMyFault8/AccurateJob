@@ -3,7 +3,7 @@
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
 ## 接手速览（AJ-180）
-- **做到哪**：名录更新到 `db52c5c`（仍是 397 家）；修了一批会误淘汰职位的写法（`6b21fe8`）；从新克隆用虚构人物和真实 Qwen3 8B 又走了一遍；发布步骤演练过，没有发布。结果都在下面“AJ-180”。
+- **做到哪**：名录更新到 `3484781`（397 → 393 家，撤下的 5 家都是招聘板的 robots.txt 不许访问）；修了一批会误淘汰职位的写法（`6b21fe8`）；从新克隆用虚构人物和真实 Qwen3 8B 又走了一遍；发布步骤演练过，没有发布。结果都在下面“AJ-180”。
 - **接着做**：
   1. 看 PR 说明 “For the reviewer” 里最新提交的三项 CI。真失败才修；Mac 因没有机器被取消（0 个步骤）时，隔一段时间重跑。
   2. `git ls-remote --heads origin 'codex/*' 'copilot/*'`。名录有新提交就先比 `company-directory.csv`：用 `directory.merge(rows, approved=现有 + 新增, dry_run=True)`；同名公司看 `_NAMESAKES`，共用招聘板看 `_SHARED`，混有其他品牌职位的看 `_MIXED`。合并只会新增：改过或撤下的链接要先从 `companies.json` 里拿掉。写入后同步公开数字：两份 README、CHANGELOG、`docs/release-notes`、`docs/download`、PR 说明、`tests/test_directory.py`。
@@ -29,7 +29,7 @@
 | AJ-131、AJ-136（AJ-128 的线索、名录） | 四条线索复现并修好；完整清单没有收到；名录无变化 | 下面“AJ-131 / AJ-136” |
 | AJ-143（AJ-139 规格、`f1318a3` 名录） | 9 条全部复现并修好；名录 241 → 253 家 | 下面“AJ-143” |
 | AJ-147（AJ-146 复核、共板冲突、`8f2a015` 名录） | 共板已处理；名录 253 → 288 家；AJ-146 的清单没有收到 | 下面“AJ-147” |
-| AJ-180（`db52c5c` 名录、过滤、新克隆复验、发布演练） | 名录仍 397 家，进 1 出 1；修 5 类误淘汰和 1 处漏判 | 下面“AJ-180” |
+| AJ-180（`db52c5c` 和 `3484781` 名录、过滤、新克隆复验、发布演练） | 名录 397 → 393 家，进 1 出 5；修 5 类误淘汰和 1 处漏判 | 下面“AJ-180” |
 | AJ-172（AJ-141 逐条对照、`7734e41` 名录、连不上口径、决策包） | 名录 397 家；320 家实际读通；补了下载路径、模型说明和抓取进度 | 下面“AJ-172” |
 | AJ-159、AJ-162（`3132a29` 和 `a1bfbab` 名录、CI、复核包） | 名录 351 → 377 → 396 家；Tim Hortons 因混有其他品牌职位不收 | 下面“AJ-162” |
 | AJ-157（复核包、下载页） | 下载页落地，不部署；AJ-141、AJ-151 规格没有收到 | 下面两节 |
@@ -64,6 +64,7 @@
 | `52ccfdb` | AJ-157 | 通过（51754771252） | 通过（51754771252） | 通过（51754771224） |
 | `a5241bd` | AJ-162 | 通过（51758805465） | 通过（51758805465） | 通过（51758805459） |
 | `3946a48` | AJ-172 | **通过**（51763832293） | **通过**（同一运行，第一次没有机器，重跑后通过） | **通过**（51763832473） |
+| **`2a7c47b`** | AJ-180，之后只改了文档 | **通过**（51770500138） | **通过**（51770500138） | **通过**（51770500139） |
 | `f0b3c6e` | AJ-180 名录 | 通过（51768303736） | 排队时被下一个提交取代 | 通过（51768303787） |
 
 **给 Codex 的复核入口**：见下面的“给 Codex 的复核包”；程序重点是 `filters.one_requirement`、`filters.experience`、`App._save_settings`、`local_models.in_braces`、`config.check_profile`。
@@ -82,6 +83,7 @@
 | D5 发布 0.1.0：日期、标签、上传 | D1、D4 之后 | 步骤见“合并、回滚”，已演练 | 合并后 |
 | D6 下载页放在哪里 | 发布后再放 | 没有任何流程会部署它；页面里的链接指向 `main`，合并前放出去会指到旧版本 | 发布后 |
 | D7 发布后是否让不同网站同时读 | 0.1.0 不做 | 现在读完整份名录约 45 分钟；同时读只要几分钟，但要改抓取结构 | 发布后 |
+| D8 SmartRecruiters 的 9 家留不留 | 发布前定。要和其他平台用同一条规则，就撤下，名录变成 384 家 | 它的公开职位接口 `api.smartrecruiters.com` 的 robots.txt 只允许 LinkedIn 的机器人，其他一律 `Disallow: /`。名录里是 AbbVie、AECOM、Aecon、Assent、CIMA+、Indigo、Intuitive Surgical、Northwestern Medicine、Reitmans Canada。官方文档站在本环境打不开，没能查到平台对这个接口的使用说明，所以没有擅自撤 | 发布前 |
 
 **不挡合并，已写进已知限制**：75 家名录公司在本环境连不上（58 Workday、17 BambooHR），本程序没有实际读过。在自己的网络上跑一次 `accuratejob run --no-tailor`（约 45 分钟），总结里会说有多少家没读到。
 
@@ -106,32 +108,35 @@
 | 全量 | `.venv/bin/python -m pytest -q`，`.venv/bin/ruff check .` |
 | 过滤回归 | `.venv/bin/python -m pytest -q tests/test_ways_in.py tests/test_eligibility.py tests/test_hard_rules.py tests/test_negation*.py tests/test_regressions.py` |
 | 保存接口 | `.venv/bin/python -m pytest -q tests/test_settings_files.py` |
-| 名录 | `git show origin/copilot/company-directory:company-directory.csv > /tmp/dir.csv`，再 `.venv/bin/accuratejob ats merge /tmp/dir.csv --dry-run`：应当新增 0 家、共 397 家，大 124、中 120、小 153，222 行没有收录（最后一行的 “Nothing written” 是正常的，因为没有带批准清单） |
+| 名录 | `git show origin/copilot/company-directory:company-directory.csv > /tmp/dir.csv`，再 `.venv/bin/accuratejob ats merge /tmp/dir.csv --dry-run`：应当新增 0 家、共 393 家，大 120、中 120、小 153，226 行没有收录（最后一行的 “Nothing written” 是正常的，因为没有带批准清单） |
 | 下载页 | 打开 `docs/download/index.html`；`tests/test_download_page.py` |
 
 **请独立回答**（请自己写句子，不要用测试里的例子）：
 1. 过滤：还有没有真实写法会把用户够格的职位淘汰？重点：缩写后的句号和大写词、括号里的愿望、“or” 两边的年限、跨行列表，以及这一批新加的：加分项（bonus、extra points、even better）、一句话里的几个级别（`FOR_LEVEL`）、“Analyst II:” 开头的行（`LEVEL`）、欢迎应届生（`GRADS_WELCOME`，对整份职位有效，最值得攻击）、历史数据的年数（`OLD_DATA`）。反过来，明确的硬性要求有没有被放过？
 2. 保存：有没有一种请求返回 200，之后某个页面却读不回来？有没有一种请求返回 400，文件却已经变了？
 3. 名录：抽查 AJ-150 的 63 家、AJ-162 的 45 家、Magna 和 Nymi，公司名和招聘板是不是同一家？整份名录里有 75 家在实现环境连不上（名单见“AJ-172”），最需要抽查。还有没有像 Tim Hortons 那样混着其他品牌职位的招聘板？`_NAMESAKES`、`_SHARED`、`_MIXED` 的登记对不对？
-4. 公开数字 397 在两份 README、更新日志、发布说明、下载页、PR 说明里是否一致？PR 说明里还有大 124、中 120、小 153。
+4. 公开数字 393 在两份 README、更新日志、发布说明、下载页、PR 说明里是否一致？PR 说明里还有大 120、中 120、小 153。
 5. 下载页：有没有向其他网站发请求？校验步骤在真实 Mac 上走得通吗？
 
 **实现环境没能验证的**：真实职位的对比（以前 164 条，这次 2,346 条）用的是没有进仓库的数据，要自己抓一批才能重跑；真实 Mac 上的“仍要打开”；真实 key 的写作（G13，搁置）。
 
 **意见请放在** `codex/<编号>-spec` 分支，写明输入、实际结果、期望结果和级别（P0、P1、P2）。评分公式（B1）等项目负责人定，不在本次范围。
 
-## AJ-180：`db52c5c` 名录、过滤、新克隆复验、发布演练
-**1. 名录 397 → 397 家，进 1 出 1，改 2**（大 124、中 120、小 153）。`db52c5c` 有 619 行，确信 617、待验证 2；与 `7734e41` 比改 6 行，没有增删行。之后的 `851d7cf` 只加了冻结报告（AJ-176），CSV 没有变，它的各项总数和本文件一致。
+## AJ-180：`3484781` 名录、过滤、新克隆复验、发布演练
+**1. 名录 397 → 393 家，进 1 出 5，改 2**（大 120、中 120、小 153）。分两步：派单指定的 `db52c5c`（`f0b3c6e` 导入，仍是 397 家），和做到一半时同一分支新推的 `3484781`（又撤 4 家）。两个版本都是 619 行，确信 617、待验证 2；与 `7734e41` 比共改 10 行，没有增删行。
 | 公司 | 变化 | 核对 |
 |---|---|---|
 | Nymi | 待验证 → 收录（BambooHR） | 官方接口有 1 个职位，是通用投递；robots.txt 不限制 |
 | Kraft Heinz | 收录 → 撤下，改为官网招聘页，平台读不了 | 它的 Workday 站 robots.txt 写着 `Disallow: /KraftHeinz_Careers/`，已自己看过 |
+| Verizon、T-Mobile、Thermo Fisher Scientific、Zoom（`3484781`） | 收录 → 撤下，改为官网招聘页，平台读不了 | 四个 Workday 站的 robots.txt 分别写着 `Disallow: /verizon-careers/`、`/External/`、`/ThermoFisherCareers/`、`/Zoom/`，已自己查过 |
 | Zocks、Trellis | Lever 欧盟地址 → 美国地址 | 欧盟地址返回 404；美国地址读到 20 个和 2 个职位，内容是同一家公司 |
 | Nestlé、MEC | 仍待验证，只改备注 | 没有收录 |
 
-- **对账**：确信且平台可读 405，减 5 家同名公司、dbt Labs、Beckman Coulter、Tim Hortons = 397。没收录 222 行：待验证 2，确信但平台读不了 212，按规则排除 8。
-- **没有 Indeed、LinkedIn 来源**：619 行和 397 家的网址逐个查过。Osmow's 和 Silver Hotel Group 的备注提到官网链接到 Indeed，这两家没有收录。
-- **整份实读**：能连上的 322 家全部读通（3 家 Workable 第一次返回 429，放慢后读通）；75 家被本环境的网络名单挡住。能连上的 71 家 Workday 的 robots.txt 都允许访问，没有第二个 Kraft Heinz。
+- **对账**：确信且平台可读 401，减 5 家同名公司、dbt Labs、Beckman Coulter、Tim Hortons = 393。没收录 226 行：待验证 2，确信但平台读不了 216，按规则排除 8。
+- **没有 Indeed、LinkedIn 来源**：619 行和 393 家的网址逐个查过。Osmow's 和 Silver Hotel Group 的备注提到官网链接到 Indeed，这两家没有收录。
+- **整份实读**：393 家里能连上的 318 家全部读通（3 家 Workable 第一次返回 429，放慢后读通）；75 家被本环境的网络名单挡住。
+- **更正**：`2a7c47b` 里这一条写过“能连上的 71 家 Workday 的 robots.txt 都允许访问”，**是错的**。检查脚本用的网址没有结尾的斜杠，匹配不上 `Disallow: /Zoom/` 这样的规则，漏掉了上面四家；全板实读时因此各读过它们的职位接口一次。脚本改好后重查，用 Kraft Heinz 作对照能查出来，能连上的 70 家里被禁止的正好是这四家，其余 66 家允许。
+- **robots.txt 还没有查清的**：连不上的 58 家 Workday 和 17 家 BambooHR 没有查过，按 70 家里 4 家的比例，里面可能还有几家。能连上的 4 家 BambooHR、Greenhouse、Lever、Workable 不限制；Ashby 的接口对 robots.txt 返回 401，没有规则可看；SmartRecruiters 见决策 D8。程序本身不检查 robots.txt，已写进已知限制。
 
 **2. 过滤（`6b21fe8`）**：用自己写的句子试，查出这些写法会误淘汰，按 P0 修。16 个新测试在 `f0b3c6e` 上失败，12 个是对照（`tests/test_ways_in.py` 末尾）。
 | 写法 | 以前 | 现在 |
@@ -154,7 +159,12 @@
 | 界面：填资料、导入答案、写故事、上传样本 | 都能保存；导入的 4 个答案逐字相同；13 个页面没有报错，没有外部请求 |
 | 风格档案 | 模型 5 分钟超时（当时机器还在跑测试），只存了统计数据，见第 6 点 |
 | 联网 | 用审计钩子记录简历和界面两步的连接：只有本机的 Ollama；结束后没有残留进程 |
-| `run --sample samples/jobs.json --require-ollama`、导出、记录状态 | **还在跑，结果没有写进来** |
+| `run --sample samples/jobs.json --require-ollama` | 54 分 41 秒，42 次模型调用，没有改用规则。6 个样例职位：2 个被过滤，1 个精投（4 分），3 个快投（3 分）。只连本机 Ollama（153 次），结束后没有残留进程 |
+| 材料逐句对照 | 2 封信、4 个答案里，经历、数字、工具全部有资料依据，Airflow、Docker、XGBoost 没有写进去。另有 2 句模型写的话不是经历：一句打算，一句向雇主提的问题。后者带了职位里没有的说法，见第 6 点。两封信都标着需审阅 |
+| 答案质量 | 两个答案末尾堆了真实但不相关的句子，两个技术题用了同一段答案；都标着“需人工”，已在已知限制里 |
+| `export --format both` | 简历 3 份、信 2 封，各有 Word 和 PDF，都是 1 页；抽看 2 份 PDF，排版正常 |
+| `mark`、`followups`、`stats`、`calibrate`、`clean`、`models --check` | 正常；投递 10 天后提醒跟进 |
+| 真实联网 | `discover` 读 7 个板（含 Nymi、Zocks、Trellis）51 秒；`import-url` 导入 Greenhouse、Ashby 各 1 个职位（以前没试过这条命令），Lever 的职位页被本环境的网络名单挡住；LinkedIn 链接被拒绝，没有发请求 |
 
 **4. 发布演练**（在一次性副本里做，没有标签、没有推送、没有发布）
 - 下载页：Chromium 里两种语言、电脑和手机宽度、浅色和深色共 8 种情况，每次只有本页和一张截图两个请求，没有外部请求、脚本、表单、cookie；没有横向滚动。
@@ -170,7 +180,9 @@
 
 真实职位里“只写了加分项”的只有 4 条和 6 条，这正是三种算法差别最大的情况，所以影响很小。局限：没有用模型清单，没有面试结果，两位都是虚构人物。
 
-**6. 没有挡住发布、写进已知限制的 1 处（P2）**：建立风格档案时模型 5 分钟没答完，只存统计数据，界面和命令行都不说明（`api.build_style` 里判断的是空值，而失败时存的是 `error` 或 `none`）。写作用的是统计数据，不受影响。
+**6. 没有挡住发布、写进已知限制的 2 处（P2）**
+- 信里模型写的提问可能带着职位没有说过的前提。这次是 “I am curious how the team validates their models without real-time data.”，职位没有提实时数据。事实核查管的是求职者自己的经历，不核对关于雇主的说法；信件总要人工审阅。
+- 建立风格档案时模型 5 分钟没答完，只存统计数据，界面和命令行都不说明（`App.build_style` 里判断的是空值，而失败时存的是 `error` 或 `none`）。写作用的是统计数据，不受影响。
 
 ## AJ-172：AJ-141 对照、`7734e41` 名录、连不上的口径
 **1. AJ-141 逐条对照**（README、发布说明、下载页，中英各一份；`test_the_public_pages_say_the_same_about_installing` 逐条检查六个文件）
@@ -403,11 +415,11 @@ P2，不修：`resume import` 途中按 Ctrl+C 会打印一段 Python traceback�
 **数字口径**：
 | 数字 | 含义 | 可以写在哪里 |
 |---|---|---|
-| **397** | 随程序提供、每次运行会读的公司（`companies.json`） | README、更新日志、发布说明、界面只用这一个 |
-| 405 | CSV `db52c5c` 里“确信”且平台可直接读取的行；减 5 家同名公司、2 家共板的（dbt Labs、Beckman Coulter）和 Tim Hortons = 397 | 只在本文件 |
-| 75 / 322 | 名录里本程序还没有实际读过 / 实际读通的公司（75 + 322 = 397） | 75 在更新日志的已知限制 |
-| 2 | CSV `db52c5c` 里待验证的行（Nestlé、MEC），没有收录 | 只在本文件 |
-| 617 / 619 | CSV `db52c5c` 里“确信”的行 / 总行数（617 + 2 = 619） | 只在本文件 |
+| **393** | 随程序提供、每次运行会读的公司（`companies.json`） | README、更新日志、发布说明、界面只用这一个 |
+| 401 | CSV `3484781` 里“确信”且平台可直接读取的行；减 5 家同名公司、2 家共板的（dbt Labs、Beckman Coulter）和 Tim Hortons = 393 | 只在本文件 |
+| 75 / 318 | 名录里本程序还没有实际读过 / 实际读通的公司（75 + 318 = 393） | 75 在更新日志的已知限制 |
+| 2 | CSV `3484781` 里待验证的行（Nestlé、MEC），没有收录 | 只在本文件 |
+| 617 / 619 | CSV `3484781` 里“确信”的行 / 总行数（617 + 2 = 619） | 只在本文件 |
 
 **冻结**：从 AJ-115 起只修 P0、P1，其余写进两份更新日志的“已知限制”。
 

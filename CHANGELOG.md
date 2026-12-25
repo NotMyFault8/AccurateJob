@@ -17,7 +17,7 @@ The first public release. "Changed" and "Removed" compare it with the version on
 
 ### Added
 
-- A directory of 397 companies whose public job boards are read out of the box, and `accuratejob ats merge` to add a list.
+- A directory of 393 companies whose public job boards are read out of the box, and `accuratejob ats merge` to add a list.
 - Cloud writing with your own Claude or OpenAI key (System → Cloud writing, `accuratejob setup-cloud`).
 - Resume and cover letter as Word or PDF.
 - A record of every application step with dates and notes, and follow-up reminders.
@@ -56,10 +56,12 @@ The first public release. "Changed" and "Removed" compare it with the version on
 - The macOS app is not notarized by Apple, so macOS blocks its first start until you allow it.
 - The fact check is strict: true sentences in new words are sometimes left out. Without a graphics card one answer of the model took about two minutes on 4 processor cores, and a job with full materials needs many: let such a run work overnight.
 - A small local model sometimes adds true but unrelated sentences from your profile to a short answer. Such drafts say "Needs review"; delete what doesn't belong.
+- A question to the employer in a letter may assume something the posting doesn't say. The fact check covers what a letter says about you, not about the company; read it before you send it.
 - If the local model doesn't finish while your style profile is built (it has 5 minutes), only the statistics are saved, and the interface doesn't say so. Drafts use the statistics, so this changes only the description you see; build it again to get one.
 - The filters and lists are made for jobs in Canada and the US.
 - Of a SmartRecruiters board only the first 2,000 jobs of its list are looked at. In the directory that matters for AECOM (about 6,200) and AbbVie (about 2,100).
 - Reading the whole directory takes about 45 minutes, most of it for companies on Workday: the boards are read one after another, with a pause between requests. The run says how far it is. `ats.directory: false` reads only the companies you added.
 - 75 job boards of the directory (58 on Workday and 17 on BambooHR) were confirmed when the list was compiled, but this program has not read them yet: the test machine's network blocks them. A run says at its end how many boards couldn't be read.
+- The program doesn't look at the robots.txt of a site. The list leaves out boards whose robots.txt was found to shut out programs, but those 75 could not be checked for it, and SmartRecruiters, which 9 listed companies use, allows its public interface only to LinkedIn's bot. Set `ats.directory: false` to read only boards you choose.
 - Files must be saved as UTF-8. With a damaged database a command still ends with Python's own error text.
 - Windows is not supported.

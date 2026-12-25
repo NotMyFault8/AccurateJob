@@ -2395,13 +2395,6 @@
    "confidence": "verified"
   },
   {
-   "company": "T-Mobile",
-   "ats": "workday",
-   "url": "https://tmobile.wd1.myworkdayjobs.com/External",
-   "size": "large",
-   "confidence": "verified"
-  },
-  {
    "company": "T. Rowe Price",
    "ats": "workday",
    "url": "https://troweprice.wd5.myworkdayjobs.com/TRowePrice",
@@ -2476,13 +2469,6 @@
    "ats": "bamboohr",
    "board": "thentia",
    "size": "medium",
-   "confidence": "verified"
-  },
-  {
-   "company": "Thermo Fisher Scientific",
-   "ats": "workday",
-   "url": "https://thermofisher.wd5.myworkdayjobs.com/ThermoFisherCareers",
-   "size": "large",
    "confidence": "verified"
   },
   {
@@ -2626,13 +2612,6 @@
    "confidence": "verified"
   },
   {
-   "company": "Verizon",
-   "ats": "workday",
-   "url": "https://verizon.wd12.myworkdayjobs.com/verizon-careers",
-   "size": "large",
-   "confidence": "verified"
-  },
-  {
    "company": "Versaterm",
    "ats": "greenhouse",
    "board": "versaterm",
@@ -2763,13 +2742,6 @@
    "ats": "lever",
    "board": "zocks",
    "size": "small",
-   "confidence": "verified"
-  },
-  {
-   "company": "Zoom",
-   "ats": "workday",
-   "url": "https://zoom.wd5.myworkdayjobs.com/Zoom",
-   "size": "large",
    "confidence": "verified"
   },
   {
