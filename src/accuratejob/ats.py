@@ -119,7 +119,7 @@ class Http:
                 if exc.code not in (429, 503) or attempt == retries:
                     raise
                 retry_after = exc.headers.get("Retry-After", "") if exc.headers else ""
-                wait = float(retry_after) if retry_after.isdigit() else self.backoff_s * (2 ** attempt)
+                wait = max(int(retry_after) if retry_after.isdigit() else 0, self.backoff_s * (2 ** attempt))      # Workable answers "Retry-After: 0"
                 log.warning("%s returned %s; retrying in %.0f s", urlsplit(url).hostname, exc.code, wait)
                 self.sleep(min(wait, 300))
         raise RuntimeError("unreachable")
@@ -152,6 +152,11 @@ def html_to_text(value: Any) -> str:
 
 def _join(*parts: Any) -> str:
     return ", ".join(dict.fromkeys(str(p).strip() for p in parts if p and str(p).strip()))
+
+
+def _places(*parts: Any) -> str:
+    """Several places of one job. Not joined with commas: "Toronto, CAN, Sunnyvale, CA" reads like one address in California."""
+    return "; ".join(dict.fromkeys(str(p).strip() for p in parts if p and str(p).strip()))
 
 
 def _iso_ms(ms: Any) -> str:
@@ -327,7 +332,7 @@ class Fetcher:
         data = self.http.json(f"https://boards-api.greenhouse.io/v1/boards/{b.board}/jobs?content=true")
         def build(j):
             loc = (j.get("location") or {}).get("name", "")
-            offices = ", ".join(o.get("name", "") for o in j.get("offices") or [] if o.get("name"))
+            offices = _places(*(o.get("name") for o in j.get("offices") or []))
             return row(site="greenhouse", board=b.board, company=j.get("company_name") or b.company or b.board,
                        title=j.get("title", ""), location=loc or offices, url=j.get("absolute_url", ""),
                        description=html_to_text(j.get("content")), date_posted=_date(j.get("first_published") or j.get("updated_at")),
@@ -345,7 +350,7 @@ class Fetcher:
             for lst in j.get("lists") or []:
                 parts.append(f"{lst.get('text', '')}\n{html_to_text(lst.get('content'))}")
             parts.append(j.get("additionalPlain") or html_to_text(j.get("additional")))
-            loc = cats.get("location") or ", ".join(cats.get("allLocations") or [])
+            loc = _places(cats.get("location"), *(cats.get("allLocations") or []))
             return row(site="lever", board=b.board, company=b.company or b.board, title=j.get("text", ""),
                        location=loc, url=j.get("hostedUrl", ""), apply_url=j.get("applyUrl", ""),
                        description="\n\n".join(p for p in parts if p).strip(), date_posted=_iso_ms(j.get("createdAt")),
@@ -361,7 +366,7 @@ class Fetcher:
         def build(j):
             sec = [a.get("location", "") for a in j.get("secondaryLocations") or [] if isinstance(a, dict)]
             return row(site="ashby", board=b.board, company=b.company or b.board, title=j.get("title", ""),
-                       location=_join(j.get("location"), *sec), url=j.get("jobUrl", ""), apply_url=j.get("applyUrl", ""),
+                       location=_places(j.get("location"), *sec), url=j.get("jobUrl", ""), apply_url=j.get("applyUrl", ""),
                        description=j.get("descriptionPlain") or html_to_text(j.get("descriptionHtml")),
                        date_posted=_date(j.get("publishedAt")),
                        is_remote=bool(j.get("isRemote")) or j.get("workplaceType") == "Remote" or None,
@@ -451,7 +456,7 @@ class Fetcher:
             return row(site="workday", board=f"{site.tenant}/{site.name}",
                        company=b.company or re.sub(r"^\d+\s+", "", (d.get("hiringOrganization") or {}).get("name") or "") or site.tenant,
                        title=info.get("title") or j.get("title", ""),
-                       location=_join(info.get("location"), *(info.get("additionalLocations") or [])) or j.get("locationsText", ""),
+                       location=_places(info.get("location"), *(info.get("additionalLocations") or [])) or j.get("locationsText", ""),
                        url=info.get("externalUrl") or f"{site.url}{j['externalPath']}",
                        description=html_to_text(info.get("jobDescription")), date_posted=_date(info.get("startDate")),
                        is_remote=(str(info.get("remoteType", "")).lower() == "fully remote") or None,
@@ -500,12 +505,12 @@ class Fetcher:
                 except Exception as exc:
                     log.warning("personio detail failed %s: %s", pid, exc)
             return row(site="personio", board=b.board, company=p.findtext("subcompany") or b.company or b.board,
-                       title=p.findtext("name", ""), location=_join(p.findtext("office"), *[o.text for o in p.findall(".//additionalOffices/office")]),
+                       title=p.findtext("name", ""), location=_places(p.findtext("office"), *[o.text for o in p.findall(".//additionalOffices/office")]),
                        url=f"https://{b.board}.jobs.personio.de/job/{pid}", description=desc,
                        date_posted=_date(p.findtext("createdAt")), job_type=p.findtext("employmentType", ""), ats_job_id=pid)
 
         def place(p):
-            return {"location": _join(p.findtext("office"), *[o.text for o in p.findall(".//additionalOffices/office")])}
+            return {"location": _places(p.findtext("office"), *[o.text for o in p.findall(".//additionalOffices/office")])}
 
         return self._take(positions, lambda p: p.findtext("name"), build, place)
 

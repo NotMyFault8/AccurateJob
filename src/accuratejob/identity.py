@@ -94,7 +94,7 @@ def norm_company(name: str) -> str:
 
 
 def norm_city(location: str) -> str:
-    first = _fold(location).split(",")[0]
+    first = re.split(r"[,;]", _fold(location))[0]
     first = re.sub(r"\(.*?\)", " ", first)
     first = re.sub(r"^greater\s+|\s+(metropolitan\s+)?area$|\s+region$", "", first.strip())
     first = " ".join(first.split())

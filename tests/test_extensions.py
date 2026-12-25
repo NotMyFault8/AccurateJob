@@ -80,7 +80,7 @@ def test_lever_ashby_workable_recruitee_connectors():
         {"id": "a1", "title": "Analytics Engineer", "location": "Toronto", "secondaryLocations": [{"location": "Remote (Canada)"}],
          "isRemote": True, "descriptionPlain": "dbt", "jobUrl": "https://jobs.ashbyhq.com/acme/a1", "publishedAt": "2026-11-02T00:00:00Z"},
         {"id": "a2", "title": "Hidden", "isListed": False}]}}, {"board": "acme"})
-    assert len(rows) == 1 and rows[0]["location"] == "Toronto, Remote (Canada)"
+    assert len(rows) == 1 and rows[0]["location"] == "Toronto; Remote (Canada)"
     rows, _ = fetch("workable", {"https://apply.workable.com/api/v1/widget/accounts/acme?details=true": {"name": "Acme Inc", "jobs": [
         {"title": "BI Analyst", "shortcode": "AB12", "city": "Montreal", "state": "QC", "country": "Canada",
          "url": "https://apply.workable.com/j/AB12", "description": JD_HTML, "published_on": "2026-12-03", "telecommuting": False}]}},

@@ -38,8 +38,21 @@ US_ONLY = re.compile(
     rf"\b{US}[- ](?:based (?:applicants|candidates|residents) |residents? |citizens? |applicants? )?only|\bonly (?:in |within )?(?:the )?{US}|"
     rf"\b(?:must|required to|need to) (?:be |currently )?(?:physically )?(?:located|based|reside|live|work) (?:in|within) (?:the )?{US}|"
     rf"\b(?:remote|residents?|candidates?) (?:in|within) (?:the )?{US}\s+only", re.I)
+# "Only US ranges are shown for this role" is about the pay
+US_PAY = re.compile(r"\b(?:ranges?|pay|salar(?:y|ies)|compensation)\b", re.I)
+_US_PLACE = re.compile(rf"\b(?i:united states(?: of america)?|usa)\b|\b{US}|,\s*(?:WA|CA|TX|NY|FL|MA|IL|NJ|PA)\b")
+_NOT_ONLY_US = re.compile(r"\b(?:uk|united kingdom|england|ireland|europe|eu|emea|apac|latam|global(?:ly)?|worldwide|anywhere|americas|mexico|brazil|india|germany|france|spain|"
+                          r"portugal|italy|netherlands|poland|sweden|australia|singapore|japan|israel|london|paris|berlin|stockholm|dublin|amsterdam)\b", re.I)
+
+
+def us_place(location: str) -> bool:
+    """Whether a location names the US and nothing else: a "Remote" of its own, or a place in another country, leaves it open."""
+    parts = [p.strip() for p in re.split(r"[;/|]", location or "") if p.strip()]
+    return bool(_US_PLACE.search(location or "")) and not _NOT_ONLY_US.search(location) and not any(re.fullmatch(r"\W*remote\W*", p, re.I) for p in parts)
+
+
 CANADA_TOO = re.compile(r"\bcanad(?:a|ian)\b|\bnorth america|\bworldwide\b|\banywhere in the world\b", re.I)
-HIRES = re.compile(r"\b(?:candidates?|applicants?|hir(?:e|es|ing)|eligible|open to|authorized|welcome|resid\w+|based|located|remote)\b", re.I)
+HIRES = re.compile(r"\b(?:candidates?|applicants?|hir(?:e|es|ing)|remotely|from anywhere|eligible|open to|authorized|welcome|resid\w+|based|located|remote)\b", re.I)
 DENIES = re.compile(r"\b(?:not|cannot|unable|exclud\w+|except)\b|n['’]t\b", re.I)
 
 # Names the US as the place or the people, without saying "only"
@@ -321,7 +334,7 @@ def us_only(job: Job) -> tuple[str, str, str, bool]:
     the US, and whether another speaks for Canada."""
     lines = [s.strip(" *-•\t") for s in _split(affirmed(f"{job.title}\n{job.description}", "job"))]
     lines_us = [s for s in lines if not CANADA_TOO.search(s) or DENIES.search(s)]
-    found = next((s for s in lines_us if US_ONLY.search(s)), "")
+    found = next((s for s in lines_us if US_ONLY.search(s) and not US_PAY.search(s)), "")
     work = next((s for s in lines_us if US_WORK.search(s)), "")
     named = next((s for s in lines_us if US_NAMED.search(s)), "")
     canada = any(CANADA_TOO.search(s) and HIRES.search(s) and not DENIES.search(s) for s in lines)
@@ -413,7 +426,7 @@ def apply_filters(job: Job, settings: Settings, profile: dict[str, Any]) -> Filt
         reasons.append("Your settings don't accept remote jobs")
     elif (profile.get("basics") or {}).get("country", "Canada").casefold() in {"canada", "ca"}:
         unsure = re.fullmatch(r"\W*(?:remote\W*)?ca\W*", job.location, re.I)          # Canada or California
-        us_location = remote and not is_canada(job.location) and re.search(rf"\b{US}|,\s*(?:WA|CA|TX|NY|FL|MA|IL|NJ|PA)\b", job.location)
+        us_location = remote and not is_canada(job.location) and us_place(job.location)
         if (restricted or us_location) and not canada_too and not unsure and (remote or not is_canada(job.location)):
             reasons.append("Remote role limited to the US")
         elif work and remote and not canada_too and us_status == eligibility.NO:

@@ -1,4 +1,4 @@
-# AccurateJob 交接摘要（2026-12-25，AJ-066 后更新）
+# AccurateJob 交接摘要（2026-12-25，AJ-067 后更新）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
@@ -75,6 +75,37 @@
 - 仍排除的 42 家“确信”行，平台程序读不了（Magna 的入口也不支持，Kaiser 的链接不是 https）：RBC、BMO、Scotiabank、American Express、CVS Health、UnitedHealth Group、Kaiser Permanente、GE Aerospace、Magna、Rogers、TELUS、Bell、Marriott International、Atlassian、JPMorgan Chase、PNC Financial Services、Franklin Templeton、Chubb、Fiserv、Cisco、Twilio、Chipotle、Hilton、Four Seasons、Air Canada、Celestica、Canadian Natural Resources、Hydro-Québec、EY Canada、Co‑operators、Fairmont Hotels & Resorts、Arm、Dell Technologies、Hewlett Packard Enterprise、Eaton、Hydro One、Ericsson、Kiewit、Arcadis、R.J. Burnside、Helcim、Axonify
 - 其余 288 行没有人确认过。
 
+## AJ-067：官网 ATS 真实抓取冒烟、NO-GO 复核（2026-12-25）
+只读公开接口，用程序自己的连接器，每个主机间隔 1.5 秒，没有带任何个人资料，没有访问 LinkedIn / Indeed。环境里新放行了 8 个主机。
+| 平台 | 试了 | 读通 | 公开职位 | 符合默认职位名和地点 |
+|---|---|---|---|---|
+| Greenhouse | 63 | 63 | 6332 | 74 |
+| Ashby | 61 | 61 | 2114 | 58 |
+| Lever | 11 | 11 | 557 | 2 |
+| Workable | 6 | 4 | 8 | 0 |
+| SmartRecruiters | 2 | 2 | 51 | 0 |
+| Workday（CIBC、Canada Goose） | 2 | 2 | 155（首个搜索词的结果） | 4 |
+| BambooHR（Kobalt.io） | 1 | 1 | 1 | 0 |
+
+- 146 家里读通 144 家。Borrowell、Botpress 被 Workable 限流（429），没有再反复请求。另外 77 家（60 家 Workday、17 家 BambooHR）没有试。
+- 接口可用但当前 0 个职位：Ada、BenchSci、Prodigy Education、ZayZoon、BlueDot。
+- 同名风险：63 家 Greenhouse 接口返回的公司名全部对得上；AJ-060 列的 34 家也都对得上，或在职位正文里提到了自己的公司名。
+- 整轮耗时：Greenhouse 94 秒、Ashby 90 秒，Workday 每家约 16 秒。223 家全跑估计 20 分钟左右，没有实测。
+- 138 条真实职位过了一遍过滤和流水线（无模型）：留下 21 条，淘汰理由逐条核对过。发现并修复，测试在 `tests/test_live_findings.py`：
+  - Ashby、Workday、Personio 的多个地点用逗号拼接，“Toronto, CAN, Sunnyvale, CA” 被当成美国职位误淘汰（`ats._places` 改用分号）。
+  - Lever 只看第一个地点，第二地点在加拿大的职位会丢。
+  - “Only US ranges are shown” 说的是薪资，被当成只招美国人。
+  - “Remote - USA” 淘汰而 “Remote - United States” 只提示，现在一致；正文写明加拿大也可以时交给用户确认。
+  - Workable 返回 `Retry-After: 0`，程序不等就重试，现在至少按退避时间等。
+- AJ-017 复核：把当初报告里的例子重放了一遍，全部符合预期。只剩 #18，合并前删除本文件。
+
+发布仍是 NO-GO：
+| 阻塞项 | 位置 | 级别 | 谁能解 |
+|---|---|---|---|
+| G13 云端默认模型没有真实验证 | `src/accuratejob/llm.py` 的 `CLOUD` | P0（只影响云端写作） | 需要真实 API key，用户说先不验证 |
+| 本文件还在仓库里 | `docs/handoff.md` | 合并前必做 | 合并时 |
+| macOS 应用没有在真机上打包和打开过 | `scripts/build_app.py` | P1 | 需要 Mac |
+
 ## AJ-066：名录更新到 `f60aa93`，补 AJ-064 未证实项
 542 行 = 267 行“确信” + 275 行待验证。`companies.json` 从 216 家变为 **223 家**（大 60、中 44、小 119），原有条目一字未改。
 - 新增 7 家：EQ Bank、Block、Nubank、SoFi、Brex、Betterment、Canada Goose。备注都写明官网链接或嵌入了该招聘板。
@@ -89,7 +120,7 @@
 - 新增 51 家：`80e01f2` 31 家，`0392869` 6 家（D2L、Baseten、ElevenLabs、Perplexity、Alloy、Carta），`cf652fe` 14 家（Discord、Pinterest、Scale AI、Checkr、Ramp、Vercel、Clara、Druva、Figure、AnyScale、Notion、Asana、Roblox、Twitch）。
 - 派单写 `80e01f2` 有 197 条直链，程序能读 196 条。差的是 Magna：平台写 Workday，链接却是公司官网页面。
 - 仍排除的 42 家“确信”行与 AJ-056 相同。
-- 请 Iris 看一眼：① 34 家的备注只说接口有职位，没有写官网链接到这个招聘板，不能排除是同名的另一家公司：Baseten、ElevenLabs、Metriport、Perplexity、Mintlify、Railway、Lovable、Gorgias、Astronomer、Dust、Synthesia、Lob、Alloy、Carta、Cerebras、Tailscale、Sentry、Benchling、PostHog、Descript，以及 `cf652fe` 的全部 14 家。② 前 20 家里除 Cerebras、Tailscale、Sentry、Benchling 外的 16 家，地区一栏没有加拿大。③ 规模一栏照 CSV 写，Pinterest、Roblox、Asana 等标成“小”，看着不对。
+- 请 Iris 看一眼（①已由 AJ-067 实测解决）：① 34 家的备注只说接口有职位，没有写官网链接到这个招聘板，不能排除是同名的另一家公司：Baseten、ElevenLabs、Metriport、Perplexity、Mintlify、Railway、Lovable、Gorgias、Astronomer、Dust、Synthesia、Lob、Alloy、Carta、Cerebras、Tailscale、Sentry、Benchling、PostHog、Descript，以及 `cf652fe` 的全部 14 家。② 前 20 家里除 Cerebras、Tailscale、Sentry、Benchling 外的 16 家，地区一栏没有加拿大。③ 规模一栏照 CSV 写，Pinterest、Roblox、Asana 等标成“小”，看着不对。
 
 ## AJ-052：发布自检
 - 许可证：`LICENSE` 是 PolyForm Noncommercial 1.0.0 全文，`pyproject.toml` 和 README 一致，没有称为“开源”。
@@ -102,7 +133,7 @@ AJ-012（匹配打分 B1→B2→B3）的完整规格没有收到，不要凭摘�
 ## 风险与约定
 - **云端写作没有用真实 key 测过**，Claude 和 OpenAI 都是，测试用假客户端。
 - 逐句核查的自动测试都用假模型。真实 `qwen3:8b`（llama.cpp，4 核 CPU）试了 32 句：16 句编造的一句都没放过，其中 3 句模型自己误判为“有依据”，由程序核对引文时拦下；16 句真话误拦 5 句，之后修了其中 2 句的规则（`test_true_sentences_near_a_denial_stay`），没有再用真模型整套重跑。每批 4 句约 80–175 秒。样本小，只能说明方向。
-- 名录的真实抓取没有跑过：云端环境访问不了多数招聘网站。
+- 名录的真实抓取跑过一次（见 AJ-067），但 Workday 只试了 2 家、BambooHR 1 家，其余 77 家没有实测。
 - AJ-033 的三个验收包（48 场景）和最初 101 家批准名单的原件都没有收到，测试是照派单文字写的。
 - 有风格档案时云端模型不参与写作。这是用户定的规则。
 - CI：分支靠 PR 触发，新推送会取消上一个提交的那一轮；macOS 任务有时排队 15 分钟分不到机器，重跑失败的任务即可。
