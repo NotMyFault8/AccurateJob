@@ -409,7 +409,7 @@ def cmd_setup_model(args, settings) -> None:
     """This computer, the model size that fits, what is already installed; and, when asked, install / download / switch."""
     from . import local_models as lm
     from .ui.api import ApiError, App
-    app = App(settings.root, cli_settings=settings)
+    app = App(settings.root, cli_settings=settings, config=args.config)
     try:
         if args.install_ollama:
             if not args.yes and input("Download Ollama from github.com/ollama/ollama into .runtime/ (checked by SHA-256)? [y/N] ").strip().lower() != "y":
@@ -480,24 +480,31 @@ CLOUD_LINES = [
 def cmd_setup_cloud(args, settings) -> None:
     """Which cloud service writes, whether its key is set, and what using it means."""
     from .llm import CLOUD, cloud_missing
+    from .model_profiles import apply_profile
     from .ui.api import ApiError, App
     if args.use:
-        app = App(settings.root, cli_settings=settings)
+        app = App(settings.root, cli_settings=settings, config=args.config)
         try:
             r = app.use_cloud_model({"backend": args.use, "model": args.model or "", "escalate_model": args.strong_model or ""})
         except ApiError as exc:
             raise SystemExit(str(exc)) from exc
         finally:
+            settings = app.settings()
             app.tasks.close()
-        print(f"Saved in {r['saved']}: {CLOUD[args.use]['label']} writes in the cloud")
-        settings.raw["llm"] = {**(settings.raw.get("llm") or {}), "cloud": r["current"]}
+        settings = apply_profile(settings, args.profile)          # what is written with now, which may not be what was saved
+        print(f"Saved in {r['saved']}: {CLOUD[args.use]['label']} is your cloud service")
     print("\n".join(CLOUD_LINES) + "\n")
     now = settings.get("llm.cloud.backend", "none")
+    active = settings.get("llm.writing_tier") == "cloud" and now != "none"
+    chosen = settings.get("cloud_model.backend") or ""
     for name, c in CLOUD.items():
         state = {"key": f"no {c['key']} in .env", "package": "key set, but the anthropic package is missing", "": "key set"}[cloud_missing(name)]
         print(f" {'→' if name == now else ' '} {name:10s} {c['label']:7s} {state}")
-    print(f"\nModels now: {settings.get('llm.cloud.model') or '—'}, then {settings.get('llm.cloud.escalate_model') or 'the same'} when checks fail."
-          "\nChange: accuratejob setup-cloud --use anthropic|openai [--model NAME] [--strong-model NAME]")
+    name = settings.get("active_model_profile") or "your own settings"
+    print(f"\nModels now: {settings.get('llm.cloud.model') or '—'}, then {settings.get('llm.cloud.escalate_model') or 'the same'} when checks fail." if active else
+          f"\nNothing is written in the cloud now: the profile {name} doesn't use a cloud service."
+          + (f" {CLOUD[chosen]['label']} is saved for the profiles auto, hybrid and cloud." if chosen in CLOUD else ""))
+    print("Change: accuratejob setup-cloud --use anthropic|openai [--model NAME] [--strong-model NAME]")
 
 
 def _bar(label: str):
@@ -656,7 +663,7 @@ def _resume_action(app, args):
 def cmd_ui(args, settings) -> None:
     from .ui.server import serve
     serve(port=args.port, workspace="demo" if args.demo else "main",
-          open_browser=not args.no_browser, native=args.native)
+          open_browser=not args.no_browser, native=args.native, config=args.config)
 
 
 def main(argv: list[str] | None = None) -> None:

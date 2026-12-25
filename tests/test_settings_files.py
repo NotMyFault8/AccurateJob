@@ -1,0 +1,186 @@
+"""AJ-082 P1-05, P1-07, P2-02 and P1-08: which settings file is changed, that no key gets into a backup, what the commands say about it, and which weights may be used."""
+import math
+
+import pytest
+import yaml
+
+from accuratejob import cli, config
+from accuratejob.config import load_settings
+from accuratejob.skill_evidence import coverage_score
+from accuratejob.ui.api import ApiError, App
+
+MARK = "DUMMY-CANARY"
+CLEAN = "# my notes\nactive_model_profile: auto   # keep\nfilters:\n  max_years_required: 3\n"
+KEYS = {"a field": f"llm:\n  cloud:\n    api_key: {MARK}\n", "a list": f"boards:\n  - {{name: x, password: '{MARK}'}}\n", "a comment": f"# sk-{MARK}-0123456789\n",
+        "an address": f"proxy: http://me:{MARK}@proxy.example\n", "a broken file": f"llm: [\n  api_key: {MARK}\n"}
+
+
+@pytest.fixture
+def app(tmp_path):
+    (tmp_path / "config").mkdir()
+    app = App(tmp_path, probe_ollama=False)
+    yield app
+    app.tasks.close()
+
+
+SAVES = {
+    "cloud model": lambda a: a.use_cloud_model({"backend": "openai"}),
+    "local model": lambda a: a.use_local_model({"backend": "ollama", "model": "qwen3:8b"}),
+    "editor": lambda a: a.save_config(CLEAN),
+    "search page": lambda a: a.save_search_form({"changes": {"max_years_required": 5}}),
+}
+
+
+def backups(root):
+    return sorted((root / ".backups").glob("*"))
+
+
+@pytest.mark.parametrize("way", SAVES)
+@pytest.mark.parametrize("where", KEYS)
+def test_a_key_that_is_already_there_is_never_copied(app, way, where):
+    path = app.root / "config/settings.yaml"
+    path.write_text(CLEAN + KEYS[where], encoding="utf-8")
+    before = path.read_bytes()
+    with pytest.raises((ApiError, yaml.YAMLError)) as error:
+        SAVES[way](app)
+    assert MARK not in str(error.value)
+    assert path.read_bytes() == before and [p.name for p in path.parent.iterdir()] == ["settings.yaml"]
+
+
+@pytest.mark.parametrize("body", [{"backend": "openai", "model": f"ghp_{MARK}123456"}, {"backend": "openai", "escalate_model": "http://me:DUMMY-CANARY@x"}])
+def test_a_key_typed_as_a_model_name_is_not_saved(app, body):
+    path = app.root / "config/settings.yaml"
+    path.write_text(CLEAN, encoding="utf-8")
+    with pytest.raises(ApiError) as error:
+        app.use_cloud_model(body)
+    assert MARK not in str(error.value) and path.read_text(encoding="utf-8") == CLEAN and not backups(path.parent)
+
+
+@pytest.mark.parametrize("way", SAVES)
+def test_a_clean_file_is_saved_with_a_backup(app, way):
+    path = app.root / "config/settings.yaml"
+    before = CLEAN + "extra: 1\nkey_dates: none\n"
+    path.write_text(before, encoding="utf-8")
+    out = SAVES[way](app)
+    assert out["saved"] == "config/settings.yaml" and [b.read_text(encoding="utf-8") for b in backups(path.parent)] == [before]
+    assert "# my notes" in path.read_text(encoding="utf-8") and yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert sorted(p.name for p in path.parent.iterdir()) == [".backups", "settings.yaml"]
+
+
+# ---------------------------------------------------------------- --config
+@pytest.fixture
+def command(tmp_path, monkeypatch, capsys):
+    main, other = tmp_path / "config/settings.yaml", tmp_path / "elsewhere/other.yaml"
+    for p in (main, other):
+        p.parent.mkdir()
+        p.write_text(CLEAN, encoding="utf-8")
+
+    def read(path=None):
+        s = load_settings(path or main)
+        s.root = tmp_path
+        return s
+    monkeypatch.setattr(config, "ROOT", tmp_path)
+    monkeypatch.setattr(cli, "_setup_logging", lambda *_: None)
+    monkeypatch.setattr(cli, "load_settings", read)
+    for key in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
+
+    def run(*args):
+        cli.main(list(args))
+        return capsys.readouterr().out
+    return run, main, other
+
+
+@pytest.mark.parametrize("args,key", [(["setup-cloud", "--use", "openai"], "cloud_model"), (["setup-model", "--use", "my-model:7b"], "local_model")])
+def test_the_file_you_name_is_the_one_that_changes(command, args, key):
+    run, main, other = command
+    out = run("--config", str(other), *args)
+    assert "elsewhere/other.yaml" in out and main.read_text(encoding="utf-8") == CLEAN and not backups(main.parent)
+    assert yaml.safe_load(other.read_text(encoding="utf-8"))[key] and [b.read_text(encoding="utf-8") for b in backups(other.parent)] == [CLEAN]
+    run(*args)
+    assert yaml.safe_load(main.read_text(encoding="utf-8"))[key] and len(backups(main.parent)) == 1
+
+
+def test_a_name_relative_to_where_you_are(command, monkeypatch):
+    run, main, other = command
+    monkeypatch.chdir(other.parent)
+    run("--config", "other.yaml", "setup-cloud", "--use", "openai")
+    assert "cloud_model" in other.read_text(encoding="utf-8") and main.read_text(encoding="utf-8") == CLEAN
+
+
+def test_the_interface_uses_the_named_file_too(tmp_path):
+    other = tmp_path / "other.yaml"
+    other.write_text(CLEAN.replace("3", "9"), encoding="utf-8")
+    app = App(tmp_path, probe_ollama=False, config=other)
+    try:
+        assert app.settings().get("filters.max_years_required") == 9 and app.workspace_info()["config"] == str(other)
+        app.use_cloud_model({"backend": "openai"})
+        assert "cloud_model" in other.read_text(encoding="utf-8") and not (tmp_path / "config").exists()
+    finally:
+        app.tasks.close()
+
+
+@pytest.mark.parametrize("profile", ["auto", "hybrid", "cloud", "local"])
+@pytest.mark.parametrize("how", ["file", "flag"])
+def test_saved_is_not_the_same_as_used_now(command, profile, how):
+    run, main, _ = command
+    if how == "file":
+        main.write_text(CLEAN.replace("auto", profile), encoding="utf-8")
+    for args in (["setup-cloud", "--use", "openai"], ["setup-cloud"]):
+        out = run(*(["--profile", profile] if how == "flag" else []), *args)
+        last = out.strip().splitlines()[-2]
+        if profile == "local":
+            assert last.startswith("Nothing is written in the cloud now: the profile local") and "OpenAI is saved for" in last and "→" not in out.split("billed separately.")[1].split("Nothing")[0]
+        else:
+            assert last.startswith("Models now: gpt-") and "→ openai" in out
+    assert "writes in the cloud" not in out.split("Never sent")[0].split("Cloud writing is optional")[0]
+
+
+def test_the_page_says_it_too(app):
+    path = app.root / "config/settings.yaml"
+    path.write_text(CLEAN.replace("auto", "local"), encoding="utf-8")
+    out = app.use_cloud_model({"backend": "openai"})
+    assert out["writes_in_cloud"] is False and out["profile"] == "local" and app.cloud_model()["writes_in_cloud"] is False
+    path.write_text(CLEAN, encoding="utf-8")
+    assert app.use_cloud_model({"backend": "openai"})["writes_in_cloud"] is True
+
+
+# ---------------------------------------------------------------- matching.skill_priority_weights
+def weights(tmp_path, value):
+    path = tmp_path / "s.yaml"
+    path.write_text(yaml.safe_dump({"matching": {"skill_priority_weights": value}}), encoding="utf-8")
+    return load_settings(path).get("matching.skill_priority_weights")
+
+
+@pytest.mark.parametrize("bad", [{"must": -1, "nice": 1}, {"must": 0, "nice": 0}, {"must": "0.8"}, {"must": True}, {"must": math.nan}, {"nice": math.inf}, {"must": 2}, {"other": 1}, {"must": None}, [0.8, 0.2], "x"])
+def test_weights_that_make_no_sense_are_refused(tmp_path, bad):
+    with pytest.raises(ValueError, match="skill_priority_weights"):
+        weights(tmp_path, bad)
+
+
+@pytest.mark.parametrize("good", [None, {}, {"must": 0, "nice": 1}, {"must": 1, "nice": 0}, {"must": 0}, {"nice": 0}, {"must": .5, "nice": .5}])
+def test_every_mix_of_skills_gives_a_share_between_0_and_1(tmp_path, good):
+    w = weights(tmp_path, good)
+    for must in ([], [1.0], [0.0] * 3, [1.0] * 5):
+        for nice in ([], [1.0], [0.0] * 3, [1.0] * 5):
+            rows = [{"priority": "must", "coverage": c} for c in must] + [{"priority": "nice", "coverage": c} for c in nice]
+            assert 0 <= coverage_score(rows, weights=w) <= 1, (must, nice)
+    assert coverage_score([{"priority": "must", "coverage": 1.0}] * 3, weights={"must": 0, "nice": 1}) == 1 and coverage_score([{"priority": "must", "coverage": 0.0}] * 3, weights={"must": 0, "nice": 1}) == 0
+
+
+@pytest.mark.parametrize("w", [{"must": 0, "nice": 1}, {"must": 1, "nice": 0}, {}])
+@pytest.mark.parametrize("jd", ["Requirements:\n- SQL, Python and Excel are required", "Nice to have:\n- Tableau, Snowflake, dbt", "Requirements:\n- SQL\nNice to have:\n- Tableau", "We are a friendly team."])
+def test_the_score_stays_between_1_and_5(tmp_path, w, jd):
+    from unittest.mock import Mock
+
+    import numpy as np
+
+    from accuratejob.config import PersonalData, Settings
+    from accuratejob.llm import LLMRouter
+    from accuratejob.matching import score_job
+    from accuratejob.models import Job
+    s = Settings({"matching": {"skill_priority_weights": w}, "llm": {}, "embeddings": {"backend": "tfidf"}}, root=tmp_path)
+    pd = PersonalData(profile={"skills": ["SQL", "Python"], "experience": [{"title": "Analyst", "company": "N", "bullets": ["Built reports in SQL and Python"]}]})
+    emb = Mock(backend="tfidf", **{"similarity.side_effect": lambda q, d: np.full((len(q), len(d)), .4)})
+    m = score_job(Job("j", "Data Analyst", "Acme", "Toronto", "u", jd), pd, s, LLMRouter(s), emb)
+    assert 1 <= m.score <= 5

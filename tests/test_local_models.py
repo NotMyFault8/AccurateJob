@@ -290,6 +290,9 @@ class FakeProc:
     def terminate(self):
         self.terminated = True
 
+    def wait(self, timeout=None):
+        assert self.terminated
+
 
 def test_serve_ollama_prefers_the_runtime_copy_and_its_model_folder(tmp_path, monkeypatch):
     started = []

@@ -104,7 +104,7 @@ def test_setup_cloud_shows_the_service_just_chosen(run, monkeypatch):
     import io
     from contextlib import redirect_stdout
     with redirect_stdout(io.StringIO()) as out:
-        cmd_setup_cloud(SimpleNamespace(use="openai", model=None, strong_model=None), settings)
+        cmd_setup_cloud(SimpleNamespace(use="openai", model=None, strong_model=None, config=None, profile=None), settings)
     text = out.getvalue()
     assert f"Models now: {CLOUD['openai']['model']}" in text and "→ openai" in text and "claude" not in text.split("Models now:")[1].lower()
 

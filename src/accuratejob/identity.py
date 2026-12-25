@@ -189,9 +189,14 @@ AGGREGATORS = ("linkedin.com", "indeed.com", "indeed.ca", "glassdoor.com", "glas
 _JOB_SITE = re.compile(r"(?:^|\.)(?:(?:linkedin|indeed|glassdoor|ziprecruiter|monster)\.[a-z]{2,3}(?:\.[a-z]{2})?|lnkd\.in)$")
 
 
+def host_of(url: str) -> str:
+    """The host a link opens, however it is written: "linkedin。com" is linkedin.com, "%31%32%37.0.0.1" is this computer."""
+    host = unicodedata.normalize("NFKC", unquote(urlsplit(str(url or "").strip()).hostname or ""))
+    return re.sub("[\u3002\uff61]", ".", host).lower().rstrip(".")
+
+
 def is_job_site(url: str) -> bool:
-    host = unicodedata.normalize("NFKC", unquote(urlsplit(str(url or "").strip()).hostname or ""))      # "linkedin。com" opens linkedin.com
-    return bool(_JOB_SITE.search(re.sub("[\u3002\uff61]", ".", host).lower().rstrip(".")))
+    return bool(_JOB_SITE.search(host_of(url)))
 
 
 def is_aggregator(host: str) -> bool:

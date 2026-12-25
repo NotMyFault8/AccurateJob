@@ -1411,10 +1411,11 @@ async function cloudModelPane() {
     model.value = same(pick) && d.current.model || s.model; strong.value = same(pick) && d.current.escalate_model || s.escalate_model; };
   fill();
   const save = async () => { await act(() => api("/api/cloud-model/use", { body: { backend: pick, model: model.value.trim(), escalate_model: strong.value.trim() } }),
-    r => "Saved" + (r.backup ? ` (settings backed up at ${r.backup})` : "")); route(); };
+    r => (r.writes_in_cloud ? "Saved" : "Saved, but not in use: the current model profile writes nothing in the cloud") + (r.backup ? ` (settings backed up at ${r.backup})` : "")); route(); };
   return h("div", {},
     h("div", { class: "callout", style: { marginBottom: "14px" } }, "Cloud writing is optional. It uses your own API key, and the provider bills you for each use. AccurateJob has no account or server of its own."),
     d.style_private ? h("div", { class: "hint-row info", style: { marginBottom: "14px" } }, "You have a style profile, which never leaves this computer, so your local model writes everything and no cloud model is used.") : null,
+    !d.writes_in_cloud ? h("div", { class: "hint-row info", style: { marginBottom: "14px" } }, "Nothing is written in the cloud now: the model profile in use has no cloud service. What you save here counts for the profiles auto, hybrid and cloud.") : null,
     card("Who writes", null,
       h("table", {}, h("tbody", {}, d.services.map(s => h("tr", {},
         h("td", {}, h("input", { type: "radio", name: "cloud-svc", checked: s.backend === pick, disabled: ro, onchange: () => { pick = s.backend; fill(); } })),

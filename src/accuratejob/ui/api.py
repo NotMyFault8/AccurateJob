@@ -19,6 +19,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from datetime import date, datetime
 from pathlib import Path
@@ -106,19 +107,24 @@ def _day(value: Any, *, past: bool = False) -> str:
 
 class App:
     def __init__(self, root: Path = ROOT, workspace: str = "main", probe_ollama: bool = True,
-                 *, cli_settings: Settings | None = None):
+                 *, cli_settings: Settings | None = None, config: str | Path | None = None):
+        """config: the settings file of --config; the main workspace reads and saves that one instead of config/settings.yaml."""
         self._cli_settings = cli_settings
+        self._config = str(Path(config).resolve()) if config else ""
         self.root = root
         self.workspace = workspace if workspace in WORKSPACES else "main"
         self.probe_ollama = probe_ollama          # off in tests: don't connect to the local Ollama
         self.tasks = TaskManager(root / "output" / "ui_tasks.jsonl")
         self.tasks.scope = self.workspace
         self.ollama_procs: list[subprocess.Popen] = []
+        self._ollama_lock = threading.Lock()      # starting one and noting it down is one step, so ending the app can't miss it
+        self._ending = False
 
     # ------------------------------------------------------------------ workspaces
     @property
     def ws(self) -> dict[str, Any]:
-        return WORKSPACES[self.workspace]
+        ws = WORKSPACES[self.workspace]
+        return {**ws, "config": self._config} if self._config and self.workspace == "main" else ws
 
     @property
     def readonly(self) -> bool:
@@ -180,6 +186,32 @@ class App:
         finally:
             Path(tmp.name).unlink(missing_ok=True)
         return self._rel(backup) if backup else None
+
+    def _settings_file(self) -> Path:
+        return self.root / self.ws["config"]
+
+    def _no_secrets(self, new: str) -> None:
+        """Before anything is written: a key in the settings would be copied into every backup."""
+        path = self._settings_file()
+        for text, message in ((path.read_text(encoding="utf-8") if path.exists() else "",
+                               "There is an API key or password in the settings file, so nothing was changed. Open the file yourself, remove that line, put the key in the .env file, then save again"),
+                              (new, "There is an API key or password in this file. Remove that line and put the key in the .env file")):
+            try:
+                data = yaml.safe_load(text)
+            except yaml.YAMLError:
+                data = None
+            if has_secret(data) or redact(text) != text or data is None and hide_settings(text) != text:
+                raise ApiError(message)
+
+    def _save_settings(self, text: str) -> dict[str, Any]:
+        """The one way settings are saved, whichever page or command changes them."""
+        self._guard_write()
+        self._no_secrets(text)
+        path = self._settings_file()
+        backup = self._backup_and_write(path, text)
+        if self._cli_settings:                       # a command read them before this change
+            self._cli_settings = load_settings(path)
+        return {"saved": self._rel(path), "backup": backup}
 
     # ------------------------------------------------------------------ overview
     def _db(self, s: Settings) -> sqlite3.Connection | None:
@@ -263,17 +295,27 @@ class App:
         waiting = [x["host"] for x in self.ollama_status()["servers"] if not x["running"]]
         if not waiting:
             return self.ollama_status()
-        started = [p for host in waiting if (p := lm.serve_ollama(self.root, host, self.root / "output/logs/ollama_ui.log"))]
+        started = False
+        for host in waiting:
+            with self._ollama_lock:
+                if self._ending:
+                    raise ApiError("AccurateJob is closing", 409)
+                if proc := lm.serve_ollama(self.root, host, self.root / "output/logs/ollama_ui.log"):
+                    self.ollama_procs.append(proc)
+                    started = True
         if not started:
             if lm.ollama_binary(self.root):
                 raise ApiError("Ollama didn't start; see output/logs/ollama_ui.log", 500)
             raise ApiError("Ollama isn't installed on this computer: install it under System → Local model, or from ollama.com", 404)
-        self.ollama_procs += started
         for _ in range(40):
             time.sleep(0.25)
+            if self._ending or not self.ollama_procs:        # stopped again in the meantime
+                break
             st = self.ollama_status()
             if st["running"]:
                 return st
+        if self._ending:
+            raise ApiError("AccurateJob is closing", 409)
         return self.ollama_status()
 
     # ------------------------------------------------------------------ local model setup (System → Local model)
@@ -294,21 +336,21 @@ class App:
         return {"services": [{"backend": k, **v, "missing": cloud_missing(k)} for k, v in CLOUD.items()],
                 "current": {k: v for k in ("backend", "model", "escalate_model") if isinstance(v := s.get(f"llm.cloud.{k}"), str)},
                 "key_configured": cloud_missing(s.get("llm.cloud.backend") or "anthropic") != "key", "writing_tier": s.get("llm.writing_tier"),
+                "writes_in_cloud": s.get("llm.writing_tier") == "cloud" and s.get("llm.cloud.backend", "none") != "none", "profile": s.get("active_model_profile") or "",
                 "style_private": private_style(_load_yaml(s.data_dir / "style_profile.yaml")),
                 "env_file": str(self.root / ".env"), "readonly": self.readonly}
 
     def use_cloud_model(self, body: dict[str, Any]) -> dict[str, Any]:
         from .. import local_models as lm
         self._guard_write()
-        path = self.root / self.ws["config"]
+        path = self._settings_file()
         try:
             text = lm.set_cloud_model(path.read_text(encoding="utf-8") if path.exists() else "", body)
         except lm.SetupError as exc:
             raise ApiError(str(exc)) from exc
-        backup = self._backup_and_write(path, text)
-        if self._cli_settings:                       # a command read them before this change
-            self._cli_settings = load_settings(path)
-        return {"saved": self._rel(path), "backup": backup, "current": self.cloud_model()["current"]}
+        saved = self._save_settings(text)
+        now = self.cloud_model()
+        return {**saved, "current": now["current"], "writes_in_cloud": now["writes_in_cloud"], "profile": self.settings().get("active_model_profile") or ""}
 
     def local_model_detect(self) -> dict[str, Any]:
         from .. import local_models as lm
@@ -332,15 +374,14 @@ class App:
         """Remember the model to use: local_model in the settings file (backed up first; other lines and comments stay)."""
         from .. import local_models as lm
         self._guard_write()
-        path = self.root / self.ws["config"]
+        path = self._settings_file()
         try:
             text = lm.set_local_model(path.read_text(encoding="utf-8") if path.exists() else "",
                                       {"backend": body.get("backend") or "ollama", "model": str(body.get("model") or "").strip(),
                                        "host": body.get("host") or "", "read_style": body.get("read_style") is True})
         except lm.SetupError as exc:
             raise ApiError(str(exc)) from exc
-        backup = self._backup_and_write(path, text)
-        return {"saved": self._rel(path), "backup": backup, "current": self.local_model()["current"]}
+        return {**self._save_settings(text), "current": self.local_model()["current"]}
 
     def pull_local_model(self, body: dict[str, Any]) -> dict[str, Any]:
         """Download a model (and the embedding model) through Ollama, then use it. Starts the Ollama in .runtime/ if needed."""
@@ -401,15 +442,20 @@ class App:
         return {"task": self.tasks.submit("install_ollama", "Install Ollama", job, {}).id}
 
     def stop_ollama(self) -> dict[str, Any]:
-        for proc in self.ollama_procs:
-            if proc.poll() is None:
-                proc.terminate()
-                try:
-                    proc.wait(5)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-        self.ollama_procs = []
+        self._end_ollama()
         return self.ollama_status()
+
+    def _end_ollama(self) -> None:
+        from ..local_models import end_program
+        with self._ollama_lock:
+            procs, self.ollama_procs = self.ollama_procs, []
+            for proc in procs:
+                end_program(proc)
+
+    def end(self) -> None:
+        """The app is closing: nothing new is started, and what it started is stopped. A second call waits for the first and does nothing more."""
+        self._ending = True
+        self._end_ollama()
 
     def schedule_status(self) -> dict[str, Any]:
         from ..local_models import _child_env
@@ -1567,8 +1613,7 @@ class App:
             data = yaml.safe_load(text)
         except yaml.YAMLError as exc:
             raise ApiError(f"YAML syntax error: {hide_settings(str(exc))}")
-        if has_secret(data):
-            raise ApiError("There is an API key or password in this file. Remove that line and put the key in the .env file")
+        self._no_secrets(text)
         if not isinstance(data, dict):
             raise ApiError("Config must be a mapping")
         with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False, encoding="utf-8") as tmp:
@@ -1580,8 +1625,7 @@ class App:
             raise ApiError(f"Config validation failed: {exc}")
         finally:
             Path(tmp.name).unlink(missing_ok=True)
-        backup = self._backup_and_write(self.root / self.ws["config"], text)
-        return {"saved": self.ws["config"], "backup": backup}
+        return self._save_settings(text)
 
     def init_personal(self) -> dict[str, Any]:
         """Copy the examples to real files (never overwrites existing ones)."""

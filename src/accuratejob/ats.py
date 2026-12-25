@@ -24,10 +24,12 @@ Titles / locations are filtered before details are fetched to keep requests low;
 from __future__ import annotations
 
 import html
+import http.client
 import ipaddress
 import json
 import logging
 import re
+import socket
 import time
 import urllib.error
 import urllib.request
@@ -38,7 +40,7 @@ from typing import Any, Callable, Iterable
 from urllib.parse import urljoin, urlsplit
 
 from . import __version__, cancel
-from .identity import TRACKING, is_job_site
+from .identity import TRACKING, host_of, is_job_site
 
 log = logging.getLogger(__name__)
 
@@ -71,13 +73,59 @@ def refuse_job_site(url: str) -> None:
         raise JobSiteRefused(f"Job sites are never read. Open the posting there yourself and use the employer's own link instead of {url}")
 
 
+def _is_public(address: str) -> bool:
+    ip = ipaddress.ip_address(address.split("%")[0])
+    if ip.version == 6:                                  # an IPv4 address can be written inside an IPv6 one
+        inner = ip.ipv4_mapped or ip.sixtofour or (ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF) if ip in ipaddress.ip_network("64:ff9b::/96") else None)
+        if inner:
+            return _is_public(str(inner))
+    return ip.is_global and not ip.is_multicast
+
+
+def _connect_public(address: tuple[str, int], timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None) -> socket.socket:
+    """Looks the name up once, refuses it when any answer lies inside, and connects to exactly the addresses it looked at."""
+    host, port = address
+    found = list(dict.fromkeys(row[4][0] for row in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)))
+    if not found or not all(map(_is_public, found)):
+        raise ValueError(f"Only public http(s) pages are read, and {host[:200]} leads to this computer or a local network")
+    for i, ip in enumerate(found):
+        try:
+            return socket.create_connection((ip, port), timeout, source_address)
+        except OSError:
+            if i == len(found) - 1:
+                raise
+    raise AssertionError
+
+
+class _PublicHTTP(http.client.HTTPConnection):
+    def __init__(self, *args, **options):
+        super().__init__(*args, **options)
+        self._create_connection = _connect_public
+
+
+class _PublicHTTPS(http.client.HTTPSConnection):
+    def __init__(self, *args, **options):
+        super().__init__(*args, **options)
+        self._create_connection = _connect_public
+
+
+class _Pages(urllib.request.HTTPSHandler, urllib.request.HTTPHandler):
+    """Every connection, also after a redirect. Through a proxy from your system settings the proxy looks the name up, so only the written address counts."""
+    def http_open(self, req):
+        return self.do_open(http.client.HTTPConnection if req.has_proxy() else _PublicHTTP, req)
+
+    def https_open(self, req):
+        via_proxy = req.has_proxy() or req._tunnel_host
+        return self.do_open(http.client.HTTPSConnection if via_proxy else _PublicHTTPS, req, context=self._context)
+
+
 def refuse_private(url: str) -> None:
     """Links come from other people's pages: they may open websites, not files, this computer or devices on the local network.
-    Only the address as written is looked at: a name that leads to such a device isn't noticed."""
+    This looks at the address as written; _connect_public looks at where a name leads."""
     parts = urlsplit(url)
-    host = (parts.hostname or "").rstrip(".").lower()
+    host = host_of(url)
     try:
-        inside = not ipaddress.ip_address(host.split("%")[0]).is_global
+        inside = not _is_public(host)
     except ValueError:                                   # a name. No public name lacks a dot or ends in a number, but "127.1" opens this computer
         inside = "." not in host or host.endswith((".localhost", ".local", ".internal", ".lan", ".home.arpa")) or bool(re.search(r"\.(?:\d+|0x[\da-f]*)$", host))
     if parts.scheme.lower() not in {"http", "https"} or inside:
@@ -124,7 +172,7 @@ class Http:
         if data is not None:
             headers["Content-Type"] = "application/json"
         req = urllib.request.Request(url, data=data, headers=headers, method="POST" if data is not None else "GET")
-        opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ssl_context()), _Redirects)
+        opener = urllib.request.build_opener(_Pages(context=ssl_context()), _Redirects)
         retries = self.retries if retries is None else retries
         for attempt in range(retries + 1):
             self.requests += 1

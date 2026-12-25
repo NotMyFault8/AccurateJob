@@ -96,6 +96,11 @@ def load_settings(path: Path | None = None) -> Settings:
         type(v) not in (int, float) or not 0 <= v <= 1 for v in weights.values()
     ) or weights.get("skills", 0) + weights.get("semantic", 0) <= 0:
         raise ValueError("Invalid matching.weights; offline weights must have positive sum")
+    priorities = settings.get("matching.skill_priority_weights") or {}
+    if not isinstance(priorities, dict) or set(priorities) - {"must", "nice"} or any(
+        type(v) not in (int, float) or not 0 <= v <= 1 for v in priorities.values()
+    ) or priorities.get("must", .8) + priorities.get("nice", .2) <= 0:
+        raise ValueError("Invalid matching.skill_priority_weights; must and nice are numbers from 0 to 1, not both 0")
     caps = settings.get("matching.experience_cap", {})
     if not isinstance(caps, dict) or any(not str(k).isdigit() or type(v) is not int or not 1 <= v <= 5
                                          for k, v in caps.items()):

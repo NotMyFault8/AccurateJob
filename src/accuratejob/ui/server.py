@@ -296,9 +296,9 @@ def _clean_up_when_the_app_ends(clean_up) -> None:
 
 
 def serve(port: int = 8765, workspace: str = "main", open_browser: bool = True, root: Path | None = None,
-          native: bool = False) -> None:
+          native: bool = False, config: str | None = None) -> None:
     from ..config import ROOT
-    app = App(root or ROOT, workspace)
+    app = App(root or ROOT, workspace, config=config)
     try:
         server, _ = make_server(app, port)
     except OSError as exc:
@@ -329,7 +329,7 @@ def serve(port: int = 8765, workspace: str = "main", open_browser: bool = True, 
                     return False
                 return True
             window.events.closing += _closing
-            _clean_up_when_the_app_ends(app.stop_ollama)
+            _clean_up_when_the_app_ends(app.end)
             _mac_app_identity(app.root)
             # private_mode=False: interface settings such as the language survive a restart
             webview.start(private_mode=False, storage_path=str(app.root / "output" / "webview"))
@@ -342,5 +342,5 @@ def serve(port: int = 8765, workspace: str = "main", open_browser: bool = True, 
     finally:
         server.shutdown() if native else None
         server.server_close()
-        app.stop_ollama()
+        app.end()
         app.tasks.close()

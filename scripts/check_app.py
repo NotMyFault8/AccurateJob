@@ -4,7 +4,7 @@
 
 Unpacks the archive, opens the app with `open` (no terminal, no environment of ours), waits for its window and its page, runs the
 fictional sample jobs, quits it, opens it again and checks that your files are still there. A stand-in for Ollama, started by the app,
-has to be gone each time the app is. It uses the app's real data folder,
+has to be gone each time the app is, with the app's own address and every other program it started. It uses the app's real data folder,
 ~/Library/Application Support/AccurateJob, so it refuses to start when that folder already exists.
 """
 from __future__ import annotations
@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -91,9 +92,23 @@ def model_programs() -> list[str]:
     return subprocess.run(["pgrep", "-f", str(HOME / ".runtime/ollama")], capture_output=True, text=True).stdout.split()
 
 
-def stop(app: Path, how: str) -> None:
+def started_by(pids: list[int]) -> list[int]:
+    """Every program these started, and what those started."""
+    kids = [int(x) for p in pids for x in subprocess.run(["pgrep", "-P", str(p)], capture_output=True, text=True).stdout.split()]
+    return kids + (started_by(kids) if kids else [])
+
+
+def answers(port: int) -> bool:
+    with socket.socket() as s:
+        s.settimeout(1)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def stop(app: Path, page: Page, how: str) -> None:
     """quit: as with Cmd+Q or logging out. kill: the signal a shutdown sends to programs that are left."""
     from AppKit import NSRunningApplication
+    others, port = started_by(processes(app)), int(page.url.rsplit(":", 1)[1].strip("/"))
+    assert others and answers(port) and answers(11434), "nothing to check: the app, its page or the model program wasn't running"
     for pid in processes(app):
         if how == "quit":
             NSRunningApplication.runningApplicationWithProcessIdentifier_(pid).terminate()
@@ -101,6 +116,8 @@ def stop(app: Path, how: str) -> None:
             subprocess.run(["kill", str(pid)], check=False)
     wait(f"the app ends ({how})", lambda: not processes(app), 30)
     wait("and the model program with it", lambda: not model_programs(), 10)
+    wait(f"and everything else it started ({len(others)} in all)", lambda: not [p for p in others if subprocess.run(["ps", "-p", str(p)], capture_output=True).returncode == 0], 10)
+    wait("both addresses are free again", lambda: not answers(port) and not answers(11434), 10)
 
 
 def main() -> None:
@@ -134,14 +151,14 @@ def main() -> None:
             settings = HOME / "config/settings.yaml"
             settings.write_text(settings.read_text(encoding="utf-8") + "\n# mine\n", encoding="utf-8")
             start_model(page)
-            stop(app, "quit")
+            stop(app, page, "quit")
             page = start(app)
             assert settings.read_text(encoding="utf-8").endswith("# mine\n"), "the settings were overwritten"
             page.api("api/workspace", {"name": "demo"})
             assert len(page.api("api/queue")["rows"]) == 4, "the queue is gone after a restart"
             print("ok: your files survive a restart")
             start_model(page)
-            stop(app, "kill")
+            stop(app, page, "kill")
         finally:
             for pid in [*processes(app), *map(int, model_programs())]:
                 subprocess.run(["kill", "-9", str(pid)], check=False)

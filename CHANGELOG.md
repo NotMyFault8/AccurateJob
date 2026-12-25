@@ -31,8 +31,9 @@ The first public release. "Changed" and "Removed" compare it with the version on
 - **Filters:** a job is dropped only when the posting clearly rules you out. Unclear requirements and empty profile fields become a note. Work permits and citizenship for Canada and the US are compared with your profile.
 - **Scores:** without evidence a score is at most 2, and a job the model failed on is scored again next time.
 - **Local models** must run on this computer. Qwen3 8B is recommended; others work, without a promise about quality.
-- **Cloud models** get the posting, the one text a draft is based on and the stories linked to it, and nothing once a style profile exists or a call failed.
-- **macOS app:** quitting it also stops the Ollama it started, which used to stay in memory.
+- **Cloud models** get the posting, the one text a draft is based on and the stories linked to it, and nothing once a style profile exists. After a failed call that one draft and its later versions stay on your computer. Your name from the profile is added there, after the last request.
+- **macOS app:** quitting it also stops the Ollama it started, which used to stay in memory. That holds too when you quit while Ollama is just starting.
+- **Commands:** `setup-cloud`, `setup-model` and `ui` change the file you name with `--config`, and `setup-cloud` says when the current profile doesn't use what you saved.
 
 ### Removed
 
@@ -41,8 +42,9 @@ The first public release. "Changed" and "Removed" compare it with the version on
 
 ### Security
 
-- API keys stay out of logs, files, the interface and other programs, and a settings file with a key in it can't be saved.
-- Links on job pages can't open files, this computer or local network addresses.
+- Your key is read from `.env` only. Logs, reports, the interface and other programs don't get it, and settings with a key in them can't be saved or copied into a backup.
+- Links on job pages can't open files, this computer or local network addresses, also when a public name leads there. Through a system proxy only the written address can be checked.
+- The profile `local`, and every night without `nightly.allow_cloud: true`, use no cloud service, whatever other settings say.
 
 ### Known limits
 

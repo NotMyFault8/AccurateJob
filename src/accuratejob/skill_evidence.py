@@ -393,7 +393,10 @@ def coverage_score(rows, min_evidence: int = 3, weights: dict[str, float] | None
         parts.append((w["must"], (sum(must) + 0.5 * pad) / (len(must) + pad)))
     if nice:
         parts.append((w["nice"], sum(nice) / len(nice)))
-    return sum(a * b for a, b in parts) / sum(a for a, _ in parts)
+    total = sum(a for a, _ in parts)
+    if not total:                      # the posting has only skills of the kind that you gave no weight: they are all there is to go by
+        return sum(b for _, b in parts) / len(parts)
+    return sum(a * b for a, b in parts) / total
 
 
 def trace(row: dict[str, Any]) -> str:

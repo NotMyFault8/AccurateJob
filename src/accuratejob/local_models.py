@@ -184,11 +184,25 @@ def ollama_hosts(settings) -> list[str]:
     return hosts
 
 
+def end_program(proc: subprocess.Popen, wait: float = 5) -> None:
+    """Stops a program started here and waits until it is gone, so none stays behind, not even as an entry in the process list."""
+    if proc.poll() is None:
+        proc.terminate()
+    try:
+        proc.wait(wait)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        try:
+            proc.wait(wait)
+        except subprocess.TimeoutExpired:
+            logger.warning("Ollama didn't end")
+
+
 class Started(list):
     """The Ollama programs this run started, stopped together."""
     def terminate(self) -> None:
         for proc in self:
-            proc.terminate()
+            end_program(proc)
 
 
 def ensure_ollama(settings, log: Path | None = None, wait: float = 10) -> Started | None:
@@ -208,8 +222,7 @@ def ensure_ollama(settings, log: Path | None = None, wait: float = 10) -> Starte
                 started.append(proc)
                 break
         else:
-            if proc.poll() is None:
-                proc.terminate()
+            end_program(proc)
     return started or None
 
 
