@@ -238,3 +238,15 @@ def test_out_of_time_keeps_only_what_is_proven():
 
 
 assert agreeing
+
+
+# ---------------------------------------------------------------- from the trial with a real qwen3:8b (AJ-058)
+@pytest.mark.parametrize("sentence", ["I used SQL for the weekly reports.", "I have not deployed Kafka clusters.", "I have never deployed Kafka clusters.", "I used SQL, not Kubernetes, for the weekly reports."])
+def test_true_sentences_near_a_denial_stay(sentence):
+    assert check(sentence)[0] == [PASS]
+
+
+@pytest.mark.parametrize("sentence", ["I used Kubernetes for the weekly reports.", "I used SQL and Kubernetes for the weekly reports.", "I did not use SQL for the weekly reports.", "I deployed Kafka clusters.",
+                                      "I have not presented churn findings to the product team.", "I used neither SQL nor Kubernetes for the weekly reports.", "I used SQL for the weekly reports without help.", "I used SQL but not for the weekly reports.", "I did not use SQL but Kubernetes for the weekly reports."])
+def test_a_denial_is_neither_lost_nor_made_up(sentence):
+    assert PASS not in check(sentence)[0]

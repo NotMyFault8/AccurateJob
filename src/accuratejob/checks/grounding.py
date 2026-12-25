@@ -6,7 +6,7 @@ import re
 from ..matching import COMMON_SKILLS, _mentions
 from ..negation import asserted
 from .facts import NUM_RE, STOP, _norm_num, _numbers, _stem, missing_claims, named_tools, same_number, tokens, words_to_digits
-from .relations import _ACTS, _content, _covered, _toward, acts, mismatch
+from .relations import _ACTS, _content, _covered, _toward, acts, mismatch, without_turned_down
 
 _BOUNDARY = re.compile(r"\n+|(?<=[.!?])\s+(?=\S)")
 _FIRST = re.compile(r"\b(?:i|my|me|we|our|mine)\b", re.I)
@@ -65,12 +65,15 @@ def _about_others(sentence: str, known: str) -> bool:
     return tells_the_past(sentence) or bool(_COMPARED.search(sentence)) or bool(outsiders and _POINTS_BACK.search(sentence))
 
 
+_DENIAL = {_stem(w) for w in ("not", "never")}
+
+
 def added_words(sentence: str, source: str, labels=frozenset()) -> set[str]:
     """What the sentence says beyond its source, as stems. Numbers are compared elsewhere, by value."""
     mild = _covered(set().union(*(acts(c) for c in re.split(r"[,;]|\band\b", source))))
     allowed = {_stem(w) for k in mild for m in _ACTS[k].finditer(sentence) for w in tokens(m[0])}
     allowed |= {_stem(w) for m in _ACTS["assist"].finditer(sentence) for w in tokens(m[0])}
-    return {w for w in _content(sentence) if not w[0].isdigit()} - _content(source) - set(labels) - _HARMLESS - allowed
+    return {w for w in _content(sentence) if not w[0].isdigit()} - _content(source) - set(labels) - _HARMLESS - allowed - _DENIAL          # mismatch() compares denials
 
 
 def split_sentences(text: str) -> list[str]:
@@ -215,7 +218,9 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=(), title="",
         responsibilities = words & {"led", "manag", "own", "direct", "independently", "solely", "won", "supervis"}
         best, score = (None, "", set()), 0.0
         for fact, (known, values, known_tools, known_denied, negative) in sources:
-            if not words or not all(same_number(n, values, known) for n in nums) or not tools <= known_tools or not denied <= known_denied or neg != negative:
+            if not words or not all(same_number(n, values, known) for n in nums) or not tools <= known_tools or not denied <= known_denied:
+                continue
+            if neg != negative and neg != _features(without_turned_down(fact, sentence, vocabulary), vocabulary)[4]:
                 continue
             if not responsibilities <= known:
                 continue

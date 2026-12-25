@@ -105,6 +105,15 @@ def _negative(text: str) -> bool:
     return any(w in {"never", "not", "no", "without", "neither", "nor", "nobody", "none"} or w.endswith(("n't", "n’t")) for w in tokens(text))
 
 
+def without_turned_down(source: str, claim: str, vocabulary) -> str:
+    """The source without skills it turns down in passing and the claim doesn't mention: "Used SQL but not Kubernetes" still says "used SQL"."""
+    shown = asserted(source, "own", vocabulary)
+    for s in vocabulary:
+        if _mentions(source, s) and not _mentions(shown, s) and not _mentions(claim, s):
+            source = re.sub(rf"(?:,\s*(?:but\s+|and\s+)?|\s+but\s+)(?:not|never)\s+{re.escape(s)}(?!\w),?", "", source, flags=re.I)
+    return source
+
+
 def mismatch(claim: str, source: str, skills=()) -> str:
     """polarity | action | actor | number | recipient, or "" when nothing speaks against the source."""
     vocabulary = sorted(set(COMMON_SKILLS).union(skills))
@@ -113,7 +122,7 @@ def mismatch(claim: str, source: str, skills=()) -> str:
     for s in named:
         if _mentions(source, s) and _mentions(said, s) != _mentions(shown, s):
             return "polarity"
-    if _negative(claim) != _negative(source):
+    if _negative(claim) != _negative(without_turned_down(source, claim, vocabulary)):
         return "polarity"
     mine, theirs = _with_acts(claim), _with_acts(source)
     allowed = _covered(set().union(*(a for _, a in theirs)))
