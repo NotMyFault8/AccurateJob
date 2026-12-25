@@ -92,6 +92,11 @@ def cmd_doctor(args, settings) -> None:
         print("Still using example files for:", ", ".join(pd.using_examples), "(run accuratejob init, then fill them in)")
     else:
         print("Your own data files are in use (no example files)")
+    from .progress import checklist
+    if todo := [c for c in checklist(settings, {"running": False}) if not c["done"] and c["id"] != "model"]:      # the model has its own lines above
+        print("Still missing:")
+        for c in todo:
+            print(f"  - {c['label']}: {c['detail']}")
     from .tailoring.retrieval import is_placeholder
     real = [a for a in pd.answers if not is_placeholder(a.get("answer"))]
     print(f"Story bank {len(pd.stories)} · usable answers {len(real)} · style profile {"Built" if pd.style else "not built (accuratejob style build)"}")

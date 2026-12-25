@@ -204,6 +204,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Betterment",
+   "ats": "greenhouse",
+   "board": "betterment",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
    "company": "BioRender",
    "ats": "ashby",
    "board": "biorender-inc",
@@ -215,6 +222,13 @@
    "ats": "workday",
    "url": "https://bb.wd3.myworkdayjobs.com/BlackBerry",
    "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "Block",
+   "ats": "greenhouse",
+   "board": "block",
+   "size": "large",
    "confidence": "verified"
   },
   {
@@ -246,10 +260,24 @@
    "confidence": "verified"
   },
   {
+   "company": "Brex",
+   "ats": "greenhouse",
+   "board": "brex",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
    "company": "Brookfield",
    "ats": "workday",
    "url": "https://brookfield.wd5.myworkdayjobs.com/brookfield",
    "size": "large",
+   "confidence": "verified"
+  },
+  {
+   "company": "Canada Goose",
+   "ats": "workday",
+   "url": "https://canadagoose.wd3.myworkdayjobs.com/CanadaGooseCareers",
+   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -516,6 +544,13 @@
    "ats": "bamboohr",
    "board": "encepta",
    "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "EQ Bank / EQB",
+   "ats": "lever",
+   "board": "eqbank",
+   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -988,6 +1023,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Nubank",
+   "ats": "ashby",
+   "board": "nubank",
+   "size": "large",
+   "confidence": "verified"
+  },
+  {
    "company": "NVIDIA",
    "ats": "workday",
    "url": "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite",
@@ -1208,6 +1250,13 @@
    "company": "Snyk",
    "ats": "ashby",
    "board": "Snyk",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "SoFi",
+   "ats": "greenhouse",
+   "board": "sofi",
    "size": "medium",
    "confidence": "verified"
   },

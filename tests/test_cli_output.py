@@ -53,3 +53,20 @@ def test_doctor_says_which_files_are_yours(tmp_path, capsys, monkeypatch):
     out = capsys.readouterr().out
     assert "Your own data files are in use" in out and "None" not in out and "{" not in out
     assert "Local model:" in out and "No model was used" in out
+
+
+def test_doctor_lists_what_nobody_has_filled_in(tmp_path, capsys, monkeypatch):
+    """Right after `init` the files are yours, but still hold the template: found in a fresh clone (AJ-066)."""
+    import shutil
+
+    from accuratejob.config import ROOT
+    (tmp_path / "data").mkdir()
+    for name in ("profile", "story_bank", "answer_bank"):
+        shutil.copy(ROOT / "data" / f"{name}.example.yaml", tmp_path / "data" / f"{name}.yaml")
+    s = Settings({"llm": {"local": {"backend": "none"}, "cloud": {"backend": "none"}}, "embeddings": {"backend": "tfidf"}}, root=tmp_path)
+    cli.cmd_doctor(SimpleNamespace(), s)
+    out = capsys.readouterr().out
+    missing = out.split("Still missing:")[1]
+    for label in ("Basic profile", "Upload and parse resume", "Work permit / relocation / salary", "Own answers for", "Story bank", "First run"):
+        assert f"- {label}" in missing, label
+    assert "Local model available" not in out

@@ -1,4 +1,4 @@
-# AccurateJob 交接摘要（2026-12-25，AJ-060 后更新）
+# AccurateJob 交接摘要（2026-12-25，AJ-066 后更新）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
@@ -74,6 +74,14 @@
 - 收录但当前没有职位的 8 家：BenchSci、Ada、ZayZoon、FISPAN、FundThrough、Prodigy Education、BlueDot、CarbonCure。Brookfield 的接口在核验时被限流，职位没有实测。
 - 仍排除的 42 家“确信”行，平台程序读不了（Magna 的入口也不支持，Kaiser 的链接不是 https）：RBC、BMO、Scotiabank、American Express、CVS Health、UnitedHealth Group、Kaiser Permanente、GE Aerospace、Magna、Rogers、TELUS、Bell、Marriott International、Atlassian、JPMorgan Chase、PNC Financial Services、Franklin Templeton、Chubb、Fiserv、Cisco、Twilio、Chipotle、Hilton、Four Seasons、Air Canada、Celestica、Canadian Natural Resources、Hydro-Québec、EY Canada、Co‑operators、Fairmont Hotels & Resorts、Arm、Dell Technologies、Hewlett Packard Enterprise、Eaton、Hydro One、Ericsson、Kiewit、Arcadis、R.J. Burnside、Helcim、Axonify
 - 其余 288 行没有人确认过。
+
+## AJ-066：名录更新到 `f60aa93`，补 AJ-064 未证实项
+542 行 = 267 行“确信” + 275 行待验证。`companies.json` 从 216 家变为 **223 家**（大 60、中 44、小 119），原有条目一字未改。
+- 新增 7 家：EQ Bank、Block、Nubank、SoFi、Brex、Betterment、Canada Goose。备注都写明官网链接或嵌入了该招聘板。
+- 派单写 224 条确信直链，程序能读 223 条，差的仍是 Magna（平台写 Workday，链接是公司官网页面）。
+- 仍排除的“确信”行 44 家：AJ-056 的 42 家，加上 Dollar Tree（Phenom）和 Schroders（Oracle/SAP）。
+- 许可证、`offline` 残留、Qwen3 8B 推荐与不保证说明、BYOK、招聘网站停用、README 中英同步：逐项复查通过，自动测试是 `tests/test_docs.py`、`tests/test_job_sites.py`。
+- 全新克隆冒烟（Linux，Python 3.12，本分支）：README 的安装、示例运行、`ui --demo`、`init`、`doctor`、命令表全部命令的 `--help`、全量测试都正常。发现并修复：`init` 后 `doctor` 不列出没填的内容（`progress.py`，`test_doctor_lists_what_nobody_has_filled_in`）。macOS 应用打包没有试。注意：README 里的 `git clone` 拿到的是 `main`，合并前仍是旧版。
 
 ## AJ-060：名录更新到 `cf652fe`
 开始时最新的是 `80e01f2`（523 行），期间更新到 `0392869`（537 行）和 `cf652fe`（542 行），按最后这个导入。`companies.json` 从 165 家变为 **216 家**（大 58、中 39、小 119），原有 165 条一字未改。
