@@ -90,16 +90,19 @@ def _learn(settings, package_dir):
             "base_answer_id": original.get("base_answer_id"), "draft": draft, "final": final, "edited": edited,
             "draft_retention_in_final": retention(draft, final) if draft else None,
         }
+        # who put the name under it; packages from before this was recorded don't say (tailoring.signature)
+        signature = {"auto_signature": original["auto_signature"]} if "auto_signature" in original else {}
         digest = hashlib.sha256(f"{job['id']}|{item['question']}".encode()).hexdigest()[:12]
         new_id = f"{item['question_type']}_{digest}"
         if new_id in existing:
             previous = next(a for a in answers if a["id"] == new_id)
             if previous.get("learned_job_id") != job["id"] or previous["question"] != item["question"]:
                 raise ValueError("Learned answer ID collision")
-            previous.update(answer=final, approved=False, company=job["company"], role=job["title"])
+            previous.pop("auto_signature", None)
+            previous.update(answer=final, approved=False, company=job["company"], role=job["title"], **signature)
             continue
         answers.append({"id": new_id, "question": item["question"], "question_type": item["question_type"],
-                        "approved": False, "learned_job_id": job["id"], "company": job["company"], "role": job["title"], "source": f"learned {date.today()} · {job['company']}",
+                        "approved": False, "learned_job_id": job["id"], "company": job["company"], "role": job["title"], "source": f"learned {date.today()} · {job['company']}", **signature,
                         "answer": final})
         existing.add(new_id)
         added += 1

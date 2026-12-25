@@ -74,6 +74,7 @@ class TailoredAnswer:
     source_ids: list[str] = field(default_factory=list)
     story_ids: list[str] = field(default_factory=list)
     delivery: dict[str, Any] = field(default_factory=dict)         # how its facts were checked, see checks.finalize
+    auto_signature: str | None = None           # the name the program added, "" when none, None when nobody can say: tailoring.signature
 
 
 @dataclass

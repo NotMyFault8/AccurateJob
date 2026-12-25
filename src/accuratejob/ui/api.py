@@ -29,7 +29,7 @@ import yaml
 
 from ..config import ROOT, Settings, _load_yaml, load_personal, load_settings, strip_template
 from ..llm import CLOUD, cloud_key, cloud_missing
-from ..privacy import error_text, has_secret, hide_settings, hide_values, redact
+from ..privacy import as_written, error_text, has_secret, hide_settings, hide_values, redact, repeated_name
 from ..model_profiles import apply_profile, availability, profiles
 from ..tailoring.style import private_style
 from .catalog import COMMON_QUESTIONS, QUESTION_TYPES, STORY_TAGS
@@ -193,6 +193,10 @@ class App:
     def _no_secrets(self, new: str) -> None:
         """Before anything is written: a key in the settings would be copied into every backup."""
         path = self._settings_file()
+        if line := repeated_name(path.read_text(encoding="utf-8") if path.exists() else ""):
+            raise ApiError(f"Line {line} of the settings file repeats a name that is already there, so nothing was changed. Open the file yourself, remove one of the two, then save again")
+        if line := repeated_name(new):
+            raise ApiError(f"Line {line} repeats a name that is already there. Remove one of the two")
         for text, message in ((path.read_text(encoding="utf-8") if path.exists() else "",
                                "There is an API key or password in the settings file, so nothing was changed. Open the file yourself, remove that line, put the key in the .env file, then save again"),
                               (new, "There is an API key or password in this file. Remove that line and put the key in the .env file")):
@@ -200,7 +204,7 @@ class App:
                 data = yaml.safe_load(text)
             except yaml.YAMLError:
                 data = None
-            if has_secret(data) or redact(text) != text or data is None and hide_settings(text) != text:
+            if has_secret(data) or has_secret(as_written(text)) or redact(text) != text or data is None and hide_settings(text) != text:
                 raise ApiError(message)
 
     def _save_settings(self, text: str) -> dict[str, Any]:
@@ -442,20 +446,23 @@ class App:
         return {"task": self.tasks.submit("install_ollama", "Install Ollama", job, {}).id}
 
     def stop_ollama(self) -> dict[str, Any]:
-        self._end_ollama()
+        if self._end_ollama():
+            raise ApiError("Ollama didn't stop. Try again, or close it yourself", 500)
         return self.ollama_status()
 
-    def _end_ollama(self) -> None:
-        from ..local_models import end_program
+    def _end_ollama(self) -> int:
+        """Stops what this app started, and only that. Returns how many are still there; they stay on the list for another try."""
+        from ..local_models import end_programs
         with self._ollama_lock:
-            procs, self.ollama_procs = self.ollama_procs, []
-            for proc in procs:
-                end_program(proc)
+            self.ollama_procs = end_programs(self.ollama_procs)
+            return len(self.ollama_procs)
 
     def end(self) -> None:
-        """The app is closing: nothing new is started, and what it started is stopped. A second call waits for the first and does nothing more."""
+        """The app is closing: nothing new is started, and what it started is stopped. A second call waits for the first and
+        tries again what is still there."""
         self._ending = True
-        self._end_ollama()
+        if self._end_ollama():
+            self._end_ollama()
 
     def schedule_status(self) -> dict[str, Any]:
         from ..local_models import _child_env
@@ -862,6 +869,8 @@ class App:
             for k in ("source", "job_id", "learned_job_id", "company", "role"):        # fields written by learn are kept as they are
                 if a.get(k):
                     row[k] = a[k]
+            if "auto_signature" in a:              # "" and null mean something too, see tailoring.signature
+                row["auto_signature"] = a["auto_signature"] if isinstance(a["auto_signature"], str) else None
             row["answer"] = str(a.get("answer") or "").strip() + "\n"
             clean.append(row)
         s = self.settings()

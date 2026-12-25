@@ -13,6 +13,7 @@ from ..matching import _mentions, evidence_units, skill_groups
 from ..models import TailoredAnswer
 from .rewriter import letter_problems
 from .scope import Writing
+from .signature import SIGN_HERE, added, full_name
 from .style import private_style
 from .voice import (FIRST, GENERIC_WORDS, IMPERATIVE, LIMITS, THIS_OWN, _content, habit_card,
                     habit_gaps, restates, style_problems, tone_problem, topic_leaks, voice_distance)
@@ -135,15 +136,13 @@ def assemble_body(anchors, commentary):
 
 
 def _extract(job, bullets, profile):
-    basics = profile.get("basics") or {}
-    name = " ".join(basics.get(k) or "" for k in ("first_name", "last_name")).strip()
+    name = full_name(profile.get("basics"))
     body = " ".join(first_person(line) for line in bullets[:2])
     return (f"Dear Hiring Team,\n\nI’m applying for the {job.title} role at {_period(job.company)}\n\n"
             f"{body}\n\nBest regards,\n{name}").strip()
 
 
 def write_facts_letter(rw, job, base, hook, system, prompt, low, high, trace):
-    from .rewriter import SIGN_HERE
     profile = rw.pd.profile
     skills = [term for group in skill_groups(profile) for term in group]
     units = [u for u in evidence_units(rw.pd) if u[0] in {"experience", "project", "story"}]
@@ -167,8 +166,7 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, trace):
                                                     hook, base["bullets"], style, opening, (low+high)//2 - 16, habits)
     elif opening:
         prompt += "\nContinue after this opening. Do not repeat it:\n" + opening
-    basics = profile.get("basics") or {}
-    signer = " ".join(basics.get(k) or "" for k in ("first_name", "last_name")).strip()
+    signer = full_name(profile.get("basics"))
     # word limit for the body = total limit − greeting, intent sentence, your own opening and sign-off.
     fixed = len(words(f"Dear Hiring Team, I’m applying for the {job.title} role at {_period(job.company)} "
                       f"{opening} Best regards, {signer}"))
@@ -240,8 +238,7 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, trace):
         text = _extract(job, base["bullets"], profile)
         model = "extractive"
         notes.append("No verifiable model statements; built an excerpt letter from resume text.")
-    basics = profile.get("basics") or {}
-    name = " ".join(basics.get(k) or "" for k in ("first_name", "last_name")).strip()
+    name = signer
     ending = ("Best regards,\n" + name).strip()
     rows = ground_sentences(text, [], job.company, **about)
     body = remove_unsupported(text, [dict(r, supported=r["kind"] != "closing" and r["sentence"] != name)
@@ -296,6 +293,6 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, trace):
     check.facts = {**summary, "fact_status": finalize.PASS}               # of the text that is left
     check.problems = list(dict.fromkeys(check.problems))
     check.passed = False
-    return TailoredAnswer("Cover letter", "cover_letter", text, base["id"], hook=hook, check=check,
+    return TailoredAnswer("Cover letter", "cover_letter", text, base["id"], hook=hook, check=check, auto_signature=added(text, {"answer": opening}, name),
                           attempts=attempt, model=model, needs_review=True,
                           delivery=finalize.record(text, delivery, check.facts), **trace)

@@ -31,18 +31,18 @@ The first public release. "Changed" and "Removed" compare it with the version on
 - **Filters:** a job is dropped only when the posting clearly rules you out. Unclear requirements and empty profile fields become a note. Work permits and citizenship for Canada and the US are compared with your profile.
 - **Scores:** without evidence a score is at most 2, and a job the model failed on is scored again next time.
 - **Local models** must run on this computer. Qwen3 8B is recommended; others work, without a promise about quality.
-- **Cloud models** get the posting, the one text a draft is based on and the stories linked to it, and nothing once a style profile exists. After a failed call that one draft and its later versions stay on your computer. Your name from the profile is added there, after the last request.
-- **macOS app:** quitting it also stops the Ollama it started, which used to stay in memory. That holds too when you quit while Ollama is just starting.
+- **Cloud models** get the posting, the one text a draft is based on and the stories linked to it, and nothing once a style profile exists. After a failed call that one draft and its later versions stay on your computer. Your name from the profile is added there, after the last request, and comes off again before a letter is reused for another job.
+- **macOS app:** quitting it also stops the Ollama it started, which used to stay in memory. That holds too when you quit while Ollama is just starting, and for the `run` and `nightly` commands when you log out or shut down.
 - **Commands:** `setup-cloud`, `setup-model` and `ui` change the file you name with `--config`, and `setup-cloud` says when the current profile doesn't use what you saved.
 
 ### Removed
 
 - Reading job sites. LinkedIn, Indeed, Glassdoor, ZipRecruiter and Monster get no request, whatever the settings say. JobSpy is gone.
-- The `offline` profile. Settings that name it use `local`.
+- The `offline` profile. Settings that name it use `local`. A profile of your own with this name keeps its local model, but it uses no cloud service either.
 
 ### Security
 
-- Your key is read from `.env` only. Logs, reports, the interface and other programs don't get it, and settings with a key in them can't be saved or copied into a backup.
+- Your key is read from `.env` only. Logs, reports, the interface and other programs don't get it, and settings with a key in them, or with the same name twice, can't be saved or copied into a backup.
 - Links on job pages can't open files, this computer or local network addresses, also when a public name leads there. Through a system proxy only the written address can be checked.
 - The profile `local`, and every night without `nightly.allow_cloud: true`, use no cloud service, whatever other settings say.
 

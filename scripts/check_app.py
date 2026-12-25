@@ -4,7 +4,8 @@
 
 Unpacks the archive, opens the app with `open` (no terminal, no environment of ours), waits for its window and its page, runs the
 fictional sample jobs, quits it, opens it again and checks that your files are still there. A stand-in for Ollama, started by the app,
-has to be gone each time the app is, with the app's own address and every other program it started. It uses the app's real data folder,
+has to be gone each time the app is, with the app's own address and every other program it started, also when the app is ended while
+it opens or while it still waits for the model program. It uses the app's real data folder,
 ~/Library/Application Support/AccurateJob, so it refuses to start when that folder already exists.
 """
 from __future__ import annotations
@@ -16,6 +17,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -88,6 +90,37 @@ socketserver.TCPServer(("127.0.0.1", 11434), H).serve_forever()        # not HTT
     wait(f"the app started the model program, which {'answers' if status['running'] else 'does not answer'}", lambda: status["running"] and model_programs(), 5)
 
 
+def start_silent_model(page: Page) -> None:
+    """A model program that never answers, so that the app is still waiting for it when it is ended."""
+    (HOME / ".runtime/ollama").write_text(f"#!{sys.executable}\nimport time\ntime.sleep(600)\n", encoding="utf-8")
+
+    def ask() -> None:
+        try:
+            page.api("api/ollama/start", {})
+        except OSError:                 # the app is ended before it answers
+            pass
+    threading.Thread(target=ask, daemon=True).start()
+    wait("the app started a model program that doesn't answer", model_programs, 10)
+
+
+def end_while_it_opens(app: Path, delay: float) -> None:
+    subprocess.run(["open", str(app)], check=True)
+    begin = time.monotonic()
+    while not (pids := processes(app)) and time.monotonic() < begin + 30:
+        time.sleep(0.02)
+    assert pids, "the app didn't start"
+    time.sleep(delay)
+    others = started_by(pids)
+    for pid in pids:
+        subprocess.run(["kill", str(pid)], check=False)
+    wait(f"the app ends {delay} s after it was opened, with everything it started", lambda: not [p for p in [*processes(app), *others] if alive(p)], 30)
+    time.sleep(1)                       # macOS needs a moment before it opens the same app again
+
+
+def alive(pid: int) -> bool:
+    return subprocess.run(["ps", "-p", str(pid)], capture_output=True).returncode == 0
+
+
 def model_programs() -> list[str]:
     return subprocess.run(["pgrep", "-f", str(HOME / ".runtime/ollama")], capture_output=True, text=True).stdout.split()
 
@@ -104,11 +137,11 @@ def answers(port: int) -> bool:
         return s.connect_ex(("127.0.0.1", port)) == 0
 
 
-def stop(app: Path, page: Page, how: str) -> None:
+def stop(app: Path, page: Page, how: str, model_answers: bool = True) -> None:
     """quit: as with Cmd+Q or logging out. kill: the signal a shutdown sends to programs that are left."""
     from AppKit import NSRunningApplication
     others, port = started_by(processes(app)), int(page.url.rsplit(":", 1)[1].strip("/"))
-    assert others and answers(port) and answers(11434), "nothing to check: the app, its page or the model program wasn't running"
+    assert others and answers(port) and answers(11434) is model_answers, "nothing to check: the app, its page or the model program wasn't running"
     for pid in processes(app):
         if how == "quit":
             NSRunningApplication.runningApplicationWithProcessIdentifier_(pid).terminate()
@@ -116,7 +149,7 @@ def stop(app: Path, page: Page, how: str) -> None:
             subprocess.run(["kill", str(pid)], check=False)
     wait(f"the app ends ({how})", lambda: not processes(app), 30)
     wait("and the model program with it", lambda: not model_programs(), 10)
-    wait(f"and everything else it started ({len(others)} in all)", lambda: not [p for p in others if subprocess.run(["ps", "-p", str(p)], capture_output=True).returncode == 0], 10)
+    wait(f"and everything else it started ({len(others)} in all)", lambda: not [p for p in others if alive(p)], 10)
     wait("both addresses are free again", lambda: not answers(port) and not answers(11434), 10)
 
 
@@ -159,6 +192,15 @@ def main() -> None:
             print("ok: your files survive a restart")
             start_model(page)
             stop(app, page, "kill")
+            for how in ("quit", "kill"):
+                page = start(app)
+                start_silent_model(page)
+                stop(app, page, how, model_answers=False)
+            for delay in (0, 0.3, 1):
+                end_while_it_opens(app, delay)
+            stop_page = start(app)      # and it still opens after that
+            start_model(stop_page)
+            stop(app, stop_page, "quit")
         finally:
             for pid in [*processes(app), *map(int, model_programs())]:
                 subprocess.run(["kill", "-9", str(pid)], check=False)

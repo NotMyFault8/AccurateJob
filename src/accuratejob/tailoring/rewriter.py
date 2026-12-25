@@ -25,6 +25,7 @@ from ..llm import LLMRouter
 from ..models import Job, TailoredAnswer
 from .retrieval import JOB_SPECIFIC, AnswerBank, from_final, original
 from .scope import Writing
+from .signature import added, full_name, sign_letter, unsigned
 from .style import banned_list, private_style, style_notes
 
 HOOK_SCHEMA = {
@@ -117,27 +118,20 @@ def own_text_notice(problems: list[str]) -> str:
     return "The model's draft still had claims without a source, so this is your own text. Left out: " + " · ".join(problems[:3])
 
 
+ONLY_HERE = ("Based on a final that may hold your name, so it wasn't sent to a cloud service. To change that, take your name "
+             "out of it in the answer bank or put [Your Name] there")
+
+
 def flag_final(answer: TailoredAnswer, base: dict[str, Any], job: Job) -> TailoredAnswer:
     """Based on a final for another job: the names are replaced, but only you can tell whether something about that job is left."""
     if (from_final(base) and base.get("question_type") in JOB_SPECIFIC
             and base.get("final_for", "").casefold() != job.company.casefold()):
         answer.check.problems.append("Based on a final you wrote for another job; check that nothing about that job is left")
         answer.check.passed, answer.needs_review = False, True
+    if from_final(base) and base.get("only_here"):
+        answer.check.problems.append(ONLY_HERE)
+        answer.check.passed, answer.needs_review = False, True
     return answer
-
-
-SIGN_HERE = re.compile(r"(?im)^\s*\[(?:your )?(?:full )?name\]\s*$")       # where a model or your own letter leaves room for your name
-
-
-def sign_letter(text: str, basics: dict[str, Any]) -> str:
-    """Your name where the letter leaves room for it. Only for text that stays here: a draft that may go back to a cloud service is never signed."""
-    name = " ".join(basics.get(k) or "" for k in ("first_name", "last_name")).strip()
-    if not text or not name or "YOUR_" in name:
-        return text
-    if name in (line.strip() for line in text.splitlines()):                 # you signed it already
-        return SIGN_HERE.sub("", text)
-    first = SIGN_HERE.sub(lambda _: "\n" + name, text, count=1)
-    return SIGN_HERE.sub("", first)
 
 
 def letter_problems(text, job, shots):
@@ -204,10 +198,11 @@ class Rewriter:
         if base is None:
             return TailoredAnswer(question, question_type, "", None, hook=hook, needs_review=True,
                                   model="none", delivery=finalize.record("", finalize.NEEDS_INPUT))
-        base = fill_job(base, job)
-        task = "voice_letter" if private_style(self.pd.style) else "cover_letter" if letter else "rewrite"
         basics = self.pd.profile.get("basics") or {}
-        scope = Writing(self.llm, task, private=[basics.get(k) or "" for k in ("first_name", "last_name")])
+        name = full_name(basics)
+        base = fill_job(unsigned(base, name), job)
+        task = "voice_letter" if private_style(self.pd.style) else "cover_letter" if letter else "rewrite"
+        scope = Writing(self.llm, task, private=[*name.split(), *(base.get("auto_signature") or "").split()], only_here=bool(base.get("only_here")))
         if scope.cloud:                    # a cloud service gets the text to adapt, not your other answers
             shots = []
         sources = [base, *shots]
@@ -265,6 +260,7 @@ class Rewriter:
                 result.delivery = finalize.record(result.text, finalize.ORIGINAL, result.check.facts)
             result.check.metrics.update(review.metrics)
             result.check.problems.extend(review.problems)
+            result.auto_signature = added(result.text, base, name)
             return flag_final(result, base, job)
         prompt = self._prompt(question, job, base, shots, stories, hook, minimal=scope.cloud)
         system = REWRITE_SYSTEM.format(min_ret=self.min_ret, banned=", ".join((DEFAULT_BANNED if scope.cloud else self.banned)[:40]),
@@ -308,6 +304,7 @@ Do not invent a signature, a personal attachment to the employer or a new achiev
                                  hook=hook, model="none", needs_review=True, **trace)
             ans.check = check_draft(ans.text, False)
             ans.delivery = finalize.record(ans.text, finalize.ORIGINAL)
+            ans.auto_signature = added(ans.text, base, name)
             return flag_final(ans, base, job)
 
         # draft is what the model wrote and what a retry sends back. text is signed, checked and handed over here, and is never sent.
@@ -339,7 +336,7 @@ Do not invent a signature, a personal attachment to the employer or a new achiev
         text = text.strip()
         return flag_final(TailoredAnswer(question, question_type, text, base.get("id"), hook=hook,
                                          check=check, attempts=attempts, model=model, delivery=finalize.record(text, delivery, summary),
-                                         needs_review=not check.passed, **trace), base, job)
+                                         needs_review=not check.passed, auto_signature=added(text, base, name), **trace), base, job)
 
     # ---------- internal ----------
     def _prompt(self, question: str, job: Job, base: dict[str, Any], shots: list[dict[str, Any]],

@@ -44,7 +44,11 @@ import argparse
 import json
 import logging
 import shutil
+import signal
 import sys
+import threading
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from .config import ROOT, load_personal, load_settings
@@ -103,19 +107,18 @@ def cmd_doctor(args, settings) -> None:
 
 
 def cmd_run(args, settings) -> None:
-    from .local_models import ensure_ollama
+    from .local_models import Started, ensure_ollama
     from .pipeline import run
 
-    started = ensure_ollama(settings)     # an installed Ollama that isn't running; stopped after the run
-    if started:
-        print("Started Ollama for this run")
+    started = Started()                   # an installed Ollama that isn't running; stopped after the run
     try:
+        if ensure_ollama(settings, started=started):
+            print("Started Ollama for this run")
         s = run(settings, sample=Path(args.sample) if args.sample else None,
                 tailor=not args.no_tailor, limit=args.limit, rescore=args.rescore, refresh_llm=args.refresh_llm,
                 bronze_run=Path(args.bronze_run) if args.bronze_run else None, require_ollama=args.require_ollama)
     finally:
-        if started:
-            started.terminate()
+        started.terminate()
     shown = {k: v for k, v in s.items() if k not in ("stale", "merged", "possible_duplicates")}
     shown["merged"] = len(s.get("merged") or [])
     shown["possible_duplicates"] = len(s.get("possible_duplicates") or [])
@@ -816,7 +819,39 @@ def main(argv: list[str] | None = None) -> None:
     settings = load_settings(Path(args.config) if args.config else None)
     from .model_profiles import apply_profile
     settings = apply_profile(settings, args.profile)
-    args.fn(args, settings)
+    try:
+        with _ends_cleanly():
+            args.fn(args, settings)
+    except Stopped:
+        sys.exit(128 + signal.SIGTERM)
+
+
+class Stopped(KeyboardInterrupt):
+    """SIGTERM, sent when you log out or shut down. It ends a command the way Ctrl+C does, so that what it started is stopped as well."""
+
+
+@contextmanager
+def _ends_cleanly():
+    """The first Ctrl+C or SIGTERM ends the command. Another one within 15 seconds must not cut the cleaning up short."""
+    first = 0.0
+
+    def stop(number, _):
+        nonlocal first
+        if not first or time.monotonic() - first > 15:
+            first = time.monotonic()
+            raise Stopped if number == signal.SIGTERM else KeyboardInterrupt
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    before = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM)}
+    before = {s: h for s, h in before.items() if h in (signal.SIG_DFL, signal.default_int_handler)}        # nobody else handles them
+    try:
+        for s in before:
+            signal.signal(s, stop)
+        yield
+    finally:
+        for s, handler in before.items():
+            signal.signal(s, handler)
 
 
 if __name__ == "__main__":

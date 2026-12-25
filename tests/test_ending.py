@@ -1,4 +1,8 @@
-"""AJ-082 P1-01: however closing the app and starting Ollama fall together, nothing that this program started stays behind."""
+"""AJ-082 P1-01, AJ-091: however closing the app and starting Ollama fall together, nothing that this program started stays behind."""
+import logging
+import os
+import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -113,9 +117,9 @@ def test_stopping_during_a_slow_start_ends_the_wait(app, monkeypatch):
 @pytest.mark.skipif(sys.platform == "win32", reason="signals work differently on Windows")
 def test_a_program_that_takes_no_notice_is_ended_and_waited_for():
     p = program(STUBBORN)
-    lm.end_program(p, wait=.3)
+    assert lm.end_programs([p], wait=.3) == []
     assert p.returncode == -9
-    lm.end_program(p)                                               # already gone: nothing to do
+    assert lm.end_programs([p]) == []                                               # already gone: nothing to do
     p.stdout.close()
 
 
@@ -134,3 +138,145 @@ def test_a_start_that_never_answers_leaves_nothing(tmp_path, monkeypatch):
     s = Settings({"llm": {"local": {"backend": "ollama", "host": "http://localhost:11434"}}}, root=tmp_path)
     assert lm.ensure_ollama(s, wait=.1) is None and p.returncode is not None
     p.stdout.close()
+
+
+# ---------------------------------------------------------------- AJ-091: trouble with one, twice, and signals at any moment
+class Refuses:
+    """A program that can't be asked to end the first time (or never)."""
+    def __init__(self, proc, times=1, also=()):
+        self.proc, self.times, self.also = proc, times, also
+
+    def _try(self, name, *a):
+        if (name == "terminate" or name in self.also) and self.times:
+            self.times -= name == "terminate" or self.times > 5
+            raise OSError("MARKSECRET in the text")
+        return getattr(self.proc, name)(*a)
+
+    def __getattr__(self, name):
+        return (lambda *a: self._try(name, *a)) if name in {"terminate", "kill", "wait", "poll"} else getattr(self.proc, name)
+
+
+def test_trouble_with_one_doesnt_keep_the_other_running(caplog):
+    procs = [program(), program(STUBBORN), program()]
+    try:
+        with caplog.at_level(logging.WARNING):
+            assert lm.end_programs([Refuses(procs[0]), procs[1], procs[2]], wait=.5) == []
+        assert all(p.returncode is not None for p in procs) and "OSError" in caplog.text and "MARKSECRET" not in caplog.text
+    finally:
+        for p in procs:
+            p.kill()
+            p.wait(5)
+            p.stdout.close()
+
+
+def test_what_is_still_there_is_kept_and_tried_again(app):
+    app.start_ollama()
+    first = app.ollama_procs[0] = Refuses(app.made[0], times=99, also=("kill",))
+    with pytest.raises(ApiError, match="didn't stop"):
+        app.stop_ollama()
+    assert app.ollama_procs == [first] and app.made[0].poll() is None and app.made[1].returncode is not None
+    first.times = 0
+    app.end()
+    assert app.ollama_procs == [] and app.made[0].returncode is not None
+
+
+def test_closing_tries_twice_and_from_two_sides(app):
+    app.start_ollama()
+    app.ollama_procs[0] = Refuses(app.made[0], times=1, also=("kill",))
+    with ThreadPoolExecutor(3) as pool:
+        [f.result(20) for f in [pool.submit(app.end) for _ in range(3)]]
+    assert app.ollama_procs == [] and all(p.returncode is not None for p in app.made)
+
+
+HEAD = """
+import pathlib, signal, subprocess, sys, threading, time
+from accuratejob import cli, local_models as lm
+from accuratejob.config import Settings
+root = pathlib.Path(sys.argv[1]); moment = sys.argv[2]
+PROGRAM = "import socket,time; s=socket.create_server(('127.0.0.1', 0)); print(s.getsockname()[1], flush=True); time.sleep(120)"
+def serve(r, host, log=None):
+    p = subprocess.Popen([sys.executable, "-c", PROGRAM], stdout=subprocess.PIPE, text=True)
+    port = p.stdout.readline().strip()
+    if moment == "before it is known":              # the signal is there before this function returns
+        signal.raise_signal(signal.SIGTERM) if threading.current_thread() is threading.main_thread() else __import__("os").kill(__import__("os").getpid(), signal.SIGTERM)
+    print("child", p.pid, port, flush=True)
+    if moment == "before it is known":
+        time.sleep(.5)
+    return p
+lm.serve_ollama = serve
+"""
+COMMAND = HEAD + """
+up = []
+lm.ollama_up = lambda host, timeout=2: moment == "while it works" and bool(up.append(1) or len(up) > 1)
+cli.load_settings = lambda p=None: Settings({"llm": {"local": {"backend": "ollama", "host": "http://127.0.0.1:9"}}, "paths": {"data_dir": str(root / "d"), "output_dir": str(root / "o"), "db_path": str(root / "o/x")}}, root=root)
+cli._setup_logging = lambda *_: None
+import accuratejob.pipeline, accuratejob.nightly
+def work(*a, **k):
+    print("working", flush=True); time.sleep(60)
+accuratejob.pipeline.run = work
+accuratejob.pipeline.require_own_profile = lambda pd: None
+accuratejob.nightly.load_personal = lambda s: None
+cli.main([sys.argv[3]])
+"""
+WINDOW = HEAD + """
+from accuratejob.ui import api, server
+app_class = server.App
+class App(app_class):
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.ollama_status = lambda s=None: {"running": False, "servers": [{"host": "http://127.0.0.1:9", "running": False}]}
+        threading.Timer(.5, self.start_ollama).start()
+server.App = App
+server.serve(port=0, root=root, open_browser=False)
+"""
+
+
+def gone(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="signals work differently on Windows")
+@pytest.mark.parametrize("what,moment", [("run", "before it is known"), ("run", "while it starts"), ("run", "while it works"), ("nightly", "before it is known"),
+                                         ("nightly", "while it starts"), ("window", "before it is known"), ("window", "while it starts")])
+@pytest.mark.parametrize("signals", [[signal.SIGTERM], [signal.SIGTERM, signal.SIGTERM], [signal.SIGINT, signal.SIGTERM]], ids=["once", "twice", "both"])
+def test_a_signal_at_any_moment_leaves_nothing(tmp_path, what, moment, signals):
+    p = subprocess.Popen([sys.executable, "-c", WINDOW if what == "window" else COMMAND, str(tmp_path), moment, what], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    child = 0
+    try:
+        for line in p.stdout:
+            if line.startswith("child"):
+                child, port = map(int, line.split()[1:])
+                break
+        assert child, p.stderr.read()
+        if moment == "while it works":
+            assert p.stdout.readline() == "Started Ollama for this run\n" and p.stdout.readline() == "working\n"
+        if moment != "before it is known":
+            time.sleep(.4)
+            for s in signals:
+                if p.poll() is None:
+                    p.send_signal(s)
+                    time.sleep(.05)         # two in the same instant may both go to a thread of a library, and then nothing wakes the main thread
+        assert p.wait(20) in ({0, -signal.SIGTERM} if what == "window" else {143, 130, -signal.SIGINT, -signal.SIGTERM}), p.stderr.read()
+        assert gone(child)
+        with socket.socket() as s:
+            assert s.connect_ex(("127.0.0.1", port)) != 0
+    finally:
+        p.kill()
+        p.wait(5)
+        p.stdout.close()
+        p.stderr.close()
+        if child and not gone(child):
+            os.kill(child, signal.SIGKILL)
+
+
+def test_a_missing_window_package_is_said_and_doesnt_hang(tmp_path, monkeypatch):
+    from accuratejob.ui import server
+    monkeypatch.setitem(sys.modules, "webview", None)
+    before = signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGINT)
+    with ThreadPoolExecutor(1) as pool, pytest.raises(SystemExit, match="pywebview"):
+        pool.submit(server.serve, port=0, native=True, root=tmp_path).result(10)
+    assert before == (signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGINT))

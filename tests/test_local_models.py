@@ -285,7 +285,7 @@ class FakeProc:
         self.cmd, self.env, self.terminated = cmd, env, False
 
     def poll(self):
-        return None
+        return 0 if self.terminated else None
 
     def terminate(self):
         self.terminated = True
@@ -343,7 +343,7 @@ def test_cli_run_starts_and_stops_ollama(tmp_path, monkeypatch, capsys):
     from types import SimpleNamespace
     from accuratejob import cli, local_models, pipeline
     proc = FakeProc([], {})
-    monkeypatch.setattr(local_models, "ensure_ollama", lambda settings: proc)
+    monkeypatch.setattr(local_models, "ensure_ollama", lambda settings, started: started.append(proc) or started)
     monkeypatch.setattr(pipeline, "run", lambda settings, **kw: {"index": "output/index.md", "models": {"notice": ""}})
     args = SimpleNamespace(sample=None, no_tailor=False, limit=None, rescore=False, refresh_llm=False,
                            bronze_run=None, require_ollama=False)

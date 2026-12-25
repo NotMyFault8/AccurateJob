@@ -6,6 +6,7 @@ import yaml
 
 from accuratejob import cli, config
 from accuratejob.config import load_settings
+from accuratejob.privacy import repeated_name
 from accuratejob.skill_evidence import coverage_score
 from accuratejob.ui.api import ApiError, App
 
@@ -45,6 +46,40 @@ def test_a_key_that_is_already_there_is_never_copied(app, way, where):
         SAVES[way](app)
     assert MARK not in str(error.value)
     assert path.read_bytes() == before and [p.name for p in path.parent.iterdir()] == ["settings.yaml"]
+
+
+# AJ-091: reading keeps the last value of a repeated name, a backup would keep both
+TWICE = {"a field": f"llm:\n  cloud:\n    api_key: {MARK}\n    api_key: null\n", "the section around it": f"llm: {{cloud: {{api_key: {MARK}}}}}\nllm: {{}}\n",
+         "in a list": f"boards:\n  - {{name: x, password: '{MARK}', \"password\": null}}\n", "without a key in it": "filters: {max_years_required: 4}\n",
+         "a merged value": f"base: &b {{x: 1}}\nllm:\n  <<: {{api_key: {MARK}}}\n  api_key: null\n"}
+
+
+@pytest.mark.parametrize("way", SAVES)
+@pytest.mark.parametrize("where", TWICE)
+def test_a_replaced_value_is_found_too(app, caplog, way, where):
+    path = app.root / "config/settings.yaml"
+    path.write_text(CLEAN + TWICE[where], encoding="utf-8")
+    before = path.read_bytes()
+    with pytest.raises(ApiError) as error:
+        SAVES[way](app)
+    assert MARK not in str(error.value) + caplog.text
+    assert ("Line " in str(error.value)) is (where != "a merged value") or "Edit it under System" in str(error.value)
+    assert path.read_bytes() == before and [p.name for p in path.parent.iterdir()] == ["settings.yaml"]
+
+
+@pytest.mark.parametrize("where", TWICE)
+def test_nor_can_it_be_saved(app, where):
+    path = app.root / "config/settings.yaml"
+    path.write_text(CLEAN, encoding="utf-8")
+    with pytest.raises(ApiError) as error:
+        app.save_config(CLEAN + TWICE[where])
+    assert MARK not in str(error.value) and path.read_text(encoding="utf-8") == CLEAN and not backups(path.parent)
+
+
+def test_the_line_of_a_repeated_name():
+    assert repeated_name("a: 1\nb: {a: 1}\nc: [{a: 1}, {a: 2}]\n") == repeated_name("") == repeated_name("a: [") == repeated_name("x: &x [*x]") == 0
+    assert repeated_name("a: 1\nb: 2\n\"a\": 3\n") == 3 and repeated_name("a:\n  - b: 1\n    b: 2\n") == 3 and repeated_name("? {k: 1, k: 2}\n: 1\n") == 1
+    assert repeated_name("1: a\n0x1: b\n") == 2 and repeated_name("1: a\n'1': b\n") == 0
 
 
 @pytest.mark.parametrize("body", [{"backend": "openai", "model": f"ghp_{MARK}123456"}, {"backend": "openai", "escalate_model": "http://me:DUMMY-CANARY@x"}])

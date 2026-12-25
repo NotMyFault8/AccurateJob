@@ -108,14 +108,14 @@ def _save(settings: Settings, data: dict[str, Any]) -> None:
 
 
 def nightly(settings: Settings, *, run: Callable[..., dict] | None = None) -> dict[str, Any]:
-    from .local_models import ensure_ollama
+    from .local_models import Started, ensure_ollama
     from .pipeline import require_own_profile, run as pipeline_run
     from .ui.tasks import TaskFailed
     run = run or pipeline_run
     s = night_settings(settings)
     out: dict[str, Any] = {"started": datetime.now().isoformat(timespec="seconds"), "status": "running", "steps": []}
     _save(settings, out)
-    steps, started = out["steps"], None
+    steps, started = out["steps"], Started()
     try:
         try:
             require_own_profile(load_personal(s))
@@ -125,8 +125,7 @@ def nightly(settings: Settings, *, run: Callable[..., dict] | None = None) -> di
             return out
 
         def model() -> str:
-            nonlocal started
-            started = ensure_ollama(s, wait=60)
+            ensure_ollama(s, wait=60, started=started)
             from .llm import LLMRouter
             local = LLMRouter(s).local
             if getattr(local, "name", "none") == "none":
@@ -149,7 +148,6 @@ def nightly(settings: Settings, *, run: Callable[..., dict] | None = None) -> di
         out["status"] = "failed"
         raise
     finally:
+        started.terminate()
         out["finished"] = datetime.now().isoformat(timespec="seconds")
         _save(settings, out)
-        if started:
-            started.terminate()

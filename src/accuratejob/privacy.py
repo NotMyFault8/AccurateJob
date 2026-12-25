@@ -8,6 +8,8 @@ import os
 import re
 from typing import Any
 
+import yaml
+
 SECRET_NAME = re.compile(r"key|token|secret|passw|credential", re.I)
 _LOOKS_SECRET = re.compile(r"\b(?:sk|sk-ant|sk-proj|ghp|gho|github_pat|xox[abp])[-_][\w-]{8,}|(?<=[Bb]earer )[\w.~+/-]{8,}=*")
 _IN_URL = re.compile(r"(?<=://)[^/\s@]+@")
@@ -39,6 +41,53 @@ def has_secret(data: Any) -> bool:
     if isinstance(data, dict):
         return any(bool(v) and bool(_SECRET_KEY.search(str(k))) or has_secret(v) for k, v in data.items())
     return any(map(has_secret, data)) if isinstance(data, list) else isinstance(data, str) and (redact(data) != data or data == HIDDEN)
+
+
+def _tree(text: str) -> yaml.Node | None:
+    try:
+        return yaml.compose(text, Loader=yaml.SafeLoader)
+    except yaml.YAMLError:
+        return None
+
+
+def as_written(text: str) -> Any:
+    """Everything a YAML file says, also what a later or merged value replaces when it is read: each entry of a mapping on its own."""
+    seen: set[int] = set()
+
+    def walk(node):
+        if id(node) in seen:                      # an alias, or a value that contains itself
+            return None
+        seen.add(id(node))
+        if isinstance(node, yaml.MappingNode):
+            return [{str(k.value) if isinstance(k, yaml.ScalarNode) else "": walk(v)} for k, v in node.value] + [walk(k) for k, _ in node.value if not isinstance(k, yaml.ScalarNode)]
+        if isinstance(node, yaml.SequenceNode):
+            return [walk(v) for v in node.value]
+        return None if node.tag == "tag:yaml.org,2002:null" else node.value
+    tree = _tree(text)
+    return walk(tree) if tree is not None else None
+
+
+def repeated_name(text: str) -> int:
+    """The line of the first name that is in the same mapping twice, or 0. Reading keeps the last one and doesn't say so."""
+    loader, seen, todo = yaml.SafeLoader(""), set(), [_tree(text)]
+    lines = []
+    while todo:
+        node = todo.pop()
+        if node is None or id(node) in seen:
+            continue
+        seen.add(id(node))
+        if isinstance(node, yaml.SequenceNode):
+            todo += node.value
+        elif isinstance(node, yaml.MappingNode):
+            names = set()
+            for k, v in node.value:
+                todo += [k, v]
+                if isinstance(k, yaml.ScalarNode):
+                    name = loader.construct_object(k) if k.tag != "tag:yaml.org,2002:merge" else k.value         # a and "a" are the same name
+                    if name in names:
+                        lines.append(k.start_mark.line + 1)
+                    names.add(name)
+    return min(lines, default=0)
 
 
 def hide_values(data: Any) -> Any:

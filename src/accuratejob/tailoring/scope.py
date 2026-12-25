@@ -11,13 +11,16 @@ def _says(word: str, text: str) -> bool:
 
 
 class Writing:
-    def __init__(self, llm, task: str, private: list[str] | None = None):
-        """private: words such as your name. A remark that repeats one doesn't leave unless the text it is about has it too."""
+    def __init__(self, llm, task: str, private: list[str] | None = None, only_here: bool = False):
+        """private: words such as your name. A remark that repeats one doesn't leave unless the text it is about has it too.
+        only_here: this text must not leave, whatever the settings allow."""
         self.llm, self.task, self.private = llm, task, [w.casefold() for w in private or [] if w.strip()]
         goes_to = getattr(llm, "goes_to", None)
         self.initial_backend = self.effective_backend = str(goes_to(task)) if goes_to else "local"
         self.cloud = self.initial_backend == "cloud"
         self.fallback_reason = ""
+        if only_here and self.cloud:
+            self.cloud, self.effective_backend, self.fallback_reason = False, "local", "private_text"
 
     @property
     def allowed_destinations(self) -> list[str]:

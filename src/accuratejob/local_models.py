@@ -23,9 +23,12 @@ import os
 import platform
 import re
 import shutil
+import signal
 import subprocess
 import tarfile
+import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlsplit
@@ -184,45 +187,91 @@ def ollama_hosts(settings) -> list[str]:
     return hosts
 
 
-def end_program(proc: subprocess.Popen, wait: float = 5) -> None:
-    """Stops a program started here and waits until it is gone, so none stays behind, not even as an entry in the process list."""
-    if proc.poll() is None:
-        proc.terminate()
-    try:
-        proc.wait(wait)
-    except subprocess.TimeoutExpired:
-        proc.kill()
+def end_programs(procs, wait: float = 5) -> list[subprocess.Popen]:
+    """Stops programs started here and waits until they are gone, so none stays behind, not even as an entry in the process list.
+    Trouble with one doesn't keep the others running. Returns those that are still there, for another try."""
+    def attempt(what: Callable[[], Any]) -> bool:
         try:
-            proc.wait(wait)
+            what()
+            return True
         except subprocess.TimeoutExpired:
-            logger.warning("Ollama didn't end")
+            return False
+        except Exception as exc:                                  # its text may quote the environment
+            logger.warning("Trouble stopping Ollama: %s", type(exc).__name__)
+            return False
+
+    def gone(proc) -> bool:
+        return attempt(proc.poll) and proc.poll() is not None
+    left = [p for p in procs if not gone(p)]
+    asked = [p for p in left if attempt(p.terminate)]
+    end = time.monotonic() + wait                                 # one limit for all of them
+    for p in asked:
+        attempt(lambda: p.wait(max(0.0, end - time.monotonic())))
+    left = [p for p in left if not gone(p)]
+    killed = [p for p in left if attempt(p.kill)]
+    end = time.monotonic() + wait
+    for p in killed:
+        attempt(lambda: p.wait(max(0.0, end - time.monotonic())))
+    left = [p for p in left if not gone(p)]
+    if left:
+        logger.warning("%d Ollama program(s) didn't end", len(left))
+    return left
+
+
+@contextmanager
+def signals_wait():
+    """Ctrl+C and SIGTERM are acted on after this block, not in it: a program that was just started is on its list first."""
+    if threading.current_thread() is not threading.main_thread():      # Python handles signals in the main thread only
+        yield
+        return
+    missed: list[int] = []
+    before = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM)}
+    before = {s: h for s, h in before.items() if h is not None}         # None: not set by Python, and it couldn't be put back
+    try:
+        for s in before:
+            signal.signal(s, lambda number, _: missed.append(number))
+        yield
+    finally:
+        for s, handler in before.items():
+            signal.signal(s, handler)
+        for number in missed[:1]:
+            signal.raise_signal(number)
 
 
 class Started(list):
     """The Ollama programs this run started, stopped together."""
     def terminate(self) -> None:
-        for proc in self:
-            end_program(proc)
+        with signals_wait():
+            self[:] = end_programs(self)
 
 
-def ensure_ollama(settings, log: Path | None = None, wait: float = 10) -> Started | None:
+def ensure_ollama(settings, log: Path | None = None, wait: float = 10, started: Started | None = None) -> Started | None:
     """When the settings use Ollama on this computer and it isn't answering, start the installed program and wait for it,
-    once for each address. Returns what it started (the caller stops it), or None: not needed, nothing to start, or it didn't come up."""
-    started = Started()
-    for host in ollama_hosts(settings):
-        if not is_loopback(host) or ollama_up(host):
-            continue
-        proc = serve_ollama(settings.root, host, log)
-        if proc is None:
-            continue
-        end = time.monotonic() + wait
-        while time.monotonic() < end and proc.poll() is None:
-            time.sleep(0.25)
-            if ollama_up(host, 1):
-                started.append(proc)
-                break
-        else:
-            end_program(proc)
+    once for each address. Returns what it started (the caller stops it), or None: not needed, nothing to start, or it didn't come up.
+    With a list of your own in started, the programs are on it from the moment they run, also when a signal ends the wait."""
+    started = Started() if started is None else started
+    try:
+        for host in ollama_hosts(settings):
+            if not is_loopback(host) or ollama_up(host):
+                continue
+            with signals_wait():
+                proc = serve_ollama(settings.root, host, log)
+                if proc is not None:
+                    started.append(proc)
+            if proc is None:
+                continue
+            end = time.monotonic() + wait
+            while time.monotonic() < end and proc.poll() is None:
+                time.sleep(0.25)
+                if ollama_up(host, 1):
+                    break
+            else:
+                with signals_wait():
+                    started.remove(proc)
+                    started.extend(end_programs([proc]))
+    except BaseException:
+        started.terminate()
+        raise
     return started or None
 
 

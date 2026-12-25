@@ -310,7 +310,10 @@ def serve(port: int = 8765, workspace: str = "main", open_browser: bool = True, 
 
     def _term(*_):                      # also go through finally when killed: stops the Ollama started by the interface
         raise KeyboardInterrupt
-    if threading.current_thread() is threading.main_thread():
+    main_thread = threading.current_thread() is threading.main_thread()
+    serving = None
+    before = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM)}
+    if main_thread:
         signal.signal(signal.SIGTERM, _term)
     try:
         if native:
@@ -318,7 +321,8 @@ def serve(port: int = 8765, workspace: str = "main", open_browser: bool = True, 
                 import webview  # pywebview: optional dependency
             except ImportError:
                 raise SystemExit("A separate window needs pywebview: .venv/bin/pip install pywebview; or drop --native to use the browser")
-            threading.Thread(target=server.serve_forever, daemon=True).start()
+            serving = threading.Thread(target=server.serve_forever, daemon=True)
+            serving.start()
             window = webview.create_window("AccurateJob", url, width=1380, height=900, min_size=(1000, 680))
 
             def _closing():              # closing the window while a task runs: confirm first (closing interrupts it)
@@ -340,7 +344,14 @@ def serve(port: int = 8765, workspace: str = "main", open_browser: bool = True, 
     except KeyboardInterrupt:
         pass
     finally:
-        server.shutdown() if native else None
+        if main_thread:                 # a second Ctrl+C or signal must not cut this short; every wait in it has a limit
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        app.end()                       # first, and whatever happens to the rest
+        if serving:                     # shutdown() waits for a loop that has to have started
+            server.shutdown()
         server.server_close()
-        app.end()
         app.tasks.close()
+        if main_thread:
+            for s, handler in before.items():
+                signal.signal(s, handler or signal.SIG_DFL)

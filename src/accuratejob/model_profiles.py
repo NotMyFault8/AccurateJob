@@ -81,7 +81,7 @@ def apply_profile(settings: Settings, name: str | None) -> Settings:
     host = (raw.get("embeddings") or {}).get("host")
     raw["embeddings"] = {**({"host": host} if host else {}), **copy.deepcopy(p.get("embeddings", raw.get("embeddings", {})))}
     raw["active_model_profile"] = name
-    if name == "local":                                    # also when your own version of this profile names a cloud model
+    if name in ("local", "offline"):                       # both names promise it, also when your own version names a cloud model
         raw["llm"] = _no_cloud(raw["llm"])
     return Settings(raw=_with_your_models(raw), root=settings.root)
 

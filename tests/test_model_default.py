@@ -84,6 +84,29 @@ def test_your_own_offline_profile_is_used_as_you_wrote_it():
     assert apply_profile(s, None).get("llm.local.backend") == "none"
 
 
+@pytest.mark.parametrize("backend", ["openai", "anthropic"])
+@pytest.mark.parametrize("night", [False, True])
+def test_your_own_offline_profile_keeps_the_promise_of_its_name(monkeypatch, backend, night):
+    """AJ-091: a profile of your own under this name keeps its local model, and what it says about a cloud service doesn't count."""
+    from accuratejob import llm
+    from accuratejob.nightly import night_settings
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    sent = []
+    for b in (llm.OpenAIBackend, llm.AnthropicBackend):
+        monkeypatch.setattr(b, "complete", lambda self, *a, **k: sent.append(a) or "x")
+        monkeypatch.setattr(b, "available", lambda self: True)
+    own = {"llm": {"local": {"backend": "ollama", "model": "mine", "host": "http://127.0.0.1:9"}, "cloud": {"backend": backend, "model": "a", "escalate_model": "b"}, "writing_tier": "cloud"}}
+    raw = Settings({"active_model_profile": "offline", "model_profiles": {"offline": own}, "cloud_model": {"backend": backend}, "nightly": {"allow_cloud": True}}, root=ROOT)
+    s = night_settings(raw) if night else apply_profile(raw, None)
+    assert s.get("llm.local.model") == "mine" and s.get("llm.cloud") == {"backend": "none"} and s.get("active_model_profile") == "offline"
+    r = llm.LLMRouter(s)
+    for task in ("rewrite", "cover_letter"):
+        for escalate in (False, True):
+            r.complete(task, "s", "my text", escalate=escalate)
+    assert not sent
+
+
 def test_your_cloud_model_replaces_the_one_of_every_profile():
     s = Settings({"cloud_model": {"backend": "openai"}}, root=ROOT)
     assert apply_profile(s, "hybrid").get("llm.cloud") == {"backend": "openai", **{k: CLOUD["openai"][k] for k in ("model", "escalate_model")}}
