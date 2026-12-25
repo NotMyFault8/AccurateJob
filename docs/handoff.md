@@ -9,6 +9,7 @@
 - **AJ-208**：按 Codex 的 AJ-200 完整复核（`codex/aj200-spec`，`a1f7652`）逐项二改，P0 五项、P1 五项、P2 两项都已处理，结果在下面“AJ-208”；AJ-212 的复核意见见“AJ-215”。
 - **更早（AJ-201、AJ-203）**：新增四个平台的解析器（SAP SuccessFactors、Phenom、Avature、Eightfold），导入 26 家，名录 384 → 410 家；多家公司同时读取，整份名录从约 45 分钟降到约 6 分钟；读公司网站前先查 robots.txt。Oracle 和 iCIMS 还没做，原因和要放行的主机都在下面“AJ-201”。
 - **更早（AJ-180）**：名录更新到 `3484781`，再按项目负责人的决定撤下 SmartRecruiters 的 9 家（397 → 393 → 384 家；撤下的 14 家都是 robots.txt 不许访问）；修了一批会误淘汰职位的写法（`6b21fe8`）；从新克隆用虚构人物和真实 Qwen3 8B 又走了一遍；发布步骤演练过，没有发布。结果都在下面“AJ-180”。
+- **AJ-220 收尾状态**：导入、数字同步、实测、全量测试都已完成并推送。`fd118d0` 的 Linux 和 macOS 测试通过（51864209134），macOS app 没有等到机器（51864209131，0 个步骤）；之后只改了文档。没有新批次在做。可以考虑但没有做的：放宽 30 MB 上限或让 Greenhouse 分页读，让开头的时间估计算上放慢。
 - **接着做**：
   1. 看 PR 说明 “For the reviewer” 里最新提交的三项 CI。真失败才修；Mac 因没有机器被取消（0 个步骤）时，隔一段时间重跑。
   2. `git ls-remote --heads origin 'codex/*' 'copilot/*'`。名录有新提交就先比 `company-directory.csv`：用 `directory.merge(rows, approved=现有 + 新增, dry_run=True)`；同名公司看 `_NAMESAKES`，共用招聘板看 `_SHARED`，robots.txt 不许访问的看 `_CLOSED`，证明不了属于这家公司的看 `_UNPROVEN`，混有其他品牌职位的看 `_MIXED`。合并只会新增：改过或撤下的链接要先从 `companies.json` 里拿掉。写入后同步公开数字：两份 README、CHANGELOG、`docs/release-notes`、`docs/download`、PR 说明、`tests/test_directory.py`。
@@ -150,7 +151,7 @@
 
 **核对过什么**（只有实现者测过）：601 家新增的 Greenhouse 板逐家读了板名，和公司名对得上，只有三处是改名或缩写：Intercom 现名 Fin，Pure Storage 现名 Everpure，Allen Institute for AI；申请信用的是招聘板返回的名字。Ashby、Lever、Workable 的新增公司没有逐家核对，依据是上游 AJ-202、AJ-209 的核验（职位接口有应答、正文或板名对得上）。
 
-**整份读取实测**：**推送时还没跑完**，最终数字写在 PR 说明里。默认设置（12 家同时、间隔 1.5 秒），前 900 家 1,654 秒（约 28 分钟）。Greenhouse 有 711 家，两次回“请求太多”，间隔 1.5 → 3 → 6 秒，所以估计整份约一小时；程序开始时报的 24 分钟没有算上放慢。测试期间本机还对 Greenhouse 多发过约 1,300 次请求（核对板名、第一次试跑），可能让它更早要求放慢。以前的“353 秒”是 410 家时的数。读不通的：75 家连不上（58 Workday、17 BambooHR，本环境的网络挡住，和以前同一批）；Anduril 的列表超过 30 MB 上限被截断（`Http.open` 的 `max_bytes`），已写进已知限制；前 900 家里另有 7 家 Workable 回 429。
+**整份读取实测**：默认设置（12 家同时、间隔 1.5 秒），3,358 秒（约 56 分钟）、2,616 次请求，1502 家读通 **1,418** 家。没读通的 84 家：75 家被本环境的网络挡住（58 Workday、17 BambooHR，和以前同一批）；7 家 Workable 重试后仍回 429；Anduril 和 SpaceX 的列表超过 30 MB 上限被截断（`Http.open` 的 `max_bytes`）。Greenhouse 有 711 家，间隔从 1.5 秒升到 6 秒，是耗时的主因；程序开始时报的 24 分钟没有算上放慢，偏短。测试前本机还对 Greenhouse 多发过约 1,300 次请求（核对板名、第一次试跑），可能让它更早要求放慢。以上都写进了已知限制。
 
 **顺带修的一处**：Greenhouse 的几个在途请求同时收到“请求太多”时，间隔被连翻几倍（1.5 → 12 秒），整份读取会拖到一小时以上。现在同一次警告只翻一倍（`Http._hold`，`test_one_warning_slows_down_once`）。
 
