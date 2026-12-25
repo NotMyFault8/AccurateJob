@@ -245,3 +245,10 @@ def test_a_board_that_nothing_ties_to_the_company_is_out(tmp_path):
     assert not any(r["company"] == "Bolt" for r in directory.load())
     res = directory.merge([{"company": "Bolt", "careers_url": "https://jobs.ashbyhq.com/bolt", "confidence": "确信"}], tmp_path / "c.json", dry_run=True)
     assert res["added"] == 0 and "nothing on this job board shows" in res["problems"][0]
+
+
+def test_a_board_has_the_name_of_the_company_that_hires_there(tmp_path):
+    """The jobs on it are about measuring proteins: Nomic Bio. A letter would have named Nomic AI."""
+    assert [r["company"] for r in directory.load() if r.get("board") == "nomic"] == ["Nomic Bio"]
+    res = directory.merge([{"company": "Nomic AI", "careers_url": "https://jobs.ashbyhq.com/nomic", "confidence": "确信"}], tmp_path / "c.json", dry_run=True)
+    assert res["added"] == 0 and "Nomic Bio" in res["problems"][0]

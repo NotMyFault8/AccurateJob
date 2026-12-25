@@ -116,7 +116,7 @@
 | 全量 | `.venv/bin/python -m pytest -q`，`.venv/bin/ruff check .` |
 | 过滤回归 | `.venv/bin/python -m pytest -q tests/test_aj212.py tests/test_aj200_filters.py tests/test_ways_in.py tests/test_eligibility.py tests/test_hard_rules.py tests/test_negation*.py tests/test_regressions.py` |
 | 保存接口 | `.venv/bin/python -m pytest -q tests/test_settings_files.py` |
-| 名录 | `git show d4f9d36:company-directory.csv > /tmp/dir.csv`，再 `.venv/bin/accuratejob ats merge /tmp/dir.csv docs/directory-sites.csv --approved src/accuratejob/companies.json --dry-run`：应当新增 0 家、共 409 家、与批准清单没有差异，大 140、中 117、小 152；236 行没有收录（比以前多一行 Bolt），其中 26 行在 `docs/directory-sites.csv` 里另有一行，真正没有收录的是 210 家 |
+| 名录 | `git show d4f9d36:company-directory.csv > /tmp/dir.csv`，再 `.venv/bin/accuratejob ats merge /tmp/dir.csv docs/directory-sites.csv --approved src/accuratejob/companies.json --dry-run`：应当新增 0 家、共 409 家、与批准清单没有差异，大 140、中 117、小 152；237 行没有收录（比以前多 Bolt 和 Nomic AI 两行），其中 27 行在 `docs/directory-sites.csv` 里另有一行，真正没有收录的是 210 家 |
 | 下载页 | 打开 `docs/download/index.html`；`tests/test_download_page.py` |
 
 **请独立回答**（请自己写句子，不要用测试里的例子）：
@@ -131,7 +131,7 @@
 **意见请放在** `codex/<编号>-spec` 分支，写明输入、实际结果、期望结果和级别（P0、P1、P2）。评分公式（B1）等项目负责人定，不在本次范围。
 
 ## AJ-215：AJ-212 复核的二改
-规格：`codex/aj212-spec` 的 `ebd9b64`（`docs/aj212-spec.md`、37 条过滤对照），复核对象 `36ec062`。它的结论：AJ-200 十二项里 P1-3、P2-1 关闭，其余 10 项部分关闭，另有 2 项新的 P0。测试都在 `tests/test_aj212.py`，共 157 项；放到 `2b4c599` 上失败 81 项，其余是对照。
+规格：`codex/aj212-spec` 的 `ebd9b64`（`docs/aj212-spec.md`、37 条过滤对照），复核对象 `36ec062`。它的结论：AJ-200 十二项里 P1-3、P2-1 关闭，其余 10 项部分关闭，另有 2 项新的 P0。测试都在 `tests/test_aj212.py`，共 158 项；放到 `2b4c599` 上失败 82 项，其余是对照。
 
 | 项 | 还差什么 | 改了什么 | 测试 |
 |---|---|---|---|
@@ -149,7 +149,7 @@
 
 **名录：撤下 Bolt**（410 → 409；大 140、中 117、小 152）。上游 `6f4d2da`（AJ-214）已把它改成待验证：旧 Ashby 板只有公司名，没有官网，0 个职位，证明不了属于支付公司 Bolt；本批重新请求一次，仍是 0 个职位。登记在 `directory._UNPROVEN`，用旧 CSV 再合并也不会回来。
 
-**旧行和上游 `6f4d2da` 逐家对比**，除 Bolt 外只有一处实质不同，**没有改，等项目负责人决定**：我们的 “Nomic AI”（Ashby `nomic`）在上游已改名为 “Nomic Bio”。那块招聘板的职位写的是蛋白质组学（nELISA），确实是 Nomic Bio。现在的后果是申请信会写错公司名。上游另外新增的公司（AJ-202 的 613 家、AJ-209 的 478 家）没有导入，同样等决定。
+**旧行和上游 `6f4d2da` 逐家对比**，除 Bolt 外只有一处实质不同，**已按项目负责人 2026-12-25 的决定改名**：“Nomic AI”（Ashby `nomic`）→ “Nomic Bio”。那块招聘板的职位写的是蛋白质组学（nELISA），不改的话申请信会写错公司名。家数不变。旧名字登记在 `directory._NAMESAKES`，新名字在 `docs/directory-sites.csv` 里有一行，所以用旧 CSV 仍能逐字节重建。上游另外新增的公司（AJ-202 的 613 家、AJ-209 的 478 家）没有导入，等决定。
 
 **真实数据对比**（只有实现者测过）：60 家公司的 6,000 条真实职位，新旧规则结果全部相同；第一版曾误放 2 条（把 “top tier consulting”“highest tier of customers” 当成薪酬档位），收窄后写进了测试。Workday 的 135 条真实职位里 2 种情况从直接选定改成请用户确认：Cytiva 的职位挂在 Hyclone 名下，Broadcom 的职位挂在 Avago 名下。
 
@@ -171,7 +171,7 @@
 | P1-3 看不懂的页面当成没有职位 | `Unreadable`；四个平台只有明确说没有职位才算空（用 10 家真实网站的“没有结果”页核对过写法）；SuccessFactors 的职位页也认 JSON-LD | `test_a_page_in_another_form_is_an_error`、`test_a_site_that_says_it_has_none_is_empty` |
 | P1-4 停止的请求没传到线程 | 分派前先查；线程同时听调用方的停止信号；已读完的公司保留 | `test_a_run_that_was_stopped_before_it_begins…`、`test_stopping_reaches_every_thread…` |
 | P1-5 等待时间 | 退避不会短于网站要求的间隔；最后一次 429 的 Retry-After 也对同组公司有效；同一主机的 robots.txt 同时只有一个线程去读 | `test_too_many_requests_never_shortens…`、`test_the_last_retry_after…`、`test_two_threads_never_ask…` |
-| P1-6 名录不能从来源重建 | `docs/directory-sites.csv` 记 26 家的平台和网址；`ats merge` 可以给几个文件。用 `d4f9d36` 的 CSV 加这份表，从空文件重建出的 `companies.json` 逐字节相同，差异 0，再跑一次新增 0 | `test_the_career_sites_of_the_directory…`、`test_merge_takes_several_files` |
+| P1-6 名录不能从来源重建 | `docs/directory-sites.csv` 记 26 家的平台和网址（AJ-215 又加了 Nomic Bio）；`ats merge` 可以给几个文件。用 `d4f9d36` 的 CSV 加这份表，从空文件重建出的 `companies.json` 逐字节相同，差异 0，再跑一次新增 0 | `test_the_career_sites_of_the_directory…`、`test_merge_takes_several_files` |
 | P1-7 Eightfold 域名猜错，两家变一家 | “co.uk” 这类猜不准的要求写 `board`；同一来源里两家公司用同一个招聘板会报告 | `test_a_domain_that_cannot_be_read…`、`test_two_companies_on_one_board…` |
 
 **P2，记为已知限制，没有改行为**：robots.txt 不许访问首页、却允许下面页面的网站仍然不读，这是产品自己的要求，提示里现在写明是哪个页面；353 秒是一次运行，360 秒是另一次只读 8 家 Workable 的运行，“1000 家约 12 分钟”和 `test_a_thousand_companies…` 都只是估算。

@@ -177,6 +177,7 @@ def _write(path: Path, entries: list[dict[str, Any]]) -> None:
 _NAMESAKES = {
     ("fable", "ashby:fable"): "a US security company",
     ("lightspeed", "ashby:lightspeed"): "LightSpeed Build Technologies, construction robots in Illinois",
+    ("nomic ai", "ashby:nomic"): "Nomic Bio, protein measurement",
     ("ritual", "greenhouse:ritual"): "an AI blockchain company",
     ("solace", "ashby:solace"): "a US healthcare service",
     ("super.com", "greenhouse:super"): "Super Technologies, sports and gaming in Europe",

@@ -447,11 +447,11 @@ def test_a_thread_that_is_stopped_while_it_reads_the_rules_leaves_them_free():
 
 # ---------------------------------------------------------------- P1-6: the directory from its sources
 def test_the_career_sites_of_the_directory_have_a_source_of_their_own(tmp_path):
-    """The collected list calls these 26 "other"; docs/directory-sites.csv says which site is read, and how."""
+    """The collected list calls these 26 "other"; docs/directory-sites.csv says which site is read, and how. It also has the right name for one board."""
     source = Path(__file__).parents[1] / "docs" / "directory-sites.csv"
-    want = [e for e in directory.load() if e["ats"] in ats.SITES]
+    want = [e for e in directory.load() if e["ats"] in ats.SITES or e["company"] == "Nomic Bio"]
     out = directory.merge(directory.read_rows(source), tmp_path / "c.json", approved=want)
-    assert out["ready"] and not out["differences"] and not out["problems"] and directory.load(tmp_path / "c.json") == want and len(want) == 26
+    assert out["ready"] and not out["differences"] and not out["problems"] and directory.load(tmp_path / "c.json") == want and len(want) == 27
     again = directory.merge(directory.read_rows(source), tmp_path / "c.json", approved=want, dry_run=True)
     assert again["ready"] and again["added"] == 0
     assert directory.merge(directory.read_rows(source)[1:], tmp_path / "d.json", approved=want)["ready"] is False          # still strict
