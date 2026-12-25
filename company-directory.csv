@@ -107,7 +107,7 @@ Elastic,中,美国/加拿大,https://boards.greenhouse.io/elastic,Greenhouse,确
 Cohere,中,加拿大/美国,https://jobs.ashbyhq.com/Cohere,Ashby,确信
 BlackBerry,中,加拿大,https://bb.wd3.myworkdayjobs.com/BlackBerry,Workday,确信
 OpenText,大,加拿大/美国,https://careers.opentext.com/us/en,其他,确信（解析器不支持；平台：Phenom People）
-Kinaxis,中,加拿大/美国,https://www.kinaxis.com/en/careers,自建,待验证
+Kinaxis,中,加拿大/美国,https://www.kinaxis.com/en/careers,待验证,待验证（官网职位位于join.kinaxis.com，连接被重置；未确认ATS厂商）
 Magnet Forensics,中,加拿大/美国,https://jobs.lever.co/magnetforensics,Lever,确信（官网招聘页链接Lever；API返回有效职位；解析器识别直链）
 D2L,中,加拿大/美国,https://boards.greenhouse.io/d2l,Greenhouse,确信（官网招聘页链接Greenhouse；官方职位API确认27个职位；项目解析器识别直链）
 Red Hat,大,美国/加拿大/全球,https://redhat.wd5.myworkdayjobs.com/jobs,Workday,确信
@@ -127,7 +127,7 @@ Hyatt,大,美国/加拿大/全球,https://careers.hyatt.com/,待验证,待验证
 Four Seasons,大,加拿大/美国/全球,https://careers.fourseasons.com/us/en,其他,确信（官网招聘站由Phenom People提供；解析器不支持）
 Procter & Gamble,大,美国/加拿大/全球,https://careers.pg.com/,其他,待验证
 Unilever,大,美国/加拿大/全球,https://unilever.wd3.myworkdayjobs.com/External,Workday,确信
-Nestlé,大,美国/加拿大/全球,https://jobs.nestle.com/,其他,待验证（官网招聘页拒绝自动访问；检索到SAP SuccessFactors及美国Taleo登录入口，未见受支持board）
+Nestlé,大,美国/加拿大/全球,https://jobs.nestle.com/,其他,待验证（未决：官网招聘页对自动访问返回403；检索到SAP SuccessFactors及美国Taleo登录入口，未见受支持board）
 Kraft Heinz,大,美国/加拿大/全球,https://careers.kraftheinz.com/,待验证,待验证（旧官网链接404；新官网Career页可访问但未识别ATS）
 General Mills,大,美国/加拿大/全球,https://genmills.wd1.myworkdayjobs.com/GMI_External_Careers,Workday,确信
 Kimberly-Clark,大,美国/加拿大/全球,https://www.kimberly-clark.com/en-us/careers,待验证,待验证（官网招聘页返回502；ATS未确认）
@@ -185,7 +185,7 @@ ConocoPhillips,大,美国/全球,https://conocophillips.wd1.myworkdayjobs.com/Ex
 AT&T,大,美国,https://att.wd1.myworkdayjobs.com/en-US/ATTGeneral,Workday,确信
 Verizon,大,美国/全球,https://mycareer.verizon.com/,待验证,待验证
 T-Mobile,大,美国,https://careers.t-mobile.com/,待验证,待验证
-SaskTel,中,加拿大,https://www.sasktel.com/about-us/careers,待验证,待验证
+SaskTel,中,加拿大,https://jobs.sasktel.com/,其他,确信（解析器不支持；检索确认官方招聘站，职位URL格式为SAP SuccessFactors）
 Accenture,大,全球,https://accenture.wd103.myworkdayjobs.com/AccentureCareers,Workday,确信
 KPMG Canada,大,加拿大,https://kpmg.com/ca/en/careers.html,待验证,待验证（官网称在线申请系统暂不可用；未确认ATS）
 EY Canada,大,加拿大/全球,https://careers.ey.com/ey/search/?locationsearch=Canada,其他,确信（官网职位搜索使用SAP SuccessFactors；解析器不支持）
@@ -242,13 +242,13 @@ McGill University Health Centre,大,加拿大魁北克省,https://muhc.ca/career
 FUJIFILM Healthcare Americas,大,美国、全球,https://hca.fujifilm.com/careers,其他,确信（解析器不支持；检索确认美国职位位于iCIMS）
 Myriad Genetics,中,美国、全球,https://myriad.com/careers/,其他,待验证
 Desjardins,大,加拿大,https://desjardins.wd10.myworkdayjobs.com/en-US/Desjardins,Workday,确信
-Laurentian Bank,中,加拿大,https://www.laurentianbank.ca/en/about-us/careers,待验证,待验证
+Laurentian Bank,中,加拿大,https://jobs.banquelaurentienne.ca/en,其他,确信（解析器不支持；官方招聘站为自有域名职位页，未见受支持board）
 EQ Bank / EQB,中,加拿大,https://jobs.lever.co/eqbank,Lever,确信（官网招聘入口链接Lever；官方职位API确认56个职位；解析器识别直链）
-Canadian Western Bank,中,加拿大,https://jobs.cwb.com,其他,待验证（官方招聘入口可访问；未确认受支持ATS board）
+Canadian Western Bank,中,加拿大,https://jobs.cwb.com,待验证,待验证（已并入National Bank，jobs.cwb.com当前无法访问；职位转至National Bank招聘站，建议合并或移除该行）
 ATB Financial,中,加拿大,https://careers.atb.com/careers,其他,确信（解析器不支持；官网链接careers.atb.com，职位URL格式为Eightfold）
 Tangerine,中,加拿大,https://jobs.scotiabank.com/Tangerine/go/Tangerine/2407617/,其他,确信（解析器不支持；官网招聘页链接Scotiabank招聘站，平台：SAP SuccessFactors）
 Vancity,中,加拿大,https://www.vancity.com/AboutVancity/Careers/,待验证,待验证（官网返回429访问验证；未确认ATS）
-Meridian,中,加拿大,https://www.meridiancu.ca/about-us/careers,待验证,待验证（官网返回访问验证；未确认ATS）
+Meridian,中,加拿大,https://www.meridiancu.ca/about-meridian/careers-at-meridian,其他,确信（解析器不支持；检索确认官方职位位于UKG/UltiPro）
 Coast Capital,中,加拿大,https://careers.coastcapitalsavings.com/,其他,确信（解析器不支持；检索确认官方招聘站，职位URL格式为SAP SuccessFactors）
 Intact Financial,大,加拿大,https://careers.intactfc.com/,待验证,待验证（官网职位门户可访问并显示职位；ATS未识别）
 iA Financial Group,大,加拿大,https://ia.wd3.myworkdayjobs.com/Professional,Workday,确信
@@ -263,11 +263,11 @@ Munich Re,大,德国/全球,https://careers.munichre.com/,待验证,待验证
 Swiss Re,大,瑞士/全球,https://careers.swissre.com/,其他,待验证
 Zurich Insurance,大,瑞士/全球,https://www.zurich.com/careers,待验证,待验证
 AXA,大,法国/全球,https://jobs.axa.com/,待验证,待验证（官方招聘入口可访问；未确认受支持ATS board）
-Mackenzie Investments,中,加拿大,https://www.mackenzieinvestments.com/en/careers,待验证,待验证（官网返回403访问验证；未确认ATS）
-AGF Management,中,加拿大,https://www.agf.com/en/careers,待验证,待验证（官方职业页可访问；未确认受支持ATS board）
+Mackenzie Investments,中,加拿大,https://careersen-mackenzieinvestments.icims.com/jobs,其他,确信（解析器不支持；检索确认官方职位位于iCIMS）
+AGF Management,中,加拿大,https://agf.wd3.myworkdayjobs.com/AGF_Careers,Workday,确信（官网招聘页链接Workday；官方职位API确认10个职位；解析器识别直链）
 CI Financial,中,加拿大,https://ci.wd3.myworkdayjobs.com/CI_FINANCIAL_EXTERNAL_CAREER-SITE,Workday,确信（官方Workday职位API确认72个职位；解析器识别直链）
-IGM Financial,中,加拿大,https://www.igmfinancial.com/en/careers,待验证,待验证
-Sprott,中,加拿大/美国,https://sprott.com/careers,待验证,待验证（官方职业页可访问；未确认受支持ATS board）
+IGM Financial,中,加拿大,https://www.igmfinancial.com/en/careers.html,其他,确信（解析器不支持；官网说明职位分别发布于IG Wealth Management及Mackenzie Investments招聘站，无独立board）
+Sprott,中,加拿大/美国,https://sprott.bamboohr.com/careers,BambooHR,确信（官网招聘页嵌入BambooHR；官方职位API确认2个职位；解析器识别直链）
 T. Rowe Price,大,美国/全球,https://careers.troweprice.com/en-us/,待验证,待验证（官方招聘入口可访问；未确认受支持ATS board）
 Invesco,大,美国/全球,https://invesco.wd1.myworkdayjobs.com/IVZ,Workday,确信
 Vanguard,大,美国/全球,https://vanguard.wd5.myworkdayjobs.com/vanguard_external,Workday,确信（官方Workday职位API确认339个职位；解析器识别直链）
@@ -284,42 +284,42 @@ Betterment,中,美国,https://boards.greenhouse.io/betterment,Greenhouse,确信�
 Alimentation Couche-Tard,大,加拿大/全球,https://corporate.couche-tard.com/careers,待验证,待验证（官网Career链接当前404；ATS未确认）
 RONA,大,加拿大,https://www.rona.ca/en/careers,待验证,待验证
 Staples Canada,大,加拿大,https://careers.staples.ca/hcmUI/CandidateExperience/en/sites/StaplesCanada,其他,待验证
-London Drugs,中,加拿大西部,https://www.londondrugs.com/careers/,待验证,待验证（官网返回403；未确认ATS）
+London Drugs,中,加拿大西部,https://london-drugs-limited-jobs.careerplug.com/,其他,确信（解析器不支持；检索到官方公告指明招聘站为CareerPlug）
 Giant Tiger,中,加拿大,https://gianttiger.wd3.myworkdayjobs.com/GiantTiger,Workday,确信（官方Workday职位API确认478个职位；解析器识别直链）
 North West Company,大,加拿大北部,https://jobs.northwest.ca/careers/100898,待验证,待验证
-Sleep Country Canada,中,加拿大,https://www.sleepcountry.ca/careers,待验证,待验证
-MEC,中,加拿大,https://www.mec.ca/en/explore/careers,待验证,待验证
+Sleep Country Canada,中,加拿大,https://en.sleepcountry.ca/careers,其他,确信（解析器不支持；官网职位位于Oracle Cloud HCM；旧SmartRecruiters board为0个职位）
+MEC,中,加拿大,https://www.mec.ca/en/explore/careers,待验证,待验证（检索未确认ATS；同名iCIMS站点属于其他公司，未采用）
 Pet Valu,中,加拿大,https://petvalu.wd3.myworkdayjobs.com/External_Career_Site_Pet_Valu_Canada,Workday,确信（官方Workday职位API确认423个职位；解析器识别直链）
-Leon's,中,加拿大,https://www.leons.ca/careers,待验证,待验证
-The Brick,中,加拿大,https://www.thebrick.com/pages/careers,待验证,待验证
-Home Hardware,中,加拿大,https://www.homehardware.ca/en/careers,待验证,待验证（官网返回403；未确认ATS）
+Leon's,中,加拿大,https://careers.leons.ca/,其他,确信（解析器不支持；官网招聘页链接ADP Workforce Now）
+The Brick,中,加拿大,https://www.thebrick.com/pages/careers-home,其他,确信（解析器不支持；官网招聘页链接ADP Workforce Now）
+Home Hardware,中,加拿大,https://www.homehardware.ca/en/careers,其他,确信（解析器不支持；检索确认职位发布于官网自建职位页）
 Longo's,中,加拿大安大略,https://www.longos.com/careers,待验证,待验证（官网返回403；未确认ATS）
 Pattison Food Group,大,加拿大西部,https://www.pattisonfoodgroup.com/careers,待验证,待验证
 Calgary Co-op,中,加拿大阿尔伯塔,https://fa-etus-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_2004,其他,确信（解析器不支持；官网招聘页链接Oracle Cloud HCM）
 Choices Markets,小,加拿大不列颠哥伦比亚,https://choicesmarkets.applytojob.com/apply/jobs/,其他,确信（解析器不支持；官网招聘页链接JazzHR）
 Canada Goose,中,加拿大/全球,https://canadagoose.wd3.myworkdayjobs.com/CanadaGooseCareers,Workday,确信（官网招聘页链接Workday；官方职位board可访问；解析器识别直链）
-Reitmans Canada,中,加拿大,https://www.reitmans.com/pages/careers,待验证,待验证
+Reitmans Canada,中,加拿大,https://careers.smartrecruiters.com/ReitmansCanadaLteLtd,SmartRecruiters,确信（官网招聘入口跳转SmartRecruiters；官方职位API确认275个职位；解析器识别直链）
 Aldo Group,中,加拿大/全球,https://www.aldogroup.com/en/careers,其他,确信（解析器不支持；官网招聘页链接SAP招聘站）
 Holt Renfrew,中,加拿大,https://myview.wd3.myworkdayjobs.com/Holt_Renfrew_External_Career_Site,Workday,确信
 Recipe Unlimited,大,加拿大,https://www.recipeunlimited.com/careers/,待验证,待验证
-Earls Kitchen + Bar,中,加拿大/美国,https://www.earls.ca/careers,待验证,待验证
-Cactus Club Cafe,中,加拿大西部,https://cactusclubcafe.com/careers/,待验证,待验证
+Earls Kitchen + Bar,中,加拿大/美国,https://earls.ca/openings/,其他,确信（解析器不支持；官网职位链接进入Push Operations）
+Cactus Club Cafe,中,加拿大西部,https://www.cactusclubcafe.com/hiring/,其他,确信（解析器不支持；官网职位链接进入Push Operations）
 Moxies,中,加拿大/美国,https://jobs.dayforcehcm.com/northlandproperties/MOXIES,其他,确信（解析器不支持；检索确认官方职位位于母公司Northland的Dayforce）
 Boston Pizza,大,加拿大,https://jobs.bostonpizza.com,待验证,待验证（招聘域名当前无法解析；ATS未确认）
-White Spot,中,加拿大不列颠哥伦比亚,https://whitespot.ca/careers,待验证,待验证
-The Keg,中,加拿大/美国,https://thekeg.com/en/careers,待验证,待验证
+White Spot,中,加拿大不列颠哥伦比亚,https://www.whitespot.ca/careers/open-positions,其他,确信（解析器不支持；官网自建职位页）
+The Keg,中,加拿大/美国,https://thekeg.com/en/careers/apply-now,其他,确信（解析器不支持；官网自建职位及申请页）
 St-Hubert,中,加拿大魁北克,https://www.st-hubert.com/en/careers.html,待验证,待验证（官网返回403；未确认ATS）
 Pizza Pizza,中,加拿大,https://www.pizzapizza.ca/careers/,待验证,待验证（官网返回403；未确认ATS）
 COBS Bread,中,加拿大/国际,https://apply.workable.com/cobs-bread-2,Workable,确信（官方职位API确认203个职位；解析器识别直链）
 Purdys Chocolatier,中,加拿大,https://jobs.dayforcehcm.com/purdys/candidateportal,其他,确信（解析器不支持；检索确认官方职位位于Dayforce）
-DAVIDsTEA,小,加拿大/美国,https://www.davidstea.com/us-en/careers,待验证,待验证
-Booster Juice,中,加拿大/国际,https://www.boosterjuice.com/careers,待验证,待验证
-Osmow's,中,加拿大/国际,https://www.osmows.com/careers,待验证,待验证
+DAVIDsTEA,小,加拿大/美国,https://davidstea.com/pages/careers,其他,确信（解析器不支持；官网招聘页仅提供邮箱投递）
+Booster Juice,中,加拿大/国际,https://ats.rippling.com/booster-juice-corporate-office/jobs,其他,确信（解析器不支持；官网招聘页链接Rippling）
+Osmow's,中,加拿大/国际,https://osmows.com/careers,其他,确信（解析器不支持；官网招聘页仅链接Indeed）
 Mary Brown's,中,加拿大/国际,https://marybrowns.com/careers,其他,确信（解析器不支持；官网招聘页链接ADP Workforce Now）
-Coast Hotels,中,加拿大/美国,https://coasthotels.com/careers,待验证,待验证
-Groupe Germain,中,加拿大,https://groupegermain.com/en/careers,待验证,待验证
-InnVest Hotels,中,加拿大,https://innvest.ca/careers,待验证,待验证
-Silver Hotel Group,中,加拿大,https://www.silverhotelgroup.com/careers,待验证,待验证
+Coast Hotels,中,加拿大/美国,https://www.coasthotels.com/careers,其他,确信（解析器不支持；官网招聘页链接Dayforce）
+Groupe Germain,中,加拿大,https://www.germainhotels.com/en/careers,其他,确信（解析器不支持；官网招聘页链接UKG/UltiPro）
+InnVest Hotels,中,加拿大,https://innvest.ca/careers,待验证,待验证（检索到Workable board innvest-hotels，索引显示0个职位；接口限流，未能确认职位数）
+Silver Hotel Group,中,加拿大,https://silverhotelgroup.com/careers/,其他,确信（解析器不支持；官网自建申请页并链接Indeed）
 Fairmont Hotels & Resorts,大,加拿大/全球,https://careers.accor.com,其他,确信（解析器不支持；平台：Accor Attrax）
 AMD,大,美国加州（全球）,https://careers.amd.com/,其他,待验证
 Arm,大,英国剑桥（全球）,https://careers.arm.com/,其他,确信（解析器不支持；平台：iCIMS）
@@ -472,7 +472,7 @@ Prodigy Education,小,加拿大,https://jobs.ashbyhq.com/prodigy-education,Ashby
 Newton,小,加拿大,https://jobs.lever.co/newton,Lever,确信（官网职业入口跳转Lever；官方职位API返回2个职位；解析器识别直链）
 Spellbook,小,加拿大,https://jobs.ashbyhq.com/spellbook.com,Ashby,确信（官网职业页嵌入Ashby board spellbook.com；官方职位API返回22个职位；解析器识别直链）
 PocketHealth,小,加拿大,https://jobs.lever.co/PocketHealth,Lever,确信（官方职位API确认7个职位；解析器识别直链）
-Certn,小,加拿大,https://certn.co/careers/,待验证,待验证（官网职业页可访问；未确认ATS board；官网称团队400+）
+Certn,小,加拿大,https://certn.co/careers/,其他,确信（解析器不支持；无独立board；官网职位经招聘机构Highlight TA与其他公司共用的Ashby board发布）
 Unito,小,加拿大,https://unito.io/careers/,其他,确信（解析器不支持；官网职位链接进入Breezy HR）
 Shakepay,小,加拿大,https://boards.greenhouse.io/shakepay,Greenhouse,确信（官网职业页链接Greenhouse；官方职位API确认5个职位）
 Symend,小,加拿大,https://www.symend.com/company/careers,其他,确信（解析器不支持；官网招聘页嵌入JazzHR）
@@ -480,7 +480,7 @@ Arolytics,小,加拿大,https://www.arolytics.com/careers,其他,确信（解析
 Kobalt.io,小,加拿大,https://kobalt.bamboohr.com/careers/list,BambooHR,确信（官网职业页嵌入BambooHR；官方职位API确认公开职位）
 Blue J,小,加拿大,https://jobs.gem.com/blue-j,其他,确信（解析器不支持；官网招聘页链接Gem）
 Mappedin,小,加拿大,https://www.mappedin.com/careers/,待验证,待验证（官网职业页明示当前无公开职位；未确认ATS board）
-Acuity Insights,小,加拿大,https://acuityinsights.com/company/careers/,待验证,待验证（官网嵌入Workable（账户79127）；未确认可解析的board标识）
+Acuity Insights,小,加拿大,https://apply.workable.com/acuity-insights,Workable,确信（官网招聘页嵌入Workable；官方职位API确认1个职位；解析器识别直链）
 Cozey,小,加拿大,https://ats.rippling.com/cozey/jobs,其他,确信（解析器不支持；检索确认官方职位位于Rippling）
 nesto,小,加拿大,https://ats.rippling.com/nesto/jobs,其他,确信（解析器不支持；官网招聘页链接Rippling）
 Helcim,小,加拿大,https://helcim.careers.hibob.com/,其他,确信（官网职业页链接HiBob招聘门户；解析器不支持）
@@ -579,3 +579,13 @@ Achievers,中,加拿大/美国,https://jobs.lever.co/achievers,Lever,确信（�
 Assent,中,加拿大/全球,https://careers.smartrecruiters.com/Assent,SmartRecruiters,确信（官方职位API确认16个职位；解析器识别直链）
 SurveyMonkey,中,美国/加拿大/全球,https://jobs.ashbyhq.com/surveymonkey,Ashby,确信（官方职位API确认31个职位；解析器识别直链）
 Caseware,中,加拿大/全球,https://jobs.lever.co/caseware,Lever,确信（官方职位API确认30个职位；解析器识别直链）
+Tali AI,小,加拿大（安大略省）,https://jobs.lever.co/tali-ai,Lever,确信（官方职位API确认4个职位；解析器识别直链）
+AltaML,小,加拿大（阿尔伯塔省）,https://jobs.lever.co/altaml,Lever,确信（官方职位API确认6个职位，含旗下项目公司；解析器识别直链）
+Trolley,小,加拿大,https://boards.greenhouse.io/trolley,Greenhouse,确信（官方职位API确认16个职位，职位链接指向官网；解析器识别直链）
+Mistplay,小,加拿大（魁北克省）,https://jobs.lever.co/mistplay,Lever,确信（官方职位API确认4个职位；解析器识别直链）
+Gumloop,小,美国/加拿大,https://jobs.ashbyhq.com/Gumloop,Ashby,确信（官方职位API确认9个职位；解析器识别直链）
+RAVL,小,加拿大（安大略省）,https://jobs.lever.co/ravl_io,Lever,确信（官方职位API确认20个职位；解析器识别直链）
+SkyBox Labs,中,加拿大（不列颠哥伦比亚省）,https://jobs.lever.co/skyboxlabs,Lever,确信（官方职位API确认10个职位；解析器识别直链）
+Fullscript,中,加拿大/美国,https://jobs.lever.co/fullscript,Lever,确信（官方职位API确认12个职位；解析器识别直链）
+Nakisa,中,加拿大（魁北克省）,https://boards.greenhouse.io/nakisa,Greenhouse,确信（官方职位API确认7个职位，职位链接指向官网；解析器识别直链）
+Digital Extremes,中,加拿大（安大略省）,https://job-boards.greenhouse.io/digitalextremes,Greenhouse,确信（官方职位API确认2个职位；解析器识别直链）
