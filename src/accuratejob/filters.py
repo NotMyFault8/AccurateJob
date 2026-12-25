@@ -9,7 +9,7 @@ from datetime import date
 from typing import Any
 
 from . import eligibility
-from .config import Settings
+from .config import PLACEHOLDERS, Settings
 from .models import FilterResult, Job
 from .negation import affirmed
 from .profile_rules import can_relocate_to, is_canada, provinces_in
@@ -86,7 +86,8 @@ CLEARANCE_BARE = re.compile(rf"\W*(?:an?\s+)?(?:(?:active|valid|current|existing
 # A clearance you can still get is for you to judge
 CLEARANCE_LATER = re.compile(rf"\b(?:able|ability|eligib\w+|willing\w*|obtain\w*|undergo|qualify|apply|application)\b[^.;\n]{{0,60}}{CLEARANCE}|"
                              rf"{CLEARANCE}[^.;\n]{{0,40}}\b(?:able|ability|eligib\w+|obtain\w*)\b", re.I)
-DEGREE_OR = re.compile(r"\b(?:degree|diploma|bachelor\w*|master\w*|ph\.?d)\b[^.;]{0,60}\bor\s+(?:at least\s+|a minimum of\s+|equivalent\s+)?$", re.I)
+_KINDS_OF_DEGREE = [re.compile(p, re.I) for p in (r"\bbachelor\w*|\bb\.?\s?(?:sc?|a|eng)\b|\bundergraduate", r"\bmaster\w*|\bm\.?\s?(?:sc?|a|eng)\b|\bmba\b")]
+DEGREE_OR = re.compile(r"\b(?:degree|diploma|bachelor\w*|master\w*|[bm]\.?sc|[bm]\.?eng|bs|ms|ph\.?d)\b[^.;]{0,60}\bor\s+(?:at least\s+|a minimum of\s+|equivalent\s+)?$", re.I)
 AGE = re.compile(r"\s*(?:of age\b|old\b|(?:or|and) (?:older|over|above)\b)", re.I)
 
 
@@ -128,12 +129,13 @@ def clearance(text: str) -> tuple[bool, str]:
 AT_MOST_BEFORE = re.compile(r"(?:\bup to|(?<!\bno )(?<!\bnot )\b(?:less|fewer) than|\bunder|\bbelow|\b(?:no|not) (?:more|greater|longer) than|\bnot (?:to )?exceed(?:ing)?|\bat (?:the )?most|"
                             r"\bmax(?:imum|\.)?(?: of)?:?|<\s*=?|≤|不超过|最多|(?<!不)少于|(?<!不)低于|(?<!不)小于)\s*(?:an?\s+|about\s+)?$", re.I)
 AT_MOST_AFTER = re.compile(r"\s*(?:of\s+(?:[\w-]+\s+){0,4}?experience\s*)?,?\s*\(?(?:or|and)\s+(?:less|fewer|under|below)\b|\s*(?:of\s+(?:[\w-]+\s+){0,3})?\(?max(?:imum)?\b|\s*(?:及)?(?:以下|以内|之内)", re.I)
-_DEGREE = r"(?:degree|diploma|bachelor\w*|master\w*|m\.?sc|mba|ph\.?\s?d|doctorate|education|certification)"
+_DEGREE = (r"(?:degree|diploma|bachelor\w*|master\w*|[bm]\.?\s?sc|[bm]\.?\s?eng|bs|ms(?! (?:office|excel|word|sql|project|access|teams|azure|dynamics|power))|mba|ph\.?\s?d|doctorate|education|certification)")
 # "5 years of experience or a degree", "… or equivalent": another way in, unless a degree is asked for on top
 OR_ELSE = re.compile(rf"^(?:(?!\band\b|\bwith\b|\bplus\b|\bor\b|{_DEGREE}\b)[^.;])*?,?\s*\bor\s+(?:(?:an?|the|any|related|relevant|advanced|in lieu|equivalent|comparable|graduate|university|college|completed)\s+)*"
                      rf"(?:{_DEGREE}\b|equivalent\b)", re.I)
 SPAN = re.compile(rf"\bbetween\s+(?P<n>{_NUM})\s+(?:years?\s+)?(?:and|to)\s+$", re.I)          # "between 1 and 5 years"
 OTHERS_YEARS = re.compile(r"\b(?:report(?:s|ing)? to|mentor(?:ed|ship)? (?:by|from)|mentor\w* (?:who|with)|led by|learn(?:ing)? from|(?:work(?:ing)?|collaborat\w+) (?:closely )?(?:with|alongside)|alongside)\b[^.;:]*\b(?:with|who (?:has|have|brings?)|having)\s+(?:over\s+|more than\s+|at least\s+)?$", re.I)
+_SHORTHAND = re.compile(r"['’]?\s+(?:of\s+)?(?:[\w-]+\s+){0,3}?exp\b(?!erience)", re.I)
 LEVEL = re.compile(r"^\W*(?:(?:level|grade|tier|band|l)\s*(?:\d|i{1,3}v?|iv)\b|(?:(?:junior|intermediate|mid(?:dle|[- ]level)?|senior|entry[- ]level|lead|staff|principal|associate)\b[^:.;]{0,30}[:–—-]))", re.I)
 
 
@@ -151,7 +153,7 @@ def _own_years(before: str, after: str) -> bool:
         return False
     if not explicit and re.match(r"\s+of industry experience", after) and not re.search(r"required", after):
         return False
-    return bool(explicit or not (before.strip() or after.strip(" .:")) or re.match(r"['’]?\s*(?:of\s+)?(?:[\w-]+\s+){0,4}experience\b", after)
+    return bool(explicit or not (before.strip() or after.strip(" .:")) or re.match(r"['’]?\s*(?:of\s+)?(?:[\w-]+\s+){0,4}exp(?:erience)?\b", after)
                 or not before.strip(" -•*:") and re.match(r"\s+(?:in|as|working|using|doing|with)\s+(?!(?:the\s+)?(?:business|industry|market)\b)", after)
                 or any(_mentions(after[:55], skill) for skill in COMMON_SKILLS) or re.search(r"\bexperience\b", before))
 
@@ -175,13 +177,34 @@ def _of_a_degree(before: str, after: str) -> bool:
                 or re.match(rf"(?:['’]?\s*(?:of\s+)?(?:[\w-]+\s+){{0,3}}experience)?\s+with\s+(?:an?\s+)?(?:{_DEGREE}|b\.?\s?sc?|[bm]\.?\s?a|m\.?s)\b", after, re.I))
 
 
+_BULLET = r"(?:[-*•·]\s+)?"
+_GOES_ON = r"(?:of|experience|exp|with|in|and|or|as|using|relevant|related|work|working|professional|industry|hands-on|practical|required|preferred experience)\b"
+_ABBREVIATED = [(re.compile(rf"\b{a}\.?(?=\s+(?:with|and|or|in|degree|plus|of|from|required|preferred)\b|\s+[a-z(+\d]|[^\w\s]|\s*$)", re.I | re.M), full)      # "M.S. with": no end of a sentence
+                for a, full in ((r"b\.\s?sc", "BSc"), (r"m\.\s?sc", "MSc"), (r"b\.\s?s", "BS"), (r"m\.\s?s", "MS"), (r"b\.\s?a", "BA"), (r"m\.\s?a", "MA"), (r"b\.\s?eng", "BEng"),
+                                (r"m\.\s?eng", "MEng"), (r"ph\.\s?d", "PhD"))]
+
+
+def one_requirement(text: str) -> str:
+    """The posting's text with each requirement in one sentence: abbreviations lose their dot, a line that was only wrapped is joined again, and
+    "or" belongs to what stands before it, wherever the line breaks. Needs the capitals of the original."""
+    for pattern, full in _ABBREVIATED:
+        text = pattern.sub(full, text)
+    text = re.sub(
+        rf"\b([Yy][Rr][Ss]?)\.(?=[\s,;)]*{_BULLET}(?:[a-z(]|(?i:{_GOES_ON})|$))", r"\1", text)
+    text = re.sub(r"(?i)\b(\d{1,2}\s*\+?)\s*yoe\b", r"\1 years exp", text)
+    text = re.sub(r"(?i)(\b(?:years?|yrs?)['’]?\s+(?:of\s+)?(?:[\w-]+\s+){0,3}?exp)\.(?=\s*(?:[a-z(,;]|(?:required|preferred|or|and|with|in)\b))", r"\1", text)
+    text = re.sub(rf"(?i)(\d\s*\+?)[ \t]*\n[ \t]*(?=(?:years?|yrs?)\b)|(\b(?:years?|yrs?)['’]?)[ \t]*\n[ \t]*(?={_GOES_ON}|{_DEGREE}(?:['’]?s)?(?:\s+degree)?\s*(?:with|and|plus|\+|&)\s*{_NUM}\b)",
+                  lambda m: (m[1] or m[2]) + " ", text)          # the last also: "BSc and 5 yrs", next line "MSc and 2 yrs experience"
+    text = re.sub(r"(\b(?:of|with|and|an?))[ \t]*\n[ \t]*(?=[a-z])", r"\1 ", text)
+    text = re.sub(rf"(?i)[ \t,;.]*\n\s*{_BULLET}or\b[ \t:,]*\n?\s*{_BULLET}", ", or ", text)                   # "or" at the start of a line, or alone on it
+    text = re.sub(rf"(?i)[ \t,;]*\bor[ \t:]*\n\s*{_BULLET}", ", or ", text)                                    # at the end of one
+    return re.sub(rf"(?i)[ \t,;.]*[.;\n]\s*{_BULLET}(?:or\s+)?alternatively\b[ \t:,]*\n?\s*{_BULLET}", ", or ", text)
+
+
 def _ways_in(text: str) -> str:
-    """ "…; or …" and "MSc and 2 years; BSc and 5 years of experience" are one sentence: a semicolon must not cut the ways in apart."""
-    text = re.sub(r"\b(yrs?)\.(?=[\s,;)]*(?:[a-z(]|$))", r"\1", text)                            # "2 yrs. of experience": no end of a sentence
-    text = re.sub(r"(\d\+?|\b(?:years?|yrs?|of|with|and|an?))[ \t]*\n[ \t]*(?=[a-z])", r"\1 ", text)      # a line that was only wrapped
-    text = re.sub(r"[ \t,;.]*\n\s*(?:[-*•]\s*)?or\b[ \t:,]*\n?\s*(?:[-*•]\s*)?", ", or ", text)          # a line that goes on with "or"
+    """ "MSc and 2 years; BSc and 5 years of experience" is one sentence too: a semicolon must not cut the ways in apart."""
     lines = []
-    for line in text.split("\n"):
+    for line in one_requirement(text).lower().split("\n"):
         parts = re.split(r";\s*", line)
         whole = parts[0]
         for before, part in zip(parts, parts[1:]):
@@ -213,7 +236,7 @@ def experience(text: str) -> tuple[int | None, int | None]:
             sure.append(high)
         group.clear()
     alternatives = False
-    for sentence, extra in _with_headings(re.split(r"\n|;|(?<=[.!?])\s+|(?<=[。；！？])|…", _ways_in(affirmed(text, "job").lower()) if text else "")):
+    for sentence, extra in _with_headings(re.split(r"\n|;|(?<=[.!?])\s+|(?<=[。；！？])|…", _ways_in(affirmed(text, "job")) if text else "")):
         close()
         alternatives, last, heading, degree = False, None, extra and not OPTIONAL.search(sentence), False
         for m in sorted([*YEARS_CN.finditer(sentence), *YEARS_RE.finditer(sentence)], key=lambda m: m.start()):
@@ -235,7 +258,7 @@ def experience(text: str) -> tuple[int | None, int | None]:
             if last is not None and (re.search(r"\bor\b|/|或", sentence[last:m.start()]) or degree and by_degree):
                 alternatives = True
             last, degree = m.end(), by_degree
-            if optional is None:
+            if optional is None or _SHORTHAND.match(after) and not REQUIRED.search(sentence):          # "5 yr exp" may be anything: asked for, wished for or a heading
                 unclear.append(n)
             elif LEVEL.match(sentence):
                 levels.append(n)
@@ -375,6 +398,17 @@ def _stated(text: str, mention, needed, *, fine=None) -> tuple[bool, str]:
     return False, unclear
 
 
+def _instead_of_a_phd(text: str, degrees: list[str]) -> str:
+    """The sentence that requires a PhD or something else, unless that is simply a degree you have."""
+    for sentence, optional in _with_headings(_split(affirmed(text, "job"))):
+        if optional or not PHD_NEEDED.search(sentence) or not OTHER_DEGREE.search(sentence):
+            continue
+        yours = [kind for kind in _KINDS_OF_DEGREE if kind.search(sentence) and any(kind.search(d) for d in degrees)]
+        if not yours or YEARS_RE.search(sentence):
+            return sentence[:160]
+    return ""
+
+
 def blockers(job: Job, profile: dict[str, Any]) -> tuple[list[str], list[str]]:
     """Citizenship, a work permit, a PhD or a security clearance that the posting requires and your profile doesn't show: (reasons, notes)."""
     reasons, notes = [], []
@@ -383,13 +417,19 @@ def blockers(job: Job, profile: dict[str, Any]) -> tuple[list[str], list[str]]:
     found, unclear = eligibility.check(sentences, text, is_canada(job.location), profile)
     reasons += found
     notes += unclear
-    if not any(re.search(PHD, str(e.get("degree") or ""), re.I) for e in profile.get("education") or [] if isinstance(e, dict)):
-        needed, _ = _stated(text, re.compile(PHD, re.I), PHD_NEEDED, fine=OTHER_DEGREE.search)
-        _, unclear = _stated(text, PHD_LISTED, PHD_NEEDED, fine=OTHER_DEGREE.search)
-        if needed:
+    degrees = [d for e in profile.get("education") or [] if isinstance(e, dict) and (d := str(e.get("degree") or "").strip()) and d not in PLACEHOLDERS]
+    if not any(re.search(PHD, d, re.I) for d in degrees):
+        whole = one_requirement(text)
+        needed, _ = _stated(whole, re.compile(PHD, re.I), PHD_NEEDED, fine=OTHER_DEGREE.search)
+        _, unclear = _stated(whole, PHD_LISTED, PHD_NEEDED, fine=OTHER_DEGREE.search)
+        if needed and degrees:
             reasons.append("Requires a PhD")
+        elif needed:
+            notes.append("The posting requires a PhD, and your profile names no degree; please add yours or confirm that you have one")
         elif unclear:
             notes.append(f"JD mentions a PhD; please confirm whether it is required: {unclear}")
+        elif other := _instead_of_a_phd(whole, degrees):
+            notes.append(f"JD asks for a PhD or something instead; please confirm that you meet it: {other}")
     needed, unclear = clearance(text)
     if needed:
         reasons.append("Needs security clearance")

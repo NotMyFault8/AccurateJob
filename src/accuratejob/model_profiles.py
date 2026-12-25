@@ -22,7 +22,7 @@ import copy
 import logging
 from typing import Any
 
-from .config import Settings
+from .config import Explained, Settings
 from .llm import CLOUD
 
 log = logging.getLogger(__name__)
@@ -60,7 +60,7 @@ def _merge(base: dict, over: dict) -> dict:
 def profiles(settings: Settings) -> dict[str, dict[str, Any]]:
     custom = settings.get("model_profiles", {}) or {}
     names = list(BUILTIN) + [n for n in custom if n not in BUILTIN]
-    return {n: _merge(BUILTIN.get(n, {}), custom.get(n, {})) for n in names}
+    return {n: _merge(BUILTIN.get(n, {}), custom.get(n) or {}) for n in names}
 
 
 def apply_profile(settings: Settings, name: str | None) -> Settings:
@@ -74,7 +74,7 @@ def apply_profile(settings: Settings, name: str | None) -> Settings:
         log.warning("The offline profile was removed; using local (a model on this computer, no cloud requests)")
         name = "local"
     if name not in table:
-        raise ValueError(f"Unknown model profile {name!r}; choose from {', '.join(table)}")
+        raise Explained(f"Unknown model profile; choose from {', '.join(table)} (active_model_profile, or --profile)")
     raw = copy.deepcopy(settings.raw)
     p = table[name]
     raw["llm"] = copy.deepcopy(p.get("llm", raw.get("llm", {})))
@@ -110,7 +110,7 @@ def _with_your_models(raw: dict) -> dict:
     if isinstance(mine, dict) and mine and cloud.get("backend") not in (None, "none"):
         backend = mine.get("backend") or cloud["backend"]
         if backend not in CLOUD:
-            raise ValueError(f"cloud_model.backend must be one of {', '.join(CLOUD)}, not {backend!r}")
+            raise Explained(f"cloud_model.backend must be one of {', '.join(CLOUD)}")
         known = CLOUD[backend]
         strong = mine.get("escalate_model") or mine.get("model") or known["escalate_model"]
         if "escalate_model" in cloud:

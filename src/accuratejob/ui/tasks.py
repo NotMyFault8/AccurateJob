@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .. import cancel
-from ..privacy import SafeFormatter, quiet_clients, redact
+from ..privacy import SafeFormatter, quiet_clients, redact, without_values
 
 class TaskFailed(RuntimeError):
     """A task stopped for a reason it explains itself; shown without a traceback. Other errors whose class sets
@@ -119,8 +119,8 @@ class TaskManager:
                 t.error = redact(exc) or type(exc).__name__      # a message written for you (a bad link, a missing file)
                 t.logs.append(t.error)
             else:
-                t.error = redact(f"{type(exc).__name__}: {exc}")
-                t.logs.append(redact(traceback.format_exc(limit=6)))
+                t.error = redact(without_values(f"{type(exc).__name__}: {exc}"))
+                t.logs.append(redact(without_values(traceback.format_exc(limit=6))))
             t.status = "failed"
         finally:
             t.finished = time.time()

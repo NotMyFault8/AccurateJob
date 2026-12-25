@@ -27,7 +27,7 @@ from typing import Any
 
 import yaml
 
-from ..config import ROOT, Explained, Settings, _load_yaml, load_personal, load_settings, parse_yaml, strip_template
+from ..config import ROOT, Explained, Settings, _load_yaml, as_mapping, bank_items, load_personal, load_profile, load_settings, parse_yaml, read_text, strip_template
 from ..llm import CLOUD, cloud_key, cloud_missing
 from ..privacy import as_written, error_text, has_secret, hide_settings, hide_values, redact, repeated_name, secret_in_comment
 from ..local_models import Helpers
@@ -195,11 +195,11 @@ class App:
     def _no_secrets(self, new: str) -> None:
         """Before anything is written: a key in the settings would be copied into every backup."""
         path = self._settings_file()
-        if line := repeated_name(path.read_text(encoding="utf-8") if path.exists() else ""):
+        if line := repeated_name(read_text(path) if path.exists() else ""):
             raise ApiError(f"Line {line} of the settings file repeats a name that is already there, so nothing was changed. Open the file yourself, remove one of the two, then save again")
         if line := repeated_name(new):
             raise ApiError(f"Line {line} repeats a name that is already there. Remove one of the two")
-        for text, message in ((path.read_text(encoding="utf-8") if path.exists() else "",
+        for text, message in ((read_text(path) if path.exists() else "",
                                "There is an API key or password in the settings file, so nothing was changed. Open the file yourself, remove that line, put the key in the .env file, then save again"),
                               (new, "There is an API key or password in this file. Remove that line and put the key in the .env file")):
             try:
@@ -306,9 +306,10 @@ class App:
             with self._ollama_lock:
                 if self._ending:
                     raise ApiError("AccurateJob is closing", 409)
-                if proc := lm.serve_ollama(self.root, host, self.root / "output/logs/ollama_ui.log"):
-                    self.ollama_procs.append(proc)
-                    started = True
+                with lm.signals_wait():                  # a command may be told to end between the start and the note of it
+                    if proc := lm.serve_ollama(self.root, host, self.root / "output/logs/ollama_ui.log"):
+                        self.ollama_procs.append(proc)
+                        started = True
         if not started:
             if lm.ollama_binary(self.root):
                 raise ApiError("Ollama didn't start; see output/logs/ollama_ui.log", 500)
@@ -362,7 +363,7 @@ class App:
         self._guard_write()
         path = self._settings_file()
         try:
-            text = lm.set_cloud_model(path.read_text(encoding="utf-8") if path.exists() else "", body)
+            text = lm.set_cloud_model(read_text(path) if path.exists() else "", body)
         except lm.SetupError as exc:
             raise ApiError(str(exc)) from exc
         saved = self._save_settings(text)
@@ -393,7 +394,7 @@ class App:
         self._guard_write()
         path = self._settings_file()
         try:
-            text = lm.set_local_model(path.read_text(encoding="utf-8") if path.exists() else "",
+            text = lm.set_local_model(read_text(path) if path.exists() else "",
                                       {"backend": body.get("backend") or "ollama", "model": str(body.get("model") or "").strip(),
                                        "host": body.get("host") or "", "read_style": body.get("read_style") is True})
         except lm.SetupError as exc:
@@ -615,7 +616,7 @@ class App:
         from ..profile_rules import stale_fields
         real = s.data_dir / "profile.yaml"
         path = real if real.exists() else s.data_dir / "profile.example.yaml"
-        data = strip_template(_load_yaml(path))
+        data = strip_template(load_profile(path))
         resumes = sorted(p.name for p in (s.data_dir / "resume").glob("*") if p.is_file()) if (s.data_dir / "resume").exists() else []
         return {"profile": data, "path": self._rel(path), "is_example": path != real, "readonly": self.readonly,
                 "stale": stale_fields(data), "resumes": resumes}
@@ -832,7 +833,7 @@ class App:
         s = self.settings()
         real = s.data_dir / f"{name}.yaml"
         path = real if real.exists() else s.data_dir / f"{name}.example.yaml"
-        return list(_load_yaml(path).get(key, []) or []), path, path != real
+        return bank_items(path, key), path, path != real
 
     def answers(self) -> dict[str, Any]:
         from ..tailoring.retrieval import is_placeholder, original, reusable
@@ -941,7 +942,7 @@ class App:
         from ..matching import COMMON_SKILLS, find_mention, skill_groups
         from ..tailoring.retrieval import is_placeholder
         profile_path = self._inside(self.settings().data_dir / "profile.yaml", self.settings().data_dir)
-        profile = _load_yaml(profile_path)
+        profile = load_profile(profile_path)
         section, index = body.get("section"), body.get("index")
         if section not in ("experience", "projects") or type(index) is not int or not 0 <= index < len(profile.get(section) or []):
             raise ApiError("Choose a saved role or project first")
@@ -1502,7 +1503,7 @@ class App:
             raise ApiError("There is no suggestion to use yet")
         if body.get("suggestion") != sug:
             raise ApiError("The calibration changed since this page was opened; reload it first", 409)
-        text = (self.root / self.ws["config"]).read_text(encoding="utf-8")
+        text = read_text(self.root / self.ws["config"])
         for name, value in (sug.get("weights") or {}).items():
             text = set_in_yaml(text, ["matching", "weights", name], f"{float(value):.2f}")
         if sug.get("min_score_to_tailor"):
@@ -1574,7 +1575,7 @@ class App:
     # ------------------------------------------------------------------ settings
     def config(self) -> dict[str, Any]:
         path = self.root / self.ws["config"]
-        return {"path": self.ws["config"], "text": hide_settings(path.read_text(encoding="utf-8")), "readonly": self.readonly,
+        return {"path": self.ws["config"], "text": hide_settings(read_text(path)), "readonly": self.readonly,
                 "parsed": hide_values(self.settings().raw)}
 
     def internships(self) -> dict[str, Any]:
@@ -1584,7 +1585,7 @@ class App:
         """Tick / untick "Include internship / co-op jobs": changes only the filters.include_internships line in the settings file; other content and comments stay."""
         self._guard_write()
         on = bool(body.get("enabled"))
-        text = (self.root / self.ws["config"]).read_text(encoding="utf-8")
+        text = read_text(self.root / self.ws["config"])
         text = set_in_yaml(text, ["filters", "include_internships"], "true" if on else "false")
         res = self.save_config(text)
         return {"enabled": on, **res}
@@ -1606,7 +1607,7 @@ class App:
             raise ApiError("Nothing to save")
         try:
             changes = settings_form.check(changes)
-            text = settings_form.apply((self.root / self.ws["config"]).read_text(encoding="utf-8"), changes)
+            text = settings_form.apply(read_text(self.root / self.ws["config"]), changes)
         except settings_form.FormError as exc:
             raise ApiError(str(exc)) from None
         return {**self.save_config(text), "values": settings_form.read(self.settings())}
@@ -1630,18 +1631,19 @@ class App:
         self._guard_write()
         try:
             data = parse_yaml(text, "settings.yaml")
+            as_mapping(data, "settings.yaml")
         except Explained as exc:
             raise ApiError(str(exc)) from None
         self._no_secrets(text)
-        if not isinstance(data, dict):
-            raise ApiError("Config must be a mapping")
+        if data is None:
+            raise ApiError("The settings are empty. To go back to the defaults, write {} instead")
         with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False, encoding="utf-8") as tmp:
             tmp.write(text)
         try:
             s = load_settings(Path(tmp.name))
             apply_profile(s, None)
-        except (ValueError, FileNotFoundError) as exc:
-            raise ApiError(f"Config validation failed: {exc}")
+        except Explained as exc:
+            raise ApiError(f"Config validation failed: {exc}") from None
         finally:
             Path(tmp.name).unlink(missing_ok=True)
         return self._save_settings(text)

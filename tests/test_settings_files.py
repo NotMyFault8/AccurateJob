@@ -300,7 +300,7 @@ def test_a_damaged_file_is_reported_without_its_text(tmp_path, caplog, case):
     from accuratejob.privacy import SafeFormatter
     from accuratejob.ui.server import make_server
     text = DAMAGED[case]
-    for name in ("config/settings.yaml", "data/profile.yaml", "data/answer_bank.yaml", "data/stories.yaml", "data/style_profile.yaml"):
+    for name in ("config/settings.yaml", "data/profile.yaml", "data/answer_bank.yaml", "data/story_bank.yaml", "data/style_profile.yaml"):
         root = tmp_path / name.replace("/", "_")
         (root / name).parent.mkdir(parents=True)
         (root / "config").mkdir(exist_ok=True)
@@ -308,11 +308,11 @@ def test_a_damaged_file_is_reported_without_its_text(tmp_path, caplog, case):
         (root / name).write_bytes(text if isinstance(text, bytes) else text.encode())
         app = App(root, probe_ollama=False)
         server, token = make_server(app, 0)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": .05}, daemon=True).start()
         try:
             for method, path, body in [("GET", "/api/overview", {}), ("GET", "/api/profile", {}), ("GET", "/api/answers", {}), ("GET", "/api/stories", {}), ("GET", "/api/writing", {}), ("GET", "/api/architecture", {}),
-                                       ("GET", "/api/settings/search", {}), ("POST", "/api/settings/search", {"changes": {"max_years_required": 4}}), ("POST", "/api/settings/internships", {"include": True}),
-                                       ("POST", "/api/cloud-model", {"backend": "openai"}), ("POST", "/api/config", {"text": text if isinstance(text, str) else ""}), ("POST", "/api/style/build", {"offline": True})]:
+                                       ("GET", "/api/settings/search", {}), ("POST", "/api/settings/search", {"changes": {"max_years_required": 4}}), ("POST", "/api/settings/internships", {"enabled": True}),
+                                       ("POST", "/api/cloud-model/use", {"backend": "openai"}), ("POST", "/api/config", {"text": text if isinstance(text, str) else ""}), ("POST", "/api/style/build", {"offline": True})]:
                 c = HTTPConnection("127.0.0.1", server.server_address[1], timeout=20)
                 with caplog.at_level(logging.INFO):
                     c.request(method, path, json.dumps(body), {"X-AccurateJob-Token": token})
@@ -325,3 +325,130 @@ def test_a_damaged_file_is_reported_without_its_text(tmp_path, caplog, case):
             app.tasks.close()
         logged = "\n".join(SafeFormatter("%(message)s").format(r) for r in caplog.records)
         assert SECRET_TEXT not in logged + json.dumps(app.tasks.list(app.workspace)), name
+
+
+# ------------------------------------------------------------ AJ-139 F1-F3: a wrong value is named by its field, never quoted, and said the same way when reading and saving
+@pytest.fixture
+def web(tmp_path, caplog):
+    """The interface on a folder of its own: ask(method, path, body) → (status, answer); .said() has everything that was answered or logged."""
+    import json
+    import logging
+    import threading
+    from http.client import HTTPConnection
+    from types import SimpleNamespace
+
+    from accuratejob.db import JobDB
+    from accuratejob.privacy import SafeFormatter
+    from accuratejob.ui.server import make_server
+    for d in ("config", "data", "output"):
+        (tmp_path / d).mkdir()
+    (tmp_path / "config/settings.yaml").write_text("{}\n", encoding="utf-8")
+    with JobDB(tmp_path / "output/jobs.sqlite"):
+        pass
+    app = App(tmp_path, probe_ollama=False)
+    server, token = make_server(app, 0)
+    threading.Thread(target=server.serve_forever, kwargs={"poll_interval": .05}, daemon=True).start()
+    heard = []
+
+    def ask(method, path, body=None):
+        c = HTTPConnection("127.0.0.1", server.server_address[1], timeout=20)
+        with caplog.at_level(logging.INFO):
+            c.request(method, path, json.dumps(body or {}), {"X-AccurateJob-Token": token})
+            r = c.getresponse()
+            text = r.read().decode()
+        c.close()
+        heard.append(text)
+        return r.status, json.loads(text).get("error", "")
+    yield SimpleNamespace(root=tmp_path, app=app, ask=ask, settings=tmp_path / "config/settings.yaml",
+                          said=lambda: "\n".join(heard + [SafeFormatter("%(message)s").format(r) for r in caplog.records]) + json.dumps(app.tasks.list(app.workspace)))
+    server.shutdown()
+    server.server_close()
+    app.tasks.close()
+
+
+WRONG = ["routing: {quick_min_score: M}", "tracking: {follow_up_days: M}", "tracking: {follow_up_days: -1}", "tracking: {follow_up_days: true}", "routing: {focus_min_score: [M]}", "queue: {max_checks: M}",
+         "filters: {max_years_required: M}", "filters: {stale_posting_days: M}", "filters: {title_exclude: M}", "filters: {company_blocklist: [{M: 1}]}", "filters: M", "tracking: [M]", "ats: M", "ats: {boards: M}",
+         "ats: {boards: [M]}", "ats: {max_pages: M}", "ats: {min_interval_s: M}", "dedupe: {max_web_fetches: M}", "dedupe: {fuzzy_window_days: M}", "tailoring: {fact_check_seconds: M}", "tailoring: {min_retention: M}",
+         "resume: {max_projects: M}", "matching: {weights: {skills: M}}", "matching: {experience_cap: {1: M}}", "model_profiles: [M]", "active_model_profile: M", "cloud_model: {backend: M}\nactive_model_profile: auto", "llm: M",
+         "paths: {db_path: [M]}", "paths: {data_dir: }", "active_model_profile: [M]", "model_profiles: {local: M}"]
+
+
+@pytest.mark.parametrize("text", WRONG)
+def test_a_wrong_setting_is_named_but_not_quoted(web, text, capsys, monkeypatch):
+    text = text.replace("M", SECRET_TEXT) + "\n"
+    field = text.split(":")[0]
+    status, error = web.ask("POST", "/api/config", {"text": text})
+    assert status == 400 and field in error, error
+    assert web.settings.read_text(encoding="utf-8") == "{}\n" and not backups(web.root), "a refused change leaves the file and the backups alone"
+    web.settings.write_text(text, encoding="utf-8")
+    status, read = web.ask("GET", "/api/overview")
+    assert status == 400 and field in read and read in error, (read, error)
+    with pytest.raises(SystemExit) as stop:
+        cli.main(["--config", str(web.settings), "models"])
+    assert SECRET_TEXT not in web.said() + str(stop.value) + "".join(capsys.readouterr()) and field in str(stop.value)
+
+
+def test_a_follow_up_day_may_be_left_out(web):
+    for text in ("tracking: {follow_up_days: }", "tracking: {follow_up_days: 0}", "tracking:", "filters:", "ats: {boards: }"):
+        web.settings.write_text(text + "\n", encoding="utf-8")
+        assert web.ask("GET", "/api/overview")[0] == 200, text
+
+
+@pytest.mark.parametrize("name,key,paths", [("story_bank", "stories", ["/api/overview", "/api/stories"]), ("answer_bank", "answers", ["/api/overview", "/api/answers"])])
+@pytest.mark.parametrize("text,words", [("{key}: [M]", "item 1 of {key}"), ("{key}: [{{id: a}}, M]", "item 2 of {key}"), ("{key}: M", "{key} must be a list"), ("{key}: {{a: M}}", "{key} must be a list"),
+                                        ("[]", "names with values"), ("- M", "names with values"), ("M", "names with values")])
+def test_a_wrong_record_is_named_by_its_place(web, name, key, paths, text, words):
+    (web.root / f"data/{name}.yaml").write_text(text.format(key=key).replace("M", SECRET_TEXT) + "\n", encoding="utf-8")
+    for path in paths:
+        status, error = web.ask("GET", path)
+        assert status == 400 and f"{name}.yaml" in error and words.format(key=key) in error, (path, status, error)
+    assert SECRET_TEXT not in web.said()
+
+
+@pytest.mark.parametrize("name,text,words", [
+    ("story_bank", "stories: [{id: a, situation: [M]}]", "situation in item 1 of stories"), ("story_bank", "stories: [{id: a}, {id: b, result: 7}]", "result in item 2 of stories"),
+    ("answer_bank", "answers: [{id: a, answer: {M: 1}}]", "answer in item 1 of answers"), ("profile", "basics: M", "basics must"), ("profile", "work_authorization: [M]", "work_authorization must"),
+    ("profile", "experience: [{company: a}, M]", "item 2 of experience"), ("profile", "projects: M", "projects must be a list"), ("profile", "experience: [{company: a, bullets: [2024]}]", "bullets in item 1 of experience"),
+    ("profile", "stale_after_days: M", "stale_after_days must")])
+def test_a_wrong_part_of_your_files_is_named(web, name, text, words):
+    (web.root / f"data/{name}.yaml").write_text(text.replace("M", SECRET_TEXT) + "\n", encoding="utf-8")
+    status, error = web.ask("GET", "/api/overview")
+    assert status == 400 and words in error and SECRET_TEXT not in web.said(), error
+
+
+@pytest.mark.parametrize("text", ["[]", "- a", "a", "false", "0"])
+def test_settings_that_are_no_mapping_are_refused_alike(web, text):
+    saved = web.ask("POST", "/api/config", {"text": text})
+    web.settings.write_text(text, encoding="utf-8")
+    read = web.ask("GET", "/api/overview")
+    assert saved[0] == read[0] == 400 and all("must hold names with values" in e for _, e in (saved, read))
+
+
+def test_an_empty_file_is_not_a_list(web):
+    web.settings.write_text("# nothing yet\n", encoding="utf-8")
+    assert web.ask("GET", "/api/overview")[0] == 200
+    status, error = web.ask("POST", "/api/config", {"text": ""})
+    assert status == 400 and "empty" in error                       # saving nothing over your settings is a slip
+    assert web.ask("POST", "/api/config", {"text": "{}\n"})[0] == 200
+
+
+ASK = [("GET", "/api/overview", {}), ("GET", "/api/config", {}), ("GET", "/api/settings/search", {}), ("POST", "/api/settings/search", {"changes": {"max_years_required": 4}}),
+       ("POST", "/api/settings/internships", {"enabled": True}), ("POST", "/api/config", {"text": "{}\n"}), ("POST", "/api/cloud-model/use", {"backend": "openai"})]
+
+
+def test_another_encoding_is_explained_everywhere(web):
+    web.settings.write_bytes(b"a: \x20\xff")
+    for method, path, body in ASK:
+        status, error = web.ask(method, path, body)
+        assert status == 400 and "UTF-8" in error, (path, status, error)
+    assert "0xff" not in web.said() and "UnicodeDecodeError" not in web.said() and "Traceback" not in web.said()
+
+
+@pytest.mark.parametrize("text,line", [("a: !!int M", 1), ("x: 1\nb:\n  - 2\n  - !!int M", 4), ("a: 1\nb: !!timestamp M", 2), ("a: 1\n\nb: !M x", 3)])
+def test_a_value_of_the_wrong_type_is_found_by_its_line(web, text, line):
+    text = text.replace("M", SECRET_TEXT)
+    saved = web.ask("POST", "/api/config", {"text": text})
+    web.settings.write_text(text, encoding="utf-8")
+    for status, error in (saved, web.ask("GET", "/api/overview")):
+        assert status == 400 and f"line {line} doesn't fit its type" in error and "indentation" not in error, error
+    assert SECRET_TEXT not in web.said()

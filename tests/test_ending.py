@@ -298,6 +298,58 @@ def test_a_signal_at_any_moment_leaves_nothing(tmp_path, what, moment, signals):
             os.kill(child, signal.SIGKILL)
 
 
+SETUP = HEAD.replace('if moment == "before it is known":', 'if moment == "before it is known" or moment == "the second address" and host.endswith(":10"):') + """
+signal.signal(signal.SIGINT, signal.default_int_handler)
+ran = subprocess.Popen
+lm.install_ollama = lambda *a, **k: {"version": "1", "binary": "x"}
+lm.ollama_binary = lambda root: "x"
+lm.ollama_up = lambda host, timeout=2: False
+lm.pull = lambda *a, **k: None
+cli.load_settings = lambda p=None: Settings({"llm": {"local": {"backend": "ollama", "host": "http://127.0.0.1:9"}}, "embeddings": {"backend": "ollama", "host": "http://127.0.0.1:10"}}, root=root)
+cli._setup_logging = lambda *_: None
+cli.main(["setup-model", *sys.argv[3].split()])
+"""
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="signals work differently on Windows")
+@pytest.mark.parametrize("command", ["--install-ollama --yes", "--pull recommended"])
+@pytest.mark.parametrize("moment", ["before it is known", "the second address", "while it starts"])
+@pytest.mark.parametrize("signals", [[signal.SIGTERM], [signal.SIGINT], [signal.SIGINT, signal.SIGTERM]], ids=["term", "int", "both"])
+def test_setting_up_the_model_leaves_nothing_after_a_signal(tmp_path, command, moment, signals):
+    """AJ-139 S1: setup-model starts Ollama too."""
+    mine = program()                                    # an Ollama of your own goes on
+    program_text = SETUP.replace("signal.SIGTERM", f"signal.Signals({int(signals[0])})")
+    p = subprocess.Popen([sys.executable, "-c", program_text, str(tmp_path), moment, command], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    children, need = [], 1 if moment == "before it is known" else 2
+    try:
+        for line in p.stdout:
+            if line.startswith("child"):
+                children.append(tuple(map(int, line.split()[1:])))
+                if len(children) == need:
+                    break
+        assert len(children) == need, p.stderr.read()
+        for s in signals if moment == "while it starts" else signals[1:]:
+            time.sleep(.3 if moment == "while it starts" else 0)
+            if p.poll() is None:
+                p.send_signal(s)
+        code = p.wait(20)
+        assert code != 0, p.stderr.read()
+        for pid, port in children:
+            assert gone(pid)
+            with socket.socket() as s:
+                assert s.connect_ex(("127.0.0.1", port)) != 0
+        assert mine.poll() is None
+    finally:
+        for x in (p, mine):
+            x.kill()
+            x.wait(5)
+            x.stdout.close()
+        p.stderr.close()
+        for pid, _ in children:
+            if not gone(pid):
+                os.kill(pid, signal.SIGKILL)
+
+
 def test_a_missing_window_package_is_said_and_doesnt_hang(tmp_path, monkeypatch):
     from accuratejob.ui import server
     monkeypatch.setitem(sys.modules, "webview", None)

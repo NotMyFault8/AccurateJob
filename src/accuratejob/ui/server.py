@@ -30,7 +30,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import yaml
 
 from ..config import Explained
-from ..privacy import redact
+from ..privacy import redact, without_values
 from .api import ApiError, App
 
 STATIC = Path(__file__).parent / "static"
@@ -224,10 +224,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"error": "One of your files can't be read. Often a colon, a quote or the indentation is wrong"})
         except (ValueError, KeyError, TypeError) as exc:
             log.exception("bad request")
-            return self._json(400, {"error": redact(f"{type(exc).__name__}: {exc}")})
+            return self._json(400, {"error": redact(without_values(f"{type(exc).__name__}: {exc}"))})
         except Exception as exc:
             log.exception("server error")
-            return self._json(500, {"error": redact(f"{type(exc).__name__}: {exc}")})
+            return self._json(500, {"error": redact(without_values(f"{type(exc).__name__}: {exc}"))})
 
     def _static(self, path: str) -> None:
         if path in ("/", "/index.html"):

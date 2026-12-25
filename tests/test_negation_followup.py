@@ -168,7 +168,7 @@ def test_a_mixed_phrase_is_judged_by_the_part_that_is_asked_for():
 
 
 def passes(jd):
-    return apply_filters(job(jd), Settings({}), {"relocation": {"rule": "all_canada"}}).passed
+    return apply_filters(job(jd), Settings({}), {"relocation": {"rule": "all_canada"}, "education": [{"degree": "BSc"}]}).passed
 
 
 def test_hard_filter_does_not_reject_for_a_phd_nobody_asks_for():

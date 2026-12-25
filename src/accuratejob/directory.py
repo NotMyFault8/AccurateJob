@@ -181,6 +181,10 @@ _NAMESAKES = {
 }
 
 
+# Companies that joined another one and use its board: (company, board) → whose board it is. Any other shared board is a clash and stops the list
+_SHARED = {("dbt labs", "greenhouse:fivetran"): "Fivetran"}
+
+
 def merge(rows: list[dict[str, Any]], path: Path | None = None, *, approved: list[dict[str, Any]] | None = None,
           dry_run: bool = False) -> dict[str, Any]:
     """Add rows to the directory file: all of them or nothing.
@@ -201,6 +205,8 @@ def merge(rows: list[dict[str, Any]], path: Path | None = None, *, approved: lis
             key = _key(e)
             if other := _NAMESAKES.get((e["company"].casefold(), key)):
                 raise ValueError(f"this board belongs to another company of the same name ({other})")
+            if other := _SHARED.get((e["company"].casefold(), key)):
+                raise ValueError(f"its jobs are on the board of {other}, which is read once under that name")
             e["confidence"] = _confidence(r)
             if key in have and (why := _clash(have[key], e)):
                 clashes += 1

@@ -1,4 +1,4 @@
-# AccurateJob 交接摘要（2026-12-25，AJ-136 后）
+# AccurateJob 交接摘要（2026-12-25，AJ-143 后）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
@@ -10,7 +10,7 @@
 |---|---|---|
 | AJ-088（AJ-082 规格） | 修完，Codex 在 `4e35c72` 上复核 14/14 通过 | 下面“AJ-088”表 |
 | AJ-089（十九项证据、清单、README） | 完成 | 下面“AJ-089”表，18 项关闭，#18（删除本文件）留到合并前 |
-| AJ-092 名录 | 完成，无差异 | 最新仍是 `c79c01e`：556 行，确信 298、待验证 258；确信里平台可读 247，去掉 Magna（链接不是招聘板）和 5 家同名公司（Fable、Lightspeed、Ritual、Solace、Super.com）= 241，与 `companies.json` 逐家相同，增减都是 0 |
+| AJ-092 名录 | 完成，无差异 | 当时最新是 `c79c01e`：556 行，确信 298、待验证 258；确信里平台可读 247，去掉 Magna（链接不是招聘板）和 5 家同名公司（Fable、Lightspeed、Ritual、Solace、Super.com）= 241，与 `companies.json` 逐家相同，增减都是 0 |
 | PR 上两条 Codex 行内意见 | 早已修好 | 删掉的面试记录不再计入：`calibration.load_outcomes` 只看有效历史；建议分数低于快速档下限：`App.apply_calibration` 会一起下调 |
 | AJ-096（AJ-091 规格） | 修完，等 Codex 复核 | 下面“AJ-091”表 |
 | AJ-100：AJ-099（`codex/b1-spec`，`bfc4e04`）| 不改变评分的部分已修，公式等 Jimin 决定 | 下面“AJ-099 / B1”表 |
@@ -18,6 +18,7 @@
 | AJ-126（AJ-097 证据表、测试盲区） | 完成，修了 1 个 P0、3 个 P1 | 下面“AJ-126” |
 | AJ-129（关闭清单、三项 P2） | 完成，三项都已修（`b787d3c`） | 下面“AJ-129” |
 | AJ-131、AJ-136（AJ-128 的线索、名录） | 四条线索复现并修好；完整清单没有收到；名录无变化 | 下面“AJ-131 / AJ-136” |
+| AJ-143（AJ-139 规格、`f1318a3` 名录） | 9 条全部复现并修好；名录 241 → 253 家 | 下面“AJ-143” |
 | AJ-104 / AJ-106（代替 Codex 深审） | 查出并修好 4 个问题，等 Codex 复核 | 下面“AJ-106”表 |
 | AJ-110（按 README 从零走一遍，真实模型） | 完成 | 下面“AJ-110”表 |
 | AJ-111（合并就绪包） | 完成，等 Codex 复核 | 下面“合并、回滚” |
@@ -31,7 +32,7 @@
 | 合并条件 | 现状 | 谁来定 |
 |---|---|---|
 | 1. 最新提交三项 CI | 编号和结果在 PR 说明 “For the reviewer”。Linux、macOS 测试必须通过；macOS app 见下面的“基础设施限制” | CI；例外由 Jimin 定 |
-| 2. Codex 独立复核 `740497e` 之后的提交 | 没有到。远程只有已处理完的 aj038、aj082、aj091、b1-spec | Codex |
+| 2. Codex 独立复核 `740497e` 之后的提交 | 没有到。远程只有已处理完的 aj038、aj082、aj091、aj139、b1-spec；AJ-139 复核的是 `49afacc`，9 条已修，等复验 | Codex |
 | 3. AJ-097 十四项没有遗漏 | 清单没有收到；按能查到的来源写了 14 行证据，见“AJ-126” | Iris 对照原清单确认 |
 | 4. 最后一个提交删除本文件，再等一次 CI | 前三项满足后才做 | 合并的人 |
 
@@ -50,25 +51,47 @@
 **合并顺序、删除本文件的时机、回滚**：见下面“合并、回滚”。删除要在 Codex 复核和二改都结束之后：本文件是复核的入口，删早了复核的人就没有步骤可看。
 
 **Codex 复核后怎么接着改**：
-1. `git ls-remote --heads origin 'codex/*'`。现有 aj038、aj082、aj091、b1-spec 四个都已处理完，新分支才是新意见。先读规格全文，没有全文就向 Iris 要，不凭摘要猜。
+1. `git ls-remote --heads origin 'codex/*'`。现有 aj038、aj082、aj091、aj139、b1-spec 五个都已处理完，新分支才是新意见。先读规格全文，没有全文就向 Iris 要，不凭摘要猜。
 2. 逐项分级。冻结期只修 P0、P1；P2 以下写进中英文更新日志的“已知限制”。涉及评分公式的只记录，等 Jimin。
 3. 每项先写会失败的测试，在被复核的提交上确认失败，再修。相关文件：署名 `tailoring/signature.py`，设置与密钥 `privacy.py`、`config.py`，退出清理 `local_models.py`（`Started`、`end_programs`）、`ui/server.py`，首次运行提示 `cli.py`（`_explained`、`_ollama`）、`ats.py`（`crawl`）、`discovery.py`（`_unread`）。
 4. 全量测试、`ruff check .`、推送、核三项 CI，更新 PR 说明里的提交号和编号，在本节逐项写结果。
 
+## AJ-143：AJ-139 规格逐条结果
+规格全文：`codex/aj139-spec`（`01cb730`）的 `docs/aj139-spec.md`，复核的是 `49afacc`。9 条都先复现、再修。新测试在 `49afacc` 上失败、现在通过。
+| 编号 | 级别 | 修复 | 测试 |
+|---|---|---|---|
+| Y1 “or” 在行尾、行首或独占一行；“Alternatively” | P0 | `filters.one_requirement`：先把缩写、折行和 “or” 接成一句，再判断 | `test_ways_in.py`：3 种要求 × 8 种换行 × 4 种缩写 |
+| Y2 学历缩写（BSc、B.S.、M.S. 等）、PhD 或其他条件 | P0 | 缩写与全称同等对待；“PhD 或……” 给提示，不淘汰。“MS Excel” 不算学历 | `test_abbreviated_degrees_…`、`test_something_instead_of_a_phd_is_a_note` |
+| Y3 学历没填 | P0 | 没有任何学历时提示你确认；只有本科而硬性要求 PhD 仍淘汰 | `test_a_degree_that_is_not_filled_in_is_a_question`（8 种空值） |
+| Y4 “Preferred” 标题吞掉上一行的年限；`yr. exp.`、`yoe` | P1 | 标题不再和上一行相接；含糊的简写给提示 | `test_a_plain_requirement_still_drops_the_job`、`test_ambiguous_shorthand_…` |
+| F1 报错引用设置值 | P1 | 设置在读取和保存时用同一套检查，报错只写字段、范围和改法；日志和任务记录去掉 Python 报错里的值 | `test_a_wrong_setting_is_named_but_not_quoted`（32 种，含 CLI）；另把示例设置里每一项换成 5 种错误类型，没有泄漏 |
+| F2 列表代替映射、故事记录写错 | P1 | 读取和保存一致返回 400，写明文件、字段和第几条；空文件与 `[]` 区分；旧测试矩阵改用真实的 `story_bank.yaml` | `test_a_wrong_record_is_named_by_its_place` 等 |
+| F3 编码、`!!int` | P2 | 所有入口都提示改存 UTF-8；类型不符会指出行号 | `test_another_encoding_…`、`test_a_value_of_the_wrong_type_…` |
+| S1 `setup-model` 启动 Ollama 时收到信号 | P1 | 启动和登记之间不处理信号；命令结束时停掉自己启动的全部程序，你自己开的不动 | `test_setting_up_the_model_leaves_nothing_after_a_signal`（两个命令 × 3 个时机 × 3 种信号） |
+| D1 名录数字 | P2 | 数字标明来源提交；dbt Labs 登记为与 Fivetran 共板，不挡导入，其他没登记的共板仍会停下 | `test_the_published_count_is_the_shipped_one`、`test_a_company_that_moved_to_anothers_board_…` |
+
+164 条真实职位重跑：淘汰、提示、保留的结果都没有变，只有 1 条多读出一个年限。
+
+**名录 `f1318a3`**（与 `c79c01e` 比，改 23 行，没有增减行）：
+- 收录 12 家：Ashby、AstraZeneca（平台由 SmartRecruiters 改为 Workday）、CIMA+、CSL、Johnson & Johnson、Mass General Brigham、Moderna、Rapid7（由 Greenhouse 改为 Workday）、SentinelOne、St. Jude、Vanguard、Vertex。Ashby、CIMA+、SentinelOne 用官方接口核过；9 家 Workday 在本环境连不上，依据是名录里的核实记录。
+- 不收录 1 家：dbt Labs 已并入 Fivetran，用的就是已收录的 Fivetran 招聘板。
+- 确信但平台读不了 9 家：ServiceNow、OpenText、Starbucks、Novo Nordisk、Providence、Mount Sinai、FUJIFILM Healthcare、Nutanix、Dynatrace。
+- 仍待验证 1 家：Nestlé。
+
 ## AJ-131 / AJ-136：四条线索的自行复现与修复
-**Codex 的 AJ-128 完整清单还没有收到**（07:25 UTC：远程没有 `codex/aj128-spec`，PR 没有新评论）。派单里提到的四条只当线索，下面都是自己复现的结果；清单到了要逐项对照，不能把本表当成它的替代。
+AJ-128 的清单没有推送，已由 `codex/aj139-spec` 取代，结果见上面的“AJ-143”。派单里提到的四条当时只当线索，下面是自己复现的结果。
 
 修复 `2b0a9cf`，之前 `b787d3c`，共 33 个新测试在之前的版本上失败。
 | 线索 | 复现结果 | 修复 | 对抗测试 | 仍存的已知限制（P2） |
 |---|---|---|---|---|
 | 损坏的 YAML 进响应和日志 | **P1**：设置页的部分接口返回 500，响应和日志都引用文件原文；`!!int 内容` 这类写法不算 YAML 错误，读任何数据文件都会把内容写进日志 | 所有读取都走 `config.parse_yaml`，只报行号；服务器再兜底一层。非 UTF-8 的设置和资料文件也有了明确提示 | `test_settings_files.py::test_a_damaged_file_is_reported_without_its_text`（13 种，12 个失败）；另用脚本试过 17 种损坏、5 个文件、几乎所有接口（下载、联网的除外），没有泄漏 | 数据库损坏仍是 Python 报错 |
 | 旧学习信里的旧姓名进云端请求 | **P1**：没有署名来源的旧答案，末行、句中、标题里的旧姓名 20 种写法有 18 种放行 | 来源不明的旧答案，有相邻的两个大写开头的词、邮箱或很短的末行，就只在本机使用 | `test_reused_letters.py::test_a_name_from_before_you_changed_it_stays_here_in_every_kind_of_answer`（12 个失败）；反例 `test_an_old_answer_without_a_name_still_goes` | 宁可多留：“Google Sheets” 也会让旧答案留在本机，要你确认。句子中间单独的名或姓认不出 |
-| 跨行、`yr.` 缩写的年限 | **P0**：“2 yrs. of experience” 的句点被当成句子结尾；换行后的 “or …” 被拆开，都按大的年限淘汰 | 先接上缩写、折行和 “or” 开头的行 | `test_eligibility.py::test_one_of_several_ways_in_goes_to_you`（7 个失败）；反例 `test_a_clear_minimum_still_drops_the_job` | “5 yoe”、“5 yr exp” 这类写法读不出，不会淘汰，也没有提示 |
+| 跨行、`yr.` 缩写的年限 | **P0**：“2 yrs. of experience” 的句点被当成句子结尾；换行后的 “or …” 被拆开，都按大的年限淘汰 | 先接上缩写、折行和 “or” 开头的行 | `test_eligibility.py::test_one_of_several_ways_in_goes_to_you`（7 个失败）；反例 `test_a_clear_minimum_still_drops_the_job` | “5 yoe”、“5 yr exp” 现在会提示（AJ-143 Y4） |
 | 子进程登记前收到 SIGTERM | **P1**：夜间调优脚本在登记前收到信号会残留；界面退出时，解压 Ollama 的程序不会跟着结束 | `local_models.Helpers`：启动和登记之间不处理信号，退出时一起结束；界面收到第二个信号也不会跳过清理 | `test_ending.py`：`test_a_signal_during_the_nightly_tuning_leaves_nothing`、`test_closing_the_app_ends_an_unpacker_and_starts_no_other` | 强制结束（SIGKILL）拦不住 |
 
 **CI**：`4b06b3f` 的 Linux 测试（51742631839）和 macOS app（51742631848）通过；macOS 测试排队 15 分钟没有分到机器，被 GitHub 取消，0 个步骤。没有重跑，由更新的提交接替。
 
-**名录**：`copilot/company-directory` 最新仍是 `c79c01e`（556 行，确信 298、待验证 258）。用 `directory.merge` 试运行：新增 0、差异 0，`companies.json` 不变（241 家）。没导入的 315 行：待验证 258，确信但平台读不了 51，按规则排除 6（Magna 和 5 家同名公司）。这个提交只改了 OpenText、Starbucks、CIMA+ 三行的备注，都仍是待验证。
+**名录**：`copilot/company-directory` 当时最新是 `c79c01e`（556 行，确信 298、待验证 258）。用 `directory.merge` 试运行：新增 0、差异 0，`companies.json` 不变（241 家）。没导入的 315 行：待验证 258，确信但平台读不了 51，按规则排除 6（Magna 和 5 家同名公司）。这个提交只改了 OpenText、Starbucks、CIMA+ 三行的备注，都仍是待验证。
 
 ## AJ-129：关闭清单（Codex、Iris 核对用）
 每行可以单独核对：把测试文件拷到“之前”那个提交上运行，标出的测试会失败；在 HEAD 上全部通过。
@@ -168,10 +191,10 @@ P2，不修：`resume import` 途中按 Ctrl+C 会打印一段 Python traceback�
 **数字口径**：
 | 数字 | 含义 | 可以写在哪里 |
 |---|---|---|
-| **241** | 随程序提供、每次运行会读的公司（`companies.json`） | README、更新日志、发布说明、界面只用这一个 |
-| 247 | CSV `c79c01e` 里“确信”且平台可直接读取的行；减 Magna 和 5 家同名公司 = 241 | 只在本文件 |
-| 258 | CSV 里待验证的行，没有收录 | 只在本文件 |
-| 298 / 556 | CSV 里“确信”的行 / 总行数（298 + 258 = 556） | 只在本文件 |
+| **253** | 随程序提供、每次运行会读的公司（`companies.json`） | README、更新日志、发布说明、界面只用这一个 |
+| 260 | CSV `f1318a3` 里“确信”且平台可直接读取的行；减 Magna、5 家同名公司和 dbt Labs（与 Fivetran 共板）= 253 | 只在本文件 |
+| 236 | CSV `f1318a3` 里待验证的行，没有收录 | 只在本文件 |
+| 320 / 556 | CSV `f1318a3` 里“确信”的行 / 总行数（320 + 236 = 556） | 只在本文件 |
 
 **冻结**：从 AJ-115 起只修 P0、P1，其余写进两份更新日志的“已知限制”。
 

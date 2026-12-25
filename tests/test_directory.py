@@ -1,5 +1,6 @@
 """The company directory (directory.py): official career pages only, one entry per board, nothing guessed."""
 import json
+from pathlib import Path
 
 import pytest
 
@@ -12,7 +13,7 @@ def test_the_shipped_directory_is_valid():
     rows = directory.load()
     assert [directory.entry(r) for r in rows] == rows
     assert len({Board.from_cfg(r).key for r in rows}) == len(rows)
-    assert len(rows) == 241 and {r["confidence"] for r in rows} == {"verified"}       # approved by AJ-037 (101), AJ-056 (64 with a remark), AJ-060 (51), AJ-066 (7) and AJ-072 (21 new, 3 namesakes taken out)
+    assert len(rows) == 253 and {r["confidence"] for r in rows} == {"verified"}       # approved by AJ-037 (101), AJ-056 (64 with a remark), AJ-060 (51), AJ-066 (7) and AJ-072 (21 new, 3 namesakes taken out), AJ-143 (12)
 
 
 OK = {"confidence": "确信"}
@@ -261,3 +262,20 @@ def test_the_board_of_a_namesake_stays_out(company, url, tmp_path):
     assert directory.merge([{**row, "company": f"{company} Labs"}], tmp_path / "companies.json", dry_run=True)["added"] == 1       # under its own name it is welcome
     from accuratejob.ats import board_from_url
     assert board_from_url(url).key not in {Board.from_cfg(r).key for r in directory.load()}
+
+
+def test_a_company_that_moved_to_anothers_board_is_left_out_and_stops_nothing(tmp_path):
+    """dbt Labs joined Fivetran; its careers page leads to Fivetran's board."""
+    fivetran = {**OK, "company": "Fivetran", "careers_url": "https://boards.greenhouse.io/fivetran"}
+    dbt, path = {**fivetran, "company": "dbt Labs"}, tmp_path / "companies.json"
+    for rows in ([fivetran, dbt], [dbt, fivetran]):
+        res = directory.merge(rows, path, approved=[fivetran])
+        assert res["ready"] and "board of Fivetran" in res["problems"][0] and [e["company"] for e in directory.load(path)] == ["Fivetran"]
+    assert not directory.merge([fivetran, {**dbt, "company": "Someone Else"}], path, approved=[fivetran])["ready"]
+
+
+def test_the_published_count_is_the_shipped_one():
+    root, n = Path(__file__).parents[1], len(directory.load())
+    for name, words in (("README.md", "{} companies, large, medium"), ("README.zh-CN.md", "{} 家大、中、小公司"), ("CHANGELOG.md", "A directory of {} companies"), ("CHANGELOG.zh-CN.md", "自带 {} 家公司"),
+                        ("docs/release-notes.md", "{} companies come with the program"), ("docs/release-notes.zh-CN.md", "自带 {} 家公司")):
+        assert words.format(n) in (root / name).read_text(encoding="utf-8"), name

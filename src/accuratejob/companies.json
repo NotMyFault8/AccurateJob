@@ -148,10 +148,24 @@
    "confidence": "verified"
   },
   {
+   "company": "Ashby",
+   "ats": "ashby",
+   "board": "Ashby",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "Aspect Biosystems",
    "ats": "greenhouse",
    "board": "aspectbiosystems",
    "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "AstraZeneca",
+   "ats": "workday",
+   "url": "https://astrazeneca.wd3.myworkdayjobs.com/Careers",
+   "size": "large",
    "confidence": "verified"
   },
   {
@@ -379,6 +393,13 @@
    "confidence": "verified"
   },
   {
+   "company": "CIMA+",
+   "ats": "smartrecruiters",
+   "board": "CIMA2",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
    "company": "Cineplex",
    "ats": "workday",
    "url": "https://cineplex.wd3.myworkdayjobs.com/Cineplex",
@@ -474,6 +495,13 @@
    "ats": "workday",
    "url": "https://crowdstrike.wd5.myworkdayjobs.com/crowdstrikecareers",
    "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "CSL",
+   "ats": "workday",
+   "url": "https://csl.wd1.myworkdayjobs.com/CSL_External",
+   "size": "large",
    "confidence": "verified"
   },
   {
@@ -841,6 +869,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Johnson & Johnson",
+   "ats": "workday",
+   "url": "https://jj.wd5.myworkdayjobs.com/JJ",
+   "size": "large",
+   "confidence": "verified"
+  },
+  {
    "company": "Johnson Controls",
    "ats": "workday",
    "url": "https://jci.wd5.myworkdayjobs.com/JCI",
@@ -939,6 +974,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Mass General Brigham",
+   "ats": "workday",
+   "url": "https://massgeneralbrigham.wd1.myworkdayjobs.com/MGBExternal",
+   "size": "large",
+   "confidence": "verified"
+  },
+  {
    "company": "Mastercard",
    "ats": "workday",
    "url": "https://mastercard.wd1.myworkdayjobs.com/CorporateCareers",
@@ -1020,6 +1062,13 @@
    "ats": "ashby",
    "board": "modal",
    "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Moderna",
+   "ats": "workday",
+   "url": "https://modernatx.wd1.myworkdayjobs.com/M_tx",
+   "size": "large",
    "confidence": "verified"
   },
   {
@@ -1268,6 +1317,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Rapid7",
+   "ats": "workday",
+   "url": "https://mymoose.wd1.myworkdayjobs.com/careers",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
    "company": "Red Hat",
    "ats": "workday",
    "url": "https://redhat.wd5.myworkdayjobs.com/jobs",
@@ -1352,6 +1408,13 @@
    "confidence": "verified"
   },
   {
+   "company": "SentinelOne",
+   "ats": "greenhouse",
+   "board": "sentinellabs",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
    "company": "Sentry",
    "ats": "ashby",
    "board": "sentry",
@@ -1405,6 +1468,13 @@
    "ats": "ashby",
    "board": "spellbook.com",
    "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "St. Jude Children's Research Hospital",
+   "ats": "workday",
+   "url": "https://stjude.wd1.myworkdayjobs.com/stjude",
+   "size": "large",
    "confidence": "verified"
   },
   {
@@ -1598,6 +1668,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Vanguard",
+   "ats": "workday",
+   "url": "https://vanguard.wd5.myworkdayjobs.com/vanguard_external",
+   "size": "large",
+   "confidence": "verified"
+  },
+  {
    "company": "Venn",
    "ats": "ashby",
    "board": "venn",
@@ -1608,6 +1685,13 @@
    "company": "Vercel",
    "ats": "greenhouse",
    "board": "vercel",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "Vertex Pharmaceuticals",
+   "ats": "workday",
+   "url": "https://vrtx.wd501.myworkdayjobs.com/Vertex_Careers",
    "size": "medium",
    "confidence": "verified"
   },

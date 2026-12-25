@@ -447,7 +447,7 @@ def cmd_setup_model(args, settings) -> None:
                 raise SystemExit("\nNot installed. Add --yes to install without this question") from None
             if not sure:
                 raise SystemExit("Not installed")
-            res = lm.install_ollama(settings.root, progress=_bar("Ollama"))
+            res = lm.install_ollama(settings.root, progress=_bar("Ollama"), helpers=app.helpers)
             print(f"\nInstalled Ollama {res['version']} at {res['binary']}")
             st = app.start_ollama()
             print("Ollama works; runs and the interface start it when they need it" if st.get("running")
@@ -497,7 +497,7 @@ def cmd_setup_model(args, settings) -> None:
     except (ApiError, lm.SetupError, OSError) as exc:
         raise SystemExit(("\n" if args.pull else "") + str(exc)) from exc         # below the line that shows the progress
     finally:
-        app.stop_ollama()                     # only an Ollama this command started; runs start it again when needed
+        app.end()                             # only what this command started; runs start Ollama again when needed
         app.tasks.close()
 
 

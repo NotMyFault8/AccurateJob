@@ -173,10 +173,18 @@ def failure(exc: BaseException, provider: str, task: str) -> dict[str, Any]:
             "retryable": code in {"rate_limited", "timeout", "provider_unavailable"}}
 
 
+_QUOTED = re.compile(r"(\binvalid literal for int\(\) with base \d+: |\bcould not convert string to \w+: |\bInvalid isoformat string: |\btime data (?=['\"])|^KeyError: |\bcan't decode byte(?= 0x)).*", re.M)
+
+
+def without_values(text: str) -> str:
+    """Python's own messages about a wrong value quote it; it may come from one of your files."""
+    return _QUOTED.sub(r"\1…", text)
+
+
 class SafeFormatter(logging.Formatter):
-    """Every log line passes hide_link(), tracebacks included, and holds no code that steers the terminal."""
+    """Every log line passes hide_link(), tracebacks included, quotes no wrong value, and holds no code that steers the terminal."""
     def format(self, record: logging.LogRecord) -> str:
-        return _CODES.sub(" ", hide_link(super().format(record)))
+        return _CODES.sub(" ", hide_link(without_values(super().format(record))))
 
 
 def quiet_clients() -> None:
