@@ -1,4 +1,4 @@
-# 公司名录扩充报告（AJ-202、AJ-209、AJ-214 复查）
+# 公司名录扩充报告（AJ-202、AJ-209、AJ-214、AJ-216 复查）
 
 - 对象：`company-directory.csv`，分支 `copilot/company-directory`，基线 `d4f9d36`（619 家，直链 401）
 - 日期：2026-12-25（UTC）
@@ -264,8 +264,8 @@ Workday 每家公司一个子域名。以下 52 家的官方板地址来自网�
 |---|---:|---|---:|
 | Workable | 8 | 官方 API 的账号名与职位内容（BlueDot 当前 0 职位，只核对了账号名） | 8 |
 | BambooHR | 21 | 公司官网直接链接或嵌入该板；其中 Sprott、GitKraken、Kobalt.io、Nymi 这次又读了职位正文 | 11 |
-| BambooHR | | 第三方招聘信息指向该公司使用 BambooHR：Rally Assets、AVNAN、Critical Environment Technologies、Xradar | 4 |
-| BambooHR | | **没有复核到**，只能按租户名对应，见下表 | 6 |
+| BambooHR | | 第三方招聘信息指向该公司使用 BambooHR：Rally Assets、AVNAN、Critical Environment Technologies、Xradar、Flare | 5 |
+| BambooHR | | **没有复核到**，只能按租户名对应，见下表 | 5 |
 | Workday | 126 | 板上职位内容属于该公司（Walmart 读接口，其余为网页检索收录的该板职位） | 43 |
 | Workday | | 第三方职位的申请链接指向该租户：Caterpillar | 1 |
 | Workday | | 只按租户名或站点名与公司名对应，没有再读职位内容 | 82 |
@@ -283,8 +283,8 @@ Workday 每家公司一个子域名。以下 52 家的官方板地址来自网�
 | Canadian Strategic Missions | 只能按租户名对应 |
 | NorthStar Earth & Space | 只能按租户名对应 |
 | Convverge | 只能按租户名对应 |
-| Flare | `flare` 是通用词，有同名风险，最需要优先核对 |
-| Citigroup | 检索到的板上职位止于 2024 至 2025 年，当前职位都在 `jobs.citi.com`；板是否仍在更新没有实测 |
+| Flare | `flare` 是通用词，有同名风险。AJ-216 更新：第三方招聘站 freehire.me 把蒙特利尔网络安全公司 Flare 的多条职位标为 BambooHR 来源，间接支持；域名未放行，没有直接复核 |
+| Citigroup | AJ-216 更新：应未停更。据第三方汇总，2026 年（含 11、12 月）发布的 Citi 职位仍链接到 `citi.wd5` 租户，之前搜到的旧职位更可能是搜索收录滞后。当前职位数没有实测，因为 Workday 返回人机验证 |
 | AltaGas | 板上含子公司 WGL、SEMCO 的职位 |
 | Pure Storage | Greenhouse 板名现为 Everpure |
 
@@ -316,8 +316,28 @@ BambooHR 的 FISPAN、FundThrough、CarbonCure 在基线里也标为 0 职位；
 - Ashby 全部 404 个板：核对账号登记的公司名和官网。账号页打不开的 6 家（PostHog、Expensify、Saronic、Form Energy、Lemonade、Skyflow）改看职位正文，均相符。
 - Greenhouse 全部 713 个板：核对板名。
 - Lever 全部 179 个板：每家最多取 40 个职位，看正文是否提到该公司。
-- Workable 39 个板里的 28 个：核对账号名。其余 11 个因接口限流（HTTP 429）停下没有核对，它们都是 AJ-209 加入的行，当时读过职位正文。
+- Workable 全部 39 个板：核对账号名。其中 11 个在 AJ-214 时因限流（HTTP 429）没有核对，AJ-216 已补查，见 6.5。
 - Greenhouse 和 Ashby 中的基线行，以及职位不超过 6 个的新增行，共 392 家：另外检查了职位正文是否提到公司名。
+
+### 6.5 AJ-216 续查
+
+- **Flare、Citigroup**：结论见 6.2 的表，两条直链都保留。
+- **BambooHR 6 家**（Flare、Encepta、GVF Group、Canadian Strategic Missions、NorthStar Earth & Space、Convverge）：域名仍未放行，每个域名只试了一次连接，保持标注。
+- **Workable 11 家**：账号名和职位正文都属于该公司，没有代招板或模板板。补查途中又遇到 4 次 HTTP 429：响应的 `Retry-After` 是 0，其中前 3 次脚本因此没有停顿就请求了下一家，之后改为固定等 120 秒再补查。
+
+| 公司 | 职位板 | 账号名 | 职位数 | 正文提到公司名的职位 |
+|---|---|---|---:|---:|
+| AutoLeap | `workable:autoleap` | AutoLeap | 9 | 9 |
+| Eminent Valet | `workable:eminent-valet` | Eminent Valet | 17 | 17 |
+| Maple Reinders | `workable:maple-reinders` | Maple Reinders | 11 | 11 |
+| MasTec Purnell | `workable:mastec-purnell` | MasTec Purnell Canada Inc. | 7 | 7 |
+| Arnett & Burgess Energy Services | `workable:abpipeliners` | Arnett & Burgess Energy Services | 6 | 6 |
+| DistillerSR | `workable:distillersr-inc` | DistillerSR Inc. | 1 | 1 |
+| Futurpreneur | `workable:futurpreneur` | Futurpreneur | 6 | 6 |
+| Victor Energy | `workable:victor-energy` | Victor Energy | 4 | 4 |
+| Citylitics | `workable:citylitics` | Citylitics | 3 | 3 |
+| Pacific Energy Canada | `workable:woodfibre-management-limited` | Pacific Energy Canada | 22 | 21 |
+| Doman Building Materials | `workable:doman-building-materials` | Doman Building Materials Group Ltd | 19 | 19 |
 
 ## 7. 逐家结果
 
