@@ -134,6 +134,20 @@
    "confidence": "verified"
   },
   {
+   "company": "Alimentation Couche-Tard",
+   "ats": "workday",
+   "url": "https://circlek.wd3.myworkdayjobs.com/CircleKStoreJobs",
+   "size": "large",
+   "confidence": "verified"
+  },
+  {
+   "company": "Alimentiv",
+   "ats": "lever",
+   "board": "alimentiv-2",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
    "company": "Alloy",
    "ats": "greenhouse",
    "board": "alloy",
@@ -194,6 +208,20 @@
    "ats": "greenhouse",
    "board": "aon3d",
    "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "AppDirect",
+   "ats": "greenhouse",
+   "board": "appdirect",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "Appnovation",
+   "ats": "greenhouse",
+   "board": "appnovation",
+   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -302,6 +330,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Bayer",
+   "ats": "workday",
+   "url": "https://bayer.wd103.myworkdayjobs.com/Bayer_External_Career_Site",
+   "size": "large",
+   "confidence": "verified"
+  },
+  {
    "company": "BD",
    "ats": "workday",
    "url": "https://bdx.wd1.myworkdayjobs.com/EXTERNAL_CAREER_SITE_USA",
@@ -312,6 +347,13 @@
    "company": "Behaviour Interactive",
    "ats": "lever",
    "board": "bhvr",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "Behavox",
+   "ats": "greenhouse",
+   "board": "behavox",
    "size": "medium",
    "confidence": "verified"
   },
@@ -365,6 +407,20 @@
    "confidence": "verified"
   },
   {
+   "company": "Birch Hill Equity Partners",
+   "ats": "greenhouse",
+   "board": "birchhillequity",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Black & White Zebra",
+   "ats": "lever",
+   "board": "Black-White-Zebra",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "BlackBerry",
    "ats": "workday",
    "url": "https://bb.wd3.myworkdayjobs.com/BlackBerry",
@@ -383,6 +439,13 @@
    "ats": "greenhouse",
    "board": "block",
    "size": "large",
+   "confidence": "verified"
+  },
+  {
+   "company": "BlueCat Networks",
+   "ats": "lever",
+   "board": "bluecatnetworks",
+   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -421,6 +484,20 @@
    "confidence": "verified"
   },
   {
+   "company": "BrainStation",
+   "ats": "greenhouse",
+   "board": "brainstation",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Bree",
+   "ats": "ashby",
+   "board": "bree",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "Brex",
    "ats": "greenhouse",
    "board": "brex",
@@ -439,6 +516,13 @@
    "ats": "workday",
    "url": "https://broadcom.wd1.myworkdayjobs.com/External_Career",
    "size": "large",
+   "confidence": "verified"
+  },
+  {
+   "company": "Broadsign",
+   "ats": "greenhouse",
+   "board": "broadsign",
+   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -474,6 +558,13 @@
    "ats": "greenhouse",
    "board": "canonical",
    "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "CapIntel",
+   "ats": "greenhouse",
+   "board": "capintel",
+   "size": "small",
    "confidence": "verified"
   },
   {
@@ -586,6 +677,13 @@
    "ats": "ashby",
    "board": "clearco",
    "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Cleveland Clinic",
+   "ats": "workday",
+   "url": "https://ccf.wd1.myworkdayjobs.com/ClevelandClinicCareers",
+   "size": "large",
    "confidence": "verified"
   },
   {
@@ -932,6 +1030,13 @@
    "confidence": "verified"
   },
   {
+   "company": "FlightHub",
+   "ats": "greenhouse",
+   "board": "flighthub",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
    "company": "Flipp",
    "ats": "greenhouse",
    "board": "flipp",
@@ -981,6 +1086,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Geotab",
+   "ats": "greenhouse",
+   "board": "geotab",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
    "company": "Giant Tiger",
    "ats": "workday",
    "url": "https://gianttiger.wd3.myworkdayjobs.com/GiantTiger",
@@ -1002,9 +1114,23 @@
    "confidence": "verified"
   },
   {
+   "company": "GitKraken",
+   "ats": "bamboohr",
+   "board": "gitkraken",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "GitLab",
    "ats": "greenhouse",
    "board": "gitlab",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "Gore Mutual Insurance",
+   "ats": "greenhouse",
+   "board": "goremutualinsurance",
    "size": "medium",
    "confidence": "verified"
   },
@@ -1027,6 +1153,13 @@
    "ats": "workday",
    "url": "https://gsk.wd5.myworkdayjobs.com/GSKCareers",
    "size": "large",
+   "confidence": "verified"
+  },
+  {
+   "company": "Guardant Health",
+   "ats": "workday",
+   "url": "https://gh.wd1.myworkdayjobs.com/gh",
+   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -1054,6 +1187,13 @@
    "company": "Holt Renfrew",
    "ats": "workday",
    "url": "https://myview.wd3.myworkdayjobs.com/Holt_Renfrew_External_Career_Site",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "Homebase",
+   "ats": "ashby",
+   "board": "homebase",
    "size": "medium",
    "confidence": "verified"
   },
@@ -1219,6 +1359,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Kensington Tours",
+   "ats": "greenhouse",
+   "board": "kensingtontours",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
    "company": "Kepler Communications",
    "ats": "lever",
    "board": "kepler",
@@ -1293,6 +1440,13 @@
    "ats": "greenhouse",
    "board": "leagueinc",
    "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Ledcor",
+   "ats": "workday",
+   "url": "https://ledcor.wd3.myworkdayjobs.com/Ledcor_External",
+   "size": "large",
    "confidence": "verified"
   },
   {
@@ -1404,6 +1558,13 @@
    "company": "Metriport",
    "ats": "ashby",
    "board": "metriport",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "MineSense",
+   "ats": "lever",
+   "board": "minesense",
    "size": "small",
    "confidence": "verified"
   },
@@ -1534,6 +1695,13 @@
    "confidence": "verified"
   },
   {
+   "company": "North Vector Dynamics",
+   "ats": "ashby",
+   "board": "northvectordynamics",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "Northland Power",
    "ats": "workday",
    "url": "https://northlandpower.wd3.myworkdayjobs.com/ExternalCS",
@@ -1545,6 +1713,13 @@
    "ats": "bamboohr",
    "board": "northstarearthandspace",
    "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Northwestern Medicine",
+   "ats": "smartrecruiters",
+   "board": "NorthwesternMedicine",
+   "size": "large",
    "confidence": "verified"
   },
   {
@@ -1597,10 +1772,24 @@
    "confidence": "verified"
   },
   {
+   "company": "Onex",
+   "ats": "greenhouse",
+   "board": "onexgeneral",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
    "company": "Ontario Teachers’ Pension Plan",
    "ats": "workday",
    "url": "https://otppb.wd3.myworkdayjobs.com/OntarioTeachers_Careers",
    "size": "large",
+   "confidence": "verified"
+  },
+  {
+   "company": "Open Farm",
+   "ats": "greenhouse",
+   "board": "openfarminc",
+   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -1646,10 +1835,24 @@
    "confidence": "verified"
   },
   {
+   "company": "Pattison Food Group",
+   "ats": "workday",
+   "url": "https://pfg.wd3.myworkdayjobs.com/PFGCareers",
+   "size": "large",
+   "confidence": "verified"
+  },
+  {
    "company": "PayPal",
    "ats": "workday",
    "url": "https://paypal.wd1.myworkdayjobs.com/jobs",
    "size": "large",
+   "confidence": "verified"
+  },
+  {
+   "company": "Pelmorex",
+   "ats": "lever",
+   "board": "pelmorex",
+   "size": "small",
    "confidence": "verified"
   },
   {
@@ -1751,6 +1954,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Procter & Gamble",
+   "ats": "workday",
+   "url": "https://pg.wd5.myworkdayjobs.com/1000",
+   "size": "large",
+   "confidence": "verified"
+  },
+  {
    "company": "Procurify",
    "ats": "ashby",
    "board": "procurify",
@@ -1765,6 +1975,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Promise Robotics",
+   "ats": "lever",
+   "board": "promiserobotics",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "Prudential Financial",
    "ats": "workday",
    "url": "https://pru.wd5.myworkdayjobs.com/Careers",
@@ -1775,6 +1992,20 @@
    "company": "PurposeMed",
    "ats": "greenhouse",
    "board": "purposemed",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Quadbridge",
+   "ats": "greenhouse",
+   "board": "quadbridge",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "Quandri",
+   "ats": "lever",
+   "board": "quandri",
    "size": "small",
    "confidence": "verified"
   },
@@ -1898,6 +2129,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Ryder",
+   "ats": "workday",
+   "url": "https://ryder.wd5.myworkdayjobs.com/RyderCareers",
+   "size": "large",
+   "confidence": "verified"
+  },
+  {
    "company": "Salesforce",
    "ats": "workday",
    "url": "https://salesforce.wd12.myworkdayjobs.com/External_Career_Site",
@@ -1916,6 +2154,13 @@
    "ats": "workday",
    "url": "https://sanofi.wd3.myworkdayjobs.com/SanofiCareers",
    "size": "large",
+   "confidence": "verified"
+  },
+  {
+   "company": "Saris AI",
+   "ats": "ashby",
+   "board": "saris-ai",
+   "size": "small",
    "confidence": "verified"
   },
   {
@@ -1961,6 +2206,13 @@
    "confidence": "verified"
   },
   {
+   "company": "ShyftLabs",
+   "ats": "lever",
+   "board": "shyftlabs",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "SideFX",
    "ats": "bamboohr",
    "board": "sidefx",
@@ -1972,6 +2224,13 @@
    "ats": "lever",
    "board": "skyboxlabs",
    "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "SkyWatch",
+   "ats": "ashby",
+   "board": "skywatch",
+   "size": "small",
    "confidence": "verified"
   },
   {
@@ -2129,6 +2388,13 @@
    "confidence": "verified"
   },
   {
+   "company": "T-Mobile",
+   "ats": "workday",
+   "url": "https://tmobile.wd1.myworkdayjobs.com/External",
+   "size": "large",
+   "confidence": "verified"
+  },
+  {
    "company": "T. Rowe Price",
    "ats": "workday",
    "url": "https://troweprice.wd5.myworkdayjobs.com/TRowePrice",
@@ -2140,6 +2406,13 @@
    "ats": "greenhouse",
    "board": "tailscale",
    "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Takeda",
+   "ats": "workday",
+   "url": "https://takeda.wd502.myworkdayjobs.com/External",
+   "size": "large",
    "confidence": "verified"
   },
   {
@@ -2209,6 +2482,20 @@
    "company": "Thinkific",
    "ats": "ashby",
    "board": "thinkific",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Thinkingbox",
+   "ats": "lever",
+   "board": "thinkingbox",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Tigera",
+   "ats": "greenhouse",
+   "board": "tigera",
    "size": "small",
    "confidence": "verified"
   },
@@ -2291,6 +2578,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Unity",
+   "ats": "workday",
+   "url": "https://unitytech.wd1.myworkdayjobs.com/Unity",
+   "size": "large",
+   "confidence": "verified"
+  },
+  {
    "company": "UPS",
    "ats": "workday",
    "url": "https://hcmportal.wd5.myworkdayjobs.com/Search",
@@ -2330,6 +2624,13 @@
    "ats": "workday",
    "url": "https://verizon.wd12.myworkdayjobs.com/verizon-careers",
    "size": "large",
+   "confidence": "verified"
+  },
+  {
+   "company": "Versaterm",
+   "ats": "greenhouse",
+   "board": "versaterm",
+   "size": "medium",
    "confidence": "verified"
   },
   {
@@ -2396,6 +2697,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Wells Fargo",
+   "ats": "workday",
+   "url": "https://wf.wd1.myworkdayjobs.com/WellsFargoJobs",
+   "size": "large",
+   "confidence": "verified"
+  },
+  {
    "company": "Wisedocs",
    "ats": "workable",
    "board": "627456",
@@ -2450,6 +2758,13 @@
    "board": "zocks",
    "region": "eu",
    "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Zoom",
+   "ats": "workday",
+   "url": "https://zoom.wd5.myworkdayjobs.com/Zoom",
+   "size": "large",
    "confidence": "verified"
   },
   {

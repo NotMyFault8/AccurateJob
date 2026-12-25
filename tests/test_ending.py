@@ -218,7 +218,11 @@ import pathlib, signal, subprocess, sys, threading, time
 from accuratejob import cli, local_models as lm
 from accuratejob.config import Settings
 root = pathlib.Path(sys.argv[1]); moment = sys.argv[2]
-PROGRAM = "import socket,time; s=socket.create_server(('127.0.0.1', 0)); print(s.getsockname()[1], flush=True); time.sleep(120)"
+PROGRAM = '''import os, socket
+s = socket.create_server(("127.0.0.1", 0)); print(s.getsockname()[1], flush=True); s.settimeout(120)
+while True:                                        # says who answers: a free port may soon belong to a program of another test
+    c = s.accept()[0]; c.sendall(str(os.getpid()).encode()); c.close()
+'''
 def serve(r, host, log=None):
     p = subprocess.Popen([sys.executable, "-c", PROGRAM], stdout=subprocess.PIPE, text=True)
     port = p.stdout.readline().strip()
@@ -264,6 +268,15 @@ def gone(pid):
     return False
 
 
+def answers(port, pid):
+    """Is it the program pid, or something it left behind, that answers there? Another program says its own number."""
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as s:
+            return s.recv(20) == str(pid).encode()      # silence is an error: something still holds the port
+    except (ConnectionRefusedError, ConnectionResetError):
+        return False
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="signals work differently on Windows")
 @pytest.mark.parametrize("what,moment", [("run", "before it is known"), ("run", "while it starts"), ("run", "while it works"), ("nightly", "before it is known"),
                                          ("nightly", "while it starts"), ("window", "before it is known"), ("window", "while it starts")])
@@ -287,8 +300,7 @@ def test_a_signal_at_any_moment_leaves_nothing(tmp_path, what, moment, signals):
                     time.sleep(.05)         # two in the same instant may both go to a thread of a library, and then nothing wakes the main thread
         assert p.wait(20) in ({0, -signal.SIGTERM} if what == "window" else {143, 130, -signal.SIGINT, -signal.SIGTERM}), p.stderr.read()
         assert gone(child)
-        with socket.socket() as s:
-            assert s.connect_ex(("127.0.0.1", port)) != 0
+        assert not answers(port, child)
     finally:
         p.kill()
         p.wait(5)
@@ -336,8 +348,7 @@ def test_setting_up_the_model_leaves_nothing_after_a_signal(tmp_path, command, m
         assert code != 0, p.stderr.read()
         for pid, port in children:
             assert gone(pid)
-            with socket.socket() as s:
-                assert s.connect_ex(("127.0.0.1", port)) != 0
+            assert not answers(port, pid)
         assert mine.poll() is None
     finally:
         for x in (p, mine):

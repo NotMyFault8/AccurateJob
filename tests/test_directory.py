@@ -13,7 +13,7 @@ def test_the_shipped_directory_is_valid():
     rows = directory.load()
     assert [directory.entry(r) for r in rows] == rows
     assert len({Board.from_cfg(r).key for r in rows}) == len(rows)
-    assert len(rows) == 351 and {r["confidence"] for r in rows} == {"verified"}       # approved by AJ-037 (101), AJ-056 (64 with a remark), AJ-060 (51), AJ-066 (7) and AJ-072 (21 new, 3 namesakes taken out), AJ-143 (12), AJ-147 (35), AJ-150 (63)
+    assert len(rows) == 396 and {r["confidence"] for r in rows} == {"verified"}       # approved by AJ-037 (101), AJ-056 (64 with a remark), AJ-060 (51), AJ-066 (7) and AJ-072 (21 new, 3 namesakes taken out), AJ-143 (12), AJ-147 (35), AJ-150 (63), AJ-159 and AJ-162 (26 + 19)
 
 
 OK = {"confidence": "确信"}
@@ -279,3 +279,14 @@ def test_the_published_count_is_the_shipped_one():
     for name, words in (("README.md", "{} companies, large, medium"), ("README.zh-CN.md", "{} 家大、中、小公司"), ("CHANGELOG.md", "A directory of {} companies"), ("CHANGELOG.zh-CN.md", "自带 {} 家公司"),
                         ("docs/release-notes.md", "{} companies come with the program"), ("docs/release-notes.zh-CN.md", "自带 {} 家公司")):
         assert words.format(n) in (root / name).read_text(encoding="utf-8"), name
+
+
+def test_a_board_with_the_jobs_of_other_brands_is_not_listed_under_one_brand(tmp_path):
+    """All jobs of a board get the name in the directory: a job at Burger King would become one at Tim Hortons, in the letter, too."""
+    url, path = "https://rbi.wd3.myworkdayjobs.com/RBI_External_Career_Site", tmp_path / "companies.json"
+    tims, owner, other = {**OK, "company": "Tim Hortons", "careers_url": url}, {**OK, "company": "Restaurant Brands International", "careers_url": url}, {**OK, "company": "Fivetran", "careers_url": "https://boards.greenhouse.io/fivetran"}
+    res = directory.merge([tims, other], path, approved=[other])
+    assert res["ready"] and "other brands" in res["problems"][0] and [e["company"] for e in directory.load(path)] == ["Fivetran"]
+    res = directory.merge([tims, owner, other], path, approved=[owner, other])
+    assert res["ready"] and {e["company"] for e in directory.load(path)} == {"Fivetran", "Restaurant Brands International"}
+    assert "Tim Hortons" not in {e["company"] for e in directory.load()}

@@ -17,7 +17,7 @@ The first public release. "Changed" and "Removed" compare it with the version on
 
 ### Added
 
-- A directory of 351 companies whose public job boards are read out of the box, and `accuratejob ats merge` to add a list.
+- A directory of 396 companies whose public job boards are read out of the box, and `accuratejob ats merge` to add a list.
 - Cloud writing with your own Claude or OpenAI key (System → Cloud writing, `accuratejob setup-cloud`).
 - Resume and cover letter as Word or PDF.
 - A record of every application step with dates and notes, and follow-up reminders.

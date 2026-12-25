@@ -185,6 +185,10 @@ _NAMESAKES = {
 _SHARED = {("dbt labs", "greenhouse:fivetran"): "Fivetran",
            ("beckman coulter", "workday:https://danaher.wd1.myworkdayjobs.com/danaherjobs"): "Danaher"}
 
+# (company, board) pairs where the board also has the jobs of the owner's other brands. All jobs of a board get the name in the directory,
+# so a letter for one of those jobs would name the wrong company
+_MIXED = {("tim hortons", "workday:https://rbi.wd3.myworkdayjobs.com/rbi_external_career_site"): "Restaurant Brands International"}
+
 
 def merge(rows: list[dict[str, Any]], path: Path | None = None, *, approved: list[dict[str, Any]] | None = None,
           dry_run: bool = False) -> dict[str, Any]:
@@ -208,6 +212,8 @@ def merge(rows: list[dict[str, Any]], path: Path | None = None, *, approved: lis
                 raise ValueError(f"this board belongs to another company of the same name ({other})")
             if other := _SHARED.get((e["company"].casefold(), key)):
                 raise ValueError(f"its jobs are on the board of {other}, which is read once under that name")
+            if other := _MIXED.get((e["company"].casefold(), key)):
+                raise ValueError(f"this is the board of {other}, with the jobs of its other brands, too; list it under that name")
             e["confidence"] = _confidence(r)
             if key in have and (why := _clash(have[key], e)):
                 clashes += 1
