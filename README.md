@@ -183,7 +183,7 @@ discover ─► dedupe ─► filter ─► score ─► tailor ─► check ─
 |---|---|
 | Discover | Reads public company career pages on common applicant tracking systems. You can also import single job links |
 | Dedupe | Merges the same job across sites. Uncertain cases stay separate and are listed for you |
-| Filter | Experience, title, location and work permit rules |
+| Filter | Experience, title, location, citizenship and work permit rules. A job is dropped only when the posting clearly rules you out. Anything unclear, or a status you haven't filled in, stays with a note. Jobs left out are judged again when your profile or settings change |
 | Score | Skills, semantic similarity and an optional requirement check by a model |
 | Tailor | Sorts jobs into **focused** (full materials) and **quick apply** (resume choice, short letter if the form takes one) |
 | Check | Sources for facts, share of your wording kept, style similarity, clichés and length. A sentence that your materials don't confirm is left out, or your own text is used instead ([how](#how-facts-are-checked)) |

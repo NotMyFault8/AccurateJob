@@ -218,3 +218,17 @@ def test_init_makes_a_key_file_only_you_can_read(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "ROOT", tmp_path)
     cli.cmd_init(None, SimpleNamespace(data_dir=data))
     assert (tmp_path / ".env").stat().st_mode & 0o777 == 0o600 and (tmp_path / ".env").read_text() == "OPENAI_API_KEY=\n"
+
+
+def test_programs_that_need_no_key_get_none(tmp_path, monkeypatch):
+    """AJ-038 G10: every program this one starts, read from the source, with an environment of its own or none of your data to work on."""
+    import re
+
+    from accuratejob.config import ROOT
+    from accuratejob.local_models import _child_env
+    monkeypatch.setenv("OPENAI_API_KEY", KEY)
+    monkeypatch.setenv("HTTPS_PROXY", "http://me:secretpw@proxy.example:8080")
+    assert KEY not in str(_child_env()) and "secretpw" not in str(_child_env()) and _child_env()["PATH"]
+    calls = [(p.name, m.group(0)) for p in (ROOT / "src").rglob("*.py") for m in re.finditer(r"subprocess\.(?:run|Popen)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)", p.read_text(encoding="utf-8"))]
+    without = [c for c in calls if "env=" not in c[1]]
+    assert len(calls) >= 7 and all('"sysctl"' in c or '"open"' in c for _, c in without), without          # two tools of macOS that only read the memory size and show a folder

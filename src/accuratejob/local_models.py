@@ -350,9 +350,9 @@ def install_ollama(root: Path, opener=None, progress=None, system: str | None = 
         with tarfile.open(archive) as tar:
             tar.extractall(dist, filter="data")
     elif name.endswith(".tar.zst"):
-        subprocess.run(["tar", "--zstd", "-xf", str(archive), "-C", str(dist), "--no-same-owner"], check=True, timeout=900)
+        subprocess.run(["tar", "--zstd", "-xf", str(archive), "-C", str(dist), "--no-same-owner"], check=True, timeout=900, env=_child_env())
     elif system == "Darwin" and shutil.which("ditto"):
-        subprocess.run(["ditto", "-x", "-k", str(archive), str(dist)], check=True, timeout=600)
+        subprocess.run(["ditto", "-x", "-k", str(archive), str(dist)], check=True, timeout=600, env=_child_env())
     else:
         raise SetupError(f"Can't unpack {name} here; install Ollama from ollama.com")
     archive.unlink(missing_ok=True)

@@ -27,7 +27,7 @@ from typing import Any
 import yaml
 
 from ..config import ROOT, Settings, _load_yaml, load_personal, load_settings, strip_template
-from ..llm import CLOUD, cloud_missing
+from ..llm import CLOUD, cloud_key, cloud_missing
 from ..privacy import error_text, has_secret, hide_settings, hide_values, redact
 from ..model_profiles import apply_profile, availability, profiles
 from ..tailoring.style import private_style
@@ -438,13 +438,14 @@ class App:
         return self.ollama_status()
 
     def schedule_status(self) -> dict[str, Any]:
+        from ..local_models import _child_env
         from ..nightly import state_file
         label = "com.accuratejob.nightly"
         last = _load_json(state_file(self.settings())) or None
         if sys.platform != "darwin":
             return {"supported": False, "installed": False, "last": last}
         try:
-            r = subprocess.run(["launchctl", "print", f"gui/{os.getuid()}/{label}"], capture_output=True, text=True, timeout=3)
+            r = subprocess.run(["launchctl", "print", f"gui/{os.getuid()}/{label}"], capture_output=True, text=True, timeout=3, env=_child_env())
             installed = r.returncode == 0
         except Exception:
             installed = False
@@ -457,7 +458,7 @@ class App:
                 (("pypdf", "pypdf"), ("anthropic", "anthropic"), ("dspy", "dspy"),
                  ("scikit-learn", "sklearn"), ("beautifulsoup4", "bs4"))}
         return {"python": sys.version.split()[0], "platform": platform.platform(), "root": str(self.root),
-                "packages": pkgs, "cloud_keys": {c["key"]: bool(os.environ.get(c["key"])) for c in CLOUD.values()},
+                "packages": pkgs, "cloud_keys": {c["key"]: bool(cloud_key(b)) for b, c in CLOUD.items()},
                 "ollama": self.ollama_status(s), "schedule": self.schedule_status(),
                 "profiles": {k: {"description": v.get("description", ""),
                                  "writing": (v.get("llm") or {}).get("writing_tier", ""),
