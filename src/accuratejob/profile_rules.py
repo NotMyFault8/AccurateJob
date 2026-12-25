@@ -22,8 +22,6 @@ PROVINCES = {
     "NL": ["newfoundland", "st. john's"],
     "PE": ["prince edward island", "charlottetown"],
 }
-CANADA_HINTS = ["canada", ", on", ", bc", ", qc", ", ab", ", mb", ", sk", ", ns", ", nb"] + \
-    [c for v in PROVINCES.values() for c in v]
 
 
 # Places that share a name with a Canadian city or province: "Victoria, Australia", "Surrey, UK", "Hamilton, New Zealand", "Ontario, California"

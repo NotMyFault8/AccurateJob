@@ -306,6 +306,8 @@ class App:
         except lm.SetupError as exc:
             raise ApiError(str(exc)) from exc
         backup = self._backup_and_write(path, text)
+        if self._cli_settings:                       # a command read them before this change
+            self._cli_settings = load_settings(path)
         return {"saved": self._rel(path), "backup": backup, "current": self.cloud_model()["current"]}
 
     def local_model_detect(self) -> dict[str, Any]:

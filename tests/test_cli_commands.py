@@ -89,6 +89,26 @@ def test_setup_cloud_explains_your_own_key(run):
     assert "YOUR OWN API key" in out and "no OPENAI_API_KEY" in out and "is not an API key" in out
 
 
+def test_setup_cloud_shows_the_service_just_chosen(run, monkeypatch):
+    """It printed the models from before the change (AJ-081)."""
+    from accuratejob import config
+    from accuratejob.llm import CLOUD
+    root = run.root / "project"
+    (root / "config").mkdir(parents=True)
+    shutil.copy(ROOT / "config/settings.yaml", root / "config/settings.yaml")
+    monkeypatch.setattr(config, "ROOT", root)
+    from accuratejob.cli import cmd_setup_cloud
+    from types import SimpleNamespace
+    settings = config.load_settings(root / "config/settings.yaml")
+    settings.root = root
+    import io
+    from contextlib import redirect_stdout
+    with redirect_stdout(io.StringIO()) as out:
+        cmd_setup_cloud(SimpleNamespace(use="openai", model=None, strong_model=None), settings)
+    text = out.getvalue()
+    assert f"Models now: {CLOUD['openai']['model']}" in text and "→ openai" in text and "claude" not in text.split("Models now:")[1].lower()
+
+
 def test_style_and_expand_with_a_local_model(run):
     assert "Style profile written" in run("style", "build", "--offline")
     assert run("style", "show").strip()

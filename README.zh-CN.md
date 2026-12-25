@@ -134,8 +134,8 @@ AccurateJob 默认就要用模型。本地模型让资料留在你的电脑上�
 点“检测”（或不带参数运行 `accuratejob setup-model`），会列出 Ollama 里的模型，以及其他本地模型程序在常用端口上提供的模型：LM Studio（1234）、llama.cpp 的 `llama-server`（8080）、Jan（1337）、vLLM（8000）。点“使用这个”，或者在命令行指定：
 
 ```bash
-accuratejob setup-model --use qwen3:14b
-accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:1234
+.venv/bin/accuratejob setup-model --use qwen3:14b
+.venv/bin/accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:1234
 ```
 
 - **任何 Ollama 模型**：`ollama pull 名称`（名称见 [ollama.com/library](https://ollama.com/library)），再检测。7–9B 的指令微调模型效果最好。
@@ -168,7 +168,7 @@ accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:12
 
 ### 选择配置档
 
-可以在“流水线与运行”页选择配置档，也可以在设置里改 `active_model_profile`，或者在命令前加 `--profile local`。
+可以在“流水线与运行”页选择配置档，也可以在设置里改 `active_model_profile`，或者把 `--profile` 写在命令前面：`accuratejob --profile local run`。
 
 ## 工作流程
 
@@ -238,13 +238,15 @@ accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:12
 
 ## 命令
 
+本文中的 `accuratejob` 都指 `.venv/bin/accuratejob`。想省去路径，先运行 `source .venv/bin/activate`。
+
 | 命令 | 用途 |
 |---|---|
 | `accuratejob ui [--demo] [--native]` | 打开界面 |
 | `accuratejob run [--sample 文件] [--limit N]` | 运行流水线 |
 | `accuratejob import-url 链接… [--run]` | 按链接导入职位 |
 | `accuratejob resume import 文件… [--save]` | 解析并合并简历 |
-| `accuratejob github fetch` | 读取你公开的 GitHub README，建议项目描述 |
+| `accuratejob github fetch [USER]` | 读取你公开的 GitHub README，建议项目描述 |
 | `accuratejob style build --offline` | 构建风格档案 |
 | `accuratejob queue` | 查看今天的队列 |
 | `accuratejob mark ID 状态 [--date YYYY-MM-DD] [--note 文字]` | 更新投递状态 |

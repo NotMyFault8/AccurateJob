@@ -48,6 +48,15 @@ def test_every_setting_the_readme_names_exists():
         assert settings.get(name, None) is not None or re.search(rf"\b{name.split('.')[1]}\b", text), name
 
 
+@pytest.mark.parametrize("name", ["README.md", "README.zh-CN.md"])
+def test_the_commands_in_boxes_run_as_written(name):
+    """Without the path of the .venv a shell answers "command not found", and options of the program go before the command."""
+    text = parts(name)[0]
+    boxes = "\n".join(re.findall(r"```bash\n(.*?)```", text, flags=re.S))
+    assert not re.findall(r"(?m)^\s*accuratejob .*", boxes) and "source .venv/bin/activate" in text
+    assert not re.search(r"accuratejob [a-z][\w-]* [^`\n]*--(?:profile|config) ", text)
+
+
 def test_every_command_in_the_table_exists():
     source = (ROOT / "src" / "accuratejob" / "cli.py").read_text(encoding="utf-8")
     for name in parts("README.md")[1]["command table"]:

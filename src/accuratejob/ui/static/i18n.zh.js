@@ -1527,7 +1527,7 @@ window.I18N_ZH = {
   "{} of {} edited answers so far": "目前有 {} / {} 条改过的回答",
   "needs the optional package dspy: pip install -e \".[optimize]\"": "需要可选包 dspy：pip install -e \".[optimize]\"",
   "this profile uses no model": "这个配置档不使用模型",
-  "RuntimeError: the local model isn't available; scores come from rules tonight": "本地模型不可用，今晚按规则打分",
+  "the local model isn't available; scores come from rules tonight": "本地模型不可用，今晚按规则打分",
   "Add company": "添加公司",
   "Backups of your files": "你的文件的备份",
   "Cached model answers about postings": "模型分析职位的缓存",

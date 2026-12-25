@@ -1,4 +1,4 @@
-# AccurateJob 交接摘要（2026-12-25，AJ-073、AJ-075 后更新）
+# AccurateJob 交接摘要（2026-12-25，AJ-081 后更新）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
@@ -75,6 +75,16 @@
 - 仍排除的 42 家“确信”行，平台程序读不了（Magna 的入口也不支持，Kaiser 的链接不是 https）：RBC、BMO、Scotiabank、American Express、CVS Health、UnitedHealth Group、Kaiser Permanente、GE Aerospace、Magna、Rogers、TELUS、Bell、Marriott International、Atlassian、JPMorgan Chase、PNC Financial Services、Franklin Templeton、Chubb、Fiserv、Cisco、Twilio、Chipotle、Hilton、Four Seasons、Air Canada、Celestica、Canadian Natural Resources、Hydro-Québec、EY Canada、Co‑operators、Fairmont Hotels & Resorts、Arm、Dell Technologies、Hewlett Packard Enterprise、Eaton、Hydro One、Ericsson、Kiewit、Arcadis、R.J. Burnside、Helcim、Axonify
 - 其余 288 行没有人确认过。
 
+## AJ-081：名录复核与 PR #3 全 diff 自审
+- 名录 `c79c01e`：298 行确信、258 行待验证，247 行平台可读。和上一版相比只改了 OpenText、Starbucks、CIMA+ 三行的备注，`companies.json` 不变，仍是 241 家（247 减 Magna 和 5 家同名公司）。
+- 自审：diff 里没有 TODO/FIXME、调试语句、合并冲突标记；15 份文档的 52 个链接中，站内链接和锚点全部有效（6 个外部网址没有访问）；设置文件的每一项都有代码在用。
+- 用虚构人物的数据在新克隆里实际执行 README 命令表的每条命令，修了：
+  - `setup-cloud --use openai` 保存成功，但显示的还是换之前的 Claude 模型。
+  - README 英文版的 `--profile` 写法会报错；代码框里的命令缺 `.venv/bin/`；`github fetch` 没写可以带用户名。`tests/test_docs.py` 现在检查前两种。
+  - `nightly` 在没有模型时打印整段 traceback，看起来像崩溃；现在只写原因。
+  - 删掉 5 处没人用的代码。
+- `import-url` 只用测试验证过（本环境打不开雇主职位页）；`--install-ollama`、`--pull`、`--use` 没有真的下载或切换。
+
 ## AJ-073 / AJ-075：发布清单终版（0.1.0）
 | 项目 | 判定 | 依据 |
 |---|---|---|
@@ -82,7 +92,7 @@
 | 自动测试 | 看 CI | `CI` 工作流：ubuntu 和 macOS |
 | macOS 应用打包、打开、重启 | 看 CI | 新工作流 `macOS app`（`.github/workflows/app.yml`，脚本 `scripts/check_app.py`）：真 Mac 上打包、打开、看到窗口、跑样例、导出、重启后数据还在。第一次跑就查出一个真缺陷并修复：按 Cmd+Q 或收到结束信号时，Python 的收尾不执行，界面启动的 Ollama 会留在后台（`server._clean_up_when_the_app_ends`、`tests/test_app_ends.py`） |
 | macOS 首次启动的“仍要打开” | 未验证，需 Jimin 本机 | CI 机器上的应用没有“从网上下载”的标记，步骤见下 |
-| 公司名录 | GO | CSV `baf56e5`：556 行，298 行确信，其中 247 行平台可读；减 Magna 和 5 家同名公司 = 241 家收录，和 `ae79c59` 时相同（后来的提交只改了不可读公司的说明） |
+| 公司名录 | GO | CSV `c79c01e`：556 行，298 行确信，其中 247 行平台可读；减 Magna 和 5 家同名公司 = 241 家收录，和 `ae79c59` 时相同（后来的提交只改了不可读公司的说明） |
 | 密钥与个人数据 | GO | 所有分支的全部历史和当前文件都没有密钥；邮箱都是示例地址 |
 | 隐私默认、联网清单 | GO | `docs/network.md`，`tests/test_docs.py` 检查代码里的新网址必须写进清单 |
 | 抓取安全 | GO（本批修复） | 公司页面里的 `file://`、本机和局域网链接原来会被打开，现在拒绝：`ats.refuse_private`、`tests/test_outside_requests.py` |

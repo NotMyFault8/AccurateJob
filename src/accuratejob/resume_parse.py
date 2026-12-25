@@ -713,7 +713,7 @@ def verify(draft: dict[str, Any], text: str, snap_at: float = 0.80) -> tuple[dic
         for k in ("school", "degree", "major"):
             check_str(f"education[{i}].{k}", e.get(k))
         check_str(f"education[{i}].graduated", e.get("graduated"), "date")
-    for sect, name_key in (("experience", "title"), ("projects", "name")):
+    for sect in ("experience", "projects"):
         for i, e in enumerate(d.get(sect) or []):
             keys = ("title", "company", "location") if sect == "experience" else ("name",)
             for k in keys:

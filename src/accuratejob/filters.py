@@ -124,10 +124,6 @@ def clearance(text: str) -> tuple[bool, str]:
     return False, unclear
 
 
-def needs_clearance(text: str) -> bool:
-    return clearance(text)[0]
-
-
 # "Up to 5 years", "5 years or less": the most they want, not the least. "No less than 5" is a minimum again
 AT_MOST_BEFORE = re.compile(r"(?:\bup to|(?<!\bno )(?<!\bnot )\b(?:less|fewer) than|\bunder|\bbelow|\b(?:no|not) (?:more|greater|longer) than|\bnot (?:to )?exceed(?:ing)?|\bat (?:the )?most|"
                             r"\bmax(?:imum|\.)?(?: of)?:?|不超过|最多|(?<!不)少于|(?<!不)低于|(?<!不)小于)\s*(?:an?\s+|about\s+)?$", re.I)

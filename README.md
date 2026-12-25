@@ -134,8 +134,8 @@ Runs start an installed Ollama that isn't running, and a command-line run stops 
 **Detect** (or `accuratejob setup-model` with no options) lists the models in Ollama and in other local model programs on their usual ports: LM Studio (1234), llama.cpp's `llama-server` (8080), Jan (1337) and vLLM (8000). Click **Use this**, or name it on the command line:
 
 ```bash
-accuratejob setup-model --use qwen3:14b
-accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:1234
+.venv/bin/accuratejob setup-model --use qwen3:14b
+.venv/bin/accuratejob setup-model --use llama-3.1-8b-instruct --server http://127.0.0.1:1234
 ```
 
 - **Any Ollama model:** `ollama pull NAME` (names are on [ollama.com/library](https://ollama.com/library)), then detect. Instruction-tuned models of 7–9B work best.
@@ -168,7 +168,7 @@ You can name other models in the same place (`--model`, `--strong-model`). Only 
 
 ### Choose a profile
 
-Choose a profile on the **Pipeline & runs** page, set `active_model_profile` in the settings, or pass `--profile local` to a command.
+Choose a profile on the **Pipeline & runs** page, set `active_model_profile` in the settings, or put `--profile` before a command: `accuratejob --profile local run`.
 
 ## How it works
 
@@ -238,13 +238,15 @@ Your profile is never expanded. Instead, each skill a posting asks for is expand
 
 ## Commands
 
+`accuratejob` stands for `.venv/bin/accuratejob`, here and in the rest of this README. To type it without the path, run `source .venv/bin/activate` first.
+
 | Command | Purpose |
 |---|---|
 | `accuratejob ui [--demo] [--native]` | Open the interface |
 | `accuratejob run [--sample FILE] [--limit N]` | Run the pipeline |
 | `accuratejob import-url URL… [--run]` | Import specific job pages |
 | `accuratejob resume import FILE… [--save]` | Parse and merge resumes |
-| `accuratejob github fetch` | Read your public GitHub READMEs and suggest project sentences |
+| `accuratejob github fetch [USER]` | Read your public GitHub READMEs and suggest project sentences |
 | `accuratejob style build --offline` | Build your style profile |
 | `accuratejob queue` | Show today's queue |
 | `accuratejob mark ID STATUS [--date YYYY-MM-DD] [--note TEXT]` | Update an application's status |

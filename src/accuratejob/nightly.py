@@ -93,8 +93,11 @@ def _step(steps: list[dict[str, Any]], name: str, fn: Callable[[], Any]) -> Any:
     except Skip as exc:
         row.update(status="skipped", detail=str(exc))
     except (Exception, SystemExit) as exc:
-        log.exception("Nightly step failed: %s", name)
-        row.update(status="failed", detail=redact(f"{type(exc).__name__}: {exc}")[:500])
+        if getattr(exc, "for_user", False):          # it explains itself, a traceback would only look like a crash
+            row.update(status="failed", detail=redact(str(exc))[:500])
+        else:
+            log.exception("Nightly step failed: %s", name)
+            row.update(status="failed", detail=redact(f"{type(exc).__name__}: {exc}")[:500])
     row["seconds"] = round(time.monotonic() - start, 1)
     log.info("Nightly · %s: %s %s", name, row["status"], row["detail"])
     return result
@@ -111,6 +114,7 @@ def _save(settings: Settings, data: dict[str, Any]) -> None:
 def nightly(settings: Settings, *, run: Callable[..., dict] | None = None) -> dict[str, Any]:
     from .local_models import ensure_ollama
     from .pipeline import require_own_profile, run as pipeline_run
+    from .ui.tasks import TaskFailed
     run = run or pipeline_run
     s = night_settings(settings)
     out: dict[str, Any] = {"started": datetime.now().isoformat(timespec="seconds"), "status": "running", "steps": []}
@@ -132,7 +136,7 @@ def nightly(settings: Settings, *, run: Callable[..., dict] | None = None) -> di
             if getattr(local, "name", "none") == "none":
                 raise Skip("this profile uses no model")
             if not local.available():
-                raise RuntimeError("the local model isn't available; scores come from rules tonight")
+                raise TaskFailed("the local model isn't available; scores come from rules tonight")
             return str(getattr(local, "model", ""))
         _step(steps, "local model", model)
         _step(steps, "style profile", lambda: _style(s))

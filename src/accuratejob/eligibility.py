@@ -41,7 +41,6 @@ _WORK_IN_CANADA = re.compile(r"\b(?:authori[sz]\w+|entitled|eligib\w+|right|perm
 _NO_SPONSOR = re.compile(r"\bwithout\b[^.;]{0,30}\bsponsor\w*|\b(?:not|no|unable|cannot|can't|don't|won't)\b[^.;]{0,40}\bsponsor\w*", re.I)
 _CANADA = re.compile(r"\bcanad(?:a|ian)\b", re.I)
 _US = re.compile(rf"\b{US.replace('|us)', ')')}", re.I)                     # "us" in lower case is about people here
-COUNTRY = {"us": "US", "canada": "Canadian"}
 
 
 def work_status(profile: dict[str, Any], country: str) -> str:

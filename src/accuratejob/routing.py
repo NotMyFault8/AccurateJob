@@ -138,17 +138,6 @@ def resume_versions(settings: Settings) -> list[dict[str, Any]]:
     return out
 
 
-def _skill_terms(settings: Settings) -> list[list[str]]:
-    """Common skills + synonym groups from matching.extra_skills (the same table scoring uses)."""
-    from .matching import COMMON_SKILLS
-    groups = [[t] for t in COMMON_SKILLS]
-    for g in settings.get("matching.extra_skills", []) or []:
-        aliases = [str(a).strip().casefold() for a in ([g] if isinstance(g, str) else g) if str(a).strip()]
-        hit = [x for x in groups if set(x) & set(aliases)]
-        groups = [x for x in groups if x not in hit] + ([list(dict.fromkeys(aliases + [a for x in hit for a in x]))] if aliases else [])
-    return groups
-
-
 def _short_trace(row: dict[str, Any]) -> str:
     """'machine learning ← XGBoost 0.85'; just the term when the evidence is the term itself."""
     from .skill_evidence import canon
