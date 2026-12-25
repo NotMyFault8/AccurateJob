@@ -1,4 +1,4 @@
-# AccurateJob 交接摘要（2026-12-25，AJ-072 后更新）
+# AccurateJob 交接摘要（2026-12-25，AJ-073、AJ-075 后更新）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
@@ -74,6 +74,27 @@
 - 收录但当前没有职位的 8 家：BenchSci、Ada、ZayZoon、FISPAN、FundThrough、Prodigy Education、BlueDot、CarbonCure。Brookfield 的接口在核验时被限流，职位没有实测。
 - 仍排除的 42 家“确信”行，平台程序读不了（Magna 的入口也不支持，Kaiser 的链接不是 https）：RBC、BMO、Scotiabank、American Express、CVS Health、UnitedHealth Group、Kaiser Permanente、GE Aerospace、Magna、Rogers、TELUS、Bell、Marriott International、Atlassian、JPMorgan Chase、PNC Financial Services、Franklin Templeton、Chubb、Fiserv、Cisco、Twilio、Chipotle、Hilton、Four Seasons、Air Canada、Celestica、Canadian Natural Resources、Hydro-Québec、EY Canada、Co‑operators、Fairmont Hotels & Resorts、Arm、Dell Technologies、Hewlett Packard Enterprise、Eaton、Hydro One、Ericsson、Kiewit、Arcadis、R.J. Burnside、Helcim、Axonify
 - 其余 288 行没有人确认过。
+
+## AJ-073 / AJ-075：发布清单终版（0.1.0）
+| 项目 | 判定 | 依据 |
+|---|---|---|
+| 从零安装（README 中、英文各一遍） | GO | Linux、Python 3.12 新克隆，命令直接从 README 提取，全部成功；全量测试通过 |
+| 自动测试 | 看 CI | `CI` 工作流：ubuntu 和 macOS |
+| macOS 应用打包、打开、重启 | 看 CI | 新工作流 `macOS app`（`.github/workflows/app.yml`，脚本 `scripts/check_app.py`）：真 Mac 上打包、打开、看到窗口、跑样例、导出、重启后数据还在 |
+| macOS 首次启动的“仍要打开” | 未验证，需 Jimin 本机 | CI 机器上的应用没有“从网上下载”的标记，步骤见下 |
+| 公司名录 | GO | CSV `e759209`：556 行，295 行确信，241 家收录；5 家同名公司继续排除 |
+| 密钥与个人数据 | GO | 所有分支的全部历史和当前文件都没有密钥；邮箱都是示例地址 |
+| 隐私默认、联网清单 | GO | `docs/network.md`，`tests/test_docs.py` 检查代码里的新网址必须写进清单 |
+| 抓取安全 | GO（本批修复） | 公司页面里的 `file://`、本机和局域网链接原来会被打开，现在拒绝：`ats.refuse_private`、`tests/test_outside_requests.py` |
+| 依赖漏洞 | GO，留意 | pillow 13.0.0 的 CVE-2026-137940 还没有修复版本；本程序和 reportlab 都不用出问题的 `ImageMath`。有新版后 `uv lock --upgrade-package pillow` |
+| 版本号 | GO | `pyproject.toml`、`__init__.py`、`uv.lock`、更新日志、User-Agent 都是 0.1.0（User-Agent 原来写 0.2，已改为读取版本号）。没有任何 tag 或 release |
+| 许可证、README、更新日志、发布说明草案 | GO | 中英文由测试核对一致 |
+| 真实 Claude / OpenAI 写作（G13） | 未验证 | 用户决定先不验证；写进已知限制 |
+| 删除本文件（AJ-017 #18） | 合并前最后一个提交 | 见“下一步” |
+
+**Jimin 在自己的 Mac 上要做的**（约 10 分钟，需要 macOS 14 以上）：按 README “macOS App” 打包；把 `dist/` 里的 zip 用浏览器上传再下载一次（这样才有“从网上下载”的标记），解压后双击；被拦下后到“系统设置 → 隐私与安全性”点“仍要打开”；确认窗口打开、能跑样例。
+
+**合并顺序建议**：CI 与 macOS app 全绿 → 最后一个提交删除本文件，等 CI → Squash and merge → 看 `main` 的 CI → 发布另行决定（两份更新日志填日期、打 `v0.1.0`、Mac 上打包、用 `docs/release-notes.md` 作说明）。`copilot/company-directory` 和 `codex/aj038-spec` 是工作数据，不合并。
 
 ## AJ-072：名录更新到 `ae79c59`，查出 5 家同名错配
 556 行 = 291 行“确信” + 265 行待验证。`companies.json` 从 223 家变为 **241 家**（大 64、中 64、小 113）。

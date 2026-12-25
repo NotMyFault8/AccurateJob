@@ -24,6 +24,7 @@ Titles / locations are filtered before details are fetched to keep requests low;
 from __future__ import annotations
 
 import html
+import ipaddress
 import json
 import logging
 import re
@@ -36,12 +37,12 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 from urllib.parse import urljoin, urlsplit
 
-from . import cancel
+from . import __version__, cancel
 from .identity import TRACKING, is_job_site
 
 log = logging.getLogger(__name__)
 
-USER_AGENT = "accuratejob/0.2 (personal job search)"
+USER_AGENT = f"accuratejob/{__version__} (personal job search)"
 SUPPORTED = ("greenhouse", "lever", "ashby", "smartrecruiters", "workable", "recruitee", "workday",
              "bamboohr", "personio", "jsonld")
 
@@ -70,9 +71,23 @@ def refuse_job_site(url: str) -> None:
         raise JobSiteRefused(f"Job sites are never read. Open the posting there yourself and use the employer's own link instead of {url}")
 
 
+def refuse_private(url: str) -> None:
+    """Links come from other people's pages: they may open websites, not files, this computer or devices on the local network.
+    Only the address as written is looked at: a name that leads to such a device isn't noticed."""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").rstrip(".").lower()
+    try:
+        inside = not ipaddress.ip_address(host.split("%")[0]).is_global
+    except ValueError:                                   # a name. No public name lacks a dot or ends in a number, but "127.1" opens this computer
+        inside = "." not in host or host.endswith((".localhost", ".local", ".internal", ".lan", ".home.arpa")) or bool(re.search(r"\.(?:\d+|0x[\da-f]*)$", host))
+    if parts.scheme.lower() not in {"http", "https"} or inside:
+        raise ValueError(f"Only public http(s) pages are read, not {url[:200]}")
+
+
 class _Redirects(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         refuse_job_site(newurl)
+        refuse_private(newurl)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -101,6 +116,7 @@ class Http:
              retries: int | None = None, max_bytes: int = 30_000_000) -> tuple[str, str]:
         """(address after redirects, text)"""
         refuse_job_site(url)
+        refuse_private(url)
         cancel.check()                       # look before each request: send nothing more once the interface asks to stop
         self._pace(url)
         data = json.dumps(body).encode() if body is not None else None

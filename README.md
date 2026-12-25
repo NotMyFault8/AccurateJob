@@ -262,7 +262,7 @@ Your profile is never expanded. Instead, each skill a posting asks for is expand
 ## Privacy
 
 - **No usage data is collected.** There is no telemetry, analytics, crash reporting or update check, and the maintainers cannot see who uses AccurateJob or how. GitHub shows them only its standard visit and clone counts for this repository.
-- It connects only to the career pages of the companies it reads and the job links you import, GitHub if you import projects from it, and the model service you choose. When you ask it to set up a local model, it also downloads Ollama from GitHub and the model through Ollama.
+- It connects only to the career pages of the companies it reads and the job links you import, GitHub if you import projects from it, and the model service you choose. When you ask it to set up a local model, it also downloads Ollama from GitHub and the model through Ollama. [Every connection, what it sends and how to turn it off](docs/network.md).
 - Your profile, answers, resumes, writing samples, database and generated materials stay in `data/` and `output/`. Git ignores both, apart from the templates.
 - The interface listens only on `127.0.0.1` and needs a token created at each start.
 - With `hybrid` or `cloud`, or `auto` when an API key is set, the text needed for writing is sent to the service you chose (Anthropic or OpenAI). That is the job posting, the one answer (or the resume bullets and education) that a draft is based on, and the stories you linked to that answer. Your other answers, profile, style profile and writing samples are never sent; with a style profile, nothing is. Once a cloud call fails, that draft and everything after it stay on this computer. With `local`, nothing is sent.
@@ -281,8 +281,8 @@ config/             settings
 data/               your files (only templates are in Git)
 samples/            demo person and fictional jobs
 src/accuratejob/    pipeline, matching, tailoring, checks and interface
-docs/images/        screenshots
-scripts/            example run, macOS app, nightly schedule
+docs/                every connection, release notes, screenshots
+scripts/            example run, building and checking the macOS app, nightly schedule
 reports/            example output from the demo data
 tests/              tests, without network or models
 ```

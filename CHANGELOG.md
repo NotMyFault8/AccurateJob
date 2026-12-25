@@ -1,0 +1,51 @@
+# Changelog
+
+English · [简体中文](CHANGELOG.zh-CN.md)
+
+## 0.1.0 (not released yet)
+
+The first public release. "Changed" and "Removed" compare it with the version on `main` before pull request 3, for people who used that.
+
+### Upgrading
+
+- Old databases are upgraded when opened. The first live run may move old waiting jobs to "Closed"; set a job's status back to reopen it.
+- Install again with `pip install -e ".[dev,ui,cloud]"`: the `scrape` extra is gone.
+- Letters written by an older version can't be exported until the job is run again or you edit them.
+- For an old application only the current status is known: add an interview that came before a rejection by hand on the job page.
+- A model on another computer in your home no longer works; it has to run on this one.
+
+### Added
+
+- A directory of 241 companies whose public job boards are read out of the box, and `accuratejob ats merge` to add a list.
+- Cloud writing with your own Claude or OpenAI key (System → Cloud writing, `accuratejob setup-cloud`).
+- Resume and cover letter as Word or PDF.
+- A record of every application step with dates and notes, and follow-up reminders.
+- Waiting jobs are checked and closed ones leave the queue.
+- `accuratejob nightly`, off until you schedule it.
+- A form for search terms, places, filters and companies, and a clean-up that lists files before it deletes them.
+- The PolyForm Noncommercial 1.0.0 licence. Free for noncommercial use; this is source-available, not open source.
+
+### Changed
+
+- **Facts:** each sentence a model writes needs a line of your own materials that backs it. The program checks the quote itself, and only confirmed text reaches a file.
+- **Filters:** a job is dropped only when the posting clearly rules you out. Unclear requirements and empty profile fields become a note. Work permits and citizenship for Canada and the US are compared with your profile.
+- **Scores:** without evidence a score is at most 2, and a job the model failed on is scored again next time.
+- **Local models** must run on this computer. Qwen3 8B is recommended; others work, without a promise about quality.
+- **Cloud models** get the posting, the one text a draft is based on and the stories linked to it, and nothing once a style profile exists or a call failed.
+
+### Removed
+
+- Reading job sites. LinkedIn, Indeed, Glassdoor, ZipRecruiter and Monster get no request, whatever the settings say. JobSpy is gone.
+- The `offline` profile. Settings that name it use `local`.
+
+### Security
+
+- API keys stay out of logs, files, the interface and other programs, and a settings file with a key in it can't be saved.
+- Links on job pages can't open files, this computer or local network addresses.
+
+### Known limits
+
+- Writing with the real Claude and OpenAI services has not been tried; the tests use stand-ins.
+- The macOS app is not notarized by Apple, so macOS blocks its first start until you allow it.
+- The fact check is strict: true sentences in new words are sometimes left out. Without a graphics card it can add minutes per draft.
+- The filters and lists are made for jobs in Canada and the US.

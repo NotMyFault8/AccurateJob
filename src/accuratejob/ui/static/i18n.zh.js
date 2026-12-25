@@ -1601,6 +1601,7 @@ window.I18N_ZH = {
   "Companies": "公司",
   "Your own companies and the company directory that comes with the program; job sites such as LinkedIn and Indeed are never asked": "你自己添加的公司和随附的公司名录；从不访问 LinkedIn、Indeed 等招聘网站",
   "Public APIs of 9 ATSs + JSON-LD fallback": "9 种 ATS 的公开接口，另有 JSON-LD 兜底",
+  "Only public http(s) pages are read, not {}": "只读取公开的 http(s) 网页，不读取 {}",
   "Job sites are never read. Open the posting there yourself and use the employer's own link instead of {}": "从不读取招聘网站。请自己打开那条职位，改用雇主自己的链接，不要用 {}",
   "Reading company career pages is turned off, and job sites are never searched. Turn it on under Search & filters": "读取公司招聘页的开关已关闭，而招聘网站从不搜索。请在“搜索与过滤”里打开",
   "No companies to read: add some under Search & filters, or turn on the company directory (ats.directory)": "没有可读取的公司：请在“搜索与过滤”里添加，或打开公司名录（ats.directory）",

@@ -95,7 +95,8 @@ def test_no_request_is_ever_sent_to_a_job_site(url, network):
 
 @pytest.mark.parametrize("start", ["/?to=", "/hop?to="])
 @pytest.mark.parametrize("url", ["http://www.linkedin.com/jobs/view/1", "https://ca.indeed.com/viewjob?jk=1", "//www.linkedin.com/jobs/view/1"])
-def test_a_redirect_to_a_job_site_is_not_followed(start, url, network, redirects):
+def test_a_redirect_to_a_job_site_is_not_followed(start, url, network, redirects, monkeypatch):
+    monkeypatch.setattr(A, "refuse_private", lambda u: None)            # the test site is on this computer
     http = A.Http(min_interval_s=0, sleep=lambda s: None)
     with pytest.raises(A.JobSiteRefused):
         http.page(redirects + start + url)
