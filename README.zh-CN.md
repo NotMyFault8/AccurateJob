@@ -231,7 +231,7 @@ AccurateJob 默认就要用模型。本地模型让资料留在你的电脑上�
 不会扩写你的资料，而是把职位要求的每项技能展开成"证据技能 + 权重"：有这个技能，能在多大程度上说明满足这条要求。例如 machine learning ← PyTorch 0.9、XGBoost 0.85、scikit-learn 0.85、Python 0.4；data warehouse ← Snowflake 0.9、dbt 0.8、SQL 0.3。
 
 - 每条要求取你已有技能里的**最高**权重，不累加。
-- ≥ 0.8 算**会**，0.3–0.8 算**相关**，< 0.3 算**缺口**。必备和加分项分开平均（默认 0.8 / 0.2，`matching.skill_priority_weights`）。
+- ≥ 0.8 算**会**，0.3–0.8 算**相关**，< 0.3 算**缺口**。必备和加分项分开平均（默认 0.8 / 0.2，`matching.skill_priority_weights`）。职位里找到的已知技能不足 3 项（没有模型时 5 项）时，按必备技能补足，每项算覆盖一半：只对上一项说明不了完全合适。
 - 每一行都能追溯，例如 `machine learning ✓ ← XGBoost 0.85 (from project NYC Taxi Fare Prediction)`，报告和职位页都会显示。
 - 这些都只用于打分。无论是**会**还是**相关**，都不能让草稿说你掌握某项技能：那需要你自己写过。
 - 权重由本地模型对每个词生成一次，缓存在 `output/cache/evidence/`；没有模型时用内置表。`matching.evidence_weights` 可以覆盖任何词。

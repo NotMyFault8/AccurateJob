@@ -629,13 +629,14 @@ def _requirements(settings, llm, prompt, refresh):
 
 def score_job(job: Job, pd: PersonalData, settings: Settings, llm: LLMRouter,
               embedder: Embedder, *, refresh_llm: bool = False) -> MatchReport:
+    from .config import skill_priority_weights
     from .filters import required_years
     from .negation import kept
     from .skill_evidence import EvidenceTable, coverage_score
     w = settings.get("matching.weights", {"skills": 0.35, "semantic": 0.25, "llm": 0.40})
     table = EvidenceTable(settings, llm)
     skill_rows = job_skill_rows(job, pd, table)
-    priority_w = settings.get("matching.skill_priority_weights", {}) or {}
+    priority_w = skill_priority_weights(settings)
     skills = coverage_score(skill_rows, MIN_EVIDENCE, priority_w)
     matched = [r["term"] for r in skill_rows if r["tier"] == "have"]
     related = [r["term"] for r in skill_rows if r["tier"] == "related"]
@@ -694,7 +695,13 @@ def score_job(job: Job, pd: PersonalData, settings: Settings, llm: LLMRouter,
                        else "No verifiable model checklist; scored on skills and semantics")
         if coverage < 0.4:
             cap = 2
-            reasons.append("Your profile covers under 40% of the skills in the posting; max 2")
+            reasons.append("Skill coverage is below 0.40; max 2")
+    # coverage_score fills up a short list: say so, or the number next to a full match looks wrong
+    least = MIN_EVIDENCE if counted else MIN_EVIDENCE_RULES
+    if not skill_rows:
+        reasons.append("No known skill found in the posting, so skill coverage is a neutral 0.50")
+    elif len(skill_rows) < least:
+        reasons.append(f"Only {len(skill_rows)} known skill(s) found in the posting, filled up to {least} with required ones that count as half covered")
     if waived:
         reasons.append("The posting accepts equivalent experience instead of the degree; please confirm yours counts")
     if not matched and not related and all(r["status"] == "unmet" for r in counted):

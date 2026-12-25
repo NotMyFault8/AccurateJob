@@ -42,7 +42,7 @@ The first public release. "Changed" and "Removed" compare it with the version on
 
 ### Security
 
-- Your key is read from `.env` only. Logs, reports, the interface and other programs don't get it, and settings with a key in them, or with the same name twice, can't be saved or copied into a backup.
+- Your key is read from `.env` only. Logs, reports, the interface and other programs don't get it, and settings with a key in them, or with the same name twice, can't be saved or copied into a backup. A wrong `matching.skill_priority_weights` is an error instead of quietly becoming the default.
 - Links on job pages can't open files, this computer or local network addresses, also when a public name leads there. Through a system proxy only the written address can be checked.
 - The profile `local`, and every night without `nightly.allow_cloud: true`, use no cloud service, whatever other settings say.
 

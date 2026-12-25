@@ -17,6 +17,8 @@ from typing import Any
 
 import yaml
 
+from .privacy import repeated_name
+
 
 def _root() -> Path:
     """The project folder, or the user's own data folder when running as the standalone app (see desktop.py)."""
@@ -85,6 +87,18 @@ class PersonalData:
     using_examples: list[str] = field(default_factory=list)  # which files fell back to the example
 
 
+def skill_priority_weights(settings: Settings) -> dict[str, float]:
+    """What required and nice-to-have skills count for. A weight that isn't set keeps its own default; anything else that isn't a number
+    from 0 to 1 is an error, wherever the settings come from, so that a slip never quietly becomes the default."""
+    own = settings.get("matching.skill_priority_weights")
+    own = {} if own is None else own
+    if isinstance(own, dict) and not set(own) - {"must", "nice"} and all(type(v) in (int, float) and 0 <= v <= 1 for v in own.values()):
+        weights = {"must": 0.8, "nice": 0.2, **own}
+        if sum(weights.values()) > 0:
+            return weights
+    raise ValueError("Invalid matching.skill_priority_weights; must and nice are numbers from 0 to 1, not both 0")
+
+
 def load_settings(path: Path | None = None) -> Settings:
     _load_dotenv(ROOT / ".env")
     path = path or ROOT / "config" / "settings.yaml"
@@ -96,11 +110,9 @@ def load_settings(path: Path | None = None) -> Settings:
         type(v) not in (int, float) or not 0 <= v <= 1 for v in weights.values()
     ) or weights.get("skills", 0) + weights.get("semantic", 0) <= 0:
         raise ValueError("Invalid matching.weights; offline weights must have positive sum")
-    priorities = settings.get("matching.skill_priority_weights") or {}
-    if not isinstance(priorities, dict) or set(priorities) - {"must", "nice"} or any(
-        type(v) not in (int, float) or not 0 <= v <= 1 for v in priorities.values()
-    ) or priorities.get("must", .8) + priorities.get("nice", .2) <= 0:
-        raise ValueError("Invalid matching.skill_priority_weights; must and nice are numbers from 0 to 1, not both 0")
+    if line := repeated_name(path.read_text(encoding="utf-8"), "matching", "skill_priority_weights"):
+        raise ValueError(f"Invalid matching.skill_priority_weights; line {line} repeats a name")
+    skill_priority_weights(settings)
     caps = settings.get("matching.experience_cap", {})
     if not isinstance(caps, dict) or any(not str(k).isdigit() or type(v) is not int or not 1 <= v <= 5
                                          for k, v in caps.items()):

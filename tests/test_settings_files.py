@@ -5,7 +5,7 @@ import pytest
 import yaml
 
 from accuratejob import cli, config
-from accuratejob.config import load_settings
+from accuratejob.config import Settings, load_settings, skill_priority_weights
 from accuratejob.privacy import repeated_name
 from accuratejob.skill_evidence import coverage_score
 from accuratejob.ui.api import ApiError, App
@@ -187,10 +187,51 @@ def weights(tmp_path, value):
     return load_settings(path).get("matching.skill_priority_weights")
 
 
-@pytest.mark.parametrize("bad", [{"must": -1, "nice": 1}, {"must": 0, "nice": 0}, {"must": "0.8"}, {"must": True}, {"must": math.nan}, {"nice": math.inf}, {"must": 2}, {"other": 1}, {"must": None}, [0.8, 0.2], "x"])
+@pytest.mark.parametrize("bad", [{"must": -1, "nice": 1}, {"must": 0, "nice": 0}, {"must": "0.8"}, {"must": True}, {"must": math.nan}, {"nice": math.inf}, {"must": 2}, {"other": 1}, {"must": None}, [0.8, 0.2], "x",
+                                 False, 0, [], "", {"must": False}, {"nice": "MARKED"}, {"must": -0.1}, {True: 1}])
 def test_weights_that_make_no_sense_are_refused(tmp_path, bad):
-    with pytest.raises(ValueError, match="skill_priority_weights"):
+    with pytest.raises(ValueError, match="skill_priority_weights") as error:
         weights(tmp_path, bad)
+    assert "MARKED" not in str(error.value)
+    with pytest.raises(ValueError, match="skill_priority_weights"):          # settings made in the program, as in an experiment
+        skill_priority_weights(Settings({"matching": {"skill_priority_weights": bad}}))
+
+
+@pytest.mark.parametrize("own,used", [(None, (.8, .2)), ({}, (.8, .2)), ({"must": 0}, (0, .2)), ({"nice": 0}, (.8, 0)), ({"must": .4, "nice": .1}, (.4, .1)), ({"must": 1, "nice": 1}, (1, 1))])
+def test_a_weight_that_isnt_set_keeps_its_default(own, used):
+    assert skill_priority_weights(Settings({"matching": {"skill_priority_weights": own}})) == dict(zip(("must", "nice"), used)) and skill_priority_weights(Settings({})) == {"must": .8, "nice": .2}
+
+
+@pytest.mark.parametrize("text", ["matching:\n  skill_priority_weights: {must: 0.5, must: 0.9}\n", "matching:\n  skill_priority_weights:\n    nice: 0.1\n    \"nice\": 0.3\n",
+                                  "matching:\n  skill_priority_weights: {must: 0.5}\n  skill_priority_weights: {must: 0.9}\n", "matching:\n  skill_priority_weights: {must: 0.5}\nmatching: {}\n"])
+def test_a_weight_given_twice_is_refused(app, text):
+    path = app.root / "config/settings.yaml"
+    path.write_text(CLEAN, encoding="utf-8")
+    with pytest.raises(ApiError, match="repeats a name"):
+        app.save_config(text)
+    assert path.read_text(encoding="utf-8") == CLEAN and not backups(path.parent)
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match="skill_priority_weights; line"):
+        load_settings(path)
+
+
+def test_no_other_page_saves_over_a_weight_given_twice(app):
+    path = app.root / "config/settings.yaml"
+    twice = CLEAN + "matching:\n  skill_priority_weights: {must: 0.5, must: 0.9}\n"
+    path.write_text(twice, encoding="utf-8")
+    for save in (lambda: app.save_search_form({"changes": {"max_years_required": 9}}), lambda: app.use_cloud_model({"backend": "openai"})):
+        with pytest.raises(ApiError, match="repeats a name"):
+            save()
+        assert path.read_text(encoding="utf-8") == twice and not backups(path.parent)
+
+
+@pytest.mark.parametrize("bad", ["false", "0", "[]", "''", "{must: 0, nice: 0}", "{must: .nan}", "{other: 1}"])
+def test_nothing_is_saved_when_a_weight_is_wrong(app, bad):
+    path = app.root / "config/settings.yaml"
+    path.write_text(CLEAN, encoding="utf-8")
+    with pytest.raises(ApiError, match="skill_priority_weights"):
+        app.save_config(CLEAN + f"matching:\n  skill_priority_weights: {bad}\n")
+    assert path.read_text(encoding="utf-8") == CLEAN and not backups(path.parent)
 
 
 @pytest.mark.parametrize("good", [None, {}, {"must": 0, "nice": 1}, {"must": 1, "nice": 0}, {"must": 0}, {"nice": 0}, {"must": .5, "nice": .5}])

@@ -67,9 +67,16 @@ def as_written(text: str) -> Any:
     return walk(tree) if tree is not None else None
 
 
-def repeated_name(text: str) -> int:
-    """The line of the first name that is in the same mapping twice, or 0. Reading keeps the last one and doesn't say so."""
-    loader, seen, todo = yaml.SafeLoader(""), set(), [_tree(text)]
+def repeated_name(text: str, *path: str) -> int:
+    """The line of the first name that is in the same mapping twice, or 0. Reading keeps the last one and doesn't say so.
+    path: look only in this part of the settings."""
+    root = _tree(text)
+    for key in path:
+        found = [(k, v) for k, v in root.value if k.value == key] if isinstance(root, yaml.MappingNode) else []
+        if len(found) > 1:
+            return found[1][0].start_mark.line + 1
+        root = found[0][1] if found else None
+    loader, seen, todo = yaml.SafeLoader(""), set(), [root]
     lines = []
     while todo:
         node = todo.pop()
