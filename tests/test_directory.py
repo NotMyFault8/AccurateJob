@@ -14,7 +14,7 @@ def test_the_shipped_directory_is_valid():
     rows = directory.load()
     assert [directory.entry(r) for r in rows] == rows
     assert len({Board.from_cfg(r).key for r in rows}) == len(rows)
-    assert len(rows) == 397 and {r["confidence"] for r in rows} == {"verified"}       # approved by AJ-037 (101), AJ-056 (64 with a remark), AJ-060 (51), AJ-066 (7) and AJ-072 (21 new, 3 namesakes taken out), AJ-143 (12), AJ-147 (35), AJ-150 (63), AJ-159 and AJ-162 (26 + 19), AJ-172 (1)
+    assert len(rows) == 397 and {r["confidence"] for r in rows} == {"verified"}       # approved by AJ-037 (101), AJ-056 (64 with a remark), AJ-060 (51), AJ-066 (7) and AJ-072 (21 new, 3 namesakes taken out), AJ-143 (12), AJ-147 (35), AJ-150 (63), AJ-159 and AJ-162 (26 + 19), AJ-172 (1), AJ-180 (1 new, 1 taken out)
 
 
 OK = {"confidence": "确信"}
@@ -291,6 +291,13 @@ def test_a_board_with_the_jobs_of_other_brands_is_not_listed_under_one_brand(tmp
     res = directory.merge([tims, owner, other], path, approved=[owner, other])
     assert res["ready"] and {e["company"] for e in directory.load(path)} == {"Fivetran", "Restaurant Brands International"}
     assert "Tim Hortons" not in {e["company"] for e in directory.load()}
+
+
+def test_links_corrected_after_the_board_audit():
+    """Zocks and Trellis answer on Lever's US address, not on the EU one; the robots.txt of Kraft Heinz's Workday site shuts out its board."""
+    listed = {r["company"]: r for r in directory.load()}
+    assert all(listed[c]["ats"] == "lever" and "region" not in listed[c] for c in ("Zocks", "Trellis"))
+    assert listed["Nymi"]["board"] == "nymi" and "Kraft Heinz" not in listed
 
 
 def test_a_long_reading_says_how_far_it_is(caplog):

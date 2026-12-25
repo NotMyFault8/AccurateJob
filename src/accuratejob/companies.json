@@ -1408,13 +1408,6 @@
    "confidence": "verified"
   },
   {
-   "company": "Kraft Heinz",
-   "ats": "workday",
-   "url": "https://heinz.wd1.myworkdayjobs.com/KraftHeinz_Careers",
-   "size": "large",
-   "confidence": "verified"
-  },
-  {
    "company": "La Caisse",
    "ats": "workday",
    "url": "https://cdpq.wd10.myworkdayjobs.com/CDPQ",
@@ -1755,6 +1748,13 @@
    "ats": "workday",
    "url": "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite",
    "size": "large",
+   "confidence": "verified"
+  },
+  {
+   "company": "Nymi",
+   "ats": "bamboohr",
+   "board": "nymi",
+   "size": "small",
    "confidence": "verified"
   },
   {
@@ -2531,7 +2531,6 @@
    "company": "Trellis",
    "ats": "lever",
    "board": "trellis",
-   "region": "eu",
    "size": "small",
    "confidence": "verified"
   },
@@ -2763,7 +2762,6 @@
    "company": "Zocks",
    "ats": "lever",
    "board": "zocks",
-   "region": "eu",
    "size": "small",
    "confidence": "verified"
   },

@@ -59,6 +59,6 @@ The first public release. "Changed" and "Removed" compare it with the version on
 - The filters and lists are made for jobs in Canada and the US.
 - Of a SmartRecruiters board only the first 2,000 jobs of its list are looked at. In the directory that matters for AECOM (about 6,200) and AbbVie (about 2,100).
 - Reading the whole directory takes about 45 minutes, most of it for companies on Workday: the boards are read one after another, with a pause between requests. The run says how far it is. `ats.directory: false` reads only the companies you added.
-- 77 job boards of the directory (58 on Workday, 17 on BambooHR and 2 on Lever's EU address) were confirmed when the list was compiled, but this program has not read them yet: the test machine's network blocks them. A run says at its end how many boards couldn't be read.
+- 75 job boards of the directory (58 on Workday and 17 on BambooHR) were confirmed when the list was compiled, but this program has not read them yet: the test machine's network blocks them. A run says at its end how many boards couldn't be read.
 - Files must be saved as UTF-8. With a damaged database a command still ends with Python's own error text.
 - Windows is not supported.
