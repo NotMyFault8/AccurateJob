@@ -1,0 +1,620 @@
+﻿revision,source line,company,size,ATS,source link,decision
+3484781,2,RBC,大,其他,https://jobs.rbc.com/ca/en,unsupported or withdrawn
+3484781,3,TD,大,Workday,https://td.wd3.myworkdayjobs.com/TD_Bank_Careers,shipped
+3484781,4,BMO,大,其他,https://jobs.bmo.com/ca/en,unsupported or withdrawn
+3484781,5,CIBC,大,Workday,https://cibc.wd3.myworkdayjobs.com/search,shipped
+3484781,6,Scotiabank,大,其他,https://jobs.scotiabank.com/,unsupported or withdrawn
+3484781,7,Manulife,大,Workday,https://manulife.wd3.myworkdayjobs.com/MFCJH_Jobs,shipped
+3484781,8,Sun Life,大,Workday,https://sunlife.wd3.myworkdayjobs.com/Experienced-Jobs,shipped
+3484781,9,American Express,大,其他,https://careers.americanexpress.com/,unsupported or withdrawn
+3484781,10,Capital One,大,Workday,https://capitalone.wd12.myworkdayjobs.com/Capital_One,shipped
+3484781,11,Fidelity Investments,大,Workday,https://fmr.wd1.myworkdayjobs.com/FidelityCareers,shipped
+3484781,12,Walmart,大,Workday,https://walmart.wd504.myworkdayjobs.com/WalmartExternal,shipped
+3484781,13,Costco,大,其他,https://www.costco.com/jobs.html,unsupported or withdrawn
+3484781,14,Loblaw,大,其他,https://careers.loblaw.ca/,unsupported or withdrawn
+3484781,15,Canadian Tire,大,Workday,https://canadiantirecorporation.wd3.myworkdayjobs.com/Enterprise_External_Careers_Site,shipped
+3484781,16,The Home Depot,大,Workday,https://homedepot.wd5.myworkdayjobs.com/CareerDepot,shipped
+3484781,17,CVS Health,大,其他,https://jobs.cvshealth.com/,unsupported or withdrawn
+3484781,18,UnitedHealth Group,大,其他,https://careers.unitedhealthgroup.com/,unsupported or withdrawn
+3484781,19,Kaiser Permanente,大,其他,https://www.kaiserpermanente.org/careers,unsupported or withdrawn
+3484781,20,GE Aerospace,大,其他,https://careers.geaerospace.com/,unsupported or withdrawn
+3484781,21,Boeing,大,Workday,https://boeing.wd1.myworkdayjobs.com/en-US/EXTERNAL_CAREERS,shipped
+3484781,22,Caterpillar,大,Workday,https://cat.wd5.myworkdayjobs.com/CaterpillarCareers,shipped
+3484781,23,General Motors,大,其他,https://search-careers.gm.com/,unsupported or withdrawn
+3484781,24,Ford,大,其他,https://www.careers.ford.com/,unsupported or withdrawn
+3484781,25,Magna,大,Workday,https://magna.wd3.myworkdayjobs.com/Magna,shipped
+3484781,26,Enbridge,大,Workday,https://enbridge.wd3.myworkdayjobs.com/enbridge_careers,shipped
+3484781,27,Rogers,大,其他,https://jobs.rogers.com/,unsupported or withdrawn
+3484781,28,TELUS,大,其他,https://jobs.telus.com/,unsupported or withdrawn
+3484781,29,Bell,大,其他,https://jobs.bell.ca/,unsupported or withdrawn
+3484781,30,Marriott International,大,其他,https://careers.marriott.com/,unsupported or withdrawn
+3484781,31,Microsoft,大,其他,https://careers.microsoft.com/,unsupported or withdrawn
+3484781,32,NVIDIA,大,Workday,https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite,shipped
+3484781,33,Shopify,大,其他,https://www.shopify.com/careers,unsupported or withdrawn
+3484781,34,Stripe,大,Greenhouse,https://job-boards.greenhouse.io/stripe,shipped
+3484781,35,Coinbase,中,Greenhouse,https://boards.greenhouse.io/coinbase,shipped
+3484781,36,Atlassian,大,其他,https://www.atlassian.com/company/careers/all-jobs,unsupported or withdrawn
+3484781,37,Dropbox,中,Greenhouse,https://boards.greenhouse.io/dropbox,shipped
+3484781,38,Figma,中,Greenhouse,https://boards.greenhouse.io/figma,shipped
+3484781,39,Duolingo,中,Greenhouse,https://boards.greenhouse.io/duolingo,shipped
+3484781,40,1Password,中,Ashby,https://jobs.ashbyhq.com/1password,shipped
+3484781,41,Wealthsimple,中,Ashby,https://jobs.ashbyhq.com/wealthsimple,shipped
+3484781,42,GitLab,中,Greenhouse,https://job-boards.greenhouse.io/gitlab,shipped
+3484781,43,Datadog,大,Greenhouse,https://job-boards.greenhouse.io/datadog,shipped
+3484781,44,Airbnb,大,Greenhouse,https://job-boards.greenhouse.io/airbnb,shipped
+3484781,45,Cloudflare,大,Greenhouse,https://boards.greenhouse.io/cloudflare,shipped
+3484781,46,Reddit,中,Greenhouse,https://job-boards.greenhouse.io/reddit,shipped
+3484781,47,Coursera,中,其他,https://careers.coursera.com/,unsupported or withdrawn
+3484781,48,Deloitte Canada,大,其他,https://www.deloitte.com/ca/en/careers.html,unsupported or withdrawn
+3484781,49,Clio,中,Workday,https://clio.wd3.myworkdayjobs.com/ClioCareerSite,shipped
+3484781,50,Hootsuite,中,Greenhouse,https://boards.greenhouse.io/hootsuite,shipped
+3484781,51,Lightspeed,中,Ashby,https://jobs.ashbyhq.com/lightspeed,namesake
+3484781,52,Linear,小,Ashby,https://jobs.ashbyhq.com/linear,shipped
+3484781,53,Ashby,小,Ashby,https://jobs.ashbyhq.com/Ashby,shipped
+3484781,54,JPMorgan Chase,大,其他,https://www.jpmorganchase.com/careers,unsupported or withdrawn
+3484781,55,Bank of America,大,Workday,https://ghr.wd1.myworkdayjobs.com/en-US/lateral-us,shipped
+3484781,56,Wells Fargo,大,Workday,https://wf.wd1.myworkdayjobs.com/WellsFargoJobs,shipped
+3484781,57,Citigroup,大,Workday,https://citi.wd5.myworkdayjobs.com/en-US/2,shipped
+3484781,58,Goldman Sachs,大,其他,https://www.goldmansachs.com/careers,unsupported or withdrawn
+3484781,59,Morgan Stanley,大,Workday,https://ms.wd5.myworkdayjobs.com/External,shipped
+3484781,60,PNC Financial Services,大,其他,https://careers.pnc.com/,unsupported or withdrawn
+3484781,61,U.S. Bank,大,Workday,https://usbank.wd1.myworkdayjobs.com/US_Bank_Careers,shipped
+3484781,62,BlackRock,大,Workday,https://blackrock.wd1.myworkdayjobs.com/BlackRock_Professional,shipped
+3484781,63,State Street,大,Workday,https://statestreet.wd1.myworkdayjobs.com/Global,shipped
+3484781,64,Franklin Templeton,大,其他,https://careers.franklintempleton.com/,unsupported or withdrawn
+3484781,65,Brookfield,大,Workday,https://brookfield.wd5.myworkdayjobs.com/brookfield,shipped
+3484781,66,Allstate,大,Workday,https://allstate.wd5.myworkdayjobs.com/allstate_careers,shipped
+3484781,67,Travelers,大,Workday,https://travelers.wd5.myworkdayjobs.com/External,shipped
+3484781,68,Chubb,大,其他,https://careers.chubb.com/,unsupported or withdrawn
+3484781,69,Progressive,大,其他,https://careers.progressive.com/search/jobs/,unsupported or withdrawn
+3484781,70,AIG,大,Workday,https://aig.wd1.myworkdayjobs.com/aig,shipped
+3484781,71,Prudential Financial,大,Workday,https://pru.wd5.myworkdayjobs.com/Careers,shipped
+3484781,72,MetLife,大,其他,https://jobs.metlife.com/,unsupported or withdrawn
+3484781,73,PayPal,大,Workday,https://paypal.wd1.myworkdayjobs.com/jobs,shipped
+3484781,74,Adyen,中,Greenhouse,https://boards.greenhouse.io/adyen,shipped
+3484781,75,Fiserv,大,其他,https://careers.fiserv.com/,unsupported or withdrawn
+3484781,76,Mastercard,大,Workday,https://mastercard.wd1.myworkdayjobs.com/CorporateCareers,shipped
+3484781,77,Visa,大,Workday,https://visa.wd5.myworkdayjobs.com/Visa,shipped
+3484781,78,CPP Investments,大,Workday,https://cppib.wd10.myworkdayjobs.com/cppinvestments,shipped
+3484781,79,OMERS,大,Workday,https://omers.wd3.myworkdayjobs.com/OMERS_External,shipped
+3484781,80,Ontario Teachers’ Pension Plan,大,Workday,https://otppb.wd3.myworkdayjobs.com/OntarioTeachers_Careers,shipped
+3484781,81,La Caisse,大,Workday,https://cdpq.wd10.myworkdayjobs.com/CDPQ,shipped
+3484781,82,HOOPP,中,Workday,https://hoopp.wd10.myworkdayjobs.com/HOOPP,shipped
+3484781,83,National Bank of Canada,大,其他,https://emplois.bnc.ca/en_CA/careers,unsupported or withdrawn
+3484781,84,Amazon,大,其他,https://www.amazon.jobs/en,unsupported or withdrawn
+3484781,85,Google,大,其他,https://www.google.com/about/careers/applications/,unsupported or withdrawn
+3484781,86,Apple,大,其他,https://jobs.apple.com/en-us/search,unsupported or withdrawn
+3484781,87,Adobe,大,Workday,https://adobe.wd5.myworkdayjobs.com/external_experienced,shipped
+3484781,88,Oracle,大,其他,https://careers.oracle.com/en/sites/jobsearch,unsupported or withdrawn
+3484781,89,Salesforce,大,Workday,https://salesforce.wd12.myworkdayjobs.com/External_Career_Site,shipped
+3484781,90,IBM,大,其他,https://www.ibm.com/careers/search,unsupported or withdrawn
+3484781,91,Cisco,大,其他,https://careers.cisco.com/global/en,unsupported or withdrawn
+3484781,92,Intel,大,Workday,https://intel.wd1.myworkdayjobs.com/External,shipped
+3484781,93,ServiceNow,大,其他,https://careers.servicenow.com/jobs/,unsupported or withdrawn
+3484781,94,Uber,大,其他,https://jobs.uber.com/en/,unsupported or withdrawn
+3484781,95,Meta,大,其他,https://www.metacareers.com,unsupported or withdrawn
+3484781,96,Snowflake,中,Ashby,https://jobs.ashbyhq.com/snowflake,shipped
+3484781,97,Databricks,中,Greenhouse,https://boards.greenhouse.io/databricks,shipped
+3484781,98,Palantir,大,Lever,https://jobs.lever.co/palantir,shipped
+3484781,99,Palo Alto Networks,大,Workday,https://paloaltonetworks.wd5.myworkdayjobs.com/panwexternalcareers,shipped
+3484781,100,CrowdStrike,中,Workday,https://crowdstrike.wd5.myworkdayjobs.com/crowdstrikecareers,shipped
+3484781,101,Okta,中,Greenhouse,https://boards.greenhouse.io/okta,shipped
+3484781,102,Zscaler,中,Greenhouse,https://job-boards.greenhouse.io/zscaler,shipped
+3484781,103,HubSpot,中,Greenhouse,https://boards-api.greenhouse.io/v1/boards/hubspotjobs/jobs?content=true,shipped
+3484781,104,Twilio,中,其他,https://jobs.twilio.com/careers,unsupported or withdrawn
+3484781,105,MongoDB,中,Greenhouse,https://boards-api.greenhouse.io/v1/boards/mongodb/jobs?content=true,shipped
+3484781,106,Elastic,中,Greenhouse,https://boards.greenhouse.io/elastic,shipped
+3484781,107,Cohere,中,Ashby,https://jobs.ashbyhq.com/Cohere,shipped
+3484781,108,BlackBerry,中,Workday,https://bb.wd3.myworkdayjobs.com/BlackBerry,shipped
+3484781,109,OpenText,大,其他,https://careers.opentext.com/us/en,unsupported or withdrawn
+3484781,110,Kinaxis,中,其他,https://careers-kinaxis.icims.com/jobs/intro,unsupported or withdrawn
+3484781,111,Magnet Forensics,中,Lever,https://jobs.lever.co/magnetforensics,shipped
+3484781,112,D2L,中,Greenhouse,https://boards.greenhouse.io/d2l,shipped
+3484781,113,Red Hat,大,Workday,https://redhat.wd5.myworkdayjobs.com/jobs,shipped
+3484781,114,lululemon,大,其他,https://careers.lululemon.com/,unsupported or withdrawn
+3484781,115,Aritzia,中,Workday,https://aritzia.wd3.myworkdayjobs.com/External,shipped
+3484781,116,Indigo,中,SmartRecruiters,https://careers.smartrecruiters.com/IndigoBooksMusic,shipped
+3484781,117,Dollarama,大,其他,https://www.dollarama.com/en-CA/careers/locations/stores-near-me,unsupported or withdrawn
+3484781,118,Metro Inc.,大,其他,https://careers.metro.ca/,unsupported or withdrawn
+3484781,119,Empire / Sobeys,大,其他,https://jobs.sobeyscareers.com/,unsupported or withdrawn
+3484781,120,Starbucks,大,其他,https://apply.starbucks.com/careers,unsupported or withdrawn
+3484781,121,McDonald’s,大,其他,https://careers.mcdonalds.com/,unsupported or withdrawn
+3484781,122,Tim Hortons,大,Workday,https://rbi.wd3.myworkdayjobs.com/RBI_External_Career_Site,mixed
+3484781,123,Chipotle,大,其他,https://jobs.chipotle.com/,unsupported or withdrawn
+3484781,124,Sweetgreen,中,Greenhouse,https://boards.greenhouse.io/sweetgreen,shipped
+3484781,125,Hilton,大,其他,https://efet.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs,unsupported or withdrawn
+3484781,126,Hyatt,大,其他,https://careers.hyatt.com/,unsupported or withdrawn
+3484781,127,Four Seasons,大,其他,https://careers.fourseasons.com/us/en,unsupported or withdrawn
+3484781,128,Procter & Gamble,大,Workday,https://pg.wd5.myworkdayjobs.com/1000,shipped
+3484781,129,Unilever,大,Workday,https://unilever.wd3.myworkdayjobs.com/External,shipped
+3484781,130,Nestlé,大,其他,https://jobs.nestle.com/,pending
+3484781,131,Kraft Heinz,大,其他,https://jobs.kraftheinz.com/careers,unsupported or withdrawn
+3484781,132,General Mills,大,Workday,https://genmills.wd1.myworkdayjobs.com/GMI_External_Careers,shipped
+3484781,133,Kimberly-Clark,大,Workday,https://kimberlyclark.wd1.myworkdayjobs.com/GLOBAL,shipped
+3484781,134,L’Oréal,大,其他,https://careers.loreal.com/en_US,unsupported or withdrawn
+3484781,135,Dollar Tree,大,其他,https://careers.dollartree.com,unsupported or withdrawn
+3484781,136,eBay,大,其他,https://careers.ebayinc.com/,unsupported or withdrawn
+3484781,137,Etsy,中,其他,https://careers.etsy.com/,unsupported or withdrawn
+3484781,138,Wayfair,大,其他,https://www.wayfair.com/careers/jobs,unsupported or withdrawn
+3484781,139,DoorDash,大,其他,https://careers.doordash.com/,unsupported or withdrawn
+3484781,140,Instacart,中,Greenhouse,https://boards.greenhouse.io/instacart,shipped
+3484781,141,Air Canada,大,其他,https://careers.aircanada.com/ca/en,unsupported or withdrawn
+3484781,142,Cineplex,中,Workday,https://cineplex.wd3.myworkdayjobs.com/Cineplex,shipped
+3484781,143,Compass Group Canada,大,其他,https://www.compass-canada.com/careers,unsupported or withdrawn
+3484781,144,Mayo Clinic,大,其他,https://jobs.mayoclinic.org/,unsupported or withdrawn
+3484781,145,Cleveland Clinic,大,Workday,https://ccf.wd1.myworkdayjobs.com/ClevelandClinicCareers,shipped
+3484781,146,Johns Hopkins Medicine,大,其他,https://careers.jhu.edu/,unsupported or withdrawn
+3484781,147,Fraser Health,大,其他,https://careers.fraserhealth.ca/,unsupported or withdrawn
+3484781,148,Alberta Health Services,大,其他,https://careers.albertahealthservices.ca/,unsupported or withdrawn
+3484781,149,HCA Healthcare,大,其他,https://careers.hcahealthcare.com/search/jobs,unsupported or withdrawn
+3484781,150,The Cigna Group,大,Workday,https://cigna.wd5.myworkdayjobs.com/cignacareers,shipped
+3484781,151,Elevance Health,大,Workday,https://elevancehealth.wd1.myworkdayjobs.com/ANT,shipped
+3484781,152,Humana,大,Workday,https://humana.wd5.myworkdayjobs.com/Humana_External_Career_Site,shipped
+3484781,153,Centene,大,Workday,https://centene.wd5.myworkdayjobs.com/Centene_External,shipped
+3484781,154,Pfizer,大,Workday,https://pfizer.wd1.myworkdayjobs.com/PfizerCareers,shipped
+3484781,155,Merck & Co.,大,Workday,https://msd.wd5.myworkdayjobs.com/SearchJobs,shipped
+3484781,156,Amgen,大,Workday,https://amgen.wd1.myworkdayjobs.com/en-US/Careers,shipped
+3484781,157,Gilead Sciences,大,Workday,https://gilead.wd1.myworkdayjobs.com/GileadCareers,shipped
+3484781,158,Regeneron,大,Workday,https://regeneron.wd1.myworkdayjobs.com/Careers,shipped
+3484781,159,AbbVie,大,SmartRecruiters,https://careers.smartrecruiters.com/AbbVie,shipped
+3484781,160,Novartis,大,Workday,https://novartis.wd3.myworkdayjobs.com/Novartis_Careers,shipped
+3484781,161,Roche,大,Workday,https://roche.wd3.myworkdayjobs.com/roche-ext,shipped
+3484781,162,AbCellera,小,Greenhouse,https://boards.greenhouse.io/abcellera,shipped
+3484781,163,BioMarin Pharmaceutical,中,其他,https://www.biomarin.com/careers/,unsupported or withdrawn
+3484781,164,Medtronic,大,Workday,https://medtronic.wd1.myworkdayjobs.com/medtroniccareers,shipped
+3484781,165,Boston Scientific,大,其他,https://bostonscientific.eightfold.ai/careers,unsupported or withdrawn
+3484781,166,Stryker,大,Workday,https://stryker.wd1.myworkdayjobs.com/StrykerCareers,shipped
+3484781,167,Abbott,大,Workday,https://abbott.wd5.myworkdayjobs.com/AbbottCareers,shipped
+3484781,168,BD,大,Workday,https://bdx.wd1.myworkdayjobs.com/EXTERNAL_CAREER_SITE_USA,shipped
+3484781,169,Zimmer Biomet,大,其他,https://careers.zimmerbiomet.com/,unsupported or withdrawn
+3484781,170,Intuitive Surgical,大,SmartRecruiters,https://careers.smartrecruiters.com/Intuitive,shipped
+3484781,171,GE HealthCare,大,Workday,https://gehc.wd5.myworkdayjobs.com/GEHC_ExternalSite,shipped
+3484781,172,Hologic,中,其他,https://careers.hologic.com/,unsupported or withdrawn
+3484781,173,Dexcom,大,其他,https://careers.dexcom.com/careers,unsupported or withdrawn
+3484781,174,ABB,大,其他,https://careers.abb/global/en,unsupported or withdrawn
+3484781,175,Celestica,大,其他,https://careers.celestica.com/content/Search/?locale=en_US,unsupported or withdrawn
+3484781,176,Jabil,大,Workday,https://jabil.wd5.myworkdayjobs.com/en-US/Jabil_Careers,shipped
+3484781,177,Emerson,大,其他,https://www.emerson.com/en/corporate/careers,unsupported or withdrawn
+3484781,178,Honeywell,大,其他,https://careers.honeywell.com/en/sites/Honeywell,unsupported or withdrawn
+3484781,179,Siemens,大,其他,https://jobs.siemens.com/en_US/externaljobs/redirect,unsupported or withdrawn
+3484781,180,Suncor,大,Workday,https://suncor.wd1.myworkdayjobs.com/Suncor_External,shipped
+3484781,181,Canadian Natural Resources,大,其他,https://ehaa.fa.ca2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CNRL-Professional,unsupported or withdrawn
+3484781,182,Hydro-Québec,大,其他,https://emploi.hydroquebec.com/,unsupported or withdrawn
+3484781,183,NextEra Energy,大,其他,https://www.nexteraenergy.com/careers.html,unsupported or withdrawn
+3484781,184,ConocoPhillips,大,Workday,https://conocophillips.wd1.myworkdayjobs.com/External,shipped
+3484781,185,AT&T,大,Workday,https://att.wd1.myworkdayjobs.com/en-US/ATTGeneral,shipped
+3484781,186,Verizon,大,其他,https://mycareer.verizon.com/,unsupported or withdrawn
+3484781,187,T-Mobile,大,其他,https://careers.t-mobile.com/,unsupported or withdrawn
+3484781,188,SaskTel,中,其他,https://jobs.sasktel.com/,unsupported or withdrawn
+3484781,189,Accenture,大,Workday,https://accenture.wd103.myworkdayjobs.com/AccentureCareers,shipped
+3484781,190,KPMG Canada,大,其他,https://kpmg.com/ca/en/careers.html,unsupported or withdrawn
+3484781,191,EY Canada,大,其他,https://careers.ey.com/ey/search/?locationsearch=Canada,unsupported or withdrawn
+3484781,192,CGI,大,其他,https://www.cgi.com/en/careers,unsupported or withdrawn
+3484781,193,Trimac Transportation,中,其他,https://careers-trimac.icims.com/,unsupported or withdrawn
+3484781,194,FedEx,大,Workday,https://fedex.wd1.myworkdayjobs.com/FXE-Canada_External_Career_Site,shipped
+3484781,195,UPS,大,Workday,https://hcmportal.wd5.myworkdayjobs.com/Search,shipped
+3484781,196,DHL,大,其他,https://careers.dhl.com/global/en,unsupported or withdrawn
+3484781,197,Aecon,中,SmartRecruiters,https://careers.smartrecruiters.com/AeconConstructionGroupInc,shipped
+3484781,198,PCL,中,其他,https://careers.pcl.com/,unsupported or withdrawn
+3484781,199,AECOM,大,SmartRecruiters,https://careers.smartrecruiters.com/AECOM2,shipped
+3484781,200,Jacobs,大,其他,https://careers.jacobs.com/,unsupported or withdrawn
+3484781,201,WSP,大,其他,https://www.wsp.com/en-gl/careers,unsupported or withdrawn
+3484781,202,Stantec,大,其他,https://stantec.jobs/,unsupported or withdrawn
+3484781,203,GFL Environmental,大,其他,https://careers.gflenv.com/,unsupported or withdrawn
+3484781,204,AstraZeneca,大,Workday,https://astrazeneca.wd3.myworkdayjobs.com/Careers,shipped
+3484781,205,Eli Lilly,大,Workday,https://lilly.wd115.myworkdayjobs.com/LLY,shipped
+3484781,206,Bristol Myers Squibb,大,Workday,https://bristolmyerssquibb.wd5.myworkdayjobs.com/BMS,shipped
+3484781,207,Sanofi,大,Workday,https://sanofi.wd3.myworkdayjobs.com/SanofiCareers,shipped
+3484781,208,Johnson & Johnson,大,Workday,https://jj.wd5.myworkdayjobs.com/JJ,shipped
+3484781,209,Novo Nordisk,大,其他,https://careers.novonordisk.com/,unsupported or withdrawn
+3484781,210,GSK,大,Workday,https://gsk.wd5.myworkdayjobs.com/GSKCareers,shipped
+3484781,211,Bayer,大,Workday,https://bayer.wd103.myworkdayjobs.com/Bayer_External_Career_Site,shipped
+3484781,212,Takeda,大,Workday,https://takeda.wd502.myworkdayjobs.com/External,shipped
+3484781,213,CSL,大,Workday,https://csl.wd1.myworkdayjobs.com/CSL_External,shipped
+3484781,214,Moderna,大,Workday,https://modernatx.wd1.myworkdayjobs.com/M_tx,shipped
+3484781,215,BioNTech,中,其他,https://jobs.biontech.com/,unsupported or withdrawn
+3484781,216,Vertex Pharmaceuticals,中,Workday,https://vrtx.wd501.myworkdayjobs.com/Vertex_Careers,shipped
+3484781,217,Alnylam Pharmaceuticals,中,Greenhouse,https://boards.greenhouse.io/alnylampharmaceuticals,shipped
+3484781,218,Illumina,大,Workday,https://illumina.wd1.myworkdayjobs.com/illumina-careers,shipped
+3484781,219,Thermo Fisher Scientific,大,其他,https://jobs.thermofisher.com/,unsupported or withdrawn
+3484781,220,Danaher,大,Workday,https://danaher.wd1.myworkdayjobs.com/DanaherJobs,shipped
+3484781,221,Edwards Lifesciences,大,Workday,https://edwards.wd5.myworkdayjobs.com/EdwardsCareers,shipped
+3484781,222,ResMed,大,Workday,https://resmed.wd3.myworkdayjobs.com/ResMed_External_Careers,shipped
+3484781,223,Philips,大,Workday,https://philips.wd3.myworkdayjobs.com/jobs-and-careers,shipped
+3484781,224,Insulet Corporation,中,Workday,https://insulet.wd5.myworkdayjobs.com/insuletcareers,shipped
+3484781,225,Alcon,大,Workday,https://alcon.wd5.myworkdayjobs.com/careers_alcon,shipped
+3484781,226,Quest Diagnostics,大,其他,https://careers.questdiagnostics.com/,unsupported or withdrawn
+3484781,227,Labcorp,大,Workday,https://labcorp.wd1.myworkdayjobs.com/External,shipped
+3484781,228,Guardant Health,中,Workday,https://gh.wd1.myworkdayjobs.com/gh,shipped
+3484781,229,Natera,中,Greenhouse,https://boards.greenhouse.io/natera,shipped
+3484781,230,Beckman Coulter,大,Workday,https://danaher.wd1.myworkdayjobs.com/DanaherJobs,shared
+3484781,231,Mass General Brigham,大,Workday,https://massgeneralbrigham.wd1.myworkdayjobs.com/MGBExternal,shipped
+3484781,232,Providence,大,其他,https://evac.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs,unsupported or withdrawn
+3484781,233,Northwell Health,大,其他,https://jobs.northwell.edu/,unsupported or withdrawn
+3484781,234,Cedars-Sinai,大,其他,https://careers.cshs.org/,unsupported or withdrawn
+3484781,235,Mount Sinai Health System,大,其他,https://ejis.fa.us6.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/jobs,unsupported or withdrawn
+3484781,236,Northwestern Medicine,大,SmartRecruiters,https://careers.smartrecruiters.com/NorthwesternMedicine,shipped
+3484781,237,UCLA Health,大,其他,https://www.uclahealth.org/careers,unsupported or withdrawn
+3484781,238,Banner Health,大,Workday,https://bannerhealth.wd108.myworkdayjobs.com/Careers,shipped
+3484781,239,Memorial Sloan Kettering Cancer Center,大,Workday,https://msk.wd108.myworkdayjobs.com/MSKCC_Careers_Primary,shipped
+3484781,240,St. Jude Children's Research Hospital,大,Workday,https://stjude.wd1.myworkdayjobs.com/stjude,shipped
+3484781,241,McGill University Health Centre,大,其他,https://carrieres.cusm.ca/,unsupported or withdrawn
+3484781,242,FUJIFILM Healthcare Americas,大,其他,https://hca.fujifilm.com/careers,unsupported or withdrawn
+3484781,243,Myriad Genetics,中,其他,https://myriad.com/careers/,unsupported or withdrawn
+3484781,244,Desjardins,大,Workday,https://desjardins.wd10.myworkdayjobs.com/en-US/Desjardins,shipped
+3484781,245,Laurentian Bank,中,其他,https://jobs.banquelaurentienne.ca/en,unsupported or withdrawn
+3484781,246,EQ Bank / EQB,中,Lever,https://jobs.lever.co/eqbank,shipped
+3484781,247,ATB Financial,中,其他,https://careers.atb.com/careers,unsupported or withdrawn
+3484781,248,Tangerine,中,其他,https://jobs.scotiabank.com/Tangerine/go/Tangerine/2407617/,unsupported or withdrawn
+3484781,249,Vancity,中,其他,https://recruiting.ultipro.com/VAN5000VCSCU/JobBoard/a46cbdaa-ca2c-49b6-8d2b-e0ceaafa0e25/,unsupported or withdrawn
+3484781,250,Meridian,中,其他,https://www.meridiancu.ca/about-meridian/careers-at-meridian,unsupported or withdrawn
+3484781,251,Coast Capital,中,其他,https://careers.coastcapitalsavings.com/,unsupported or withdrawn
+3484781,252,Intact Financial,大,Workday,https://intactfc.wd3.myworkdayjobs.com/intactfc,shipped
+3484781,253,iA Financial Group,大,Workday,https://ia.wd3.myworkdayjobs.com/Professional,shipped
+3484781,254,Canada Life,大,其他,https://careers.canadalife.com/,unsupported or withdrawn
+3484781,255,Co‑operators,大,其他,https://recruiting.ultipro.com/COO5000COOP/JobBoard/163383cc-cbae-4201-956e-c5e437bbfeb3/,unsupported or withdrawn
+3484781,256,Wawanesa,大,其他,https://www.wawanesa.com/canada/careers,unsupported or withdrawn
+3484781,257,Definity Financial,中,其他,https://careers.definityfinancial.com/,unsupported or withdrawn
+3484781,258,Beneva,中,Workday,https://beneva.wd10.myworkdayjobs.com/en-US/BenevaSite_carriere,shipped
+3484781,259,Aviva Canada,中,Workday,https://aviva.wd1.myworkdayjobs.com/External,shipped
+3484781,260,Fairfax Financial,大,其他,https://www.fairfax.ca/employment/,unsupported or withdrawn
+3484781,261,Munich Re,大,其他,https://careers.munichre.com/,unsupported or withdrawn
+3484781,262,Swiss Re,大,其他,https://careers.swissre.com/,unsupported or withdrawn
+3484781,263,Zurich Insurance,大,其他,https://www.careers.zurich.com/,unsupported or withdrawn
+3484781,264,AXA,大,其他,https://careers.axa.com/,unsupported or withdrawn
+3484781,265,Mackenzie Investments,中,其他,https://careersen-mackenzieinvestments.icims.com/jobs,unsupported or withdrawn
+3484781,266,AGF Management,中,Workday,https://agf.wd3.myworkdayjobs.com/AGF_Careers,shipped
+3484781,267,CI Financial,中,Workday,https://ci.wd3.myworkdayjobs.com/CI_FINANCIAL_EXTERNAL_CAREER-SITE,shipped
+3484781,268,IGM Financial,中,其他,https://www.igmfinancial.com/en/careers.html,unsupported or withdrawn
+3484781,269,Sprott,中,BambooHR,https://sprott.bamboohr.com/careers,shipped
+3484781,270,T. Rowe Price,大,Workday,https://troweprice.wd5.myworkdayjobs.com/TRowePrice,shipped
+3484781,271,Invesco,大,Workday,https://invesco.wd1.myworkdayjobs.com/IVZ,shipped
+3484781,272,Vanguard,大,Workday,https://vanguard.wd5.myworkdayjobs.com/vanguard_external,shipped
+3484781,273,PIMCO,大,其他,https://careers.pimco.com/,unsupported or withdrawn
+3484781,274,Schroders,大,其他,https://careers.schroders.com/,unsupported or withdrawn
+3484781,275,Janus Henderson,大,其他,https://careers.janushenderson.com/,unsupported or withdrawn
+3484781,276,Block,大,Greenhouse,https://boards.greenhouse.io/block,shipped
+3484781,277,Affirm,中,Greenhouse,https://boards.greenhouse.io/affirm,shipped
+3484781,278,Robinhood,中,Greenhouse,https://boards.greenhouse.io/robinhood,shipped
+3484781,279,Nubank,大,Ashby,https://jobs.ashbyhq.com/nubank,shipped
+3484781,280,SoFi,中,Greenhouse,https://boards.greenhouse.io/sofi,shipped
+3484781,281,Brex,中,Greenhouse,https://boards.greenhouse.io/brex,shipped
+3484781,282,Betterment,中,Greenhouse,https://boards.greenhouse.io/betterment,shipped
+3484781,283,Alimentation Couche-Tard,大,Workday,https://circlek.wd3.myworkdayjobs.com/CircleKStoreJobs,shipped
+3484781,284,RONA,大,其他,https://jobs.ronainc.ca/,unsupported or withdrawn
+3484781,285,Staples Canada,大,其他,https://careers.staples.ca/hcmUI/CandidateExperience/en/sites/StaplesCanada,unsupported or withdrawn
+3484781,286,London Drugs,中,其他,https://london-drugs-limited-jobs.careerplug.com/,unsupported or withdrawn
+3484781,287,Giant Tiger,中,Workday,https://gianttiger.wd3.myworkdayjobs.com/GiantTiger,shipped
+3484781,288,North West Company,大,其他,https://jobs.northwest.ca/careers/100898,unsupported or withdrawn
+3484781,289,Sleep Country Canada,中,其他,https://en.sleepcountry.ca/careers,unsupported or withdrawn
+3484781,290,MEC,中,待验证,https://www.mec.ca/en/explore/careers,pending
+3484781,291,Pet Valu,中,Workday,https://petvalu.wd3.myworkdayjobs.com/External_Career_Site_Pet_Valu_Canada,shipped
+3484781,292,Leon's,中,其他,https://careers.leons.ca/,unsupported or withdrawn
+3484781,293,The Brick,中,其他,https://www.thebrick.com/pages/careers-home,unsupported or withdrawn
+3484781,294,Home Hardware,中,其他,https://www.homehardware.ca/en/careers,unsupported or withdrawn
+3484781,295,Longo's,中,其他,https://jobs.jobvite.com/longos/jobs,unsupported or withdrawn
+3484781,296,Pattison Food Group,大,Workday,https://pfg.wd3.myworkdayjobs.com/PFGCareers,shipped
+3484781,297,Calgary Co-op,中,其他,https://fa-etus-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_2004,unsupported or withdrawn
+3484781,298,Choices Markets,小,其他,https://choicesmarkets.applytojob.com/apply/jobs/,unsupported or withdrawn
+3484781,299,Canada Goose,中,Workday,https://canadagoose.wd3.myworkdayjobs.com/CanadaGooseCareers,shipped
+3484781,300,Reitmans Canada,中,SmartRecruiters,https://careers.smartrecruiters.com/ReitmansCanadaLteLtd,shipped
+3484781,301,Aldo Group,中,其他,https://www.aldogroup.com/en/careers,unsupported or withdrawn
+3484781,302,Holt Renfrew,中,Workday,https://myview.wd3.myworkdayjobs.com/Holt_Renfrew_External_Career_Site,shipped
+3484781,303,Recipe Unlimited,大,其他,https://www.recipeunlimited.com/careers/,unsupported or withdrawn
+3484781,304,Earls Kitchen + Bar,中,其他,https://earls.ca/openings/,unsupported or withdrawn
+3484781,305,Cactus Club Cafe,中,其他,https://www.cactusclubcafe.com/hiring/,unsupported or withdrawn
+3484781,306,Moxies,中,其他,https://jobs.dayforcehcm.com/northlandproperties/MOXIES,unsupported or withdrawn
+3484781,307,Boston Pizza,大,其他,https://jobs.bostonpizza.com,unsupported or withdrawn
+3484781,308,White Spot,中,其他,https://www.whitespot.ca/careers/open-positions,unsupported or withdrawn
+3484781,309,The Keg,中,其他,https://thekeg.com/en/careers/apply-now,unsupported or withdrawn
+3484781,310,St-Hubert,中,其他,https://careers.st-hubert.com/en/,unsupported or withdrawn
+3484781,311,Pizza Pizza,中,其他,https://www.pizzapizza.ca/company/careers/,unsupported or withdrawn
+3484781,312,COBS Bread,中,Workable,https://apply.workable.com/cobs-bread-2,shipped
+3484781,313,Purdys Chocolatier,中,其他,https://jobs.dayforcehcm.com/purdys/candidateportal,unsupported or withdrawn
+3484781,314,DAVIDsTEA,小,其他,https://davidstea.com/pages/careers,unsupported or withdrawn
+3484781,315,Booster Juice,中,其他,https://ats.rippling.com/booster-juice-corporate-office/jobs,unsupported or withdrawn
+3484781,316,Osmow's,中,其他,https://osmows.com/careers,unsupported or withdrawn
+3484781,317,Mary Brown's,中,其他,https://marybrowns.com/careers,unsupported or withdrawn
+3484781,318,Coast Hotels,中,其他,https://www.coasthotels.com/careers,unsupported or withdrawn
+3484781,319,Groupe Germain,中,其他,https://www.germainhotels.com/en/careers,unsupported or withdrawn
+3484781,320,InnVest Hotels,中,其他,https://recruiting.ultipro.ca/INN5003IVHG/JobBoard/33f54055-5e8b-4629-84fb-f532112f562a/,unsupported or withdrawn
+3484781,321,Silver Hotel Group,中,其他,https://silverhotelgroup.com/careers/,unsupported or withdrawn
+3484781,322,Fairmont Hotels & Resorts,大,其他,https://careers.accor.com,unsupported or withdrawn
+3484781,323,AMD,大,其他,https://careers.amd.com/,unsupported or withdrawn
+3484781,324,Arm,大,其他,https://careers.arm.com/,unsupported or withdrawn
+3484781,325,Broadcom,大,Workday,https://broadcom.wd1.myworkdayjobs.com/External_Career,shipped
+3484781,326,Dell Technologies,大,其他,https://jobs.dell.com/,unsupported or withdrawn
+3484781,327,Hewlett Packard Enterprise,大,其他,https://careers.hpe.com/,unsupported or withdrawn
+3484781,328,HP Inc.,大,Workday,https://hp.wd5.myworkdayjobs.com/ExternalCareerSite,shipped
+3484781,329,Lenovo,大,其他,https://jobs.lenovo.com/,unsupported or withdrawn
+3484781,330,NetApp,大,其他,https://careers.netapp.com/,unsupported or withdrawn
+3484781,331,Fujitsu,大,其他,https://global.fujitsu/en-global/careers,unsupported or withdrawn
+3484781,332,SAP,大,其他,https://jobs.sap.com/,unsupported or withdrawn
+3484781,333,SAS Institute,大,其他,https://careers.sas.com/,unsupported or withdrawn
+3484781,334,Dassault Systèmes,大,其他,https://www.3ds.com/careers/jobs,unsupported or withdrawn
+3484781,335,Nutanix,中,其他,https://careers.nutanix.com/en/jobs/,unsupported or withdrawn
+3484781,336,Juniper Networks,大,其他,https://careers.hpe.com/us/en/hpe-juniper-networking-jobs,unsupported or withdrawn
+3484781,337,Fortinet,大,其他,https://www.fortinet.com/corporate/about-us/careers,unsupported or withdrawn
+3484781,338,Tenable,中,Greenhouse,https://boards.greenhouse.io/tenableinc,shipped
+3484781,339,Rapid7,中,Workday,https://mymoose.wd1.myworkdayjobs.com/careers,shipped
+3484781,340,Snyk,中,Ashby,https://jobs.ashbyhq.com/Snyk,shipped
+3484781,341,SentinelOne,中,Greenhouse,https://boards.greenhouse.io/sentinellabs,shipped
+3484781,342,Wiz,中,Greenhouse,https://boards.greenhouse.io/wizinc,shipped
+3484781,343,Rubrik,中,Greenhouse,https://boards.greenhouse.io/rubrik,shipped
+3484781,344,SolarWinds,中,Greenhouse,https://boards.greenhouse.io/solarwinds,shipped
+3484781,345,Dynatrace,中,其他,https://apply.careers.dynatrace.com/jobs/,unsupported or withdrawn
+3484781,346,PagerDuty,中,Greenhouse,https://boards.greenhouse.io/pagerduty,shipped
+3484781,347,Zoom,大,其他,https://careers.zoom.us/,unsupported or withdrawn
+3484781,348,Docusign,大,其他,https://careers.docusign.com/,unsupported or withdrawn
+3484781,349,Workday,大,Workday,https://workday.wd5.myworkdayjobs.com/workday/,shipped
+3484781,350,Veeva Systems,中,Lever,https://jobs.lever.co/veeva,shipped
+3484781,351,Epic Systems,中,其他,https://careers.epic.com/,unsupported or withdrawn
+3484781,352,Confluent,中,其他,https://careers.confluent.io/,unsupported or withdrawn
+3484781,353,Fivetran,中,Greenhouse,https://boards.greenhouse.io/fivetran,shipped
+3484781,354,dbt Labs,中,Greenhouse,https://boards.greenhouse.io/fivetran,shared
+3484781,355,New Relic,中,Greenhouse,https://job-boards.greenhouse.io/newrelic,shipped
+3484781,356,Fastly,中,Greenhouse,https://job-boards.greenhouse.io/fastly,shipped
+3484781,357,Docker,中,Ashby,https://jobs.ashbyhq.com/docker,shipped
+3484781,358,JFrog,中,Greenhouse,https://boards.greenhouse.io/jfrog,shipped
+3484781,359,GitKraken,小,BambooHR,https://gitkraken.bamboohr.com/careers,shipped
+3484781,360,Miro,中,Greenhouse,https://job-boards.greenhouse.io/realtimeboardglobal,shipped
+3484781,361,Unity,大,Workday,https://unitytech.wd1.myworkdayjobs.com/Unity,shipped
+3484781,362,Canonical,中,Greenhouse,https://job-boards.greenhouse.io/canonical,shipped
+3484781,363,Wajax,中,其他,https://www.wajax.com/careers/,unsupported or withdrawn
+3484781,364,Eaton,大,其他,https://eaton.eightfold.ai/careers,unsupported or withdrawn
+3484781,365,Johnson Controls,大,Workday,https://jci.wd5.myworkdayjobs.com/en-US/JCI,shipped
+3484781,366,Nutrien,大,其他,https://jobs.nutrien.com/,unsupported or withdrawn
+3484781,367,Cameco,大,其他,https://www.cameco.com/careers,unsupported or withdrawn
+3484781,368,Vestas,大,其他,https://careers.vestas.com/,unsupported or withdrawn
+3484781,369,FortisBC,中,其他,https://careers.fortisbc.com/,unsupported or withdrawn
+3484781,370,Hydro One,大,其他,https://jobs.hydroone.com/search,unsupported or withdrawn
+3484781,371,AltaGas,大,Workday,https://wgl.wd5.myworkdayjobs.com/AltaGas,shipped
+3484781,372,Pembina Pipeline,大,其他,https://www.pembina.com/careers,unsupported or withdrawn
+3484781,373,Dominion Energy,大,其他,https://careers.dominionenergy.com/,unsupported or withdrawn
+3484781,374,FirstEnergy,大,其他,https://careers.firstenergycorp.com/,unsupported or withdrawn
+3484781,375,Northland Power,中,Workday,https://northlandpower.wd3.myworkdayjobs.com/ExternalCS,shipped
+3484781,376,TransAlta,大,其他,https://transalta.com/careers,unsupported or withdrawn
+3484781,377,Comcast,大,Workday,https://comcast.wd115.myworkdayjobs.com/en-US/Comcast_Careers,shipped
+3484781,378,Charter Communications（Spectrum）,大,其他,https://jobs.spectrum.com/,unsupported or withdrawn
+3484781,379,Nokia,大,其他,https://jobs.nokia.com/en/sites/CX_1,unsupported or withdrawn
+3484781,380,Ericsson,大,其他,https://jobs.ericsson.com/careers,unsupported or withdrawn
+3484781,381,Telesat,中,Lever,https://jobs.lever.co/telesat,shipped
+3484781,382,EllisDon,大,Workday,https://ellisdon.wd3.myworkdayjobs.com/Ellis-Don,shipped
+3484781,383,Ledcor,大,Workday,https://ledcor.wd3.myworkdayjobs.com/Ledcor_External,shipped
+3484781,384,Black & McDonald,中,其他,https://black-mcdonald-limited.breezy.hr/,unsupported or withdrawn
+3484781,385,Kiewit,大,其他,https://kiewitcareers.kiewit.com/,unsupported or withdrawn
+3484781,386,Fluor,大,其他,https://www.fluor.com/careers,unsupported or withdrawn
+3484781,387,Bechtel,大,其他,https://jobs.bechtel.com/,unsupported or withdrawn
+3484781,388,Hatch,大,其他,https://www.hatch.com/en/Careers,unsupported or withdrawn
+3484781,389,Arcadis,大,其他,https://jobs.arcadis.com/careers,unsupported or withdrawn
+3484781,390,Burns & McDonnell,大,其他,https://www.burnsmcd.com/careers,unsupported or withdrawn
+3484781,391,Tetra Tech,大,其他,https://www.tetratech.com/careers/,unsupported or withdrawn
+3484781,392,EXP,中,其他,https://elcn.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/,unsupported or withdrawn
+3484781,393,CIMA+,中,SmartRecruiters,https://careers.smartrecruiters.com/CIMA2,shipped
+3484781,394,R.J. Burnside,小,其他,https://recruiting.ultipro.ca/RJB5000RJB/JobBoard/97e4b211-71fc-4d15-a97b-b11737d9764d/,unsupported or withdrawn
+3484781,395,HDR,大,其他,https://www.hdrinc.com/careers,unsupported or withdrawn
+3484781,396,Terracon,大,其他,https://careers.terracon.com/,unsupported or withdrawn
+3484781,397,Metrolinx,大,其他,https://www.metrolinx.com/en/about-us/careers,unsupported or withdrawn
+3484781,398,Purolator,大,其他,https://careers.purolator.com/,unsupported or withdrawn
+3484781,399,Ryder,大,Workday,https://ryder.wd5.myworkdayjobs.com/RyderCareers,shipped
+3484781,400,XPO,大,其他,https://jobs.xpo.com/,unsupported or withdrawn
+3484781,401,Amtrak,大,其他,https://careers.amtrak.com/,unsupported or withdrawn
+3484781,402,CSX,大,其他,https://csx.com/working-at-csx,unsupported or withdrawn
+3484781,403,Float,小,Ashby,https://jobs.ashbyhq.com/Float,shipped
+3484781,404,Relay,小,Ashby,https://jobs.ashbyhq.com/relayfi,shipped
+3484781,405,Top Hat,小,Ashby,https://jobs.ashbyhq.com/top-hat,shipped
+3484781,406,Workleap,小,Greenhouse,https://job-boards.greenhouse.io/workleap,shipped
+3484781,407,Solace,小,Ashby,https://jobs.ashbyhq.com/solace,namesake
+3484781,408,Felix Health,小,Ashby,https://jobs.ashbyhq.com/felix,shipped
+3484781,409,Venn,小,Ashby,https://jobs.ashbyhq.com/venn,shipped
+3484781,410,Zensurance,小,Lever,https://jobs.lever.co/zensurance,shipped
+3484781,411,CoLab Software,小,Greenhouse,https://job-boards.greenhouse.io/colabsoftware,shipped
+3484781,412,Clearco,小,Ashby,https://jobs.ashbyhq.com/clearco,shipped
+3484781,413,Thinkific,小,Ashby,https://jobs.ashbyhq.com/thinkific,shipped
+3484781,414,Trulioo,小,Ashby,https://jobs.ashbyhq.com/trulioo,shipped
+3484781,415,Klue,小,Ashby,https://jobs.ashbyhq.com/klue,shipped
+3484781,416,7shifts,小,Ashby,https://jobs.ashbyhq.com/7shifts,shipped
+3484781,417,Procurify,小,Ashby,https://jobs.ashbyhq.com/procurify,shipped
+3484781,418,Aspect Biosystems,小,Greenhouse,https://boards.greenhouse.io/aspectbiosystems,shipped
+3484781,419,Coconut Software,小,Greenhouse,https://boards.greenhouse.io/coconutsoftware,shipped
+3484781,420,Unbounce,小,Greenhouse,https://job-boards.greenhouse.io/unbounce,shipped
+3484781,421,PurposeMed,小,Greenhouse,https://boards.greenhouse.io/purposemed,shipped
+3484781,422,Waabi,小,Lever,https://jobs.lever.co/waabi,shipped
+3484781,423,BenchSci,小,Ashby,https://jobs.ashbyhq.com/benchsci,shipped
+3484781,424,Jane,小,Ashby,https://jobs.ashbyhq.com/jane,shipped
+3484781,425,Neo Financial,中,Ashby,https://jobs.ashbyhq.com/neofinancial,shipped
+3484781,426,Rewind,小,Ashby,https://jobs.ashbyhq.com/rewind,shipped
+3484781,427,Ada,小,Greenhouse,https://job-boards.greenhouse.io/ada18,shipped
+3484781,428,ZayZoon,小,Ashby,https://jobs.ashbyhq.com/zayzoon,shipped
+3484781,429,Mux,小,Ashby,https://jobs.ashbyhq.com/mux,shipped
+3484781,430,Tulip,小,BambooHR,https://tulip.bamboohr.com/jobs/,shipped
+3484781,431,Modal,小,Ashby,https://jobs.ashbyhq.com/modal,shipped
+3484781,432,Supabase,中,Ashby,https://jobs.ashbyhq.com/supabase,shipped
+3484781,433,Borrowell,小,Workable,https://apply.workable.com/borrowell/,shipped
+3484781,434,OneVest,小,Greenhouse,https://job-boards.greenhouse.io/onevest,shipped
+3484781,435,Plooto,小,Lever,https://jobs.lever.co/plooto,shipped
+3484781,436,Nomic AI,小,Ashby,https://jobs.ashbyhq.com/nomic,shipped
+3484781,437,Pine,小,Greenhouse,https://boards.greenhouse.io/pine,shipped
+3484781,438,Lillio,小,Lever,https://jobs.lever.co/Lillio,shipped
+3484781,439,Mirego,小,Lever,https://jobs.lever.co/mirego,shipped
+3484781,440,Encepta,小,BambooHR,https://encepta.bamboohr.com/careers,shipped
+3484781,441,GVF Group,小,BambooHR,https://gvf.bamboohr.com/careers,shipped
+3484781,442,Rally Assets,小,BambooHR,https://rallyassets.bamboohr.com/careers,shipped
+3484781,443,Canadian Strategic Missions,小,BambooHR,https://csmc.bamboohr.com/careers,shipped
+3484781,444,AON3D,小,Greenhouse,https://boards.greenhouse.io/aon3d,shipped
+3484781,445,AVNAN,小,BambooHR,https://avnan.bamboohr.com/careers,shipped
+3484781,446,Flare,小,BambooHR,https://flare.bamboohr.com/careers,shipped
+3484781,447,Critical Environment Technologies,小,BambooHR,https://cetci.bamboohr.com/careers,shipped
+3484781,448,NorthStar Earth & Space,小,BambooHR,https://northstarearthandspace.bamboohr.com/careers,shipped
+3484781,449,Xradar,小,BambooHR,https://xradar.bamboohr.com/careers,shipped
+3484781,450,Waterworth,小,Workable,https://apply.workable.com/waterworth/,shipped
+3484781,451,Convverge,小,BambooHR,https://convverge.bamboohr.com/careers,shipped
+3484781,452,Spaceium,小,Greenhouse,https://boards.greenhouse.io/spaceium,shipped
+3484781,453,TobogganLabs,小,Greenhouse,https://boards.greenhouse.io/tobogganlabs,shipped
+3484781,454,General Magic,小,Ashby,https://jobs.ashbyhq.com/generalmagic,shipped
+3484781,455,Botpress,小,Workable,https://apply.workable.com/botpress/,shipped
+3484781,456,Fellow,小,Ashby,https://jobs.ashbyhq.com/fellowai,shipped
+3484781,457,Solink,小,Ashby,https://jobs.ashbyhq.com/solink,shipped
+3484781,458,Flashfood,小,Greenhouse,https://boards.greenhouse.io/flashfood,shipped
+3484781,459,FISPAN,小,BambooHR,https://fispan.bamboohr.com/careers,shipped
+3484781,460,FundThrough,小,BambooHR,https://fundthrough.bamboohr.com/careers,shipped
+3484781,461,Giatec Scientific,小,BambooHR,https://giatecscientific.bamboohr.com/careers/list,shipped
+3484781,462,SWTCH Energy,小,Workable,https://apply.workable.com/swtch-energy,shipped
+3484781,463,BioRender,小,Ashby,https://jobs.ashbyhq.com/biorender-inc,shipped
+3484781,464,SideFX,小,BambooHR,https://sidefx.bamboohr.com/careers/list,shipped
+3484781,465,Miovision,中,Ashby,https://jobs.ashbyhq.com/miovision,shipped
+3484781,466,KOHO,中,Ashby,https://jobs.ashbyhq.com/koho,shipped
+3484781,467,Loopio,中,Ashby,https://jobs.ashbyhq.com/loopio,shipped
+3484781,468,Auvik,中,Greenhouse,https://boards.greenhouse.io/auviknetworks,shipped
+3484781,469,Stay22,小,Greenhouse,https://job-boards.greenhouse.io/stay22,shipped
+3484781,470,Prodigy Education,小,Ashby,https://jobs.ashbyhq.com/prodigy-education,shipped
+3484781,471,Newton,小,Lever,https://jobs.lever.co/newton,shipped
+3484781,472,Spellbook,小,Ashby,https://jobs.ashbyhq.com/spellbook.com,shipped
+3484781,473,PocketHealth,小,Lever,https://jobs.lever.co/PocketHealth,shipped
+3484781,474,Certn,小,其他,https://certn.co/careers/,unsupported or withdrawn
+3484781,475,Unito,小,其他,https://unito.io/careers/,unsupported or withdrawn
+3484781,476,Shakepay,小,Greenhouse,https://boards.greenhouse.io/shakepay,shipped
+3484781,477,Symend,小,其他,https://www.symend.com/company/careers,unsupported or withdrawn
+3484781,478,Arolytics,小,其他,https://www.arolytics.com/careers,unsupported or withdrawn
+3484781,479,Kobalt.io,小,BambooHR,https://kobalt.bamboohr.com/careers/list,shipped
+3484781,480,Blue J,小,其他,https://jobs.gem.com/blue-j,unsupported or withdrawn
+3484781,481,Mappedin,小,其他,https://www.mappedin.com/careers/,unsupported or withdrawn
+3484781,482,Acuity Insights,小,Workable,https://apply.workable.com/acuity-insights,shipped
+3484781,483,Cozey,小,其他,https://ats.rippling.com/cozey/jobs,unsupported or withdrawn
+3484781,484,nesto,小,其他,https://ats.rippling.com/nesto/jobs,unsupported or withdrawn
+3484781,485,Helcim,小,其他,https://helcim.careers.hibob.com/,unsupported or withdrawn
+3484781,486,Axonify,小,其他,https://jobs.gem.com/axonify,unsupported or withdrawn
+3484781,487,RVezy,小,其他,https://secure.collage.co/jobs/rvezy,unsupported or withdrawn
+3484781,488,Clarity,小,Ashby,https://jobs.ashbyhq.com/claritymovescapital,shipped
+3484781,489,OpsLevel,小,Ashby,https://jobs.ashbyhq.com/OpsLevel,shipped
+3484781,490,Wisedocs,小,Workable,https://apply.workable.com/627456/,shipped
+3484781,491,BlueDot,小,Workable,https://apply.workable.com/bluedot-inc/,shipped
+3484781,492,CarbonCure,小,BambooHR,https://carboncure.bamboohr.com/careers/list,shipped
+3484781,493,Klipfolio,小,其他,https://www.klipfolio.com/about/careers,unsupported or withdrawn
+3484781,494,Nymi,小,BambooHR,https://nymi.bamboohr.com/careers,shipped
+3484781,495,Thentia,中,BambooHR,https://thentia.bamboohr.com/careers/list,shipped
+3484781,496,Discord,中,Greenhouse,https://boards.greenhouse.io/discord,shipped
+3484781,497,Pinterest,大,Greenhouse,https://boards.greenhouse.io/pinterest,shipped
+3484781,498,Scale AI,中,Greenhouse,https://boards.greenhouse.io/scaleai,shipped
+3484781,499,Checkr,中,Greenhouse,https://boards.greenhouse.io/checkr,shipped
+3484781,500,Ramp,中,Ashby,https://jobs.ashbyhq.com/ramp,shipped
+3484781,501,Vercel,中,Greenhouse,https://boards.greenhouse.io/vercel,shipped
+3484781,502,Clara,小,Greenhouse,https://boards.greenhouse.io/clara,shipped
+3484781,503,Druva,中,Greenhouse,https://boards.greenhouse.io/druva,shipped
+3484781,504,Figure,中,Greenhouse,https://boards.greenhouse.io/figure,shipped
+3484781,505,AnyScale,小,Ashby,https://jobs.ashbyhq.com/anyscale,shipped
+3484781,506,Notion,中,Ashby,https://jobs.ashbyhq.com/notion,shipped
+3484781,507,Asana,中,Greenhouse,https://boards.greenhouse.io/asana,shipped
+3484781,508,Roblox,大,Greenhouse,https://boards.greenhouse.io/roblox,shipped
+3484781,509,Twitch,大,Greenhouse,https://boards.greenhouse.io/twitch,shipped
+3484781,510,Baseten,小,Ashby,https://jobs.ashbyhq.com/baseten,shipped
+3484781,511,ElevenLabs,小,Ashby,https://jobs.ashbyhq.com/elevenlabs,shipped
+3484781,512,Metriport,小,Ashby,https://jobs.ashbyhq.com/metriport,shipped
+3484781,513,Perplexity,小,Ashby,https://jobs.ashbyhq.com/perplexity,shipped
+3484781,514,Mintlify,小,Ashby,https://jobs.ashbyhq.com/mintlify,shipped
+3484781,515,Railway,小,Ashby,https://jobs.ashbyhq.com/railway,shipped
+3484781,516,Lovable,小,Ashby,https://jobs.ashbyhq.com/lovable,shipped
+3484781,517,Gorgias,小,Ashby,https://jobs.ashbyhq.com/gorgias,shipped
+3484781,518,Astronomer,小,Ashby,https://jobs.ashbyhq.com/astronomer,shipped
+3484781,519,Dust,小,Ashby,https://jobs.ashbyhq.com/dust,shipped
+3484781,520,Synthesia,小,Ashby,https://jobs.ashbyhq.com/synthesia,shipped
+3484781,521,Lob,小,Greenhouse,https://boards.greenhouse.io/lob,shipped
+3484781,522,Alloy,小,Greenhouse,https://boards.greenhouse.io/alloy,shipped
+3484781,523,Carta,小,Greenhouse,https://boards.greenhouse.io/carta,shipped
+3484781,524,StackAdapt,小,Greenhouse,https://boards.greenhouse.io/stackadapt,shipped
+3484781,525,Clutch,小,Greenhouse,https://boards.greenhouse.io/clutch,shipped
+3484781,526,Flipp,小,Greenhouse,https://boards.greenhouse.io/flipp,shipped
+3484781,527,AlayaCare,小,Greenhouse,https://boards.greenhouse.io/alayacare,shipped
+3484781,528,Jobber,小,Ashby,https://jobs.ashbyhq.com/jobber,shipped
+3484781,529,League,小,Greenhouse,https://boards.greenhouse.io/leagueinc,shipped
+3484781,530,Hopper,小,Ashby,https://jobs.ashbyhq.com/hopper,shipped
+3484781,531,Mejuri,小,Greenhouse,https://boards.greenhouse.io/mejuri,shipped
+3484781,532,Knix,小,Lever,https://jobs.lever.co/knix,shipped
+3484781,533,Cerebras,小,Ashby,https://jobs.ashbyhq.com/cerebras,shipped
+3484781,534,Tailscale,小,Greenhouse,https://boards.greenhouse.io/tailscale,shipped
+3484781,535,Sentry,小,Ashby,https://jobs.ashbyhq.com/sentry,shipped
+3484781,536,Benchling,小,Ashby,https://jobs.ashbyhq.com/benchling,shipped
+3484781,537,Super.com,小,Greenhouse,https://boards.greenhouse.io/super,namesake
+3484781,538,PostHog,小,Ashby,https://jobs.ashbyhq.com/posthog,shipped
+3484781,539,Descript,小,Greenhouse,https://boards.greenhouse.io/descript,shipped
+3484781,540,Noibu,小,Ashby,https://jobs.ashbyhq.com/noibu,shipped
+3484781,541,Plotly,小,Ashby,https://jobs.ashbyhq.com/plotly,shipped
+3484781,542,Fable,小,Ashby,https://jobs.ashbyhq.com/fable,namesake
+3484781,543,Harvey,小,Ashby,https://jobs.ashbyhq.com/harvey,shipped
+3484781,544,Granola,小,Ashby,https://jobs.ashbyhq.com/granola,shipped
+3484781,545,Mercor,小,Ashby,https://jobs.ashbyhq.com/mercor,shipped
+3484781,546,OpenAI,中,Ashby,https://jobs.ashbyhq.com/openai,shipped
+3484781,547,Anthropic,中,Greenhouse,https://boards.greenhouse.io/anthropic,shipped
+3484781,548,Poolside,小,Ashby,https://jobs.ashbyhq.com/poolside,shipped
+3484781,549,Replit,小,Ashby,https://jobs.ashbyhq.com/replit,shipped
+3484781,550,Scribe,小,Ashby,https://jobs.ashbyhq.com/scribe,shipped
+3484781,551,Zocks,小,Lever,https://jobs.lever.co/zocks,shipped
+3484781,552,Bolt,小,Ashby,https://jobs.ashbyhq.com/bolt,shipped
+3484781,553,Samsara,大,Greenhouse,https://boards.greenhouse.io/samsara,shipped
+3484781,554,Trellis,小,Lever,https://jobs.lever.co/trellis,shipped
+3484781,555,Ritual,小,Greenhouse,https://boards.greenhouse.io/ritual,namesake
+3484781,556,Peloton,中,Greenhouse,https://boards.greenhouse.io/peloton,shipped
+3484781,557,Maple,小,Lever,https://jobs.lever.co/getmaple,shipped
+3484781,558,Ideogram,小,Ashby,https://jobs.ashbyhq.com/Ideogram,shipped
+3484781,559,Moment Energy,小,Greenhouse,https://job-boards.greenhouse.io/momentenergy,shipped
+3484781,560,Later,小,Greenhouse,https://job-boards.greenhouse.io/later,shipped
+3484781,561,ShareGate,小,Greenhouse,https://job-boards.greenhouse.io/sharegate,shipped
+3484781,562,Vooban,小,Greenhouse,https://job-boards.greenhouse.io/vooban,shipped
+3484781,563,Osedea,小,Lever,https://jobs.lever.co/osedea,shipped
+3484781,564,Arteria AI,小,Greenhouse,https://job-boards.greenhouse.io/arteriaai,shipped
+3484781,565,Wave,小,Lever,https://jobs.lever.co/waveapps,shipped
+3484781,566,PolicyMe,小,Lever,https://jobs.lever.co/policyme,shipped
+3484781,567,Kepler Communications,小,Lever,https://jobs.lever.co/kepler,shipped
+3484781,568,BioBox,小,Ashby,https://jobs.ashbyhq.com/biobox,shipped
+3484781,569,Smile Digital Health,小,Lever,https://jobs.lever.co/smiledigitalhealth,shipped
+3484781,570,Faire,中,Greenhouse,https://boards.greenhouse.io/faire,shipped
+3484781,571,PointClickCare,中,Lever,https://jobs.lever.co/pointclickcare,shipped
+3484781,572,Benevity,中,Ashby,https://jobs.ashbyhq.com/benevity,shipped
+3484781,573,Tenstorrent,中,Greenhouse,https://job-boards.greenhouse.io/tenstorrent,shipped
+3484781,574,Visier,中,Ashby,https://jobs.ashbyhq.com/visier,shipped
+3484781,575,Kabam,中,Lever,https://jobs.lever.co/kabam,shipped
+3484781,576,Behaviour Interactive,中,Lever,https://jobs.lever.co/bhvr,shipped
+3484781,577,Achievers,中,Lever,https://jobs.lever.co/achievers,shipped
+3484781,578,Assent,中,SmartRecruiters,https://careers.smartrecruiters.com/Assent,shipped
+3484781,579,SurveyMonkey,中,Ashby,https://jobs.ashbyhq.com/surveymonkey,shipped
+3484781,580,Caseware,中,Lever,https://jobs.lever.co/caseware,shipped
+3484781,581,Tali AI,小,Lever,https://jobs.lever.co/tali-ai,shipped
+3484781,582,AltaML,小,Lever,https://jobs.lever.co/altaml,shipped
+3484781,583,Trolley,小,Greenhouse,https://boards.greenhouse.io/trolley,shipped
+3484781,584,Mistplay,小,Lever,https://jobs.lever.co/mistplay,shipped
+3484781,585,Gumloop,小,Ashby,https://jobs.ashbyhq.com/Gumloop,shipped
+3484781,586,RAVL,小,Lever,https://jobs.lever.co/ravl_io,shipped
+3484781,587,SkyBox Labs,中,Lever,https://jobs.lever.co/skyboxlabs,shipped
+3484781,588,Fullscript,中,Lever,https://jobs.lever.co/fullscript,shipped
+3484781,589,Nakisa,中,Greenhouse,https://boards.greenhouse.io/nakisa,shipped
+3484781,590,Digital Extremes,中,Greenhouse,https://job-boards.greenhouse.io/digitalextremes,shipped
+3484781,591,Geotab,中,Greenhouse,https://job-boards.greenhouse.io/geotab,shipped
+3484781,592,ShyftLabs,小,Lever,https://jobs.lever.co/shyftlabs,shipped
+3484781,593,Thinkingbox,小,Lever,https://jobs.lever.co/thinkingbox,shipped
+3484781,594,Quandri,小,Lever,https://jobs.lever.co/quandri,shipped
+3484781,595,MineSense,小,Lever,https://jobs.lever.co/minesense,shipped
+3484781,596,Pelmorex,小,Lever,https://jobs.lever.co/pelmorex,shipped
+3484781,597,SkyWatch,小,Ashby,https://jobs.ashbyhq.com/skywatch,shipped
+3484781,598,BrainStation,小,Greenhouse,https://job-boards.greenhouse.io/brainstation,shipped
+3484781,599,BlueCat Networks,中,Lever,https://jobs.lever.co/bluecatnetworks,shipped
+3484781,600,AppDirect,中,Greenhouse,https://job-boards.greenhouse.io/appdirect,shipped
+3484781,601,Behavox,中,Greenhouse,https://job-boards.greenhouse.io/behavox,shipped
+3484781,602,Tigera,小,Greenhouse,https://boards.greenhouse.io/tigera,shipped
+3484781,603,Homebase,中,Ashby,https://jobs.ashbyhq.com/homebase,shipped
+3484781,604,CapIntel,小,Greenhouse,https://job-boards.greenhouse.io/capintel,shipped
+3484781,605,Quadbridge,中,Greenhouse,https://job-boards.greenhouse.io/quadbridge,shipped
+3484781,606,Versaterm,中,Greenhouse,https://job-boards.greenhouse.io/versaterm,shipped
+3484781,607,Appnovation,中,Greenhouse,https://job-boards.greenhouse.io/appnovation,shipped
+3484781,608,Open Farm,中,Greenhouse,https://job-boards.greenhouse.io/openfarminc,shipped
+3484781,609,Birch Hill Equity Partners,小,Greenhouse,https://job-boards.greenhouse.io/birchhillequity,shipped
+3484781,610,Kensington Tours,中,Greenhouse,https://job-boards.greenhouse.io/kensingtontours,shipped
+3484781,611,FlightHub,中,Greenhouse,https://job-boards.greenhouse.io/flighthub,shipped
+3484781,612,Broadsign,中,Greenhouse,https://job-boards.greenhouse.io/broadsign,shipped
+3484781,613,Gore Mutual Insurance,中,Greenhouse,https://job-boards.greenhouse.io/goremutualinsurance,shipped
+3484781,614,Onex,中,Greenhouse,https://job-boards.greenhouse.io/onexgeneral,shipped
+3484781,615,Alimentiv,中,Lever,https://jobs.lever.co/alimentiv-2,shipped
+3484781,616,Black & White Zebra,小,Lever,https://jobs.lever.co/Black-White-Zebra,shipped
+3484781,617,Promise Robotics,小,Lever,https://jobs.lever.co/promiserobotics,shipped
+3484781,618,Saris AI,小,Ashby,https://jobs.ashbyhq.com/saris-ai,shipped
+3484781,619,Bree,小,Ashby,https://jobs.ashbyhq.com/bree,shipped
+3484781,620,North Vector Dynamics,小,Ashby,https://jobs.ashbyhq.com/northvectordynamics,shipped

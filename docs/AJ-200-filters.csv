@@ -1,0 +1,82 @@
+﻿case,job description (literal \n means newline),55705c5 decision,"55705c5 (required, unclear)",55705c5 detail,dc76946 decision,"dc76946 (required, unclear)",dc76946 detail
+1,We require you to maintain 7 years of financial records.,keep,"(None, None)",[],keep,"(None, None)",[]
+2,We require access to 10 years of transaction data.,keep,"(None, None)",[],drop,"(10, None)",['Requires 10+ years (limit 3)']
+3,We require a 5-year background check covering the past 5 years.,keep,"(None, None)",[],keep,"(None, None)",[]
+4,Our team requires a commitment to retain audit logs for 7 years.,keep,"(None, None)",[],keep,"(None, None)",[]
+5,We require applicants to have lived in Canada for the past 5 years.,keep,"(None, None)",[],keep,"(None, None)",[]
+6,We require 5 years of Canadian address history for screening.,keep,"(None, None)",[],keep,"(None, None)",[]
+7,We require that applicants provide references covering the last 5 years.,keep,"(None, None)",[],keep,"(None, None)",[]
+8,We require 5 years of experience for senior roles only. Junior roles require 1 year.,keep,"(None, None)",[],drop,"(5, None)",['Requires 5+ years (limit 3)']
+9,We require either 5 years of experience or a relevant diploma.,keep,"(None, None)",[],note,"(None, 5)","['JD also names 5 years of experience, perhaps as one of several ways in; please confirm']"
+10,We require either a bachelor's degree or 6 years of industry experience.,keep,"(None, None)",[],note,"(None, 6)","['JD also names 6 years of experience, perhaps as one of several ways in; please confirm']"
+11,We require 6 years of experience unless you have a degree.,keep,"(None, None)",[],drop,"(6, None)",['Requires 6+ years (limit 3)']
+12,5+ yrs. Work experience preferred.,keep,"(None, None)",[],keep,"(None, None)",[]
+13,5+ yrs. Business Analysis experience preferred.,drop,"(5, None)",['Requires 5+ years (limit 3)'],keep,"(None, None)",[]
+14,5+ yrs. Project management exp. (preferred).,drop,"(5, None)",['Requires 5+ years (limit 3)'],note,"(None, 5)","['JD also names 5 years of experience, perhaps as one of several ways in; please confirm']"
+15,"5 years of experience (a nice-to-have, not a requirement).",drop,"(5, None)",['Requires 5+ years (limit 3)'],drop,"(5, None)",['Requires 5+ years (limit 3)']
+16,6 years of experience (preferred but not necessary).,drop,"(6, None)",['Requires 6+ years (limit 3)'],drop,"(6, None)",['Requires 6+ years (limit 3)']
+17,"5+ years of experience (a bonus, not mandatory).",drop,"(5, None)",['Requires 5+ years (limit 3)'],keep,"(None, None)",[]
+18,5 years of experience (preferred but optional).,drop,"(5, None)",['Requires 5+ years (limit 3)'],drop,"(5, None)",['Requires 5+ years (limit 3)']
+19,"5+ years of experience (preferred, not essential).",drop,"(5, None)",['Requires 5+ years (limit 3)'],drop,"(5, None)",['Requires 5+ years (limit 3)']
+20,6 years of experience or 2 with a Master's degree.,drop,"(6, None)",['Requires 6+ years (limit 3)'],drop,"(6, None)",['Requires 6+ years (limit 3)']
+21,Minimum 6 years of experience or 2 with a master's degree.,drop,"(6, None)",['Requires 6+ years (limit 3)'],drop,"(6, None)",['Requires 6+ years (limit 3)']
+22,"6 years of experience, or 2+ with an MSc.",drop,"(6, None)",['Requires 6+ years (limit 3)'],drop,"(6, None)",['Requires 6+ years (limit 3)']
+23,Bachelor’s degree with 6 years of experience OR a master’s with 2.,note,"(None, 6)","['JD also names 6 years of experience, perhaps as one of several ways in; please confirm']",note,"(None, 6)","['JD also names 6 years of experience, perhaps as one of several ways in; please confirm']"
+24,Bachelor’s degree plus 5 years of experience\nOR\n- a master’s degree plus 2 years of experience,note,"(2, 5)","['JD asks for about 2 years', 'JD also names 5 years of experience, perhaps as one of several ways in; please confirm']",note,"(2, 5)","['JD asks for about 2 years', 'JD also names 5 years of experience, perhaps as one of several ways in; please confirm']"
+25,Data Analyst I: no experience required.\nData Analyst II: 6+ years of experience.,drop,"(6, None)",['Requires 6+ years (limit 3)'],drop,"(6, None)",['Requires 6+ years (limit 3)']
+26,Data Analyst I: 1 year of experience. Data Analyst II: 5 years of experience.,drop,"(5, None)",['Requires 5+ years (limit 3)'],note,"(1, 5)","['JD asks for about 1 years', 'JD also names 5 years of experience, perhaps as one of several ways in; please confirm']"
+27,Data Analyst I: 1 year of experience; Data Analyst II: 5 years of experience.,drop,"(5, None)",['Requires 5+ years (limit 3)'],note,"(1, 5)","['JD asks for about 1 years', 'JD also names 5 years of experience, perhaps as one of several ways in; please confirm']"
+28,Data Analyst: 1 year of experience.\nSenior Data Analyst: 5 years of experience.,drop,"(5, None)",['Requires 5+ years (limit 3)'],drop,"(5, None)",['Requires 5+ years (limit 3)']
+29,Analyst I: 1+ years of experience \nAnalyst II: 6+ years of experience required,drop,"(6, None)",['Requires 6+ years (limit 3)'],note,"(1, 6)","['JD asks for about 1 years', 'JD also names 6 years of experience, perhaps as one of several ways in; please confirm']"
+30,"1 year of experience for Junior, 6 years for Senior.",note,"(1, None)",['JD asks for about 1 years'],keep,"(None, 1)",[]
+31,5+ years of experience for senior roles; 1+ for junior roles.,drop,"(5, None)",['Requires 5+ years (limit 3)'],drop,"(5, None)",['Requires 5+ years (limit 3)']
+32,"5+ years of experience for senior roles only, no experience for junior roles.",drop,"(5, None)",['Requires 5+ years (limit 3)'],note,"(None, 5)","['JD also names 5 years of experience, perhaps as one of several ways in; please confirm']"
+33,Minimum 6 years of experience required for this position. New graduates are encouraged to apply for our internship program.,drop,"(6, None)",['Requires 6+ years (limit 3)'],note,"(None, 6)","['JD also names 6 years of experience, perhaps as one of several ways in; please confirm']"
+34,We do not generally consider new graduates. This role requires at least 7 years of experience.,drop,"(7, None)",['Requires 7+ years (limit 3)'],note,"(None, 7)","['JD also names 7 years of experience, perhaps as one of several ways in; please confirm']"
+35,Minimum 6 years of experience required. We welcome new graduates to our annual career fair.,drop,"(6, None)",['Requires 6+ years (limit 3)'],note,"(None, 6)","['JD also names 6 years of experience, perhaps as one of several ways in; please confirm']"
+36,You must have 6 years of experience and bonus points for Python.,drop,"(6, None)",['Requires 6+ years (limit 3)'],keep,"(None, None)",[]
+37,"Minimum 6 years of experience required, bonus points for SQL.",drop,"(6, None)",['Requires 6+ years (limit 3)'],drop,"(6, None)",['Requires 6+ years (limit 3)']
+38,Bonus points:\n• 6+ years of experience with Tableau.,keep,"(None, None)",[],keep,"(None, None)",[]
+39,Even better if you have:\n- 6+ years of experience.,keep,"(None, None)",[],keep,"(None, None)",[]
+40,Experience working with 7 years of transaction history.,keep,"(None, None)",[],keep,"(None, None)",[]
+41,Experience processing 10 years of archived transaction logs.,drop,"(10, None)",['Requires 10+ years (limit 3)'],drop,"(10, None)",['Requires 10+ years (limit 3)']
+42,Experience with 7 years of historical data and SQL.,drop,"(7, None)",['Requires 7+ years (limit 3)'],keep,"(None, None)",[]
+43,We require 7 years of historical data analysis experience.,keep,"(None, None)",[],drop,"(7, None)",['Requires 7+ years (limit 3)']
+44,Minimum 6 years of experience required. Recent graduates will not be considered.,drop,"(6, None)",['Requires 6+ years (limit 3)'],drop,"(6, None)",['Requires 6+ years (limit 3)']
+45,Minimum 6 years of experience required. New graduates are not welcome to apply.,drop,"(6, None)",['Requires 6+ years (limit 3)'],drop,"(6, None)",['Requires 6+ years (limit 3)']
+46,We require 8+ years of industry experience.,keep,"(None, None)",[],drop,"(8, None)",['Requires 8+ years (limit 3)']
+47,At least 5 yrs. SQL experience preferred.,drop,"(5, None)",['Requires 5+ years (limit 3)'],note,"(None, 5)","['JD also names 5 years of experience, perhaps as one of several ways in; please confirm']"
+48,Minimum 5 years of experience. Employers welcome new graduates elsewhere.,drop,"(5, None)",['Requires 5+ years (limit 3)'],note,"(None, 5)","['JD also names 5 years of experience, perhaps as one of several ways in; please confirm']"
+49,We require 5 years of experience or 2 with a master's.,keep,"(None, None)",[],drop,"(5, None)",['Requires 5+ years (limit 3)']
+50,We require 5 years of experience or 2 with a diploma.,keep,"(None, None)",[],drop,"(5, None)",['Requires 5+ years (limit 3)']
+51,We require 5 years of experience or 2 years with a diploma.,note,"(2, None)",['JD asks for about 2 years'],note,"(2, 5)","['JD asks for about 2 years', 'JD also names 5 years of experience, perhaps as one of several ways in; please confirm']"
+52,We require 5 years of experience (preferred but not required).,keep,"(None, None)",[],keep,"(None, None)",[]
+53,We require 5 years of experience from candidates without a degree. No experience required with a degree.,keep,"(None, None)",[],drop,"(5, None)",['Requires 5+ years (limit 3)']
+54,We require you to analyze 10 years of customer data.,keep,"(None, None)",[],drop,"(10, None)",['Requires 10+ years (limit 3)']
+55,We require you to analyze 10 years of sales data using SQL.,keep,"(None, None)",[],drop,"(10, None)",['Requires 10+ years (limit 3)']
+56,We require the ability to query 10 years of sales data.,keep,"(None, None)",[],drop,"(10, None)",['Requires 10+ years (limit 3)']
+57,We require a portfolio showing your work over the last 5 years.,keep,"(None, None)",[],keep,"(None, None)",[]
+58,We require either 6 years of experience or 2 years with a Master's.,note,"(2, None)",['JD asks for about 2 years'],note,"(2, 6)","['JD asks for about 2 years', 'JD also names 6 years of experience, perhaps as one of several ways in; please confirm']"
+59,"You might have 5+ years, or you might be just starting out.",keep,"(None, None)",[],keep,"(None, None)",[]
+60,Salary depends on experience: 5+ years of experience earns the top of the range.,drop,"(5, None)",['Requires 5+ years (limit 3)'],drop,"(5, None)",['Requires 5+ years (limit 3)']
+61,"We require 6 years of experience, or an equivalent combination of training and education.",keep,"(None, None)",[],note,"(None, 6)","['JD also names 6 years of experience, perhaps as one of several ways in; please confirm']"
+62,6 years of experience or fewer.,keep,"(None, None)",[],keep,"(None, None)",[]
+63,5 years of experience (preferred but not mandatory).,drop,"(5, None)",['Requires 5+ years (limit 3)'],keep,"(None, None)",[]
+64,5 years of experience (strongly preferred but not essential).,drop,"(5, None)",['Requires 5+ years (limit 3)'],drop,"(5, None)",['Requires 5+ years (limit 3)']
+65,5 years of experience preferred but not required.,keep,"(None, None)",[],keep,"(None, None)",[]
+66,Requirements:\n5 years of experience\nor\na Master's with 1 year.,note,"(1, 5)","['JD asks for about 1 years', 'JD also names 5 years of experience, perhaps as one of several ways in; please confirm']",note,"(1, 5)","['JD asks for about 1 years', 'JD also names 5 years of experience, perhaps as one of several ways in; please confirm']"
+67,Requirements:\n6 years of experience\nOR\n2 with a master's degree.,drop,"(6, None)",['Requires 6+ years (limit 3)'],drop,"(6, None)",['Requires 6+ years (limit 3)']
+68,Requirements:\n6 years of experience\nOR\n2 years with a master's degree.,note,"(2, 6)","['JD asks for about 2 years', 'JD also names 6 years of experience, perhaps as one of several ways in; please confirm']",note,"(2, 6)","['JD asks for about 2 years', 'JD also names 6 years of experience, perhaps as one of several ways in; please confirm']"
+69,Experience with 5 years of historical market data.,drop,"(5, None)",['Requires 5+ years (limit 3)'],keep,"(None, None)",[]
+70,Minimum of 6 years of professional experience required and even better if you know SQL.,drop,"(6, None)",['Requires 6+ years (limit 3)'],keep,"(None, None)",[]
+71,Required: 5 years of experience and extra points for Excel.,drop,"(5, None)",['Requires 5+ years (limit 3)'],keep,"(None, None)",[]
+72,We do not typically consider recent graduates. Minimum 7 years of experience required.,drop,"(7, None)",['Requires 7+ years (limit 3)'],note,"(None, 7)","['JD also names 7 years of experience, perhaps as one of several ways in; please confirm']"
+73,We require 5 years of experience for candidates without a degree or 2 years for those with a degree.,keep,"(None, None)",[],note,"(2, 5)","['JD asks for about 2 years', 'JD also names 5 years of experience, perhaps as one of several ways in; please confirm']"
+74,Bachelor’s with 6 years of experience or master’s with 2 years of experience.,note,"(2, 6)","['JD asks for about 2 years', 'JD also names 6 years of experience, perhaps as one of several ways in; please confirm']",note,"(2, 6)","['JD asks for about 2 years', 'JD also names 6 years of experience, perhaps as one of several ways in; please confirm']"
+75,5 years of experience preferred (minimum 2 years).,note,"(2, None)",['JD asks for about 2 years'],note,"(2, None)",['JD asks for about 2 years']
+76,6+ years of experience or a degree in lieu of experience.,note,"(None, 6)","['JD also names 6 years of experience, perhaps as one of several ways in; please confirm']",note,"(None, 6)","['JD also names 6 years of experience, perhaps as one of several ways in; please confirm']"
+77,"2 years required, 5+ years preferred.",keep,"(None, None)",[],keep,"(None, None)",[]
+78,5+ years or equivalent training.,keep,"(None, None)",[],keep,"(None, None)",[]
+79,Minimum 6 years of experience processing 10 years of historical data.,drop,"(10, None)",['Requires 10+ years (limit 3)'],drop,"(6, None)",['Requires 6+ years (limit 3)']
+80,Applicant must be at least 18 years old. New graduates are welcome.,keep,"(None, None)",[],keep,"(None, None)",[]
+81,We require 5+ years of experience unless you have a relevant master's degree.,keep,"(None, None)",[],drop,"(5, None)",['Requires 5+ years (limit 3)']
