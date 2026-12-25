@@ -76,6 +76,61 @@ def added_words(sentence: str, source: str, labels=frozenset()) -> set[str]:
     return {w for w in _content(sentence) if not w[0].isdigit()} - _content(source) - set(labels) - _HARMLESS - allowed - _DENIAL          # mismatch() compares denials
 
 
+# ---------------------------------------------------------------- what belongs together: an action, its object, and for whom
+_VERB = rf"(?:(?:I|we)\s+)?(?:(?:then|later|also|often|first|finally|once)\s+)*(?:{_IRREGULAR}|(?!(?:need|requir|bas|relat|detail|advanc|unit|embedd|distribut|automat|weight|combin|unstructur|structur|varied|limit)(?:ed)?\b)[a-z]{{2,}}ed)\b"
+_NEXT_ACTION = re.compile(rf"\s*[,;]?\s+(?:and|but|then)\s+(?={_VERB})|\s*[,;]\s*(?=(?:then\s+)?{_VERB})", re.I)
+_REFERS_BACK = re.compile(r"\b(?:it|them|this|that|these|those)\b(?=\s*(?:$|[.,;!?)]|(?:to|for|in|at|with|by|on|from|and|so|every|each|weekly|monthly|daily)\b))", re.I)
+
+_SIDE_CLAUSE = re.compile(r"\b(?:so|because|while|when|where|which|after|before|until|if)\b", re.I)       # "packaged the script so teammates could rerun it": "it" is the script
+
+
+def actions(text: str) -> list[str]:
+    """The text cut where another action begins: "wrote the report | presented the findings to the team". What says "it" stays with what it refers to,
+    and so does a verb without an object of its own ("built and deployed the API")."""
+    out: list[str] = []
+    for sentence in split_sentences(text):
+        parts = [p for p in _NEXT_ACTION.split(sentence) if p and p.strip()]
+        here: list[str] = []
+        for part in parts:
+            if here and (_REFERS_BACK.search(_SIDE_CLAUSE.split(part)[0]) or len(_content(here[-1])) < 2):
+                here[-1] += " and " + part
+            else:
+                here.append(part)
+        if len(here) > 1 and len(_content(here[-1])) < 2:
+            here[-2:] = [" and ".join(here[-2:])]
+        out += here
+    return out
+
+
+_ACTS_ON_IT = re.compile(rf"^\W*(?:(?:at|in|for)\s+[^,.;]{{1,40}},?\s+)?{_VERB}\s+{_REFERS_BACK.pattern}", re.I)
+
+
+def _named_in_full(word: str, claim: str, source: str, others) -> bool:
+    """"changed the weekly KPI report" for "changed the weekly report", when "weekly KPI report" is what you call it elsewhere: the same thing by its longer name.
+    A word that takes the place of another one ("sales findings" for "churn findings") is no such name."""
+    said = [_stem(w) for w in tokens(claim)]
+    for i, w in enumerate(said):
+        if w == word and 0 < i < len(said) - 1:
+            before, after = said[i - 1], said[i + 1]
+            short = [_stem(x) for x in tokens(source)]
+            if any(short[j:j + 2] == [before, after] for j in range(len(short))) and any(
+                    [before, word, after] == full[j:j + 3] for full in ([_stem(x) for x in tokens(o)] for o in others) for j in range(len(full))):
+                return True
+    return False
+
+
+def unlinked(sentence: str, source: str, labels=frozenset(), others=()) -> set[str]:
+    """What this one source doesn't connect. Each action of the sentence, with its object and for whom, must be in one action of the source:
+    "wrote reports" and "presented findings to the team" don't make "presented reports to the team"."""
+    left: set[str] = set()
+    done = actions(source)
+    for part in actions(sentence):
+        missing = [{w for w in added_words(part, one, labels) if not _named_in_full(w, part, one, others)} for one in (done if len(done) > 1 else [source])]
+        # the verbs of the whole source: "helped", "used" for "built" are weaker words for the same work
+        left |= min(missing, key=len, default=set())
+    return left
+
+
 def split_sentences(text: str) -> list[str]:
     return [p.strip() for p in _BOUNDARY.split(text or "") if p.strip()]
 
@@ -192,8 +247,10 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=(), title="",
         """("exact" | "near" | "", words): nothing added; only words from the same work or answer, for the model to confirm; more than that."""
         words = added_words(sentence, fact, labels.get(fact, set()) | (elsewhere if fact in owners else set()))      # another employer's name: see "Wrong attribution"
         same = set().union(*(everything[o] for o in owners[fact])) if fact in owners else loose
+        if unlinked(sentence, fact, labels.get(fact, set()) | (elsewhere if fact in owners else set()), () if fact in owners else [f for f in facts if f and f not in owners]):
+            return "", words
         wider = {w for w in _content(sentence) if w in {"two", "both"}} - _content(fact)
-        reached = _toward(sentence).get("to", set()) - _content(fact) - labels.get(fact, set()) - _HARMLESS
+        reached = set().union(*(_toward(sentence).get(k, set()) for k in ("to", "for"))) - _content(fact) - labels.get(fact, set()) - _HARMLESS
         if words - same or reached:
             return "", words
         new_verb = {_stem(w) for p in _ACTS.values() for m in p.finditer(sentence) for w in tokens(m[0]) if w not in STOP} - _content(fact) - {"us"}
@@ -204,7 +261,7 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=(), title="",
         if whole[0] is not None:
             return whole
         # "I wrote X, and I presented Y": true when each half is, about the same work
-        halves = [h for h in re.split(r"\s*[,;]?\s+(?:and|but|then)\s+(?=I\b)|;\s*(?=I\b)", sentence) if h]
+        halves = actions(sentence)
         got = [_support(h) for h in halves] if len(halves) > 1 else []
         if not got or any(f is None for f, *_ in got):
             return whole
@@ -234,7 +291,7 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=(), title="",
         return best
 
     rows = []
-    signed = False
+    signed, before = False, ""
     for piece in _BOUNDARY.split(text):
         sentence = piece.strip()
         if not sentence:
@@ -248,6 +305,10 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=(), title="",
             clauses = re.split(r"(?:[,;]\s*|\s+(?:and|but)\s+)(?=I\s|we\s)", sentence, flags=re.I)
             if len(clauses) > 1 and any(support(c)[0] is None for c in clauses if _FIRST.search(c)):
                 source = None
+            # "I presented it to the team": what "it" is stands in the sentence before, and one source has to say both
+            if source and _ACTS_ON_IT.match(actions(sentence)[0]) and not _REFERS_BACK.search(source) and support(before.rstrip(".!? ") + " and " + sentence)[0] is None:
+                source = None
+        before = sentence
         problem = ""
         if kind == "plan":
             # Tools and numbers in a plan sentence must come from your materials too, or "I would" would introduce things you never did.

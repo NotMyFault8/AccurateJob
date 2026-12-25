@@ -12,8 +12,8 @@ import time
 from uuid import uuid4
 
 from .evidence import EvidenceUnit, relevant
-from .facts import tokens
-from .grounding import added_words
+from .facts import _stem, tokens
+from .grounding import actions, unlinked
 from .relations import _negative, mismatch
 
 PASS, UNSUPPORTED, UNVERIFIED = "PASS", "UNSUPPORTED", "UNVERIFIED"
@@ -103,10 +103,11 @@ def judge(row: dict, verdict: dict, facts: dict[str, EvidenceUnit], skills=()) -
         return ""
     if len({u.owner_id for u in cited}) > 1:
         return "sources_from_different_work"
-    together = " ".join(dict.fromkeys(u.text for u in cited))
-    if added_words(row["sentence"], together) or not any(mismatch(row["sentence"], t, skills) == "" for t in [together, *(u.text for u in cited)]):
-        return "citation_does_not_cover_it"
-    return ""
+    # Two true lines don't add up to a third: each action, with its object and for whom, needs one line that says all of it
+    def covers(part: str, unit: EvidenceUnit) -> bool:
+        others = [u.text for u in facts.values() if u.owner_id == unit.owner_id and u.source_type == "answer"]
+        return not unlinked(part, unit.text, {_stem(w) for w in tokens(unit.owner_id)}, others) and not mismatch(part, unit.text, skills)
+    return "" if all(any(covers(part, u) for u in cited) for part in actions(row["sentence"])) else "citation_does_not_cover_it"
 
 
 def verify(rows: list[dict], evidence: list[EvidenceUnit], llm=None, *, company="", title="", posting="", skills=(), verbatim=(), seconds: float = 600) -> dict:

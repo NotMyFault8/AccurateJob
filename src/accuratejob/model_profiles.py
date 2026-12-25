@@ -53,6 +53,8 @@ BUILTIN: dict[str, dict[str, Any]] = {
 def _merge(base: dict, over: dict) -> dict:
     out = copy.deepcopy(base)
     for k, v in (over or {}).items():
+        if v is None and isinstance(out.get(k), dict):          # "llm:" with nothing below it changes nothing
+            continue
         out[k] = _merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else copy.deepcopy(v)
     return out
 
@@ -77,9 +79,9 @@ def apply_profile(settings: Settings, name: str | None) -> Settings:
         raise Explained(f"Unknown model profile; choose from {', '.join(table)} (active_model_profile, or --profile)")
     raw = copy.deepcopy(settings.raw)
     p = table[name]
-    raw["llm"] = copy.deepcopy(p.get("llm", raw.get("llm", {})))
+    raw["llm"] = copy.deepcopy(p.get("llm") or raw.get("llm") or {})
     host = (raw.get("embeddings") or {}).get("host")
-    raw["embeddings"] = {**({"host": host} if host else {}), **copy.deepcopy(p.get("embeddings", raw.get("embeddings", {})))}
+    raw["embeddings"] = {**({"host": host} if host else {}), **copy.deepcopy(p.get("embeddings") or raw.get("embeddings") or {})}
     raw["active_model_profile"] = name
     if name in ("local", "offline"):                       # both names promise it, also when your own version names a cloud model
         raw["llm"] = _no_cloud(raw["llm"])

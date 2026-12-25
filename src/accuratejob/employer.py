@@ -1,0 +1,95 @@
+"""Whose job it is, when a board has the jobs of several companies.
+
+Danaher's Workday board has the jobs of Beckman Coulter, Cytiva and others; the directory only knows whose board it is. A letter names the employer, so:
+
+  the posting says who it is ("At Beckman Coulter Diagnostics, one of Danaher's operating companies"), and the employer its data names doesn't say otherwise
+                                                                      → that company, with the board's owner kept beside it
+  the data names another company, and the posting speaks as that company → that company
+  the data names a legal entity nobody would write to ("Themis Solutions Inc." for Clio), and the posting speaks as the owner → the owner
+  anything else that points to another company                          → the owner's name stays, and you are asked
+
+Nothing is fetched for this; it reads what the board already sent.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from .identity import norm_company
+
+_CODE = re.compile(r"^(?:(?:[A-Z]{0,4}\d[\w-]*|[A-Z]{4})(?:\s*-\s*|\s+))+")                     # "GB10 Pall Europe Limited", "ADUS-Adobe Inc."
+_LEGAL = re.compile(r"[,\s]+(?:inc|incorporated|ltd|limited|ltda|llc|l\.l\.c|llp|lp|l\.p|corp|corporation|company|co|plc|gmbh|ag|s\.?a\.?|s\.?a\.?r\.?l|s\.?r\.?l|s\.?l|b\.?v|n\.?v|ulc|pty|pte|pvt|private|"
+                    r"sp\.? z\.? ?o\.? ?o|sdn|bhd|k\.?k|s\.?p\.?a|s\.?a\.?s|legal entity)\b.*$", re.I)
+# Shared by so many names that it doesn't make two companies one
+_COMMON = set("""and of for the de services service solutions solution systems system international global business health healthcare medical life sciences science investments investment insurance financial
+    finance bank management companies operations enterprise enterprises industries partners capital energy research development digital data software products north america american canadian europe india
+    united states general national first centre center foods retail stores media networks labs laboratories diagnostics instruments pharmaceuticals pharma therapeutics""".split())
+_NAME = r"[A-Z][\w&+.'’-]*(?:\s+(?:(?:of|and|&|de|for)\s+)?[A-Z][\w&+.'’-]*){0,5}"
+
+_ROLE = re.compile(r"\b(?:analyst|engineer|scientist|developer|manager|director|specialist|consultant|coordinator|administrator|associate|assistant|lead|architect|officer|intern|team|department|role|position)s?\b", re.I)
+
+
+def _words(name: str) -> list[str]:
+    return norm_company(name).split()
+
+
+def same(a: str, b: str) -> bool:
+    """Whether two names may be the same company: "Aviva Canada" and "Aviva Services Sp. z o.o.", "E.R. Squibb & Sons" and "Bristol Myers Squibb"."""
+    x, y = _words(a), _words(b)
+    if not x or not y:
+        return False
+    return x[0] in y and x[0] not in _COMMON or y[0] in x and y[0] not in _COMMON or bool({w for w in x if len(w) > 3} & {w for w in y if len(w) > 3} - _COMMON)
+
+
+def _plain(name: str) -> str:
+    """A legal entity's name as people say it: "GB10 Pall Europe Limited" → "Pall Europe"."""
+    name = re.sub(r"\([^()]*\)", " ", _CODE.sub("", " ".join(str(name or "").split())))
+    name = _LEGAL.sub("", " " + name).strip(" ,.-")
+    return name if re.search(r"[^\W\d_]{2}", name) else ""
+
+
+def _own_words(description: str, owner: str, title: str = "") -> tuple[str, bool]:
+    """(the company the posting says it is, a part of the owner; whether it speaks as that company)."""
+    text = " ".join(description.split())
+    main = r"\s+".join(map(re.escape, owner.split()))
+    part = rf"(?:[^.;:!?]{{0,60}}?\b(?:one|part|member|division|subsidiary|brand|company|business|unit|affiliate)\b\s+of\s+(?:the\s+)?{main}\b|an?\s+(?:the\s+)?{main}\s+(?:operating\s+)?(?:company|brand|business|subsidiary|division)\b)"
+    # Without "At …" only the plain words for a company in a group count: "QNX, a division of BlackBerry", not "Austin is one of our hubs"
+    owned = rf"(?:an?|the|our)\s+(?:[\w-]+\s+){{0,3}}?(?:division|subsidiary|brand|affiliate|operating company|business unit)\s+of\s+(?:the\s+)?{main}\b"
+    for pattern, speaks in ((rf"\b(?:At|Join|Joining|About)\s+(?P<n>{_NAME})\s*(?:\([^()]{{1,20}}\))?\s*,\s*(?:which is\s+|is\s+)?{part}", True),
+                            (rf"(?P<n>{_NAME})\s*(?:\([^()]{{1,20}}\))?\s*(?:,|\bis\b)\s*{owned}", False)):
+        for m in re.finditer(pattern, text):
+            name = re.sub(r"^(?:At|Join|Joining|About|The|Our|We|This|It)\s+", "", m["n"]).strip(" .,-")
+            if name.lower() in title.lower() or not speaks and _ROLE.search(name):          # "The Data Engineer is a member of the Bayer team"
+                continue
+            if name and not same(name, owner) and name.lower() not in {"we", "it", "this", "our", "you", "they", "the"}:
+                return name, speaks
+    return "", False
+
+
+def _speaks_as(name: str, description: str) -> bool:
+    who = r"\s+".join(map(re.escape, name.split()))
+    return bool(re.search(rf"\b(?:at|join(?:ing)?|about|why)\s+{who}\b|\b{who}\s+(?:is|are|has|offers|seeks|was|delivers|provides|develops|makes)\b|^\W*{who}\b", " ".join(description.split()), re.I))
+
+
+def _names(company: str, description: str) -> bool:
+    """Whether the text names this company, if only by the part people use ("Couche-Tard" for Alimentation Couche-Tard)."""
+    words = [w for w in company.split() if w.lower() not in _COMMON] or company.split()
+    return any(re.search(rf"(?<!\w){re.escape(w)}(?!\w)", description, re.I) for w in words if len(w) > 1)
+
+
+def settle(row: dict[str, Any], owner: str, named: str = "") -> dict[str, Any]:
+    """The row with the company whose job it is. owner: whose board it is. named: the employer in the posting's own data."""
+    if not owner:
+        return row
+    description = row.get("description") or ""
+    entity = _plain(named)
+    other = entity and not same(entity, owner)
+    said, speaks = _own_words(description, owner, str(row.get("title") or ""))
+    if said and (same(said, entity) or speaks and (other or not entity)):
+        return {**row, "company": said, "board_owner": owner}
+    if other and _speaks_as(entity, description):
+        return {**row, "company": entity, "board_owner": owner}
+    if said or other and not _names(owner, description) or other and re.search(rf"\b{re.escape(entity)}\b", description, re.I):
+        return {**row, "board_owner": owner, "employer_unsure": said or entity}
+    return row

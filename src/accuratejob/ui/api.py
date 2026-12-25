@@ -212,24 +212,29 @@ class App:
             if has_secret(data) or has_secret(as_written(text)) or redact(text) != text or secret_in_comment(text) or data is None and hide_settings(text) != text:
                 raise ApiError(message)
 
-    def _save_settings(self, text: str) -> dict[str, Any]:
-        """The one way settings are saved, whichever page or command changes them."""
+    def _save_settings(self, text: str, answer=None) -> dict[str, Any]:
+        """The one way settings are saved, whichever page or command changes them. answer: what else the page shows, worked out from the new settings
+        before anything is written, so an answer that can't be given leaves the file, its backups and the models in use as they were."""
         self._guard_write()
         self._no_secrets(text)
         with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False, encoding="utf-8") as tmp:       # what is saved can be read again
             tmp.write(text)
         try:
             parse_yaml(text, "settings.yaml")
-            apply_profile(load_settings(Path(tmp.name)), None)
+            new = apply_profile(load_settings(Path(tmp.name)), None)
         except Explained as exc:
             raise ApiError(f"Config validation failed: {exc}") from None
         finally:
             Path(tmp.name).unlink(missing_ok=True)
+        try:
+            more = answer(Settings(raw=new.raw, root=self.root)) if answer else {}
+        except Explained as exc:
+            raise ApiError(f"Nothing was saved: {exc}") from None
         path = self._settings_file()
         backup = self._backup_and_write(path, text)
         if self._cli_settings:                       # a command read them before this change
             self._cli_settings = load_settings(path)
-        return {"saved": self._rel(path), "backup": backup}
+        return {"saved": self._rel(path), "backup": backup, **more}
 
     # ------------------------------------------------------------------ overview
     def _db(self, s: Settings) -> sqlite3.Connection | None:
@@ -349,20 +354,24 @@ class App:
                 task.logs.append(str(exc))
 
     # ------------------------------------------------------------------ local model setup (System → Local model)
+    @staticmethod
+    def _local_choice(s: Settings) -> dict[str, Any]:
+        return {k: s.get(f"llm.local.{k}", "") for k in ("backend", "model", "host")}
+
     def local_model(self) -> dict[str, Any]:
         """This machine, the model sizes that fit it, what is set now. Probes nothing but the configured Ollama."""
         from .. import local_models as lm
         s = self.settings()
         info = lm.machine(self.root)
         return {"machine": info, "options": lm.options_for(info), "embed_model": lm.EMBED_MODEL,
-                "current": {k: s.get(f"llm.local.{k}", "") for k in ("backend", "model", "host")},
+                "current": self._local_choice(s),
                 "chosen": s.get("local_model") or {}, "ollama": self.ollama_status(s),
                 "binary": lm.ollama_binary(self.root), "can_install": bool(lm._asset_patterns(info["system"], info["arch"])),
                 "other_notice": lm.OTHER_MODEL_NOTICE, "recommended": sorted(lm.RECOMMENDED), "readonly": self.readonly}
 
-    def cloud_model(self) -> dict[str, Any]:
+    def cloud_model(self, s: Settings | None = None) -> dict[str, Any]:
         """System → Cloud writing: the services, whether a key is set (never the key itself), what is chosen."""
-        s = self.settings()
+        s = s or self.settings()
         return {"services": [{"backend": k, **v, "missing": cloud_missing(k)} for k, v in CLOUD.items()],
                 "current": {k: v for k in ("backend", "model", "escalate_model") if isinstance(v := s.get(f"llm.cloud.{k}"), str)},
                 "key_configured": cloud_missing(s.get("llm.cloud.backend") or "anthropic") != "key", "writing_tier": s.get("llm.writing_tier"),
@@ -378,9 +387,7 @@ class App:
             text = lm.set_cloud_model(read_text(path) if path.exists() else "", body)
         except lm.SetupError as exc:
             raise ApiError(str(exc)) from exc
-        saved = self._save_settings(text)
-        now = self.cloud_model()
-        return {**saved, "current": now["current"], "writes_in_cloud": now["writes_in_cloud"], "profile": self.settings().get("active_model_profile") or ""}
+        return self._save_settings(text, lambda s: {k: v for k, v in self.cloud_model(s).items() if k in ("current", "writes_in_cloud", "profile")})
 
     def local_model_detect(self) -> dict[str, Any]:
         from .. import local_models as lm
@@ -411,7 +418,7 @@ class App:
                                        "host": body.get("host") or "", "read_style": body.get("read_style") is True})
         except lm.SetupError as exc:
             raise ApiError(str(exc)) from exc
-        return {**self._save_settings(text), "current": self.local_model()["current"]}
+        return self._save_settings(text, lambda s: {"current": self._local_choice(s)})
 
     def pull_local_model(self, body: dict[str, Any]) -> dict[str, Any]:
         """Download a model (and the embedding model) through Ollama, then use it. Starts the Ollama in .runtime/ if needed."""

@@ -42,7 +42,7 @@ def _row_to_job(r: dict[str, Any]) -> Job:
         site=_clean(r.get("site")),
         date_posted=_clean(r.get("date_posted")),
         is_remote=_clean(r.get("is_remote")).lower() in {"true", "1", "1.0", "yes"},
-        extra={k: _clean(r.get(k)) for k in ("job_type", "min_amount", "max_amount", "currency")
+        extra={k: _clean(r.get(k)) for k in ("job_type", "min_amount", "max_amount", "currency", "board_owner", "employer_unsure")
                if _clean(r.get(k))} | ({"application": r["application"]} if isinstance(r.get("application"), dict) else {}),
     )
 

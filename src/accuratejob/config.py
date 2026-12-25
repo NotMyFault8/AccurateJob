@@ -159,6 +159,22 @@ SECTIONS = ("ats", "dedupe", "filters", "matching", "resume", "queue", "nightly"
 LISTS = ("ats.boards", "ats.title_keywords", "ats.locations_any", "filters.title_exclude", "filters.title_include_any", "filters.company_blocklist")
 
 
+def check_models(node: dict[str, Any], where: str = "") -> None:
+    """The model settings, of the file itself or of one profile (where: "model_profiles.name."). Only the field is named in the message, never its value."""
+    parts = [("llm", ("writing_tier",)), ("llm.local", ("backend", "model", "host")), ("llm.cloud", ("backend", "model", "escalate_model")), ("embeddings", ("backend", "model", "host"))]
+    if not where:
+        parts += [("local_model", ("backend", "model", "host")), ("cloud_model", ("backend", "model", "escalate_model"))]
+    for path, texts in parts:
+        part: Any = node
+        for key in path.split("."):
+            part = part.get(key) or {}
+            if not isinstance(part, dict):
+                raise Explained(f"Invalid {where}{path}: it must hold names with values")
+        for key in texts:
+            if not isinstance(part.get(key) or "", str):
+                raise Explained(f"Invalid {where}{path}.{key}: it must be a text; put quotes around a number")
+
+
 def load_settings(path: Path | None = None) -> Settings:
     _load_dotenv(ROOT / ".env")
     path = path or ROOT / "config" / "settings.yaml"
@@ -168,9 +184,15 @@ def load_settings(path: Path | None = None) -> Settings:
     for section in SECTIONS:
         if not isinstance(settings.raw.get(section) or {}, dict):
             raise Explained(f"Invalid {section}: it must hold names with values, one per line below it")
-    for custom in (settings.raw.get("model_profiles") or {}).values():
+    check_models(settings.raw)
+    for name, custom in (settings.raw.get("model_profiles") or {}).items():
+        if not isinstance(name, str):
+            raise Explained("Invalid model_profiles: the name of a profile must be a text; put quotes around a number")
         if not isinstance(custom or {}, dict):
             raise Explained("Invalid model_profiles: each profile must hold names with values")
+        if not isinstance((custom or {}).get("description") or "", str):
+            raise Explained(f"Invalid model_profiles.{name}.description: it must be a text")
+        check_models(custom or {}, f"model_profiles.{name}.")
     for key, default in (("paths.data_dir", "x"), ("paths.output_dir", "x"), ("paths.db_path", "x"), ("active_model_profile", None)):
         value = settings.get(key, default)
         if not isinstance(value, str) and (value is not None or key.startswith("paths.")):

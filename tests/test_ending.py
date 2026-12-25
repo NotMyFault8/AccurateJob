@@ -433,3 +433,59 @@ def test_a_helper_is_waited_for_like_any_other_program():
     with pytest.raises(subprocess.CalledProcessError):
         helpers.run([sys.executable, "-c", "raise SystemExit(3)"], env=dict(os.environ), timeout=20, check=True)
     assert not helpers._programs
+
+
+# ---------------------------------------------------------------- AJ-208, P2-1: a program that ends and one that doesn't are two cases
+class Stub:
+    """A program that ends when it is asked to (obeys), or stays until it is let go."""
+    def __init__(self, obeys):
+        self.obeys, self.code, self.asked = obeys, None, []
+
+    def poll(self):
+        return self.code
+
+    def terminate(self):
+        self.asked.append("terminate")
+        self.code = 0 if self.obeys else None
+
+    kill = terminate
+
+    def wait(self, timeout=None):
+        if self.code is None:
+            raise subprocess.TimeoutExpired("ollama", timeout)
+        return self.code
+
+
+def closed_during_a_start(tmp_path, monkeypatch, stub):
+    app, starting, gate = App(tmp_path, probe_ollama=False), threading.Event(), threading.Event()
+    monkeypatch.setattr(app, "ollama_status", lambda s=None: {"running": False, "servers": [{"host": "http://127.0.0.1:11434", "running": False}]})
+    monkeypatch.setattr(lm, "serve_ollama", lambda *a, **k: (starting.set(), gate.wait(10), stub)[-1])
+    end_programs = lm.end_programs
+    monkeypatch.setattr(lm, "end_programs", lambda procs: end_programs(procs, .05))
+    with ThreadPoolExecutor(2) as pool:
+        start = pool.submit(app.start_ollama)
+        assert starting.wait(5)
+        end = pool.submit(app.end)
+        gate.set()
+        end.result(10)
+        with pytest.raises(ApiError, match="closing"):
+            start.result(10)
+    app.tasks.close()
+    return app
+
+
+def test_closing_during_a_start_ends_a_program_that_obeys(tmp_path, monkeypatch):
+    stub = Stub(obeys=True)
+    app = closed_during_a_start(tmp_path, monkeypatch, stub)
+    assert app.ollama_procs == [] and stub.asked == ["terminate"]
+
+
+def test_closing_during_a_start_keeps_a_live_program_for_another_try(tmp_path, monkeypatch):
+    stub = Stub(obeys=False)
+    app = closed_during_a_start(tmp_path, monkeypatch, stub)
+    assert app.ollama_procs == [stub] and len(stub.asked) == 4           # asked and forced, twice
+    with pytest.raises(ApiError, match="didn't stop"):
+        app.stop_ollama()
+    stub.obeys = True
+    app.end()
+    assert app.ollama_procs == []

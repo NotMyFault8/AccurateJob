@@ -150,8 +150,8 @@ def test_a_bonus_and_the_age_of_the_data_ask_nothing(text):
 
 
 @pytest.mark.parametrize("text,want", [
-    ("7+ years of experience for the Senior level, 1+ years for the Intermediate level.", (None, 7)),
-    ("5+ years of experience for a senior analyst, 1+ for a junior analyst.", (None, 5)),
+    ("7+ years of experience for the Senior level, 1+ years for the Intermediate level.", (1, 7)),
+    ("5+ years of experience for a senior analyst, 1+ for a junior analyst.", (1, 5)),
     ("Analyst I: 1+ years of experience.\nAnalyst II: 5+ years of experience.", (1, 5)),
     ("Data Analyst 1: 0-2 years of experience\nData Analyst 2: 5+ years of experience", (0, 5)), ("Data Engineer II - 2+ years of experience\nData Engineer III - 5+ years of experience", (2, 5)),
     ("Typically 5+ years of experience; new graduates are welcome to apply.", (None, 5)),

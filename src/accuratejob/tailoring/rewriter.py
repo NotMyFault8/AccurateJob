@@ -150,6 +150,8 @@ def letter_problems(text, job, shots):
         issues.append("Removed a repeated sentence (same motive twice)")
     if re.search(r"\[[^\]]+\]",text):
         issues.append("Remove placeholder text")
+    if unsure := (getattr(job, "extra", None) or {}).get("employer_unsure"):
+        issues.append(f"The letter names {job.company}, whose job board this is, but the employer may be {unsure}; please confirm it")
     if job.title.casefold() not in text.casefold():
         issues.append("Include the exact job title: " + job.title)
     if not re.match(r"^(dear|hi|hello)\b", text.strip(), re.I):

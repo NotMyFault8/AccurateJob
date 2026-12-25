@@ -259,6 +259,13 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, trace):
         return rows, found
     rows, summary = confirm(body.strip() + "\n\n" + ending, rw.fact_check and model != "extractive")
     text = remove_unsupported(body.strip() + "\n\n" + ending, rows)
+    # What was removed may have held what the next sentence speaks of, so the text that is left is read again
+    while lost := [r for r in ground_sentences(text, [*sources, *split_sentences(opening)], job.company, skills=skills, units=units, background=f"{background}\n{opening}", **about)
+                   if not r["supported"] and r["sentence"] not in {*placed, name}]:
+        text = remove_unsupported(text, [dict(r, supported=r["sentence"] not in {x["sentence"] for x in lost}) for r in ground_sentences(text, [], job.company, **about)])
+        for r in rows:
+            if r["sentence"] in {x["sentence"] for x in lost}:
+                r.update(supported=False, problem=r["problem"] or "Sentence without a source: " + r["sentence"])
     delivery = finalize.EXTRACTIVE if model == "extractive" or summary["fallback_reason"] else finalize.VERIFIED
     if model != "extractive":
         notes += [r["problem"] for r in rows if not r["supported"]]

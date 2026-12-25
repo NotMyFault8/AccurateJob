@@ -46,6 +46,7 @@ from typing import Any, Callable, Iterable, Iterator
 from urllib.parse import urljoin, urlsplit
 
 from . import __version__, cancel
+from .employer import settle
 from .identity import TRACKING, host_of, is_job_site
 from .models import one_line
 from .privacy import hide_link
@@ -460,6 +461,10 @@ class Fetcher:
         self.search_terms, self.max_pages = list(search_terms or []), max_pages
 
     def fetch(self, b: Board) -> list[dict[str, Any]]:
+        """The board's jobs, each with the company whose job it is: a board may have those of several (employer.py)."""
+        return [settle(r, b.company, r.pop("employer_named", "")) for r in self._read(b)]
+
+    def _read(self, b: Board) -> list[dict[str, Any]]:
         if b.ats in OBEYS:
             for page in self._pages(b):
                 self.http.obey(page)
@@ -631,7 +636,7 @@ class Fetcher:
                        description=html_to_text(info.get("jobDescription")), date_posted=_date(info.get("startDate")),
                        is_remote=(str(info.get("remoteType", "")).lower() == "fully remote") or None,
                        job_type=info.get("timeType", ""), ats_job_id=info.get("jobReqId") or j["externalPath"],
-                       requisition_id=info.get("jobReqId") or "")
+                       requisition_id=info.get("jobReqId") or "", employer_named=(d.get("hiringOrganization") or {}).get("name") or "")
 
         def place(j):
             text = j.get("locationsText") or ""      # "3 Locations" and a missing text say nothing; the job page lists them

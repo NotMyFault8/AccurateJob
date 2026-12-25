@@ -67,7 +67,7 @@ def successfactors(fetcher, b: Board) -> list[dict]:
         def feed(item):
             return row(site="successfactors", board=host, company=b.company or item.findtext(f"{_G}employer") or host, title=title(item),
                        location=_country(said(item, f"{_G}location")), url=item.findtext("link") or "",
-                       description=html_to_text(html.unescape(item.findtext("description") or "")), ats_job_id=item.findtext(f"{_G}id") or "")
+                       description=html_to_text(html.unescape(item.findtext("description") or "")), ats_job_id=item.findtext(f"{_G}id") or "", employer_named=item.findtext(f"{_G}employer") or "")
         return fetcher._take(root.iterfind(".//item"), title, feed)
 
     links = [(u.text or "").strip() for u in root.iterfind(".//{*}loc")]
@@ -82,7 +82,7 @@ def successfactors(fetcher, b: Board) -> list[dict]:
         if not job or not fetcher.title_ok(job["title"]):
             return None
         return row(site="successfactors", board=host, company=b.company or job["company"] or host, title=job["title"], location=job["location"] or _place_in(words(url), job["title"]),
-                   url=url, description=job["description"], date_posted=_day(job["date"]), ats_job_id=urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1])
+                   url=url, description=job["description"], date_posted=_day(job["date"]), ats_job_id=urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1], employer_named=job["company"] or "")
     return fetcher._take(links, words, build)
 
 

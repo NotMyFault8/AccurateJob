@@ -77,7 +77,7 @@ def test_a14_samples_and_the_posting_are_no_evidence():
 
 
 # ---------------------------------------------------------------- B: protocol and quotes, 12
-NEAR = "I presented churn findings to the product team for the monthly report."        # one phrase more than its source, from the same job: the model must confirm it
+NEAR = "I presented churn findings to the product team, and I supported the monthly report with 800K+ rows."        # in other words than its two sources, from the same job: the model must confirm it
 FACTS = {u.fact_id: u for u in number(UNITS)}
 
 
