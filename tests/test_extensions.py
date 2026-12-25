@@ -133,7 +133,7 @@ def test_jsonld_generic_connector_follows_listing_links():
     listing = '<a href="/jobs/1">DA</a><a href="/about">x</a>'
     rows, _ = fetch("jsonld", {"https://careers.acme.com/search": listing, "https://careers.acme.com/jobs/1": page},
                     {"url": "https://careers.acme.com/search"})
-    assert len(rows) == 1 and rows[0]["company"] == "Acme" and rows[0]["location"] == "Toronto, ON, CA"
+    assert len(rows) == 1 and rows[0]["company"] == "Acme" and rows[0]["location"] == "Toronto, ON, Canada"
     assert rows[0]["ats_job_id"] == "REQ-9" and rows[0]["job_url"] == "https://careers.acme.com/jobs/1"
 
 

@@ -553,6 +553,7 @@ def _bar(label: str):
 
 def cmd_ats(args, settings) -> None:
     from .ats import Board, Fetcher, Http, registry_for, title_matcher
+    from .privacy import hide_link
 
     cfg = settings.get("ats", {}) or {}
     if args.action == "list":
@@ -565,10 +566,10 @@ def cmd_ats(args, settings) -> None:
         return
     if args.action == "merge":
         from . import directory
-        if len(args.target) != 1:
-            sys.exit("Usage: accuratejob ats merge FILE [--approved FILE] [--dry-run] (JSON or CSV: company, careers link or ats + board, size, confidence)")
+        if not args.target:
+            sys.exit("Usage: accuratejob ats merge FILE [FILE ...] [--approved FILE] [--dry-run] (JSON or CSV: company, careers link or ats + board, size, confidence)")
         try:
-            res = directory.merge(directory.read_rows(Path(args.target[0])), dry_run=args.dry_run,
+            res = directory.merge([row for f in args.target for row in directory.read_rows(Path(f))], dry_run=args.dry_run,
                                   approved=directory.read_rows(Path(args.approved)) if args.approved else None)
         except (OSError, ValueError) as exc:
             sys.exit(f"Nothing written: {exc}")
@@ -591,6 +592,8 @@ def cmd_ats(args, settings) -> None:
     for r in rows:
         print(f"- {r['company']} · {r['title']} · {r['location']} · {r['date_posted']} · JD {len(r['description'])} characters\n  {r['job_url']}")
     print(f"{len(rows)} jobs (title filter: {"None" if args.all else kw})")
+    if rows.missed:
+        print(f"Not everything could be read: {hide_link(str(rows.missed[0]))}")
 
 
 def cmd_calibrate(args, settings) -> None:

@@ -1,9 +1,10 @@
-# AccurateJob 交接摘要（2026-12-25，AJ-208）
+# AccurateJob 交接摘要（2026-12-25，AJ-211）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
-## 接手速览（AJ-208）
-- **最新一批（AJ-208）**：按 Codex 的 AJ-200 完整复核（`codex/aj200-spec`，`a1f7652`）逐项二改，P0 五项、P1 五项、P2 两项都已处理，结果在下面“AJ-208”。等 Codex 复核 `d17607e..HEAD`。
+## 接手速览（AJ-211）
+- **最新一批（AJ-211）**：同一份规格的 AJ-207 增量节（`c892cc9`）：P0 四项、P1 七项修完，P2 两项写进已知限制，见“AJ-211”。
+- **AJ-208**：按 Codex 的 AJ-200 完整复核（`codex/aj200-spec`，`a1f7652`）逐项二改，P0 五项、P1 五项、P2 两项都已处理，结果在下面“AJ-208”。Codex 正在 AJ-212 里复核 `36ec062`，结论下一轮处理。
 - **再上一批（AJ-201、AJ-203）**：新增四个平台的解析器（SAP SuccessFactors、Phenom、Avature、Eightfold），导入 26 家，名录 384 → **410 家**；多家公司同时读取，整份名录从约 45 分钟降到约 6 分钟；读公司网站前先查 robots.txt。Oracle 和 iCIMS 还没做，原因和要放行的主机都在下面“AJ-201”。
 - **更早（AJ-180）**：名录更新到 `3484781`，再按项目负责人的决定撤下 SmartRecruiters 的 9 家（397 → 393 → 384 家；撤下的 14 家都是 robots.txt 不许访问）；修了一批会误淘汰职位的写法（`6b21fe8`）；从新克隆用虚构人物和真实 Qwen3 8B 又走了一遍；发布步骤演练过，没有发布。结果都在下面“AJ-180”。
 - **接着做**：
@@ -25,7 +26,8 @@
 | PR 上两条 Codex 行内意见 | 早已修好 | 删掉的面试记录不再计入：`calibration.load_outcomes` 只看有效历史；建议分数低于快速档下限：`App.apply_calibration` 会一起下调 |
 | AJ-096（AJ-091 规格） | 修完，等 Codex 复核 | 下面“AJ-091”表 |
 | AJ-100：AJ-099（`codex/b1-spec`，`bfc4e04`）| 不改变评分的部分已修，公式等项目负责人决定 | 下面“AJ-099 / B1”表 |
-| AJ-208（AJ-200 完整复核的二改） | 12 项全部处理 | 下面“AJ-208” |
+| AJ-211（AJ-207 增量深审的二改） | P0、P1 共 11 项修完，P2 两项记为已知限制 | 下面“AJ-211” |
+| AJ-208（AJ-200 完整复核的二改） | 12 项全部处理，AJ-212 复核中 | 下面“AJ-208” |
 | AJ-097 | **关闭**：Codex 找回了派单和回执，14 例全部有结论 | “AJ-208”第 4 点；“AJ-126”那张表是另一回事 |
 | AJ-126（11 个过滤主题 + 3 项 AJ-099 的证据表、测试盲区；**不是** AJ-097 的清单） | 完成，修了 1 个 P0、3 个 P1 | 下面“AJ-126” |
 | AJ-129（关闭清单、三项 P2） | 完成，三项都已修（`b787d3c`） | 下面“AJ-129” |
@@ -86,7 +88,7 @@
 | D4 在自己的 Mac 上试一次（约 10 分钟）：“仍要打开”、Cmd+Q、任务运行中退出 | 要试 | CI 的 Mac 没有“从网上下载”的标记，只有真人能试。步骤见“AJ-073 / AJ-075”末尾 | 发布前 |
 | D5 发布 0.1.0：日期、标签、上传 | D1、D4 之后 | 步骤见“合并、回滚”，已演练 | 合并后 |
 | D6 下载页放在哪里 | 发布后再放 | 没有任何流程会部署它；页面里的链接指向 `main`，合并前放出去会指到旧版本 | 发布后 |
-| D7 让不同网站同时读：**已做（AJ-201）** | 已做 | 整份名录实测 353 秒；`ats.companies_at_once: 1` 回到一个接一个 | 2026-12-25 |
+| D7 让不同网站同时读：**已做（AJ-201）** | 已做 | 整份名录跑过一次，353 秒（`3b36b88` 之前的工作区，332 家读通、3 家限流、75 家连不上）；`ats.companies_at_once: 1` 回到一个接一个 | 2026-12-25 |
 | D8 SmartRecruiters 的 9 家：**已决定，撤下** | 已做（当时 384 家） | 它的公开职位接口 `api.smartrecruiters.com` 的 robots.txt 只允许 LinkedIn 的机器人，其他一律 `Disallow: /`。撤下 AbbVie、AECOM、Aecon、Assent、CIMA+、Indigo、Intuitive Surgical、Northwestern Medicine、Reitmans Canada，登记在 `directory._CLOSED`，再导入也不会回来。以后名单里新的 SmartRecruiters 公司同样不收，有测试把关。用户自己添加的仍会读取 | 2026-12-25 |
 
 **不挡合并，已写进已知限制**：75 家名录公司在本环境连不上（58 Workday、17 BambooHR），本程序没有实际读过。在自己的网络上跑一次 `accuratejob run --no-tailor`（约 5–10 分钟），总结里会说有多少家没读到。
@@ -112,7 +114,7 @@ AJ-208 要攻击的地方在“AJ-208”末尾；AJ-201 的重点问题在下面
 | 全量 | `.venv/bin/python -m pytest -q`，`.venv/bin/ruff check .` |
 | 过滤回归 | `.venv/bin/python -m pytest -q tests/test_aj200_filters.py tests/test_ways_in.py tests/test_eligibility.py tests/test_hard_rules.py tests/test_negation*.py tests/test_regressions.py` |
 | 保存接口 | `.venv/bin/python -m pytest -q tests/test_settings_files.py` |
-| 名录 | `git show origin/copilot/company-directory:company-directory.csv > /tmp/dir.csv`，再 `.venv/bin/accuratejob ats merge /tmp/dir.csv --dry-run`：应当新增 0 家、共 410 家，大 140、中 117、小 153，235 行没有收录，其中 26 行是 CSV 里平台写着“其他”、由本分支自己导入的公司（最后一行的 “Nothing written” 是正常的，因为没有带批准清单） |
+| 名录 | `git show d4f9d36:company-directory.csv > /tmp/dir.csv`，再 `.venv/bin/accuratejob ats merge /tmp/dir.csv docs/directory-sites.csv --approved src/accuratejob/companies.json --dry-run`：应当新增 0 家、共 410 家、与批准清单没有差异，大 140、中 117、小 153；235 行没有收录，其中 26 行在 `docs/directory-sites.csv` 里另有一行，真正没有收录的是 209 家 |
 | 下载页 | 打开 `docs/download/index.html`；`tests/test_download_page.py` |
 
 **请独立回答**（请自己写句子，不要用测试里的例子）：
@@ -125,6 +127,31 @@ AJ-208 要攻击的地方在“AJ-208”末尾；AJ-201 的重点问题在下面
 **实现环境没能验证的**：真实职位的对比（以前 164 条，这次 2,346 条）用的是没有进仓库的数据，要自己抓一批才能重跑；真实 Mac 上的“仍要打开”；真实 key 的写作（G13，搁置）。
 
 **意见请放在** `codex/<编号>-spec` 分支，写明输入、实际结果、期望结果和级别（P0、P1、P2）。评分公式（B1）等项目负责人定，不在本次范围。
+
+## AJ-211：AJ-207 增量深审的二改
+规格：`codex/aj200-spec` 的 `c892cc9`，“AJ-207 incremental review” 一节，复核对象 `d17607e`。测试都在 `tests/test_aj207_sites.py`，共 104 项；放到 `d17607e` 上失败 72 项（其中 8 项是因为旧代码没有那个函数）。
+
+| 项 | 改了什么 | 测试 |
+|---|---|---|
+| P0-1 同时读取时误判断网，丢掉已读到的公司 | 看起来断网时只是不再开始新的公司，等已经开始的都回来再下结论；有一家回应就继续 | `test_a_company_that_answers_late…`（1、3、12 家同时，乱序），`test_a_real_outage_still_ends_early` |
+| P0-2 Phenom 列表挡住合适的职位 | “Multiple Locations”、“3 Locations” 等算不知道，打开职位页再看；要远程职位时，列表写在别处的最后再打开，每家最多 `max_jobs` 个；列表和职位页的地点合并 | `test_a_list_that_names_no_place…`、`test_a_remote_job_listed_elsewhere…`、`test_jobs_elsewhere_are_opened_last…` |
+| P0-3 Avature 只认第一个地点 | 所有地点字段都收，城市、州、国家分开写的按顺序配对 | `test_every_place_of_an_avature_job_counts`、`test_places_under_other_labels…` |
+| P0-4 第二个主机没查 robots.txt | `ats.robots_rules("all")`：读公司网站时，每个请求和每次转向之前都查目标主机的规则；公开接口仍不查（`"none"`） | `test_the_host_behind_a_link…`、`test_a_redirect_is_not_followed…`、`test_published_job_apis…` |
+| P1-1 一个职位页出错，整家丢掉 | `Fetcher._take`：404、410 跳过；没有正文的不占名额；其他错误记下来继续，403、401、429 停止；连续 3 页失败停止。读到一部分记为 `partial`，一页都没读到算错误 | `test_a_job_that_was_taken_down…`、`test_a_job_without_text…`、`test_an_error_on_one_page…` |
+| P1-2 加州当成加拿大 | `career_sites._country` 看前面有没有省份、后面是美国邮编还是加拿大邮编；分不清就保留原文；单独的国家字段直接认 | `test_california_is_not_canada`、`test_canada_still_is` |
+| P1-3 看不懂的页面当成没有职位 | `Unreadable`；四个平台只有明确说没有职位才算空（用 10 家真实网站的“没有结果”页核对过写法）；SuccessFactors 的职位页也认 JSON-LD | `test_a_page_in_another_form_is_an_error`、`test_a_site_that_says_it_has_none_is_empty` |
+| P1-4 停止的请求没传到线程 | 分派前先查；线程同时听调用方的停止信号；已读完的公司保留 | `test_a_run_that_was_stopped_before_it_begins…`、`test_stopping_reaches_every_thread…` |
+| P1-5 等待时间 | 退避不会短于网站要求的间隔；最后一次 429 的 Retry-After 也对同组公司有效；同一主机的 robots.txt 同时只有一个线程去读 | `test_too_many_requests_never_shortens…`、`test_the_last_retry_after…`、`test_two_threads_never_ask…` |
+| P1-6 名录不能从来源重建 | `docs/directory-sites.csv` 记 26 家的平台和网址；`ats merge` 可以给几个文件。用 `d4f9d36` 的 CSV 加这份表，从空文件重建出的 `companies.json` 逐字节相同，差异 0，再跑一次新增 0 | `test_the_career_sites_of_the_directory…`、`test_merge_takes_several_files` |
+| P1-7 Eightfold 域名猜错，两家变一家 | “co.uk” 这类猜不准的要求写 `board`；同一来源里两家公司用同一个招聘板会报告 | `test_a_domain_that_cannot_be_read…`、`test_two_companies_on_one_board…` |
+
+**P2，记为已知限制，没有改行为**：robots.txt 不许访问首页、却允许下面页面的网站仍然不读，这是产品自己的要求，提示里现在写明是哪个页面；353 秒是一次运行，360 秒是另一次只读 8 家 Workable 的运行，“1000 家约 12 分钟”和 `test_a_thousand_companies…` 都只是估算。
+
+**真实网站**（只有实现者测过）：26 家新平台的公司用默认设置全部读完，88 秒、281 次请求，没有一家被误报成看不懂；放宽标题和地点后每家再读最多 3 个真实职位，25 家共 75 个都读通，Purolator 当时没有对得上的标题。
+
+**请特别攻击**：`_NO_JOBS` 会不会把等待页当成“没有职位”；`_VAGUE` 会不会漏掉别的模糊写法；`_country` 的单个城市名；`_read_all` 在停止和断网同时发生时；`robots_rules` 有没有漏掉的请求路径。
+
+**没有做**：上游名录 `d5a8e8d`（AJ-202）又加了 613 家，和现有名录合并没有冲突，合计 1,023 家。导入不在本次派单里，等项目负责人决定。
 
 ## AJ-208：AJ-200 完整复核的二改
 规格：`codex/aj200-spec` 的 `a1f7652`（`docs/aj200-spec.md`、81 条过滤对照、名录对照），复核对象 `dc76946`。每项都先写测试，在 `d17607e` 上确认失败再修：三个新文件共 223 项，旧代码上失败 103 项。
@@ -176,14 +203,14 @@ AJ-208 要攻击的地方在“AJ-208”末尾；AJ-201 的重点问题在下面
 **2. 导入 26 家**（384 → 410；大 140、中 117、小 153）。每家都用程序自己的代码读到 3 条真实职位，看过公司名、标题、地点、正文后才导入：
 - SuccessFactors：Amtrak、Deloitte Canada、Dominion Energy、Dynatrace、FortisBC、Hatch、NextEra Energy、Novo Nordisk、Nutrien、Pembina Pipeline、Purolator、Swiss Re、TransAlta、Vestas、Wawanesa、XPO
 - Phenom：ABB、Bechtel、DHL、OpenText、Zimmer Biomet；Avature：Lenovo、National Bank of Canada、Siemens；Eightfold：Dexcom、Starbucks
-- CSV 里这 26 行的平台写着“其他”，由本分支直接写进 `companies.json`；以后合并 CSV 不会重复，也不会删掉它们。
+- CSV 里这 26 行的平台写着“其他”。读哪个网站、用哪个解析器记在 `docs/directory-sites.csv`（AJ-211 补上），合并时和 CSV 一起给，见“复核包”的名录一行。
 - 离 1000 家还差 590 家。六个平台目标里剩下的，几乎都卡在主机没有放行；其余要靠名录补充新公司。
 
 **3. 同时读取**（`ats.crawl`、`_lane`、`_read_all`；设置 `ats.companies_at_once`，默认 12，1 是一个接一个）
 - 限流没有放松：同一地址两次请求仍隔 `min_interval_s`；Greenhouse、Lever、Ashby、Workable、SmartRecruiters 各只有一条线；Workday 按 `wdN` 每组最多 3 家，其他平台每个最多 3 家。
 - 429 或 503：同一组服务器上的公司一起等 20 秒、40 秒，之后对这个地址的请求间隔加倍（最多 30 秒）。Workable 一开始就隔 10 秒。
 - 结果按名录顺序写出，同时读 1 家或 12 家存下来的内容一样；每 20 家报一次进度；中途停止会保留已读到的。
-- **实测**（本环境，410 家，默认设置）：**353 秒**，1,463 次请求，能连上的 335 家读通 332 家，没读通的 3 家都是 Workable 的 429；随后把 Workable 的间隔改成 10 秒单独重跑，8 家全部读通，用时 360 秒，其中大部分是在等限流。Starbucks 的 429 靠退避读通。75 家被网络名单挡住，在能连上的机器上会再长一些，估计 5–10 分钟；1000 家按同样比例估计约 12 分钟。
+- **一次运行，不是可重复的结论**（本环境，410 家，默认设置；之后改过 Workable 的间隔，AJ-211 又改过读取规则，没有在最终版本上重跑整份名录）：**353 秒**，1,463 次请求，能连上的 335 家读通 332 家，没读通的 3 家都是 Workable 的 429；随后把 Workable 的间隔改成 10 秒，**另外单独**重跑，8 家全部读通，用时 360 秒，其中大部分是在等限流。Starbucks 的 429 靠退避读通。75 家被网络名单挡住，在能连上的机器上会再长一些，估计 5–10 分钟；1000 家按同样比例估计约 12 分钟。
 
 **4. robots.txt**（`robots.py`，`Http.obey`、`_allowed`）：读 Workday、BambooHR、四个新平台和 `jsonld` 之前先查；不许访问就不读，运行时说明。403、401 当作不许访问，404 当作没有规则，其他错误当作这次没读到。于是 75 家没查过的 Workday 和 BambooHR，会在用户机器上自动查。Greenhouse 等七个平台走公开的职位接口，不查，已写进已知限制。
 

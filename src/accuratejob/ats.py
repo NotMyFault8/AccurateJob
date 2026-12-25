@@ -26,6 +26,7 @@ companies are read at the same time (crawl). On sites of the companies themselve
 
 from __future__ import annotations
 
+import contextlib
 import html
 import http.client
 import ipaddress
@@ -146,10 +147,29 @@ def refuse_private(url: str) -> None:
 
 
 class _Redirects(urllib.request.HTTPRedirectHandler):
+    def __init__(self, allowed: Callable[[str], None] = lambda url: None):
+        self.allowed = allowed
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         refuse_job_site(newurl)
         refuse_private(newurl)
+        self.allowed(newurl)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_rules = threading.local()
+
+
+@contextlib.contextmanager
+def robots_rules(which: str) -> Iterator[None]:
+    """What this thread's requests have to ask robots.txt first: "all" hosts, also the one behind a link or a redirect; "none" (the job APIs that
+    are published for programs); or the "known" ones, whose rules were read already. That is the usual case."""
+    before = getattr(_rules, "which", "known")
+    _rules.which = which
+    try:
+        yield
+    finally:
+        _rules.which = before
 
 
 class Http:
@@ -164,6 +184,7 @@ class Http:
         self.robots: dict[str, Robots] = {}
         self.requests = 0
         self._lock = threading.Lock()                 # several companies are read at the same time
+        self._asking: dict[str, threading.Lock] = {}  # host → held while its robots.txt is read, so that it is asked for once
 
     def _pace(self, url: str) -> None:
         """Waits for this host's next turn. The turn is taken before the wait, so two threads never get the same one."""
@@ -184,28 +205,43 @@ class Http:
         """"Too many requests" from one address counts for all that the same servers answer for, and from then on this one is asked half as often."""
         host = urlsplit(url).hostname or ""
         with self._lock:
-            self.apart[host] = min(2 * max(self.min_interval_s, self.apart.get(host, 0)), 30)
+            now = max(self.min_interval_s, self.apart.get(host, 0))
+            self.apart[host] = max(now, min(2 * now, 30))         # never less than what its robots.txt asks for
             group = family(host)
             self.held[group] = max(self.held.get(group, 0), self.clock() + seconds)
 
     def obey(self, url: str) -> None:
         """Reads the robots.txt of this host once; from then on open() asks for nothing there that it shuts out. Raises when this page is."""
         host = urlsplit(url).hostname or ""
-        if host not in self.robots:
-            try:
+        with self._lock:
+            asking = self._asking.setdefault(host, threading.Lock())
+        with asking:
+            if host not in self.robots:
+                self._read_rules(host)
+        with robots_rules("known"):
+            self._allowed(url)
+
+    def _read_rules(self, host: str) -> None:
+        try:
+            with robots_rules("none"):
                 rules = Robots(self.open(f"https://{host}/robots.txt", accept="text/plain,*/*;q=0.5", max_bytes=500_000)[1])
-            except urllib.error.HTTPError as exc:
-                if exc.code == 429 or exc.code >= 500:                # not known now: the next run asks again
-                    raise
-                rules = Robots(closed=exc.code in (401, 403))         # no such file means no rules; a refusal is a refusal
-            self.robots[host] = rules
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429 or exc.code >= 500:                # not known now: the next run asks again
+                raise
+            rules = Robots(closed=exc.code in (401, 403))         # no such file means no rules; a refusal is a refusal
+        with self._lock:
             self.apart[host] = max(rules.delay, self.apart.get(host, 0))
-        self._allowed(url)
+        self.robots[host] = rules
 
     def _allowed(self, url: str) -> None:
-        host = urlsplit(url).hostname or ""
+        """Raises when robots.txt shuts this page out. Called before each request and before each redirect is followed."""
+        host, which = urlsplit(url).hostname or "", getattr(_rules, "which", "known")
+        if which == "none":
+            return
+        if which == "all" and host not in self.robots:
+            return self.obey(url)
         if host in self.robots and not self.robots[host].allows(url):
-            raise RobotsRefused(f"The robots.txt of {host} asks programs not to read this page. Look at the jobs on the company's site yourself")
+            raise RobotsRefused(f"The robots.txt of {host} asks programs not to read {urlsplit(url).path or '/'}. Look at the jobs on the company's site yourself")
 
     def request(self, url: str, *, body: dict | None = None, accept: str = "application/json",
                 retries: int | None = None) -> str:
@@ -224,7 +260,7 @@ class Http:
         if data is not None:
             headers["Content-Type"] = "application/json"
         req = urllib.request.Request(url, data=data, headers=headers, method="POST" if data is not None else "GET")
-        opener = urllib.request.build_opener(_Pages(context=ssl_context()), _Redirects)
+        opener = urllib.request.build_opener(_Pages(context=ssl_context()), _Redirects(self._allowed))
         retries = self.retries if retries is None else retries
         for attempt in range(retries + 1):
             with self._lock:
@@ -235,11 +271,12 @@ class Http:
             except urllib.error.HTTPError as exc:
                 if exc.code not in (429, 503):
                     raise
-                if attempt == retries:
-                    self._hold(url, self.backoff_s if exc.code == 429 and retries else 0)        # the next company there waits too
+                said = exc.headers.get("Retry-After", "") if exc.headers else ""
+                asked = int(said) if said.isdigit() else 0
+                if attempt == retries:                    # the next company there waits too
+                    self._hold(url, min(max(asked, self.backoff_s if exc.code == 429 and retries else 0), 300))
                     raise
-                retry_after = exc.headers.get("Retry-After", "") if exc.headers else ""
-                wait = max(int(retry_after) if retry_after.isdigit() else 0, self.backoff_s * (2 ** attempt))      # Workable answers "Retry-After: 0"
+                wait = max(asked, self.backoff_s * (2 ** attempt))      # Workable answers "Retry-After: 0"
                 log.warning("%s returned %s; retrying in %.0f s", urlsplit(url).hostname, exc.code, wait)
                 self._hold(url, min(wait, 300))
                 self._pace(url)
@@ -401,8 +438,9 @@ class Board:
         if b.ats in SITES:
             b.url = career_site(b.ats, b.url)
             if b.ats == "eightfold" and not b.board:              # the company's own domain, which the site wants in each request
-                b.board = ".".join((urlsplit(b.url).hostname or "").split(".")[-2:])
-                if b.board == "eightfold.ai":
+                name, ending = (urlsplit(b.url).hostname or "").split(".")[-2:]
+                b.board = f"{name}.{ending}"
+                if b.board == "eightfold.ai" or len(ending) == 2 and len(name) <= 3:         # careers.acme.co.uk: "co.uk" is nobody's domain
                     raise ValueError("eightfold needs board: <the company's domain, like example.com>")
         if b.ats == "jsonld" and not (b.url or b.urls):
             raise ValueError("jsonld board needs url (listing page) or urls (job pages)")
@@ -453,16 +491,43 @@ def board_from_url(url: str, company: str = "") -> Board | None:
 LIST_PAGES = 20
 
 
+class Found(list):
+    """The jobs of a board. missed: why some of its pages couldn't be read."""
+    missed: list[Exception] = []
+
+
+def _refused(exc: BaseException) -> bool:
+    """The site doesn't want to be read, now or at all: the reading of this company ends."""
+    return isinstance(exc, RobotsRefused) or isinstance(exc, urllib.error.HTTPError) and exc.code in (401, 403, 429)
+
+
 class Fetcher:
     def __init__(self, http: Http, *, title_ok: Callable[[str], bool], max_jobs: int = 50,
                  search_terms: list[str] | None = None, max_pages: int = 3, locations_any: list[str] | None = None):
         self.http, self.title_ok, self.max_jobs = http, title_ok, max_jobs
         self.locations = list(locations_any or [])
         self.search_terms, self.max_pages = list(search_terms or []), max_pages
+        self._this = threading.local()            # what happened with the board that this thread reads
 
-    def fetch(self, b: Board) -> list[dict[str, Any]]:
-        """The board's jobs, each with the company whose job it is: a board may have those of several (employer.py)."""
-        return [settle(r, b.company, r.pop("employer_named", "")) for r in self._read(b)]
+    def fetch(self, b: Board) -> Found:
+        """The board's jobs, each with the company whose job it is: a board may have those of several (employer.py).
+
+        A page that can't be read doesn't take the others with it: found.missed says why. When none could be read, that is an error, not an empty board."""
+        self._this.missed, self._this.opened, self._this.gone = [], 0, 0
+        with robots_rules("all" if b.ats in OBEYS else "none"):
+            found = Found(settle(r, b.company, r.pop("employer_named", "")) for r in self._read(b))
+        if not found and not self._this.opened:
+            if self._this.missed:
+                raise self._this.missed[0]
+            if self._this.gone > 2:
+                raise ValueError(f"None of the {self._this.gone} job pages that this site lists is there")
+        found.missed = self._this.missed
+        return found
+
+    def missed(self, exc: Exception) -> None:
+        if not hasattr(self._this, "missed"):
+            self._this.missed, self._this.opened, self._this.gone = [], 0, 0
+        self._this.missed.append(exc)
 
     def _read(self, b: Board) -> list[dict[str, Any]]:
         if b.ats in OBEYS:
@@ -475,7 +540,8 @@ class Fetcher:
 
     @staticmethod
     def _pages(b: Board) -> list[str]:
-        """The address robots.txt has to allow: with a slash at the end, because the rules are written that way ("Disallow: /Careers/")."""
+        """The address robots.txt has to allow before anything of the board is read: with a slash at the end, because the rules are written that way
+        ("Disallow: /Careers/"). A site that shuts out this address and allows the pages below it is left alone too. Every page is checked again."""
         if b.ats == "bamboohr":
             return [f"https://{b.board}.bamboohr.com/careers/"]
         if b.ats == "jsonld":
@@ -486,19 +552,39 @@ class Fetcher:
               place: Callable[[Any], dict | None] | None = None) -> list[dict]:
         """Rows that match by title and location, at most max_jobs. The cap comes last: a large company's list can start
         with a hundred jobs elsewhere before the first one in your area.
-        place: for connectors that need one request per job, the location already known from the list (None = not known),
-        so that only jobs that can match are opened; those known to match go first."""
+        place: for connectors that need one request per job, the location already known from the list (None = not known; "more": there are others),
+        so that only jobs that can match are opened; those known to match go first. "is_remote": None says that only the job page tells whether
+        it is remote: when remote jobs are wanted, up to max_jobs of those elsewhere are opened too, after all others."""
         picked = [x for x in items if self.title_ok(title(x) or "")]
         if place and self.locations:
-            known = [(x, place(x)) for x in picked]
-            sure = [x for x, loc in known if loc is not None and location_ok(loc, self.locations)]
-            picked = (sure + [x for x, loc in known if loc is None])[: self.max_jobs * 3]
-        out = []
+            sure, unknown, elsewhere = [], [], []
+            remote = "remote" in [l.casefold() for l in self.locations]
+            for x in picked:
+                loc = place(x)
+                if loc is not None and location_ok(loc, self.locations):
+                    sure.append(x)
+                elif loc is None or loc.get("more"):
+                    unknown.append(x)
+                elif remote and loc.get("is_remote", False) is None:
+                    elsewhere.append(x)
+            picked = (sure + unknown + elsewhere[: self.max_jobs])[: self.max_jobs * 3]
+        out, failed = [], 0
         for x in picked:
-            if len(out) >= self.max_jobs:
+            if len(out) >= self.max_jobs or failed > 2:           # three pages in a row: the site has a problem, not the page
                 break
-            r = build(x)
-            if r and location_ok(r, self.locations):          # None: the job is gone since the list was read
+            try:
+                r = build(x)
+            except (OSError, ValueError, http.client.HTTPException) as exc:
+                if isinstance(exc, urllib.error.HTTPError) and exc.code in (404, 410):          # taken down since the list was read
+                    self._this.gone = getattr(self._this, "gone", 0) + 1
+                    continue
+                self.missed(exc)
+                if _refused(exc):
+                    break
+                failed += 1
+                continue
+            self._this.opened, failed = getattr(self._this, "opened", 0) + 1, 0
+            if r and location_ok(r, self.locations):
                 out.append(r)
         return out
 
@@ -702,15 +788,23 @@ class Fetcher:
                 full = urljoin(b.url, html.unescape(href))
                 if pat.search(full) and full not in urls and full != b.url and not is_job_site(full):
                     urls.append(full)
-        out = []
+        out, dead = [], set()
         for url in urls[: self.max_jobs * 3]:
+            host = urlsplit(url).hostname
             if len(out) >= self.max_jobs:
                 break
+            if host in dead:
+                continue
             try:
                 posts = jobposting_ld(self.http.text(url))
             except Exception as exc:
-                log.warning("jsonld fetch failed %s: %s", url, exc)
+                log.warning("jsonld fetch failed %s: %s", hide_link(url), hide_link(str(exc)))
+                if not (isinstance(exc, urllib.error.HTTPError) and exc.code in (404, 410)):
+                    self.missed(exc)
+                    if _no_connection(exc) or isinstance(exc, urllib.error.HTTPError) and _refused(exc):
+                        dead.add(host)                    # nothing more there; pages elsewhere may still be fine
                 continue
+            self._this.opened = getattr(self._this, "opened", 0) + 1
             for jp in posts[:1]:
                 if not self.title_ok(jp.get("title", "")):
                     continue
@@ -718,6 +812,9 @@ class Fetcher:
                 if location_ok(r, self.locations):
                     out.append(r)
         return out
+
+
+_COUNTRIES = {"CA": "Canada", "CAN": "Canada", "US": "United States", "USA": "United States"}
 
 
 def _ld_location(jp: dict) -> tuple[str, bool]:
@@ -732,8 +829,8 @@ def _ld_location(jp: dict) -> tuple[str, bool]:
         if isinstance(a, str):
             names.append(a)
         else:
-            names.append(_join(a.get("addressLocality"), a.get("addressRegion"), a.get("addressCountry")
-                               if isinstance(a.get("addressCountry"), str) else (a.get("addressCountry") or {}).get("name")))
+            country = a.get("addressCountry") if isinstance(a.get("addressCountry"), str) else (a.get("addressCountry") or {}).get("name")
+            names.append(_join(a.get("addressLocality"), a.get("addressRegion"), _COUNTRIES.get(str(country or "").strip(), country)))
     remote = str(jp.get("jobLocationType", "")).upper() == "TELECOMMUTE"
     return "; ".join(n for n in names if n), remote
 
@@ -812,7 +909,9 @@ class BoardRegistry:
             for c in entries or []:
                 try:
                     b = Board.from_cfg({**c, "source": source} if isinstance(c, dict) else c)
-                    self.boards.setdefault(b.key, b)              # your own entry for the same board wins
+                    known = self.boards.setdefault(b.key, b)              # your own entry for the same board wins
+                    if known.source == source and known.company.casefold() != b.company.casefold():
+                        raise ValueError(f"This is the job board of {known.company or 'an entry without a name'}, which is in the list too")
                 except (ValueError, TypeError, AttributeError) as exc:
                     self.problems.append({"ats": str(c.get("ats") if isinstance(c, dict) else "?"), "entry": hide_link(str(c)), "source": source, "error": hide_link(str(exc)),
                                           "name": hide_link(str((c.get("company") or c.get("board") or c.get("url") or "?") if isinstance(c, dict) else c))})
@@ -863,8 +962,11 @@ def _minutes(boards: list[Board], workers: int) -> int:
     return max(1, round(max(sum(_SECONDS.get(b.ats, 2) for b in boards) / workers, max(lanes.values(), default=0)) / 60))
 
 
-def _read_all(boards: list[Board], fetch: Callable[[Board], list[dict]], workers: int) -> Iterator[tuple[Board, list[dict] | Exception]]:
-    """Each board with its rows or its error, as they come in. With one worker: one after another, in this thread."""
+def _read_all(boards: list[Board], fetch: Callable[[Board], list[dict]], workers: int,
+              hold: Callable[[], bool] = lambda: False) -> Iterator[tuple[Board, list[dict] | Exception]]:
+    """Each board with its rows or its error, as they come in. With one worker: one after another, in this thread.
+
+    While hold() is true no further board is begun. The ones under way are still waited for, and if hold() stays true it ends there."""
     def read(b: Board) -> list[dict] | Exception:
         try:
             return fetch(b)
@@ -873,35 +975,46 @@ def _read_all(boards: list[Board], fetch: Callable[[Board], list[dict]], workers
 
     if workers <= 1:
         for b in boards:
+            if hold():
+                return
             yield b, read(b)
         return
-    stop = threading.Event()
+    stop, asked = threading.Event(), cancel.bound()
 
-    def work(b: Board) -> list[dict] | Exception:
-        cancel.bind(stop)
+    def work(b: Board) -> list[dict] | Exception | None:
+        cancel.bind(stop, *asked)                             # a request to stop reaches each thread, not only this one
         try:
             return read(b)
+        except cancel.Cancelled:
+            return None
         finally:
             cancel.unbind()
 
     waiting, running, busy = list(boards), {}, Counter()
     pool = futures.ThreadPoolExecutor(workers, thread_name_prefix="boards")
     try:
-        while waiting or running:
+        while True:
+            if cancel.requested():
+                stop.set()
+                pool.shutdown(cancel_futures=True)            # what is under way finishes its request; a board that is complete is kept
+                yield from ((b, f.result()) for f, b in running.items() if not f.cancelled() and f.result() is not None)
+                cancel.check()
             for b in list(waiting):
-                if len(running) >= workers:
+                if len(running) >= workers or hold():
                     break
                 name, room = _lane(b)
                 if busy[name] < room:
                     waiting.remove(b)
                     busy[name] += 1
                     running[pool.submit(work, b)] = b
+            if not running:
+                break
             done, _ = futures.wait(running, timeout=0.5, return_when=futures.FIRST_COMPLETED)
-            cancel.check()                                    # the interface asks this thread to stop, and it passes that on
             for f in done:
                 b = running.pop(f)
                 busy[_lane(b)[0]] -= 1
-                yield b, f.result()
+                if (got := f.result()) is not None:
+                    yield b, got
     finally:                                                  # also when the caller has seen enough: requests under way finish, no new ones start
         stop.set()
         pool.shutdown(cancel_futures=True)
@@ -918,6 +1031,7 @@ def crawl(registry: BoardRegistry, fetcher: Fetcher, locations_any: list[str],
         log.warning("This company can't be read: %s (%s)", p["entry"], p["error"])
         capture(p["ats"], {"board": p["entry"], "source": p["source"]}, [], status="error", errors={"exception": p["error"]})
     unreached: set[str] | None = set()          # the kinds of job board that couldn't be reached so far; None once anything answered
+    offline = 0                                 # after how many companies it looks as if there is no internet; 0 = it doesn't
     total = len(boards)
     if total > EVERY:
         log.info("Reading the career pages of %d companies, about %d minutes", total, _minutes(boards, workers))
@@ -929,10 +1043,14 @@ def crawl(registry: BoardRegistry, fetcher: Fetcher, locations_any: list[str],
         params = hide_link({"ats": b.ats, "board": b.board or b.url, "company": b.company, "source": b.source})
         if isinstance(got, Exception):
             capture(b.ats, params, [], status="error", errors={"exception": hide_link(str(got))})
+        elif missed := getattr(got, "missed", None):
+            why = list(dict.fromkeys(hide_link(str(exc) or type(exc).__name__) for exc in missed))
+            log.warning("Not all jobs of %s could be read: %s", hide_link(b.company or b.key), "; ".join(why[:3]))
+            capture(b.ats, params, got, status="partial", errors={"incomplete": why[:10]})
         else:
             capture(b.ats, params, got, status="ok" if got else "empty")
 
-    results = _read_all(boards, fetcher.fetch, workers)
+    results = _read_all(boards, fetcher.fetch, workers, lambda: bool(offline))
     try:
         for b, got in results:
             if isinstance(got, Exception):
@@ -940,8 +1058,9 @@ def crawl(registry: BoardRegistry, fetcher: Fetcher, locations_any: list[str],
                     unreached = unreached | {b.ats} if _no_connection(got) else None
                 log.warning("ATS %s failed: %s", hide_link(b.key), hide_link(str(got)))
             else:
-                got = [r for r in got if location_ok(r, locations_any)]
-                unreached = None
+                rows = Found(r for r in got if location_ok(r, locations_any))
+                rows.missed = getattr(got, "missed", [])
+                got, unreached, offline = rows, None, 0
             read[b.key], counts[b.key] = got, -1 if isinstance(got, Exception) else len(got)
             while saved < total and boards[saved].key in read:
                 save(boards[saved])
@@ -949,8 +1068,12 @@ def crawl(registry: BoardRegistry, fetcher: Fetcher, locations_any: list[str],
             if len(counts) < total:
                 if len(counts) % EVERY == 0:
                     log.info("Read %d of %d companies", len(counts), total)
-                if unreached is not None and len(counts) >= FIRST_TRIES and len(unreached) >= 3 and len(unreached & _SHARED_HOST) >= 2:
-                    raise NoInternet(f"No internet connection: none of the first {len(counts)} companies could be reached. Check the connection or the proxy, then run again")
+                if not offline and unreached is not None and len(counts) >= FIRST_TRIES and len(unreached) >= 3 and len(unreached & _SHARED_HOST) >= 2:
+                    offline = len(counts)              # no new ones, but one that is slow to answer may still come in
+            if unreached is None:
+                offline = 0
+        if offline:
+            raise NoInternet(f"No internet connection: none of the first {len(counts)} companies could be reached. Check the connection or the proxy, then run again")
     finally:
         results.close()                         # stops the other threads first
         for b in boards[saved:]:                # stopped halfway: what came in is kept

@@ -8,7 +8,7 @@
 
 | 连接谁 | 什么时候 | 发送什么 | 怎样关闭 |
 |---|---|---|---|
-| **所读取公司的招聘板**：程序自带的公司名录和你自己的列表，平台有 Greenhouse、Lever、Ashby、SmartRecruiters、Workable、Recruitee、Workday、BambooHR、Personio、SAP SuccessFactors、Phenom、Avature、Eightfold，或公司自己的网站。读取 Workday、BambooHR 和公司自己地址上的网站前，先读 `robots.txt` | 实时抓取；测试某家公司的招聘板（界面或 `accuratejob ats test`）；设置了每晚运行时每晚一次 | 公司的招聘板名称。**Workday、Phenom、Avature 和 Eightfold 还会收到你的职位搜索词** | `ats.directory: false` 只留你自己的列表。`ats.enabled: false` 停止实时抓取；你自己点测试的招聘板仍会读取 |
+| **所读取公司的招聘板**：程序自带的公司名录和你自己的列表，平台有 Greenhouse、Lever、Ashby、SmartRecruiters、Workable、Recruitee、Workday、BambooHR、Personio、SAP SuccessFactors、Phenom、Avature、Eightfold，或公司自己的网站。读取 Workday、BambooHR 和公司自己地址上的网站前，先读 `robots.txt`；它们链接或转到的其他地址也一样 | 实时抓取；测试某家公司的招聘板（界面或 `accuratejob ats test`）；设置了每晚运行时每晚一次 | 公司的招聘板名称。**Workday、Phenom、Avature 和 Eightfold 还会收到你的职位搜索词** | `ats.directory: false` 只留你自己的列表。`ats.enabled: false` 停止实时抓取；你自己点测试的招聘板仍会读取 |
 | 这些招聘板上的**单个职位页面** | 实时抓取时，两条职位可能是同一个 | 只有网页地址 | `dedupe.resolve_web: false`。它同时会关掉下一行的自动检查 |
 | **待处理职位的页面**，看是否仍在招聘 | 评分前，每个职位最多 3 天查一次；以及你主动要求时 | 只有网页地址 | `queue.check_open: false` 只停止自动检查。**检查职位是否还开放**和 `accuratejob check-open` 仍会访问 |
 | **你粘贴的链接** | 导入时 | 只有网页地址 | 不导入链接 |

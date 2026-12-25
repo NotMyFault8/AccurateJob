@@ -8,20 +8,21 @@
 All four are pages or data the site itself shows to any visitor. Http looks at the site's robots.txt first and asks for nothing it shuts out;
 a refusal (403) or a check for robots ends the reading of that company. Nothing here tries to get around one.
 
-Each reader gets the Fetcher (http, search_terms, max_pages, _take) and the Board, and returns rows like the readers in ats.py.
+Each reader gets the Fetcher (http, search_terms, max_pages, _take) and the Board, and returns rows like the readers in ats.py. A page that isn't
+what the site usually shows is an error (Unreadable), never an empty list: only a site that says so has no jobs.
 """
 from __future__ import annotations
 
 import html
 import json
 import re
-import urllib.error
 import xml.etree.ElementTree as ET
 from datetime import datetime
 from typing import Any, Callable, Iterator
 from urllib.parse import quote, unquote, urljoin, urlsplit
 
-from .ats import Board, _iso_ms, _join, _places, _row_from_ld, html_to_text, jobposting_ld, row
+from .ats import _COUNTRIES, Board, _iso_ms, _join, _places, _refused, _row_from_ld, html_to_text, jobposting_ld, row
+from .profile_rules import PROVINCES, detect_province
 
 _G = "{http://base.google.com/ns/1.0}"
 
@@ -36,26 +37,61 @@ def _day(text: str) -> str:
     return ""
 
 
-def _job_page(fetcher, url: str) -> str | None:
-    """A job page, or None when the job is gone since the list was read. Any other refusal ends the board."""
-    try:
-        return fetcher.http.text(url)
-    except urllib.error.HTTPError as exc:
-        if exc.code in (404, 410):
-            return None
-        raise
+class Unreadable(ValueError):
+    """A page in a form that this program doesn't know: another layout, a waiting page, an error in place of the jobs."""
+
+    def __init__(self, what: str):
+        super().__init__(f"{what} not in the form this program reads")
+
+
+def _go_on(fetcher, found: dict, exc: Exception) -> None:
+    """A page of the list can't be read. The jobs found before it are still opened, unless the site refuses or there are none."""
+    if not found or _refused(exc):
+        raise exc
+    fetcher.missed(exc)
 
 
 def _country(place: str, codes: str = "CAN?|USA?") -> str:
-    """These sites end a place with a code, "Regina, SK, CA, S4P 3Y2", and a search for Canada has to find it. Only where the country stands: CA is also California."""
-    m = re.search(rf"(?:^|(?<=[, ]))({codes})(?=(?:, [^,]*\d[^,]*)?$)", place)
-    return place[:m.start()] + ("Canada" if m[1].startswith("C") else "United States") + place[m.end():] if m else place
+    """These sites end a place with a code, "Regina, SK, CA, S4P 3Y2", and a search for Canada has to find it. Only where the country stands:
+    CA is also California. "San Francisco, CA" can be read both ways and stays as it is."""
+    m = re.search(rf"(?:^|(?<=[, ]))({codes})(?=(?:, ([^,]*\d[^,]*))?$)", place)
+    if not m:
+        return place
+    if m[1] == "CA" and not re.fullmatch(r"(?i)[A-Z]\d[A-Z] ?\d[A-Z]\d", m[2] or ""):
+        before = [p for p in re.split(r"\s*,\s*", place[:m.start()].strip(" ,")) if p]
+        canadian = detect_province(", ".join([*before, "CA"])) or any(p.lower().replace("é", "e") == PROVINCES[c][0] for p in before for c in PROVINCES if c != "ON" or len(before) > 1)
+        if not canadian and (re.fullmatch(r"\d{5}(?:-\d{4})?", m[2] or "") or len(before) == 1):
+            return place
+    return place[:m.start()] + _COUNTRIES[m[1]] + place[m.end():]
+
+
+_VAGUE = re.compile(r"(?i)\b(?:multiple|various|several|many|different|flexible|all|\d+)\s+(?:\w+\s+)?(?:locations?|sites|cities|offices|places)\b|^\W*(?:multiple|various|several|flexible|any|tbd|n/?a|not specified|see (?:job )?description)\W*$")
+
+
+def _listed(places: list[str], **more: Any) -> dict | None:
+    """What a list says about the place of a job, as ats._take wants it. "Multiple Locations" names none: the job page has to."""
+    named = _places(*(p for p in places if not _VAGUE.search(p)))
+    vague = any(_VAGUE.search(p) for p in places)
+    return {"location": named, "more": vague, **more} if named or more.get("is_remote") else None
+
+
+def _both(listed: str, detail: str) -> str:
+    """The places of the list and those of the job page. One city in two spellings, "Toronto, ON" and "Toronto, Ontario, Canada", is one place."""
+    def city(place: str) -> str:
+        return re.split(r"\s*(?:,|\s-\s)", place.strip().casefold())[0]
+    have = [p for p in listed.split("; ") if p]
+    return _places(*have, *(p for p in detail.split("; ") if city(p) not in map(city, have) and not _VAGUE.search(p)))
 
 
 # ---------------------------------------------------------------- SAP SuccessFactors
 def successfactors(fetcher, b: Board) -> list[dict]:
-    root = ET.fromstring(fetcher.http.text(f"{b.url}/sitemap.xml").encode())
+    try:
+        root = ET.fromstring(fetcher.http.text(f"{b.url}/sitemap.xml").encode())
+    except ET.ParseError:
+        raise Unreadable("The list of jobs of this career site is") from None
     host = urlsplit(b.url).netloc
+    if root.tag.rpartition("}")[2] != "urlset" and (root.tag != "rss" or root.find("channel") is None):
+        raise Unreadable("The list of jobs of this career site is")
     if root.tag == "rss":
         def said(item, name):
             return " ".join((item.findtext(name) or "").split())
@@ -65,6 +101,8 @@ def successfactors(fetcher, b: Board) -> list[dict]:
             return text.removesuffix(f"({place})").strip() if place else re.sub(r"\s*\([^()]*,[^()]*\)$", "", text)
 
         def feed(item):
+            if not said(item, "description"):
+                return fetcher.missed(Unreadable("A job of this career site has no text, so it is"))
             return row(site="successfactors", board=host, company=b.company or item.findtext(f"{_G}employer") or host, title=title(item),
                        location=_country(said(item, f"{_G}location")), url=item.findtext("link") or "",
                        description=html_to_text(html.unescape(item.findtext("description") or "")), ats_job_id=item.findtext(f"{_G}id") or "", employer_named=item.findtext(f"{_G}employer") or "")
@@ -77,9 +115,18 @@ def successfactors(fetcher, b: Board) -> list[dict]:
         return re.sub(r"[-\s]+", " ", unquote(urlsplit(url).path.partition("/job/")[2].split("/")[0]))
 
     def build(url):
-        page = _job_page(fetcher, url)
-        job = page and _microdata(page)
-        if not job or not fetcher.title_ok(job["title"]):
+        page = fetcher.http.text(url)
+        job = _microdata(page)
+        if not job:
+            posts = [p for p in jobposting_ld(page) if p.get("title") and p.get("description")]
+            if not posts:
+                raise Unreadable("A job page of this career site is")
+            if not fetcher.title_ok(posts[0]["title"]):
+                return None
+            r = _row_from_ld(posts[0], b, url)
+            return {**r, "site": "successfactors", "ats": "successfactors", "ats_board": host, "job_url": url, "job_url_direct": url, "employer_named": r["company"], "company": b.company or r["company"],
+                    "location": r["location"] or _place_in(words(url), r["title"]), "ats_job_id": urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1]}
+        if not fetcher.title_ok(job["title"]):
             return None
         return row(site="successfactors", board=host, company=b.company or job["company"] or host, title=job["title"], location=job["location"] or _place_in(words(url), job["title"]),
                    url=url, description=job["description"], date_posted=_day(job["date"]), ats_job_id=urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1], employer_named=job["company"] or "")
@@ -113,8 +160,8 @@ def _microdata(page: str) -> dict[str, str] | None:
         return None
     places = []
     for place in soup.find_all(attrs={"itemprop": "jobLocation"}):
-        parts = [said(place.find(attrs={"itemprop": f"address{p}"})) for p in ("Locality", "Region", "Country")]
-        places.append(_join(*parts) or said(place))
+        city, region, country = [said(place.find(attrs={"itemprop": f"address{p}"})) for p in ("Locality", "Region", "Country")]
+        places.append(_join(city, region, _COUNTRIES.get(country, country)) or said(place))
     if not any(places):                                   # newer sites
         places = [said(p) for p in soup.select('[data-careersite-propertyid="location"], .jobGeoLocation')]
     if not any(places):
@@ -128,7 +175,11 @@ def phenom(fetcher, b: Board) -> list[dict]:
     found: dict[str, dict] = {}
     for term in fetcher.search_terms or [""]:
         for start in _starts(fetcher, 10):
-            jobs, total = _phenom_results(fetcher.http.text(f"{b.url}/search-results?keywords={quote(term)}&from={start}"))
+            try:
+                jobs, total = _phenom_results(fetcher.http.text(f"{b.url}/search-results?keywords={quote(term)}&from={start}"))
+            except (OSError, ValueError) as exc:
+                _go_on(fetcher, found, exc)
+                break
             for j in jobs:
                 if j.get("jobSeqNo"):
                     found.setdefault(j["jobSeqNo"], j)
@@ -136,19 +187,18 @@ def phenom(fetcher, b: Board) -> list[dict]:
                 break
 
     def place(j):
-        text = _places(*(_country(p, "CAN|USA") for p in j.get("multi_location") or [])) or _country(j.get("cityStateCountry") or j.get("location") or "", "CAN|USA")
-        return {"location": text} if text else None
+        places = [p for p in j.get("multi_location") or [] if p] or [j.get("cityStateCountry") or j.get("location") or ""]
+        return _listed([_country(p, "CAN|USA") for p in places], is_remote=None)         # the list doesn't say whether a job is remote
 
     def build(j):
         url = f"{b.url}/job/{quote(j['jobSeqNo'])}"
-        page = _job_page(fetcher, url)
-        posts = jobposting_ld(page or "")
+        posts = [p for p in jobposting_ld(fetcher.http.text(url)) if p.get("description")]
         if not posts:
-            return None
+            raise Unreadable("A job page of this career site is")
         r = _row_from_ld(posts[0], b, url)
-        where = place(j)
+        where = _both((place(j) or {}).get("location", ""), r["location"])
         return row(site="phenom", board=urlsplit(b.url).netloc, company=b.company or r["company"], title=j.get("title") or r["title"],
-                   location=where["location"] if where else r["location"], url=url, description=r["description"], date_posted=str(j.get("postedDate") or r["date_posted"])[:10],
+                   location=where, url=url, description=r["description"], date_posted=str(j.get("postedDate") or r["date_posted"])[:10],
                    is_remote=r["is_remote"] or None, job_type=j.get("type") or "", ats_job_id=j.get("jobId") or j["jobSeqNo"], requisition_id=j.get("reqId") or "")
     return fetcher._take(found.values(), lambda j: j.get("title"), build, place)
 
@@ -156,13 +206,17 @@ def phenom(fetcher, b: Board) -> list[dict]:
 def _phenom_results(page: str) -> tuple[list[dict], int]:
     at = page.find("{", page.find("phApp.ddo"))
     if "phApp.ddo" not in page or at < 0:
-        raise ValueError("The search page of this career site has no results in the form this program reads")
+        raise Unreadable("The search page of this career site is")
     data = json.JSONDecoder().raw_decode(page[at:])[0].get("eagerLoadRefineSearch") or {}
-    return (data.get("data") or {}).get("jobs") or [], int(data.get("totalHits") or 0)
+    jobs, total = (data.get("data") or {}).get("jobs") or [], data.get("totalHits")
+    if not jobs and total != 0:                           # a site without jobs says 0
+        raise Unreadable("The search page of this career site is")
+    return jobs, int(total or 0)
 
 
 # ---------------------------------------------------------------- Avature
 _LABEL, _VALUE = ".article__content__view__field__label", ".article__content__view__field__value"
+_NO_JOBS = re.compile(r"(?i)\b(?:no|0|aucun[e]?|keine?|ning[uú]n|sin)\s(?:\w+\s){0,2}(?:results?|jobs?|openings?|positions?|vacancies|r[ée]sultats?|offres?|postes?|emplois?|ergebnisse|treffer|stellen|resultados?|empleos?)\b")
 
 
 def avature(fetcher, b: Board) -> list[dict]:
@@ -171,7 +225,13 @@ def avature(fetcher, b: Board) -> list[dict]:
     for term in fetcher.search_terms or [""]:
         url, seen = f"{b.url}/SearchJobs/{quote(term, safe='')}", set()
         for _ in range(fetcher.max_pages):
-            soup = BeautifulSoup(fetcher.http.text(url), "html.parser")
+            try:
+                soup = BeautifulSoup(fetcher.http.text(url), "html.parser")
+                if not soup.select('a[href*="/JobDetail/"], a[href*="Offset="]') and not _NO_JOBS.search(soup.get_text(" ")):
+                    raise Unreadable("The search page of this career site is")
+            except (OSError, ValueError) as exc:
+                _go_on(fetcher, found, exc)
+                break
             for a in soup.select('a[href*="/JobDetail/"]'):
                 link, name = urljoin(url, a["href"]).split("?")[0], a.get_text(" ", strip=True)
                 if name and urlsplit(link).netloc == host and link not in seen and name.lower() not in ("apply", "view job", "postuler"):
@@ -184,10 +244,9 @@ def avature(fetcher, b: Board) -> list[dict]:
 
     def build(item):
         link, name = item
-        page = _job_page(fetcher, link)
-        if page is None:
-            return None
-        job = _avature_job(page)
+        job = _avature_job(fetcher.http.text(link))
+        if not job["description"]:
+            raise Unreadable("A job page of this career site is")
         return row(site="avature", board=host, company=b.company or host, title=job["title"] or name, location=job["location"], url=link,
                    description=job["description"], date_posted=job["date"], job_type=job["type"], ats_job_id=link.rstrip("/").rsplit("/", 1)[-1])
     return fetcher._take(found.items(), lambda item: item[1], build)
@@ -208,7 +267,8 @@ def _avature_job(page: str) -> dict[str, str]:
     """Each company names and orders the fields of its job page itself. What has a label is a fact of the job, the rest is its text."""
     from bs4 import BeautifulSoup
     soup = BeautifulSoup(page, "html.parser")
-    facts, lines, text = {}, [], []
+    facts: dict[str, list[str]] = {}
+    lines, text = [], []
     for f in soup.select(".article__content__view__field"):
         label, value = f.select_one(_LABEL), f.select_one(_VALUE)
         if not value or not (said := html_to_text(str(value))):
@@ -217,17 +277,22 @@ def _avature_job(page: str) -> dict[str, str]:
         if not name and (m := re.fullmatch(r"([^:\n]{3,40}):\s*(\S[^\n]*)", said)):          # "Location(s): Montreal" as one text
             name, said = m[1], m[2]
         if name:
-            facts.setdefault(name.lower(), said)
+            facts.setdefault(name.lower(), []).append(said)
             lines.append(f"{name}: {said}")
         elif said not in text:
             text.append(said)
 
+    def every(*names: str) -> list[str]:
+        return [v for k, values in facts.items() if any(re.fullmatch(n, k) for n in names) for v in values]
+
     def fact(*names: str) -> str:
-        return next((v for n in names for k, v in facts.items() if re.fullmatch(n, k)), "")
+        return next(iter(every(*names)), "")
     title = soup.select_one('meta[property="og:title"]')
-    whole = fact(r"(?:job |primary |work )?locations?(?:\(s\))?", r"lieux?(?:\(x\))?")
-    places = "; ".join(p.strip(" -*") for p in whole.splitlines() if p.strip(" -*")) if whole else _join(
-        fact("city"), fact(r"state(?:/province)?", "province"), fact(r"country(?:/region)?"))
+    whole = every(r"(?:(?:job|primary|work|other|additional|secondary|alternate) )?locations?(?:\(s\))?", r"lieux?(?:\(x\))?")
+    parts = [every("city"), every(r"state(?:/province)?", "province"), every(r"country(?:/region)?")]
+    several = max(map(len, parts))                        # each place has its own fields, in the same order; a country can stand once for all
+    addresses = [_join(*(p[i] if len(p) == several else p[0] if len(p) == 1 else "" for p in parts)) for i in range(several)]
+    places = _places(*(p.strip(" -*") for w in whole for p in w.splitlines())) or _places(*addresses)
     return {"title": html.unescape(title.get("content") or "").strip() if title else "", "location": places, "description": "\n\n".join([*text, "\n".join(lines)]).strip(),
             "date": _day(fact("date", r"post(?:ed|ing)(?: since| date| on)?", "date posted")), "type": fact(r"(?:job|employment) type", r"working time", r"full time.*")}
 
@@ -237,21 +302,31 @@ def eightfold(fetcher, b: Board) -> list[dict]:
     api, found = f"{b.url}/api/pcsx", {}
     for term in fetcher.search_terms or [""]:
         for start in _starts(fetcher, 10):
-            data = fetcher.http.json(f"{api}/search?domain={quote(b.board)}&query={quote(term)}&location=&start={start}").get("data") or {}
-            jobs = data.get("positions") or []
+            try:
+                data = fetcher.http.json(f"{api}/search?domain={quote(b.board)}&query={quote(term)}&location=&start={start}")
+                data = data.get("data") if isinstance(data, dict) else None
+                if not isinstance(data, dict) or not isinstance(data.get("positions"), list) or not data["positions"] and start < int(data.get("count") or 0):
+                    raise Unreadable("The search of this career site is")
+            except (OSError, ValueError) as exc:
+                _go_on(fetcher, found, exc)
+                break
+            jobs = data["positions"]
             for j in jobs:
                 found.setdefault(j["id"], j)
             if not jobs or start + len(jobs) >= int(data.get("count") or 0):
                 break
 
     def place(j):
-        return {"location": _places(*(j.get("locations") or []), *(j.get("standardizedLocations") or [])), "is_remote": j.get("workLocationOption") == "remote"}
+        return _listed([*(j.get("locations") or []), *(j.get("standardizedLocations") or [])], is_remote=j.get("workLocationOption") == "remote")
 
     def build(j):
         d = fetcher.http.json(f"{api}/position_details?position_id={j['id']}&domain={quote(b.board)}&hl=en").get("data") or {}
-        return row(site="eightfold", board=b.board, company=b.company or b.board, title=j.get("name", ""), location=place(j)["location"],
+        if not d.get("jobDescription"):
+            raise Unreadable("A job of this career site has no text, so it is")
+        where = place(j) or {}
+        return row(site="eightfold", board=b.board, company=b.company or b.board, title=j.get("name", ""), location=where.get("location", ""),
                    url=d.get("publicUrl") or f"{b.url}/careers/job/{j['id']}", description=html_to_text(d.get("jobDescription")),
-                   date_posted=_iso_ms((j.get("postedTs") or 0) * 1000) if j.get("postedTs") else "", is_remote=place(j)["is_remote"] or None,
+                   date_posted=_iso_ms((j.get("postedTs") or 0) * 1000) if j.get("postedTs") else "", is_remote=where.get("is_remote") or None,
                    ats_job_id=j.get("atsJobId") or j["id"], requisition_id=j.get("displayJobId") or "")
     return fetcher._take(found.values(), lambda j: j.get("name"), build, place)
 
