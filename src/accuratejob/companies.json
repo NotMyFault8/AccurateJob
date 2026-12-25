@@ -15,6 +15,13 @@
    "confidence": "verified"
   },
   {
+   "company": "ABB",
+   "ats": "phenom",
+   "url": "https://careers.abb/global/en",
+   "size": "large",
+   "confidence": "verified"
+  },
+  {
    "company": "Abbott",
    "ats": "workday",
    "url": "https://abbott.wd5.myworkdayjobs.com/AbbottCareers",
@@ -169,6 +176,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Amtrak",
+   "ats": "successfactors",
+   "url": "https://careers.amtrak.com",
+   "size": "large",
+   "confidence": "verified"
+  },
+  {
    "company": "Anthropic",
    "ats": "greenhouse",
    "board": "anthropic",
@@ -313,6 +327,14 @@
    "ats": "workday",
    "url": "https://bdx.wd1.myworkdayjobs.com/EXTERNAL_CAREER_SITE_USA",
    "size": "large",
+   "confidence": "verified"
+  },
+  {
+   "company": "Bechtel",
+   "ats": "phenom",
+   "url": "https://jobs.bechtel.com/us/en",
+   "size": "large",
+   "careers": "https://jobs.bechtel.com/",
    "confidence": "verified"
   },
   {
@@ -785,6 +807,14 @@
    "confidence": "verified"
   },
   {
+   "company": "Deloitte Canada",
+   "ats": "successfactors",
+   "url": "https://careers.deloitte.ca",
+   "size": "large",
+   "careers": "https://www.deloitte.com/ca/en/careers.html",
+   "confidence": "verified"
+  },
+  {
    "company": "Descript",
    "ats": "greenhouse",
    "board": "descript",
@@ -795,6 +825,22 @@
    "company": "Desjardins",
    "ats": "workday",
    "url": "https://desjardins.wd10.myworkdayjobs.com/Desjardins",
+   "size": "large",
+   "confidence": "verified"
+  },
+  {
+   "company": "Dexcom",
+   "ats": "eightfold",
+   "board": "dexcom.com",
+   "url": "https://careers.dexcom.com",
+   "size": "large",
+   "careers": "https://careers.dexcom.com/careers",
+   "confidence": "verified"
+  },
+  {
+   "company": "DHL",
+   "ats": "phenom",
+   "url": "https://careers.dhl.com/global/en",
    "size": "large",
    "confidence": "verified"
   },
@@ -817,6 +863,13 @@
    "ats": "ashby",
    "board": "docker",
    "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "Dominion Energy",
+   "ats": "successfactors",
+   "url": "https://careers.dominionenergy.com",
+   "size": "large",
    "confidence": "verified"
   },
   {
@@ -845,6 +898,14 @@
    "ats": "ashby",
    "board": "dust",
    "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Dynatrace",
+   "ats": "successfactors",
+   "url": "https://apply.careers.dynatrace.com",
+   "size": "medium",
+   "careers": "https://apply.careers.dynatrace.com/jobs/",
    "confidence": "verified"
   },
   {
@@ -1016,6 +1077,13 @@
    "confidence": "verified"
   },
   {
+   "company": "FortisBC",
+   "ats": "successfactors",
+   "url": "https://careers.fortisbc.com",
+   "size": "medium",
+   "confidence": "verified"
+  },
+  {
    "company": "Fullscript",
    "ats": "lever",
    "board": "fullscript",
@@ -1146,6 +1214,14 @@
    "ats": "ashby",
    "board": "harvey",
    "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Hatch",
+   "ats": "successfactors",
+   "url": "https://jobs.hatch.com",
+   "size": "large",
+   "careers": "https://www.hatch.com/en/Careers",
    "confidence": "verified"
   },
   {
@@ -1394,6 +1470,14 @@
    "confidence": "verified"
   },
   {
+   "company": "Lenovo",
+   "ats": "avature",
+   "url": "https://jobs.lenovo.com/en_US/careers",
+   "size": "large",
+   "careers": "https://jobs.lenovo.com/",
+   "confidence": "verified"
+  },
+  {
    "company": "Lillio",
    "ats": "lever",
    "board": "Lillio",
@@ -1611,6 +1695,13 @@
    "confidence": "verified"
   },
   {
+   "company": "National Bank of Canada",
+   "ats": "avature",
+   "url": "https://emplois.bnc.ca/en_CA/careers",
+   "size": "large",
+   "confidence": "verified"
+  },
+  {
    "company": "Neo Financial",
    "ats": "ashby",
    "board": "neofinancial",
@@ -1629,6 +1720,14 @@
    "ats": "lever",
    "board": "newton",
    "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "NextEra Energy",
+   "ats": "successfactors",
+   "url": "https://jobs.nexteraenergy.com",
+   "size": "large",
+   "careers": "https://www.nexteraenergy.com/careers.html",
    "confidence": "verified"
   },
   {
@@ -1681,9 +1780,23 @@
    "confidence": "verified"
   },
   {
+   "company": "Novo Nordisk",
+   "ats": "successfactors",
+   "url": "https://careers.novonordisk.com",
+   "size": "large",
+   "confidence": "verified"
+  },
+  {
    "company": "Nubank",
    "ats": "ashby",
    "board": "nubank",
+   "size": "large",
+   "confidence": "verified"
+  },
+  {
+   "company": "Nutrien",
+   "ats": "successfactors",
+   "url": "https://jobs.nutrien.com",
    "size": "large",
    "confidence": "verified"
   },
@@ -1751,6 +1864,13 @@
    "confidence": "verified"
   },
   {
+   "company": "OpenText",
+   "ats": "phenom",
+   "url": "https://careers.opentext.com/us/en",
+   "size": "large",
+   "confidence": "verified"
+  },
+  {
    "company": "OpsLevel",
    "ats": "ashby",
    "board": "OpsLevel",
@@ -1811,6 +1931,14 @@
    "ats": "greenhouse",
    "board": "peloton",
    "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "Pembina Pipeline",
+   "ats": "successfactors",
+   "url": "https://careers.pembina.com",
+   "size": "large",
+   "careers": "https://www.pembina.com/careers",
    "confidence": "verified"
   },
   {
@@ -1936,6 +2064,13 @@
    "company": "Prudential Financial",
    "ats": "workday",
    "url": "https://pru.wd5.myworkdayjobs.com/Careers",
+   "size": "large",
+   "confidence": "verified"
+  },
+  {
+   "company": "Purolator",
+   "ats": "successfactors",
+   "url": "https://careers.purolator.com",
    "size": "large",
    "confidence": "verified"
   },
@@ -2164,6 +2299,14 @@
    "confidence": "verified"
   },
   {
+   "company": "Siemens",
+   "ats": "avature",
+   "url": "https://jobs.siemens.com/en_US/externaljobs",
+   "size": "large",
+   "careers": "https://jobs.siemens.com/en_US/externaljobs/redirect",
+   "confidence": "verified"
+  },
+  {
    "company": "SkyBox Labs",
    "ats": "lever",
    "board": "skyboxlabs",
@@ -2255,6 +2398,15 @@
    "confidence": "verified"
   },
   {
+   "company": "Starbucks",
+   "ats": "eightfold",
+   "board": "starbucks.com",
+   "url": "https://apply.starbucks.com",
+   "size": "large",
+   "careers": "https://apply.starbucks.com/careers",
+   "confidence": "verified"
+  },
+  {
    "company": "State Street",
    "ats": "workday",
    "url": "https://statestreet.wd1.myworkdayjobs.com/Global",
@@ -2315,6 +2467,13 @@
    "ats": "greenhouse",
    "board": "sweetgreen",
    "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "Swiss Re",
+   "ats": "successfactors",
+   "url": "https://careers.swissre.com",
+   "size": "large",
    "confidence": "verified"
   },
   {
@@ -2444,6 +2603,14 @@
    "confidence": "verified"
   },
   {
+   "company": "TransAlta",
+   "ats": "successfactors",
+   "url": "https://jobs.transalta.com",
+   "size": "large",
+   "careers": "https://transalta.com/careers",
+   "confidence": "verified"
+  },
+  {
    "company": "Travelers",
    "ats": "workday",
    "url": "https://travelers.wd5.myworkdayjobs.com/External",
@@ -2563,6 +2730,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Vestas",
+   "ats": "successfactors",
+   "url": "https://careers.vestas.com",
+   "size": "large",
+   "confidence": "verified"
+  },
+  {
    "company": "Visa",
    "ats": "workday",
    "url": "https://visa.wd5.myworkdayjobs.com/Visa",
@@ -2612,6 +2786,14 @@
    "confidence": "verified"
   },
   {
+   "company": "Wawanesa",
+   "ats": "successfactors",
+   "url": "https://jobs.wawanesa.com",
+   "size": "large",
+   "careers": "https://www.wawanesa.com/canada/careers",
+   "confidence": "verified"
+  },
+  {
    "company": "Wealthsimple",
    "ats": "ashby",
    "board": "wealthsimple",
@@ -2654,6 +2836,13 @@
    "confidence": "verified"
   },
   {
+   "company": "XPO",
+   "ats": "successfactors",
+   "url": "https://jobs.xpo.com",
+   "size": "large",
+   "confidence": "verified"
+  },
+  {
    "company": "Xradar",
    "ats": "bamboohr",
    "board": "xradar",
@@ -2672,6 +2861,14 @@
    "ats": "lever",
    "board": "zensurance",
    "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Zimmer Biomet",
+   "ats": "phenom",
+   "url": "https://careers.zimmerbiomet.com/us/en",
+   "size": "large",
+   "careers": "https://careers.zimmerbiomet.com/",
    "confidence": "verified"
   },
   {

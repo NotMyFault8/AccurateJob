@@ -3,12 +3,14 @@
 
 # ---------- 1. Job discovery: company career pages (src/accuratejob/ats.py) ----------
 # Only the companies below and the company directory are read. Job sites (LinkedIn, Indeed ...) are never asked.
-# Supports greenhouse / lever / ashby / smartrecruiters / workable / recruitee / workday / bamboohr / personio.
-# Others (iCIMS, Taleo, SuccessFactors, Jobvite, company sites) use jsonld to read the schema.org JobPosting on the page.
+# Supports greenhouse / lever / ashby / smartrecruiters / workable / recruitee / workday / bamboohr / personio /
+# successfactors / phenom / avature / eightfold.
+# Others (iCIMS, Taleo, Jobvite, company sites) use jsonld to read the schema.org JobPosting on the page.
 ats:
   enabled: true
   directory: true                    # also read the company directory that comes with AccurateJob (src/accuratejob/companies.json)
   min_interval_s: 1.5                # delay between requests to the same host
+  companies_at_once: 12              # read at the same time; the delay above and the wait after "too many requests" still hold for each host. 1 = one after another
   max_jobs_per_board: 40             # counted after the title and location filters
   max_pages: 3                       # Workday: max result pages per keyword
   title_keywords: [data analyst, data engineer, analytics engineer, data scientist, machine learning, business intelligence, bi analyst]

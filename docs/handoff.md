@@ -1,9 +1,10 @@
-# AccurateJob 交接摘要（2026-12-25，AJ-180）
+# AccurateJob 交接摘要（2026-12-25，AJ-201）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
-## 接手速览（AJ-180）
-- **做到哪**：名录更新到 `3484781`，再按项目负责人的决定撤下 SmartRecruiters 的 9 家（397 → 393 → 384 家；撤下的 14 家都是 robots.txt 不许访问）；修了一批会误淘汰职位的写法（`6b21fe8`）；从新克隆用虚构人物和真实 Qwen3 8B 又走了一遍；发布步骤演练过，没有发布。结果都在下面“AJ-180”。
+## 接手速览（AJ-201）
+- **最新一批（AJ-201、AJ-203）**：新增四个平台的解析器（SAP SuccessFactors、Phenom、Avature、Eightfold），导入 26 家，名录 384 → **410 家**；多家公司同时读取，整份名录从约 45 分钟降到约 6 分钟；读公司网站前先查 robots.txt。Oracle 和 iCIMS 还没做，原因和要放行的主机都在下面“AJ-201”。
+- **上一批（AJ-180）**：名录更新到 `3484781`，再按项目负责人的决定撤下 SmartRecruiters 的 9 家（397 → 393 → 384 家；撤下的 14 家都是 robots.txt 不许访问）；修了一批会误淘汰职位的写法（`6b21fe8`）；从新克隆用虚构人物和真实 Qwen3 8B 又走了一遍；发布步骤演练过，没有发布。结果都在下面“AJ-180”。
 - **接着做**：
   1. 看 PR 说明 “For the reviewer” 里最新提交的三项 CI。真失败才修；Mac 因没有机器被取消（0 个步骤）时，隔一段时间重跑。
   2. `git ls-remote --heads origin 'codex/*' 'copilot/*'`。名录有新提交就先比 `company-directory.csv`：用 `directory.merge(rows, approved=现有 + 新增, dry_run=True)`；同名公司看 `_NAMESAKES`，共用招聘板看 `_SHARED`，robots.txt 不许访问的看 `_CLOSED`，混有其他品牌职位的看 `_MIXED`。合并只会新增：改过或撤下的链接要先从 `companies.json` 里拿掉。写入后同步公开数字：两份 README、CHANGELOG、`docs/release-notes`、`docs/download`、PR 说明、`tests/test_directory.py`。
@@ -29,6 +30,7 @@
 | AJ-131、AJ-136（AJ-128 的线索、名录） | 四条线索复现并修好；完整清单没有收到；名录无变化 | 下面“AJ-131 / AJ-136” |
 | AJ-143（AJ-139 规格、`f1318a3` 名录） | 9 条全部复现并修好；名录 241 → 253 家 | 下面“AJ-143” |
 | AJ-147（AJ-146 复核、共板冲突、`8f2a015` 名录） | 共板已处理；名录 253 → 288 家；AJ-146 的清单没有收到 | 下面“AJ-147” |
+| AJ-201、AJ-203（解析器第一批、同时读取、撤下 SmartRecruiters） | 名录 384 → 410 家；整份读取约 6 分钟；Oracle、iCIMS 等放行主机 | 下面“AJ-201” |
 | AJ-180（`db52c5c` 和 `3484781` 名录、过滤、新克隆复验、发布演练） | 名录 397 → 384 家，进 1 出 14；修 5 类误淘汰和 1 处漏判 | 下面“AJ-180” |
 | AJ-172（AJ-141 逐条对照、`7734e41` 名录、连不上口径、决策包） | 名录 397 家；320 家实际读通；补了下载路径、模型说明和抓取进度 | 下面“AJ-172” |
 | AJ-159、AJ-162（`3132a29` 和 `a1bfbab` 名录、CI、复核包） | 名录 351 → 377 → 396 家；Tim Hortons 因混有其他品牌职位不收 | 下面“AJ-162” |
@@ -82,10 +84,10 @@
 | D4 在自己的 Mac 上试一次（约 10 分钟）：“仍要打开”、Cmd+Q、任务运行中退出 | 要试 | CI 的 Mac 没有“从网上下载”的标记，只有真人能试。步骤见“AJ-073 / AJ-075”末尾 | 发布前 |
 | D5 发布 0.1.0：日期、标签、上传 | D1、D4 之后 | 步骤见“合并、回滚”，已演练 | 合并后 |
 | D6 下载页放在哪里 | 发布后再放 | 没有任何流程会部署它；页面里的链接指向 `main`，合并前放出去会指到旧版本 | 发布后 |
-| D7 发布后是否让不同网站同时读 | 0.1.0 不做 | 现在读完整份名录约 45 分钟；同时读只要几分钟，但要改抓取结构 | 发布后 |
-| D8 SmartRecruiters 的 9 家：**已决定，撤下** | 已做，名录 384 家 | 它的公开职位接口 `api.smartrecruiters.com` 的 robots.txt 只允许 LinkedIn 的机器人，其他一律 `Disallow: /`。撤下 AbbVie、AECOM、Aecon、Assent、CIMA+、Indigo、Intuitive Surgical、Northwestern Medicine、Reitmans Canada，登记在 `directory._CLOSED`，再导入也不会回来。以后名单里新的 SmartRecruiters 公司同样不收，有测试把关。用户自己添加的仍会读取 | 2026-12-25 |
+| D7 让不同网站同时读：**已做（AJ-201）** | 已做 | 整份名录实测 353 秒；`ats.companies_at_once: 1` 回到一个接一个 | 2026-12-25 |
+| D8 SmartRecruiters 的 9 家：**已决定，撤下** | 已做（当时 384 家） | 它的公开职位接口 `api.smartrecruiters.com` 的 robots.txt 只允许 LinkedIn 的机器人，其他一律 `Disallow: /`。撤下 AbbVie、AECOM、Aecon、Assent、CIMA+、Indigo、Intuitive Surgical、Northwestern Medicine、Reitmans Canada，登记在 `directory._CLOSED`，再导入也不会回来。以后名单里新的 SmartRecruiters 公司同样不收，有测试把关。用户自己添加的仍会读取 | 2026-12-25 |
 
-**不挡合并，已写进已知限制**：75 家名录公司在本环境连不上（58 Workday、17 BambooHR），本程序没有实际读过。在自己的网络上跑一次 `accuratejob run --no-tailor`（约 45 分钟），总结里会说有多少家没读到。
+**不挡合并，已写进已知限制**：75 家名录公司在本环境连不上（58 Workday、17 BambooHR），本程序没有实际读过。在自己的网络上跑一次 `accuratejob run --no-tailor`（约 5–10 分钟），总结里会说有多少家没读到。
 
 **合并顺序、删除本文件的时机、回滚**：见下面“合并、回滚”。删除要在 Codex 复核和二改都结束之后：本文件是复核的入口，删早了复核的人就没有步骤可看。
 
@@ -96,7 +98,7 @@
 4. 全量测试、`ruff check .`、推送、核三项 CI，更新 PR 说明里的提交号和编号，在本节逐项写结果。
 
 ## 给 Codex 的复核包（AJ-157，AJ-180 更新）
-这里只列范围、命令和要回答的问题。前面各节的结论是实现者自己的，**不能代替复核**。
+AJ-201 的重点问题在下面“AJ-201”末尾。这里只列范围、命令和要回答的问题。前面各节的结论是实现者自己的，**不能代替复核**。
 
 **规格**：AJ-141 的要点由 Iris 在 AJ-172 里转来，逐条对照见“AJ-172”。AJ-151 是交给 Codex 的任务，把 AJ-146 的规格写进分支；写好后请先对照它，再看本节。
 
@@ -108,19 +110,57 @@
 | 全量 | `.venv/bin/python -m pytest -q`，`.venv/bin/ruff check .` |
 | 过滤回归 | `.venv/bin/python -m pytest -q tests/test_ways_in.py tests/test_eligibility.py tests/test_hard_rules.py tests/test_negation*.py tests/test_regressions.py` |
 | 保存接口 | `.venv/bin/python -m pytest -q tests/test_settings_files.py` |
-| 名录 | `git show origin/copilot/company-directory:company-directory.csv > /tmp/dir.csv`，再 `.venv/bin/accuratejob ats merge /tmp/dir.csv --dry-run`：应当新增 0 家、共 384 家，大 116、中 115、小 153，235 行没有收录（最后一行的 “Nothing written” 是正常的，因为没有带批准清单） |
+| 名录 | `git show origin/copilot/company-directory:company-directory.csv > /tmp/dir.csv`，再 `.venv/bin/accuratejob ats merge /tmp/dir.csv --dry-run`：应当新增 0 家、共 410 家，大 140、中 117、小 153，235 行没有收录，其中 26 行是 CSV 里平台写着“其他”、由本分支自己导入的公司（最后一行的 “Nothing written” 是正常的，因为没有带批准清单） |
 | 下载页 | 打开 `docs/download/index.html`；`tests/test_download_page.py` |
 
 **请独立回答**（请自己写句子，不要用测试里的例子）：
 1. 过滤：还有没有真实写法会把用户够格的职位淘汰？重点：缩写后的句号和大写词、括号里的愿望、“or” 两边的年限、跨行列表，以及这一批新加的：加分项（bonus、extra points、even better）、一句话里的几个级别（`FOR_LEVEL`）、“Analyst II:” 开头的行（`LEVEL`）、欢迎应届生（`GRADS_WELCOME`，对整份职位有效，最值得攻击）、历史数据的年数（`OLD_DATA`）。反过来，明确的硬性要求有没有被放过？
 2. 保存：有没有一种请求返回 200，之后某个页面却读不回来？有没有一种请求返回 400，文件却已经变了？
 3. 名录：抽查 AJ-150 的 63 家、AJ-162 的 45 家、Magna 和 Nymi，公司名和招聘板是不是同一家？整份名录里有 75 家在实现环境连不上（名单见“AJ-172”），最需要抽查。还有没有像 Tim Hortons 那样混着其他品牌职位的招聘板？`_NAMESAKES`、`_SHARED`、`_MIXED`、`_CLOSED` 的登记对不对？
-4. 公开数字 384 在两份 README、更新日志、发布说明、下载页、PR 说明里是否一致？PR 说明里还有大 116、中 115、小 153。
+4. 公开数字 410 在两份 README、更新日志、发布说明、下载页、PR 说明里是否一致？PR 说明里还有大 140、中 117、小 153。
 5. 下载页：有没有向其他网站发请求？校验步骤在真实 Mac 上走得通吗？
 
 **实现环境没能验证的**：真实职位的对比（以前 164 条，这次 2,346 条）用的是没有进仓库的数据，要自己抓一批才能重跑；真实 Mac 上的“仍要打开”；真实 key 的写作（G13，搁置）。
 
 **意见请放在** `codex/<编号>-spec` 分支，写明输入、实际结果、期望结果和级别（P0、P1、P2）。评分公式（B1）等项目负责人定，不在本次范围。
+
+## AJ-201：解析器第一批、同时读取、robots.txt
+
+**1. 六个平台逐个核对**（先看 robots.txt，再看有没有公开的读法；403、人机验证一律不绕过）
+| 平台 | 结论 | 依据 |
+|---|---|---|
+| SAP SuccessFactors | 写了解析器，导入 16 家 | robots.txt 只禁 `/services/`、`/talentcommunity/`、`/applybutton/` 等；读法是网站给搜索引擎用的 `/sitemap.xml`：一种带全文，一次请求读完；另一种只有链接，按标题打开职位页 |
+| Phenom | 写了解析器，导入 5 家 | robots.txt 允许 `search-results` 和 `job`；结果就在页面里 |
+| Avature | 写了解析器，导入 3 家 | robots.txt 允许招聘网站，只禁带 `qtvc=` 的地址 |
+| Eightfold | 写了解析器，导入 2 家 | robots.txt 写明允许 `/careers` 和 `/api/pcsx`；旧接口 `/api/apply/v2/jobs` 返回 403，不用 |
+| Oracle HCM | **没做** | 27 个主机都被本环境的网络名单挡住，robots.txt 和接口都看不到，不凭猜测写 |
+| iCIMS | **没做** | 同上，7 个主机 |
+
+不碰的：`jobs.sap.com` 的 robots.txt 不许访问；Nestlé 返回 403；`careers.ibm.com` 是人机验证；Compass Group 的搜索页 404。
+
+**2. 导入 26 家**（384 → 410；大 140、中 117、小 153）。每家都用程序自己的代码读到 3 条真实职位，看过公司名、标题、地点、正文后才导入：
+- SuccessFactors：Amtrak、Deloitte Canada、Dominion Energy、Dynatrace、FortisBC、Hatch、NextEra Energy、Novo Nordisk、Nutrien、Pembina Pipeline、Purolator、Swiss Re、TransAlta、Vestas、Wawanesa、XPO
+- Phenom：ABB、Bechtel、DHL、OpenText、Zimmer Biomet；Avature：Lenovo、National Bank of Canada、Siemens；Eightfold：Dexcom、Starbucks
+- CSV 里这 26 行的平台写着“其他”，由本分支直接写进 `companies.json`；以后合并 CSV 不会重复，也不会删掉它们。
+- 离 1000 家还差 590 家。六个平台目标里剩下的，几乎都卡在主机没有放行；其余要靠名录补充新公司。
+
+**3. 同时读取**（`ats.crawl`、`_lane`、`_read_all`；设置 `ats.companies_at_once`，默认 12，1 是一个接一个）
+- 限流没有放松：同一地址两次请求仍隔 `min_interval_s`；Greenhouse、Lever、Ashby、Workable、SmartRecruiters 各只有一条线；Workday 按 `wdN` 每组最多 3 家，其他平台每个最多 3 家。
+- 429 或 503：同一组服务器上的公司一起等 20 秒、40 秒，之后对这个地址的请求间隔加倍（最多 30 秒）。Workable 一开始就隔 10 秒。
+- 结果按名录顺序写出，同时读 1 家或 12 家存下来的内容一样；每 20 家报一次进度；中途停止会保留已读到的。
+- **实测**（本环境，410 家，默认设置）：**353 秒**，1,463 次请求，能连上的 335 家读通 332 家，没读通的 3 家都是 Workable 的 429；随后把 Workable 的间隔改成 10 秒单独重跑，8 家全部读通，用时 360 秒，其中大部分是在等限流。Starbucks 的 429 靠退避读通。75 家被网络名单挡住，在能连上的机器上会再长一些，估计 5–10 分钟；1000 家按同样比例估计约 12 分钟。
+
+**4. robots.txt**（`robots.py`，`Http.obey`、`_allowed`）：读 Workday、BambooHR、四个新平台和 `jsonld` 之前先查；不许访问就不读，运行时说明。403、401 当作不许访问，404 当作没有规则，其他错误当作这次没读到。于是 75 家没查过的 Workday 和 BambooHR，会在用户机器上自动查。Greenhouse 等七个平台走公开的职位接口，不查，已写进已知限制。
+
+**5. 要放行的主机**（在环境设置的 Allowed domains 里加；`update_environment` 试过，被环境服务拒绝）
+- Oracle：jpmc.fa.oraclecloud.com、careers.oracle.com、efet.fa.us2.oraclecloud.com、careers.honeywell.com、ehaa.fa.ca2.oraclecloud.com、evac.fa.us2.oraclecloud.com、ejis.fa.us6.oraclecloud.com、careers.staples.ca、fa-etus-saasfaprod1.fa.ocs.oraclecloud.com、jobs.nokia.com、elcn.fa.us2.oraclecloud.com、fa-euwp-saasfaprod1.fa.ocs.oraclecloud.com、eppr.fa.us2.oraclecloud.com、ekgn.fa.us6.oraclecloud.com、hdks.fa.ca2.oraclecloud.com、eklv.fa.ca3.oraclecloud.com、edel.fa.us2.oraclecloud.com、ehtc.fa.ca2.oraclecloud.com、hdox.fa.us6.oraclecloud.com、hdkk.fa.us6.oraclecloud.com、fa-eowa-saasfaprod1.fa.ocs.oraclecloud.com、careers.americanexpress.com、careers.marriott.com、careers.chubb.com、careers.schroders.com、jobs.dell.com、careers.firstenergycorp.com
+- iCIMS：careers-kinaxis.icims.com、careers-trimac.icims.com、careersen-mackenzieinvestments.icims.com、search-careers.gm.com、careers.canadalife.com、careers.arm.com、careers.kpmg.ca
+- SuccessFactors：jobs.scotiabank.com、jobs.rogers.com、jobs.telus.com、jobs.sobeyscareers.com、postings.sobeyscareers.com、careers.celestica.com、emploi.hydroquebec.com、jobs.sasktel.com、careers.ey.com、careers.pcl.com、jobs.biontech.com、careers.coastcapitalsavings.com、www.careers.zurich.com、careers.janushenderson.com、jobs.hydroone.com、kiewitcareers.kiewit.com
+- Phenom：jobs.rbc.com、jobs.bmo.com、jobs.cvshealth.com、careers.geaerospace.com、jobs.bell.ca、careers.pnc.com、careers.franklintempleton.com、careers.fiserv.com、careers.cisco.com、careers.fourseasons.com、careers.dollartree.com、careers.aircanada.com、careers.axa.com、careers.hpe.com
+- Eightfold：apply.careers.microsoft.com、jobs.twilio.com、bostonscientific.eightfold.ai、careers.atb.com、eaton.eightfold.ai、jobs.ericsson.com、jobs.arcadis.com、netapp.eightfold.ai、careers.fluor.com
+- Avature：careers.lululemon.com、careers.pimco.com
+
+**6. 请复核的人特别攻击**：`_read_all` 停止时会不会留下线程；`_lane` 有没有漏掉共用服务器的平台；`robots.Robots` 的通配符和最长匹配；`career_sites._country` 会不会把加州（CA）当成加拿大；`_place_in` 会不会从链接里读出错误的地点。
 
 ## AJ-180：`3484781` 名录、过滤、新克隆复验、发布演练
 **1. 名录 397 → 384 家，进 1 出 14，改 2**（大 116、中 115、小 153）。分三步：派单指定的 `db52c5c`（`f0b3c6e` 导入，仍是 397 家），和做到一半时同一分支新推的 `3484781`（又撤 4 家，393 家），最后按决策 D8 撤下 SmartRecruiters 的 9 家。CSV 里这 9 行没有改，由 `directory._CLOSED` 挡住。CSV 两个版本都是 619 行，确信 617、待验证 2；与 `7734e41` 比共改 10 行，没有增删行。
@@ -415,9 +455,9 @@ P2，不修：`resume import` 途中按 Ctrl+C 会打印一段 Python traceback�
 **数字口径**：
 | 数字 | 含义 | 可以写在哪里 |
 |---|---|---|
-| **384** | 随程序提供、每次运行会读的公司（`companies.json`） | README、更新日志、发布说明、界面只用这一个 |
-| 401 | CSV `3484781` 里“确信”且平台可直接读取的行；减 5 家同名公司、2 家共板的（dbt Labs、Beckman Coulter）、Tim Hortons 和 SmartRecruiters 的 9 家 = 384 | 只在本文件 |
-| 75 / 309 | 名录里本程序还没有实际读过 / 实际读通的公司（75 + 309 = 384） | 75 在更新日志的已知限制 |
+| **410** | 随程序提供、每次运行会读的公司（`companies.json`） | README、更新日志、发布说明、界面只用这一个 |
+| 401 | CSV `3484781` 里“确信”且平台可直接读取的行；减 5 家同名公司、2 家共板的（dbt Labs、Beckman Coulter）、Tim Hortons 和 SmartRecruiters 的 9 家 = 384；加 AJ-201 自己导入的 26 家 = 410 | 只在本文件 |
+| 75 / 335 | 名录里本程序还没有实际读过 / 实际读通的公司（75 + 335 = 410） | 75 在更新日志的已知限制 |
 | 2 | CSV `3484781` 里待验证的行（Nestlé、MEC），没有收录 | 只在本文件 |
 | 617 / 619 | CSV `3484781` 里“确信”的行 / 总行数（617 + 2 = 619） | 只在本文件 |
 

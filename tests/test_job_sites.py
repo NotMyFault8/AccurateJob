@@ -32,6 +32,9 @@ class Fake:
         self.asked.append(url)
         return self.html
 
+    def obey(self, url):
+        pass
+
     def page(self, url):
         return url, self.text(url)
 

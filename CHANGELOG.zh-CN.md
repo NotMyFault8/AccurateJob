@@ -17,7 +17,10 @@
 
 ### 新增
 
-- 自带 384 家公司的名录，开箱就能读取它们的公开招聘板；`accuratejob ats merge` 可以添加名单。
+- 自带 410 家公司的名录，开箱就能读取它们的公开招聘板；`accuratejob ats merge` 可以添加名单。
+- 除原有的九个平台外，还能读取 SAP SuccessFactors、Phenom、Avature 和 Eightfold 上的公司招聘网站。
+- 同时读取多家公司（`ats.companies_at_once`，默认 12）。对同一地址的两次请求之间仍有停顿；遇到“请求过多”时，同一组服务器上的公司会一起等待。
+- 读取公司自己的招聘网站、Workday 和 BambooHR 之前，先看 robots.txt。不许访问的招聘板不会读取，运行时会说明。
 - 用自己的 Claude 或 OpenAI key 进行云端写作（系统 → 云端写作，或 `accuratejob setup-cloud`）。
 - 简历和求职信可导出为 Word 或 PDF。
 - 记录每一步申请进展，带日期和备注，并提醒跟进。
@@ -60,8 +63,9 @@
 - 建立风格档案时，本地模型如果没有在 5 分钟内完成，就只保存统计数据，界面也不会说明。草稿用的是统计数据，所以影响的只是你看到的那段描述；重新建立一次就有。
 - 过滤规则和名单针对加拿大和美国的职位。
 - SmartRecruiters 招聘板只看列表里的前 2,000 个职位。
-- 读完整份名录约需 45 分钟，大部分时间用在 Workday 上的公司：招聘板一个接一个地读，请求之间有停顿。运行时会显示进度。设置 `ats.directory: false` 就只读你自己添加的公司。
+- 读完整份名录约需 5–10 分钟，运行时会显示进度。设置 `ats.directory: false` 就只读你自己添加的公司。
 - 名录里有 75 个招聘板（58 个 Workday、17 个 BambooHR）在整理名单时确认过，但本程序还没有实际读取过，因为测试机器的网络挡住了它们。每次运行结束时会说明有多少个招聘板没有读到。
-- 程序不会查看网站的 robots.txt。整理名单时查出 robots.txt 不许程序访问的招聘板都没有收录；但上面这 75 个没有查到。SmartRecruiters 的公开接口只允许 LinkedIn 的机器人，所以名录里没有它的招聘板；你自己添加的仍会读取。设 `ats.directory: false` 可以只读自己选的招聘板。
+- Greenhouse、Lever、Ashby、Workable、SmartRecruiters、Recruitee 和 Personio 的招聘板通过这些平台公开的职位接口读取，不查看 robots.txt。SmartRecruiters 的接口只允许 LinkedIn 的机器人，所以名录里没有它的招聘板；你自己添加的仍会读取。
+- Oracle、iCIMS、Taleo 和 Jobvite 上的招聘网站还不能整站读取。可以用链接逐条导入上面的职位。
 - 文件要存成 UTF-8。数据库损坏时，命令仍会以 Python 自己的错误文字结束。
 - 不支持 Windows。

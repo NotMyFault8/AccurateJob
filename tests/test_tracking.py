@@ -202,6 +202,9 @@ class Http:
         self.calls.append(url)
         return self.reply(url)
 
+    def obey(self, url):
+        pass
+
 
 def fetcher(http, **kw):
     return A.Fetcher(http, title_ok=lambda t: "Data" in t, max_jobs=40, locations_any=CANADA, **kw)

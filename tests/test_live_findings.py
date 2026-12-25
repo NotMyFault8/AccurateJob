@@ -80,6 +80,6 @@ def test_a_limit_that_says_wait_zero_seconds_is_still_waited_for(monkeypatch):
             reply.geturl = lambda: req.full_url
             return reply
     monkeypatch.setattr("accuratejob.ats.urllib.request.build_opener", lambda *a: Opener())
-    http = Http(min_interval_s=0, retries=2, backoff_s=5, sleep=waits.append)
-    assert http.json("https://apply.workable.com/api/v1/widget/accounts/acme") == {"jobs": []}
+    http = Http(min_interval_s=0, retries=2, backoff_s=5, sleep=waits.append, clock=lambda: float(sum(waits)))
+    assert http.json("https://jobs.example.com/api/v1/widget/accounts/acme") == {"jobs": []}
     assert [w for w in waits if w >= 1] == [5, 10]

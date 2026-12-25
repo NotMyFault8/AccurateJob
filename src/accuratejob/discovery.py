@@ -79,7 +79,7 @@ def collect(settings: Settings, *, sample: Path | None = None, sleep=None):
     http = Http(min_interval_s=float(cfg.get("min_interval_s", 1.5)), **({"sleep": sleep} if sleep else {}))
     fetcher = Fetcher(http, title_ok=title_matcher(kw, exclude), max_jobs=int(cfg.get("max_jobs_per_board", 40)),
                       search_terms=kw, max_pages=int(cfg.get("max_pages", 3)), locations_any=cfg.get("locations_any", []) or [])
-    counts = crawl(reg, fetcher, fetcher.locations, run.capture)
+    counts = crawl(reg, fetcher, fetcher.locations, run.capture, workers=int(cfg.get("companies_at_once", 12)))
     log.info("ATS direct: %d boards, %d requests, results %s", len(reg.boards), http.requests, {hide_link(k): n for k, n in counts.items()})
     unread = _unread(reg, counts)
     for notice in unread:

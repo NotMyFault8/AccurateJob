@@ -222,6 +222,7 @@ def load_settings(path: Path | None = None) -> Settings:
         ("tailoring.max_retries", 1, 0, 10),
         ("tailoring.predict_questions", 4, 0, 20),
         ("tailoring.few_shot_k", 3, 1, 100),
+        ("ats.companies_at_once", 12, 1, 32),
     ):
         value = settings.get(key, default)
         if type(value) is not int or not low <= value <= high:

@@ -82,7 +82,7 @@ def test_every_site_the_program_can_ask_is_listed():
     """A new address in the code has to be explained in docs/network.md."""
     known = {"api.anthropic.com": "Anthropic", "api.openai.com": "OpenAI", "api.github.com": "GitHub", "boards-api.greenhouse.io": "Greenhouse", "job-boards.greenhouse.io": "Greenhouse", "api.smartrecruiters.com": "SmartRecruiters",
              "jobs.smartrecruiters.com": "SmartRecruiters", "danaher.wd1.myworkdayjobs.com": "Workday", "rbi.wd3.myworkdayjobs.com": "Workday", "api.ashbyhq.com": "Ashby", "apply.workable.com": "Workable", "ollama.com": "Ollama", "github.com": "GitHub"}
-    never_asked = {"linkedin.com", "platform.openai.com", "platform.claude.com", "purl.org", "schemas.openxmlformats.org", "localhost", "127.0.0.1", "www.w3.org"}
+    never_asked = {"linkedin.com", "platform.openai.com", "platform.claude.com", "purl.org", "base.google.com", "schemas.openxmlformats.org", "localhost", "127.0.0.1", "www.w3.org"}
     listed = parts("docs/network.md")[0]
     for path in sorted((ROOT / "src").rglob("*.py")):
         for host in re.findall(r"https?://([a-z0-9][a-z0-9.-]*\.[a-z]{2,}|localhost)(?![\w.{])", path.read_text(encoding="utf-8")):

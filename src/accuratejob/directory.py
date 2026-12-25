@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from .ats import Board, board_from_url, workday_site
+from .ats import SITES, Board, board_from_url, workday_site
 from .identity import is_job_site
 
 FILE = Path(__file__).with_name("companies.json")
@@ -109,11 +109,13 @@ def _company(r: dict[str, Any]) -> dict[str, Any]:
     else:
         spec = {k: r[k] for k in ("ats", "board", "region", "url", "link_pattern") if r.get(k)}
         spec["ats"] = said
-    if spec["ats"] in ("workday", "jsonld") and not spec.get("url"):
+    if spec["ats"] in ("workday", "jsonld", *SITES) and not spec.get("url"):
         raise ValueError("the careers link is not a page this program can read")
     board = Board.from_cfg(spec)                          # raises on an unsupported or incomplete board
     if board.ats == "workday":
         spec["url"] = workday_site(board.url).url
+    elif board.ats in SITES:                              # as from_cfg has tidied it
+        spec |= {"url": board.url} | ({"board": board.board} if board.board else {})
     size = str(r.get("size") or "").lower()
     size = _SIZE.get(size, size)
     if size and size not in SIZES:

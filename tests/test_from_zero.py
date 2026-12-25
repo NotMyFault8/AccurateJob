@@ -171,7 +171,7 @@ def test_the_notice_reaches_the_summary_of_a_run(tmp_path, monkeypatch):
     import json
     from accuratejob import ats, discovery
 
-    def crawl(reg, fetcher, places, capture):
+    def crawl(reg, fetcher, places, capture, workers):
         return {b.key: -1 for b in reg.boards.values()}
     monkeypatch.setattr(ats, "crawl", crawl)
     s = Settings({"ats": {"enabled": True, "directory": False, "boards": [{"ats": "lever", "board": "mine"}], "title_keywords": ["data"]}}, root=tmp_path)

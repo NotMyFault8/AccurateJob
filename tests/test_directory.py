@@ -14,7 +14,7 @@ def test_the_shipped_directory_is_valid():
     rows = directory.load()
     assert [directory.entry(r) for r in rows] == rows
     assert len({Board.from_cfg(r).key for r in rows}) == len(rows)
-    assert len(rows) == 384 and {r["confidence"] for r in rows} == {"verified"}       # approved by AJ-037 (101), AJ-056 (64 with a remark), AJ-060 (51), AJ-066 (7) and AJ-072 (21 new, 3 namesakes taken out), AJ-143 (12), AJ-147 (35), AJ-150 (63), AJ-159 and AJ-162 (26 + 19), AJ-172 (1), AJ-180 (1 new, 5 taken out, then the 9 on SmartRecruiters)
+    assert len(rows) == 410 and {r["confidence"] for r in rows} == {"verified"}       # approved by AJ-037 (101), AJ-056 (64 with a remark), AJ-060 (51), AJ-066 (7) and AJ-072 (21 new, 3 namesakes taken out), AJ-143 (12), AJ-147 (35), AJ-150 (63), AJ-159 and AJ-162 (26 + 19), AJ-172 (1), AJ-180 (1 new, 5 taken out, then the 9 on SmartRecruiters), AJ-201 (26 on their own career sites)
 
 
 OK = {"confidence": "确信"}
@@ -213,6 +213,9 @@ def test_the_workday_site_that_is_asked_is_the_one_that_identifies_the_board(pat
         def json(self, url, body=None):
             asked.append(url)
             return {"jobPostings": [], "total": 0}
+
+        def obey(self, url):
+            assert url == f"{WD}/Careers/"
     b = Board.from_cfg({"ats": "workday", "url": WD + path})
     Fetcher(H(), title_ok=lambda t: True).fetch(b)
     assert asked == [f"{WD}/wday/cxs/acme/Careers/jobs"] and b.key == Board.from_cfg({"ats": "workday", "url": f"{WD}/Careers"}).key
@@ -312,7 +315,7 @@ def test_boards_that_robots_txt_shuts_out_stay_out_of_the_directory(tmp_path):
 
 
 def test_a_long_reading_says_how_far_it_is(caplog):
-    """The whole directory takes about 45 minutes, and there was not one line before the end."""
+    """One after another the whole directory takes most of an hour, and there was not one line before the end."""
     from accuratejob.ats import Board, BoardRegistry, crawl
 
     class F:

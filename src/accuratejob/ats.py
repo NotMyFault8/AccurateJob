@@ -10,15 +10,18 @@ Supported ATSs (board = the company's ID on that ATS):
   workday          POST {tenant}.wdN.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs (+ one detail request per job)
   bamboohr         {board}.bamboohr.com/careers/list (+ one detail request per job)
   personio         {board}.jobs.personio.de/xml
-  jsonld           schema.org JobPosting on any career or job page (iCIMS, Taleo, SuccessFactors,
-                   Jobvite, Teamtailor, company-built sites and others without a public JSON API)
+  successfactors, phenom, avature, eightfold
+                   career sites on the company's own address: career_sites.py
+  jsonld           schema.org JobPosting on any career or job page (iCIMS, Taleo, Jobvite, Teamtailor,
+                   company-built sites and others without a public JSON API)
 
 Two sources, both confirmed by a person:
   1. your own companies: ats.boards in settings.yaml
   2. the company directory that comes with the program (directory.py; setting: ats.directory)
 Job sites (LinkedIn, Indeed ...) are never asked: Http refuses them, also when a redirect leads there.
 
-Titles / locations are filtered before details are fetched to keep requests low; requests to one host are spaced out.
+Titles / locations are filtered before details are fetched to keep requests low; requests to one host are spaced out, however many
+companies are read at the same time (crawl). On sites of the companies themselves robots.txt decides what may be read (robots.py).
 """
 
 from __future__ import annotations
@@ -30,25 +33,32 @@ import json
 import logging
 import re
 import socket
+import threading
 import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
+from collections import Counter
+from concurrent import futures
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, Iterator
 from urllib.parse import urljoin, urlsplit
 
 from . import __version__, cancel
 from .identity import TRACKING, host_of, is_job_site
 from .models import one_line
 from .privacy import hide_link
+from .robots import Robots, RobotsRefused
 
 log = logging.getLogger(__name__)
 
 USER_AGENT = f"accuratejob/{__version__} (personal job search)"
 SUPPORTED = ("greenhouse", "lever", "ashby", "smartrecruiters", "workable", "recruitee", "workday",
-             "bamboohr", "personio", "jsonld")
+             "bamboohr", "personio", "successfactors", "phenom", "avature", "eightfold", "jsonld")
+SITES = ("successfactors", "phenom", "avature", "eightfold")          # read by career_sites.py, each at an address of its own
+# robots.txt is looked at first. The other kinds publish their job API for programs like this one
+OBEYS = {"workday", "bamboohr", "jsonld", *SITES}
 
 
 # ---------------------------------------------------------------- HTTP (injectable; tests use a fake)
@@ -147,16 +157,54 @@ class Http:
         self.min_interval_s, self.timeout = min_interval_s, timeout
         self.retries, self.backoff_s = retries, backoff_s
         self.sleep, self.clock = sleep, clock
-        self.last: dict[str, float] = {}
+        self.last: dict[str, float] = {}              # host → when its latest request goes out
+        self.apart: dict[str, float] = dict(_SLOW)             # host → seconds between requests, when more than min_interval_s
+        self.held: dict[str, float] = {}              # family of hosts → nothing goes there before this time
+        self.robots: dict[str, Robots] = {}
         self.requests = 0
+        self._lock = threading.Lock()                 # several companies are read at the same time
 
     def _pace(self, url: str) -> None:
+        """Waits for this host's next turn. The turn is taken before the wait, so two threads never get the same one."""
         host = urlsplit(url).hostname or ""
-        if host in self.last:
-            wait = self.min_interval_s - (self.clock() - self.last[host])
-            if wait > 0:
-                self.sleep(wait)
-        self.last[host] = self.clock()
+        group = family(host)
+        while True:
+            with self._lock:
+                now = self.clock()
+                apart = max(self.min_interval_s, self.apart.get(host, 0))
+                turn = max(now, self.last[host] + apart if host in self.last else now, self.held.get(group, now))
+                self.last[host] = turn
+            if turn > now:
+                self.sleep(turn - now)
+            if self.held.get(group, turn) <= turn:            # else: "too many requests" came in while this one waited
+                return
+
+    def _hold(self, url: str, seconds: float) -> None:
+        """"Too many requests" from one address counts for all that the same servers answer for, and from then on this one is asked half as often."""
+        host = urlsplit(url).hostname or ""
+        with self._lock:
+            self.apart[host] = min(2 * max(self.min_interval_s, self.apart.get(host, 0)), 30)
+            group = family(host)
+            self.held[group] = max(self.held.get(group, 0), self.clock() + seconds)
+
+    def obey(self, url: str) -> None:
+        """Reads the robots.txt of this host once; from then on open() asks for nothing there that it shuts out. Raises when this page is."""
+        host = urlsplit(url).hostname or ""
+        if host not in self.robots:
+            try:
+                rules = Robots(self.open(f"https://{host}/robots.txt", accept="text/plain,*/*;q=0.5", max_bytes=500_000)[1])
+            except urllib.error.HTTPError as exc:
+                if exc.code == 429 or exc.code >= 500:                # not known now: the next run asks again
+                    raise
+                rules = Robots(closed=exc.code in (401, 403))         # no such file means no rules; a refusal is a refusal
+            self.robots[host] = rules
+            self.apart[host] = max(rules.delay, self.apart.get(host, 0))
+        self._allowed(url)
+
+    def _allowed(self, url: str) -> None:
+        host = urlsplit(url).hostname or ""
+        if host in self.robots and not self.robots[host].allows(url):
+            raise RobotsRefused(f"The robots.txt of {host} asks programs not to read this page. Look at the jobs on the company's site yourself")
 
     def request(self, url: str, *, body: dict | None = None, accept: str = "application/json",
                 retries: int | None = None) -> str:
@@ -167,6 +215,7 @@ class Http:
         """(address after redirects, text)"""
         refuse_job_site(url)
         refuse_private(url)
+        self._allowed(url)
         cancel.check()                       # look before each request: send nothing more once the interface asks to stop
         self._pace(url)
         data = json.dumps(body).encode() if body is not None else None
@@ -177,17 +226,22 @@ class Http:
         opener = urllib.request.build_opener(_Pages(context=ssl_context()), _Redirects)
         retries = self.retries if retries is None else retries
         for attempt in range(retries + 1):
-            self.requests += 1
+            with self._lock:
+                self.requests += 1
             try:
                 with opener.open(req, timeout=self.timeout) as resp:
                     return resp.geturl(), resp.read(max_bytes).decode(resp.headers.get_content_charset() or "utf-8", "replace")
             except urllib.error.HTTPError as exc:
-                if exc.code not in (429, 503) or attempt == retries:
+                if exc.code not in (429, 503):
+                    raise
+                if attempt == retries:
+                    self._hold(url, self.backoff_s if exc.code == 429 and retries else 0)        # the next company there waits too
                     raise
                 retry_after = exc.headers.get("Retry-After", "") if exc.headers else ""
                 wait = max(int(retry_after) if retry_after.isdigit() else 0, self.backoff_s * (2 ** attempt))      # Workable answers "Retry-After: 0"
                 log.warning("%s returned %s; retrying in %.0f s", urlsplit(url).hostname, exc.code, wait)
-                self.sleep(min(wait, 300))
+                self._hold(url, min(wait, 300))
+                self._pace(url)
         raise RuntimeError("unreachable")
 
     def json(self, url: str, body: dict | None = None, *, retries=None) -> Any:
@@ -199,6 +253,16 @@ class Http:
     def page(self, url: str) -> tuple[str, str]:
         """One web page, asked for once: (address after redirects, HTML)."""
         return self.open(url, accept=HTML, retries=0, max_bytes=2_000_000)
+
+
+# Addresses of many companies that the same servers answer for
+_SLOW = {"apply.workable.com": 10}         # seconds between requests: it answers "too many requests" after a few boards at the usual pace
+_FAMILY = re.compile(r"(?:^|\.)((?:wd\d+\.myworkdayjobs|bamboohr|recruitee|avature|eightfold)\.(?:com|net|ai)|jobs\.personio\.de)$", re.I)
+
+
+def family(host: str) -> str:
+    m = _FAMILY.search(host)
+    return m[1].lower() if m else host.lower()
 
 
 # ---------------------------------------------------------------- text helpers
@@ -289,6 +353,25 @@ def workday_site(url: str) -> WorkdaySite:
     return WorkdaySite(host, parts[0], "".join(f"/{p}" for p in parts[1:]))
 
 
+def career_site(ats: str, url: str) -> str:
+    """The part of a link to a career site (career_sites.py) that all its pages share: https://jobs.example.com/us/en"""
+    u = urlsplit(str(url or "").strip())
+    parts = [p for p in u.path.split("/") if p]
+    if u.scheme.lower() != "https" or not u.hostname:
+        raise ValueError(f"{ats} needs the https:// address of the career site")
+    if ats == "phenom":
+        if len(parts) < 2 or not re.fullmatch(r"[a-z]{2}", parts[1], re.I):
+            raise ValueError("phenom needs a link with region and language, like https://careers.example.com/us/en")
+        parts = parts[:2]
+    elif ats == "avature":
+        parts = parts[: 2 if parts and re.fullmatch(r"[a-z]{2}_[a-z]{2}", parts[0], re.I) else 1]
+        if not parts or re.fullmatch(r"[a-z]{2}_[a-z]{2}", parts[-1], re.I):
+            raise ValueError("avature needs a link with the name of the site, like https://careers.example.com/en_US/careers")
+    else:
+        parts = []
+    return "/".join([f"https://{u.hostname.lower()}", *parts])
+
+
 @dataclass
 class Board:
     ats: str
@@ -314,11 +397,17 @@ class Board:
         b = cls(**{k: c[k] for k in ("ats", "board", "company", "region", "url", "urls", "link_pattern", "source") if k in c})
         if b.ats == "workday":
             workday_site(b.url)
+        if b.ats in SITES:
+            b.url = career_site(b.ats, b.url)
+            if b.ats == "eightfold" and not b.board:              # the company's own domain, which the site wants in each request
+                b.board = ".".join((urlsplit(b.url).hostname or "").split(".")[-2:])
+                if b.board == "eightfold.ai":
+                    raise ValueError("eightfold needs board: <the company's domain, like example.com>")
         if b.ats == "jsonld" and not (b.url or b.urls):
             raise ValueError("jsonld board needs url (listing page) or urls (job pages)")
         for url in (b.url, *b.urls):
             refuse_job_site(url)
-        if b.ats not in ("workday", "jsonld") and not b.board:
+        if b.ats not in ("workday", "jsonld", *SITES) and not b.board:
             raise ValueError(f"{b.ats} board needs board: <company identifier>")
         return b
 
@@ -371,7 +460,22 @@ class Fetcher:
         self.search_terms, self.max_pages = list(search_terms or []), max_pages
 
     def fetch(self, b: Board) -> list[dict[str, Any]]:
+        if b.ats in OBEYS:
+            for page in self._pages(b):
+                self.http.obey(page)
+        if b.ats in SITES:
+            from .career_sites import READERS
+            return READERS[b.ats](self, b)
         return getattr(self, b.ats)(b)
+
+    @staticmethod
+    def _pages(b: Board) -> list[str]:
+        """The address robots.txt has to allow: with a slash at the end, because the rules are written that way ("Disallow: /Careers/")."""
+        if b.ats == "bamboohr":
+            return [f"https://{b.board}.bamboohr.com/careers/"]
+        if b.ats == "jsonld":
+            return [u for u in (b.url, *b.urls) if u]
+        return [(workday_site(b.url).url if b.ats == "workday" else b.url) + "/"]
 
     def _take(self, items: Iterable[Any], title: Callable[[Any], str], build: Callable[[Any], dict],
               place: Callable[[Any], dict | None] | None = None) -> list[dict]:
@@ -389,7 +493,7 @@ class Fetcher:
             if len(out) >= self.max_jobs:
                 break
             r = build(x)
-            if location_ok(r, self.locations):
+            if r and location_ok(r, self.locations):          # None: the job is gone since the list was read
                 out.append(r)
         return out
 
@@ -729,38 +833,125 @@ def _no_connection(exc: BaseException) -> bool:
 
 
 EVERY = 20              # companies between two lines of progress: silence for minutes looks like a program that hangs
-_SECONDS = {"workday": 18, "smartrecruiters": 13}         # measured with the default settings on 320 boards; the others take about 2
+# Seconds for one company, measured with the default settings; the others take about 2
+_SECONDS = {"workday": 18, "workable": 11, "smartrecruiters": 13, "successfactors": 4, "phenom": 30, "avature": 45, "eightfold": 60}
+# Companies of one kind that are read at the same time, when the servers behind them are the same. Shared addresses get one: requests there are
+# spaced out anyway. So a single server gets no more requests in a minute than it got when all companies were read one after another
+_AT_ONCE = 3
+
+
+def _lane(b: Board) -> tuple[str, int]:
+    """The servers a board is on, and how many of their boards may be read at the same time."""
+    if b.ats in _SHARED_HOST:
+        return b.ats, 1
+    if b.ats == "jsonld":
+        return f"jsonld {urlsplit(b.url or b.urls[0]).hostname}", 1
+    return family(urlsplit(b.url).hostname or "") if b.ats == "workday" else b.ats, _AT_ONCE
+
+
+def _minutes(boards: list[Board], workers: int) -> int:
+    """About how long the reading takes: all of it shared out, or the slowest lane when that one takes longer."""
+    lanes: Counter = Counter()
+    for b in boards:
+        name, room = _lane(b)
+        lanes[name] += _SECONDS.get(b.ats, 2) / min(room, workers)
+    return max(1, round(max(sum(_SECONDS.get(b.ats, 2) for b in boards) / workers, max(lanes.values(), default=0)) / 60))
+
+
+def _read_all(boards: list[Board], fetch: Callable[[Board], list[dict]], workers: int) -> Iterator[tuple[Board, list[dict] | Exception]]:
+    """Each board with its rows or its error, as they come in. With one worker: one after another, in this thread."""
+    def read(b: Board) -> list[dict] | Exception:
+        try:
+            return fetch(b)
+        except Exception as exc:
+            return exc
+
+    if workers <= 1:
+        for b in boards:
+            yield b, read(b)
+        return
+    stop = threading.Event()
+
+    def work(b: Board) -> list[dict] | Exception:
+        cancel.bind(stop)
+        try:
+            return read(b)
+        finally:
+            cancel.unbind()
+
+    waiting, running, busy = list(boards), {}, Counter()
+    pool = futures.ThreadPoolExecutor(workers, thread_name_prefix="boards")
+    try:
+        while waiting or running:
+            for b in list(waiting):
+                if len(running) >= workers:
+                    break
+                name, room = _lane(b)
+                if busy[name] < room:
+                    waiting.remove(b)
+                    busy[name] += 1
+                    running[pool.submit(work, b)] = b
+            done, _ = futures.wait(running, timeout=0.5, return_when=futures.FIRST_COMPLETED)
+            cancel.check()                                    # the interface asks this thread to stop, and it passes that on
+            for f in done:
+                b = running.pop(f)
+                busy[_lane(b)[0]] -= 1
+                yield b, f.result()
+    finally:                                                  # also when the caller has seen enough: requests under way finish, no new ones start
+        stop.set()
+        pool.shutdown(cancel_futures=True)
 
 
 def crawl(registry: BoardRegistry, fetcher: Fetcher, locations_any: list[str],
-          capture: Callable[..., None]) -> dict[str, int]:
-    """Fetch board by board, filter by location and pass the rows to capture (BronzeRun.capture)."""
-    counts = {}
+          capture: Callable[..., None], workers: int = 1) -> dict[str, int]:
+    """Read the boards, several at a time, filter by location and pass the rows to capture (BronzeRun.capture).
+
+    capture is only called from this thread and in the order of the registry, so a run saves the same whatever comes in first."""
+    boards = list(registry.boards.values())
+    counts: dict[str, int] = {}
     for p in registry.problems:
         log.warning("This company can't be read: %s (%s)", p["entry"], p["error"])
         capture(p["ats"], {"board": p["entry"], "source": p["source"]}, [], status="error", errors={"exception": p["error"]})
     unreached: set[str] | None = set()          # the kinds of job board that couldn't be reached so far; None once anything answered
-    total = len(registry.boards)
+    total = len(boards)
     if total > EVERY:
-        log.info("Reading the career pages of %d companies, about %d minutes", total, max(1, round(sum(_SECONDS.get(b.ats, 2) for b in registry.boards.values()) / 60)))
-    for b in registry.boards.values():
-        if counts and len(counts) % EVERY == 0:
-            log.info("Read %d of %d companies", len(counts), total)
-        if unreached is not None and len(counts) >= FIRST_TRIES and len(unreached) >= 3 and len(unreached & _SHARED_HOST) >= 2:
-            raise NoInternet(f"No internet connection: none of the first {len(counts)} companies could be reached. Check the connection or the proxy, then run again")
+        log.info("Reading the career pages of %d companies, about %d minutes", total, _minutes(boards, workers))
+    read: dict[str, list[dict] | Exception] = {}
+    saved = 0
+
+    def save(b: Board) -> None:
+        got = read.pop(b.key)
         params = hide_link({"ats": b.ats, "board": b.board or b.url, "company": b.company, "source": b.source})
-        try:
-            rows = [r for r in fetcher.fetch(b) if location_ok(r, locations_any)]
-            capture(b.ats, params, rows, status="ok" if rows else "empty")
-            counts[b.key] = len(rows)
-            unreached = None
-        except Exception as exc:
-            if unreached is not None:
-                unreached = unreached | {b.ats} if _no_connection(exc) else None
-            log.warning("ATS %s failed: %s", hide_link(b.key), hide_link(str(exc)))
-            capture(b.ats, params, [], status="error", errors={"exception": hide_link(str(exc))})
-            counts[b.key] = -1
-    return counts
+        if isinstance(got, Exception):
+            capture(b.ats, params, [], status="error", errors={"exception": hide_link(str(got))})
+        else:
+            capture(b.ats, params, got, status="ok" if got else "empty")
+
+    results = _read_all(boards, fetcher.fetch, workers)
+    try:
+        for b, got in results:
+            if isinstance(got, Exception):
+                if unreached is not None:
+                    unreached = unreached | {b.ats} if _no_connection(got) else None
+                log.warning("ATS %s failed: %s", hide_link(b.key), hide_link(str(got)))
+            else:
+                got = [r for r in got if location_ok(r, locations_any)]
+                unreached = None
+            read[b.key], counts[b.key] = got, -1 if isinstance(got, Exception) else len(got)
+            while saved < total and boards[saved].key in read:
+                save(boards[saved])
+                saved += 1
+            if len(counts) < total:
+                if len(counts) % EVERY == 0:
+                    log.info("Read %d of %d companies", len(counts), total)
+                if unreached is not None and len(counts) >= FIRST_TRIES and len(unreached) >= 3 and len(unreached & _SHARED_HOST) >= 2:
+                    raise NoInternet(f"No internet connection: none of the first {len(counts)} companies could be reached. Check the connection or the proxy, then run again")
+    finally:
+        results.close()                         # stops the other threads first
+        for b in boards[saved:]:                # stopped halfway: what came in is kept
+            if b.key in read:
+                save(b)
+    return {b.key: counts[b.key] for b in boards if b.key in counts}
 
 
 # ---------------------------------------------------------------- importing a single job link

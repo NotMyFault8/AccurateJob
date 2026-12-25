@@ -94,9 +94,9 @@ This creates `dist/AccurateJob.app` and a `.zip` you can share. For the build, u
 
 ## Where jobs come from
 
-**Company career pages are the only source.** AccurateJob reads the public pages of companies on Greenhouse, Lever, Ashby, Workday and other applicant tracking systems:
+**Company career pages are the only source.** AccurateJob reads the public pages of companies on Greenhouse, Lever, Ashby, Workday, SAP SuccessFactors and other applicant tracking systems:
 
-- **The company directory** comes with the program: 384 companies, large, medium and small, each with a job board that was confirmed when the list was compiled (December 2026). `ats.directory: false` in `config/settings.yaml` turns it off.
+- **The company directory** comes with the program: 410 companies, large, medium and small, each with a job board that was confirmed when the list was compiled (December 2026). `ats.directory: false` in `config/settings.yaml` turns it off.
 - **Your own companies**: paste a link under **Search & filters**, or add them to the settings file:
 
 ```yaml
@@ -104,6 +104,8 @@ ats:
   boards:
     - {ats: greenhouse, board: stripe}
     - {ats: ashby, board: ramp}
+    - {ats: successfactors, url: "https://jobs.example.com"}                  # also phenom and avature: the address of the career site
+    - {ats: eightfold, url: "https://careers.example.com", board: example.com}
 ```
 
 **Job sites such as LinkedIn and Indeed are never read**, whatever the settings say, and neither are links or redirects that lead there. Their terms forbid or restrict automated access. If you find a job there, open it yourself and import the employer's own link. Jobs that an older version collected from them stay in your database.

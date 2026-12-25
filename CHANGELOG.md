@@ -17,7 +17,10 @@ The first public release. "Changed" and "Removed" compare it with the version on
 
 ### Added
 
-- A directory of 384 companies whose public job boards are read out of the box, and `accuratejob ats merge` to add a list.
+- A directory of 410 companies whose public job boards are read out of the box, and `accuratejob ats merge` to add a list.
+- Career sites on SAP SuccessFactors, Phenom, Avature and Eightfold, next to the nine systems read before.
+- Several companies are read at the same time (`ats.companies_at_once`, 12). The pause between two requests to one address stays, and after "too many requests" all companies on the same servers wait.
+- The robots.txt of a company's own career site, of Workday and of BambooHR is read first. A board that it shuts out isn't read, and the run says so.
 - Cloud writing with your own Claude or OpenAI key (System → Cloud writing, `accuratejob setup-cloud`).
 - Resume and cover letter as Word or PDF.
 - A record of every application step with dates and notes, and follow-up reminders.
@@ -60,8 +63,9 @@ The first public release. "Changed" and "Removed" compare it with the version on
 - If the local model doesn't finish while your style profile is built (it has 5 minutes), only the statistics are saved, and the interface doesn't say so. Drafts use the statistics, so this changes only the description you see; build it again to get one.
 - The filters and lists are made for jobs in Canada and the US.
 - Of a SmartRecruiters board only the first 2,000 jobs of its list are looked at.
-- Reading the whole directory takes about 45 minutes, most of it for companies on Workday: the boards are read one after another, with a pause between requests. The run says how far it is. `ats.directory: false` reads only the companies you added.
+- Reading the whole directory takes about 5 to 10 minutes. The run says how far it is. `ats.directory: false` reads only the companies you added.
 - 75 job boards of the directory (58 on Workday and 17 on BambooHR) were confirmed when the list was compiled, but this program has not read them yet: the test machine's network blocks them. A run says at its end how many boards couldn't be read.
-- The program doesn't look at the robots.txt of a site. The list leaves out boards whose robots.txt was found to shut out programs, but those 75 could not be checked for it. SmartRecruiters allows its public interface only to LinkedIn's bot, so the list has none of its boards; one that you add yourself is still read. Set `ats.directory: false` to read only boards you choose.
+- Boards on Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee and Personio are read through the interfaces that these systems publish for job lists, without looking at robots.txt. SmartRecruiters allows its interface only to LinkedIn's bot, so the directory has none of its boards; one that you add yourself is still read.
+- Oracle, iCIMS, Taleo and Jobvite career sites can't be read as a whole. Import single jobs from them by their link.
 - Files must be saved as UTF-8. With a damaged database a command still ends with Python's own error text.
 - Windows is not supported.

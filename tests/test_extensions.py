@@ -41,6 +41,9 @@ class FakeHttp:
     def text(self, url):
         return self._get(url)
 
+    def obey(self, url):
+        pass
+
 
 JD_HTML = "<p>You will write <strong>SQL</strong> against Snowflake.</p><ul><li>Python</li><li>dbt</li></ul>"
 ok_all = A.title_matcher([], [])

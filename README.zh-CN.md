@@ -94,9 +94,9 @@ grep AccurateJob-0.1.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c
 
 ## 职位来源
 
-**只读取公司招聘页。** AccurateJob 读取公司在 Greenhouse、Lever、Ashby、Workday 等系统上的公开页面：
+**只读取公司招聘页。** AccurateJob 读取公司在 Greenhouse、Lever、Ashby、Workday、SAP SuccessFactors 等系统上的公开页面：
 
-- **公司名录**随程序提供：384 家大、中、小公司，招聘页在整理名单时都已确认（2026 年 12 月）。在 `config/settings.yaml` 里设 `ats.directory: false` 可以关闭。
+- **公司名录**随程序提供：410 家大、中、小公司，招聘页在整理名单时都已确认（2026 年 12 月）。在 `config/settings.yaml` 里设 `ats.directory: false` 可以关闭。
 - **你自己的公司**：在“搜索与过滤”页粘贴链接，或写进设置文件：
 
 ```yaml
@@ -104,6 +104,8 @@ ats:
   boards:
     - {ats: greenhouse, board: stripe}
     - {ats: ashby, board: ramp}
+    - {ats: successfactors, url: "https://jobs.example.com"}                  # phenom、avature 也这样写：招聘网站的地址
+    - {ats: eightfold, url: "https://careers.example.com", board: example.com}
 ```
 
 **从不读取 LinkedIn、Indeed 等招聘网站**，无论设置里怎么写；指向它们的链接和跳转也不会访问。它们的条款禁止或限制自动访问。在那里看到合适的职位，请自己打开，再导入雇主自己的链接。旧版本从这些网站收集的职位仍保留在你的数据库里。

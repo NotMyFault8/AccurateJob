@@ -42,6 +42,9 @@ def test_every_workday_search_term_is_used():
         def json(self, url, body=None):
             terms.append(body["searchText"])
             return {"jobPostings": [], "total": 0}
+
+        def obey(self, url):
+            pass
     Fetcher(H(), title_ok=lambda t: True, search_terms=[f"t{i}" for i in range(8)]).fetch(Board("workday", url="https://a.wd1.myworkdayjobs.com/X"))
     assert terms == [f"t{i}" for i in range(8)]
 
