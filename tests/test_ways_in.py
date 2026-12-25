@@ -136,3 +136,38 @@ def test_a_wish_in_brackets_is_about_the_years(what, wish):
 @pytest.mark.parametrize("text", ["5 years of experience (banking preferred)", "5 years of experience required (Python preferred)", "5 years of experience, ideally in banking"])
 def test_a_wish_about_the_field_leaves_the_years_required(text):
     assert look(text)[1] == D
+
+
+# ---------------------------------------------------------------- AJ-180: own sentences, tried on f0b3c6e
+@pytest.mark.parametrize("text", [
+    "Bonus points if you have 6+ years of experience in consulting!", "Bonus: 5+ years of experience in retail.", "Bonus points for 5+ years of experience in retail.",
+    "Extra points for 5+ years of experience with SAP.", "Even better if you have 5+ years of experience.", "Even better: 5+ years of experience.",
+    "Experience with 10+ years of historical data is common here.", "Experience in cleaning 8 years of archived sales records.",
+])
+def test_a_bonus_and_the_age_of_the_data_ask_nothing(text):
+    r, verdict = look(text)
+    assert verdict == K and experience(text) == (None, None), (text, r)
+
+
+@pytest.mark.parametrize("text,want", [
+    ("7+ years of experience for the Senior level, 1+ years for the Intermediate level.", (None, 7)),
+    ("5+ years of experience for a senior analyst, 1+ for a junior analyst.", (None, 5)),
+    ("Analyst I: 1+ years of experience.\nAnalyst II: 5+ years of experience.", (1, 5)),
+    ("Data Analyst 1: 0-2 years of experience\nData Analyst 2: 5+ years of experience", (0, 5)), ("Data Engineer II - 2+ years of experience\nData Engineer III - 5+ years of experience", (2, 5)),
+    ("Typically 5+ years of experience; new graduates are welcome to apply.", (None, 5)),
+    ("5+ years of experience. New grads are encouraged to apply as well.", (None, 5)),
+    ("We welcome recent graduates. 5+ years of experience.", (None, 5)),
+])
+def test_several_levels_and_welcome_graduates_are_yours_to_read(text, want):
+    r, verdict = look(text)
+    assert experience(text) == want and verdict == N, (text, r)
+
+
+@pytest.mark.parametrize("text", [
+    "We require 8+ years of experience.", "Our team requires 6+ years of experience.",
+    "At least 5 years of experience as a senior analyst. Bonus if you know dbt.", "5+ years of experience with historical data.", "5+ years of data analysis experience working with historical data.",
+    "Must have 5+ years of experience for the senior level.", "5+ years of experience mentoring junior analysts for senior leaders.", "Analyst II: 5+ years of experience.", "Requirement 1: 5+ years of experience.\nRequirement 2: 2 years of SQL experience.",
+    "5+ years of experience required. New graduates will not be considered.", "5+ years of experience required. Annual bonus and benefits.", "Must have 5+ years of historical research experience.",
+])
+def test_and_plain_requirements_near_such_words_still_drop_the_job(text):
+    assert look(text)[1] == D, text

@@ -68,7 +68,7 @@ _LOWER = r"(?:master\w*|bachelor\w*|m\.?\s?sc?\b|b\.?\s?sc?\b|m\.?eng|mba|gradua
 OTHER_DEGREE = re.compile(rf"{_LOWER}[^.;]*(?:\bor\b|/)|(?:\bor\b|/)[^.;]*{_LOWER}|\bor\s+(?:an?\s+)?{PHD}|/\s*{PHD}|{PHD}\s*/|"
                           rf"{PHD}[^.;]*\bor\b[^.;]*\b(?:equivalent|comparable|years?|experience|industry)\b", re.I)
 OPTIONAL = re.compile(r"\b(?:preferred|nice[- ]to[- ]have|optional|a plus|desirable|desired|an asset|a bonus|an advantage|advantageous|beneficial)\b|优先(?!级)|加分", re.I)
-EXTRA_YEARS = re.compile(OPTIONAL.pattern + r"|\b(?:ideally|preferably|good to have|great to have|would be (?:nice|great|ideal)|stand out|not essential)\b", re.I)
+EXTRA_YEARS = re.compile(OPTIONAL.pattern + r"|\b(?:ideally|preferably|good to have|great to have|would be (?:nice|great|ideal)|stand out|not essential|even better|(?:bonus|extra) points?|bonus (?:if|for))\b|^\W*bonus\s*:", re.I)
 REQUIRED = re.compile(r"\b(?:required|mandatory|must|minimum|at least|a requirement)\b|至少|必须", re.I)
 # Headings of a list of extras, and headings that end one
 EXTRAS = re.compile(r"(?:preferred|desired|optional|bonus|additional|nice[- ]to[- ]haves?|good[- ]to[- ]haves?|great[- ]to[- ]haves?|assets?|pluses|extra credit|"
@@ -136,19 +136,27 @@ OR_ELSE = re.compile(rf"^(?:(?!\band\b|\bwith\b|\bplus\b|\bor\b|{_DEGREE}\b)[^.;
 SPAN = re.compile(rf"\bbetween\s+(?P<n>{_NUM})\s+(?:years?\s+)?(?:and|to)\s+$", re.I)          # "between 1 and 5 years"
 OTHERS_YEARS = re.compile(r"\b(?:report(?:s|ing)? to|mentor(?:ed|ship)? (?:by|from)|mentor\w* (?:who|with)|led by|learn(?:ing)? from|(?:work(?:ing)?|collaborat\w+) (?:closely )?(?:with|alongside)|alongside)\b[^.;:]*\b(?:with|who (?:has|have|brings?)|having)\s+(?:over\s+|more than\s+|at least\s+)?$", re.I)
 _SHORTHAND = re.compile(r"['’]?\s+(?:of\s+)?(?:[\w-]+\s+){0,3}?exp\b(?!erience)", re.I)
-LEVEL = re.compile(r"^\W*(?:(?:level|grade|tier|band|l)\s*(?:\d|i{1,3}v?|iv)\b|(?:(?:junior|intermediate|mid(?:dle|[- ]level)?|senior|entry[- ]level|lead|staff|principal|associate)\b[^:.;]{0,30}[:–—-]))", re.I)
+LEVEL = re.compile(r"^\W*(?:(?:level|grade|tier|band|l)\s*(?:\d|i{1,3}v?|iv)\b|(?:(?:junior|intermediate|mid(?:dle|[- ]level)?|senior|entry[- ]level|lead|staff|principal|associate)\b[^:.;]{0,30}[:–—-])|"
+                   r"(?:[a-z]+ ){0,3}(?:analyst|engineer|scientist|developer|programmer|architect|designer|specialist|consultant|coordinator|administrator|technician|advis[eo]r) (?:\d\s*:|(?:i{1,3}v?|iv)\s*[:–—-]))", re.I)               # "Data Analyst II: 5+ years"
+# "7+ years for the senior level, 1+ for the intermediate level": the levels of one posting in one sentence
+FOR_LEVEL = re.compile(r"\bfor (?:the |an? |our )?(junior|intermediate|mid|senior|entry|lead|staff|principal|associate)\b", re.I)
+_GRADS = r"\b(?:new|recent|fresh) (?:university |college )?grad(?:uate)?s?\b"
+GRADS_WELCOME = re.compile(rf"{_GRADS}(?:(?!\bnot\b|n['’]t\b)[^.;\n]){{0,40}}\b(?:welcome|encouraged|invited|considered)\b|"
+                           rf"(?<!not )\b(?:welcome|encourage|invite|consider)\b(?:(?!\bnot\b)[^.;\n]){{0,30}}{_GRADS}", re.I)
+# "10+ years of historical data": how old the data is
+OLD_DATA = re.compile(r"\s+(?:worth\s+)?of\s+(?:[\w-]+\s+)?(?:historical|archived)\s+(?:[\w-]+\s+){0,2}?(?:data|records?|files|results|prices)\b(?!\s+(?:analysis|experience|research))", re.I)
 
 
 def _own_years(before: str, after: str) -> bool:
     """Whether the years between these two texts are experience the applicant must have."""
     from .matching import COMMON_SKILLS, _mentions
-    if AGE.match(after):                     # "at least 18 years of age", "a 25 years old firm"
+    if AGE.match(after) or OLD_DATA.match(after):                     # "at least 18 years of age", "a 25 years old firm"
         return False
     if re.match(r"\s+(?:of\s+)?(?:combined|collective)\b", after) or not re.search(r"\bexperience\b", after[:60]) and (NOT_EXPERIENCE.match(after) or NOT_EXPERIENCE_BEFORE.search(before)):
         return False
     if OTHERS_YEARS.search(before):          # the years of your manager or colleagues
         return False
-    explicit = re.search(r"\b(you have|you bring|candidate|minimum|at least|required|must|need|seeking|looking for)\b", before)
+    explicit = re.search(r"\b(you have|you bring|candidate|minimum|at least|required?|requires|must|need|seeking|looking for)\b", before)
     if not explicit and re.search(r"\b(we|our|company|firm|team|combined|founded|serving|has|brings)\b", before):
         return False
     if not explicit and re.match(r"\s+of industry experience", after) and not re.search(r"required", after):
@@ -252,6 +260,7 @@ def experience(text: str) -> tuple[int | None, int | None]:
     for sentence, extra in _with_headings(re.split(r"\n|;|(?<=[.!?])\s+|(?<=[。；！？])|…", _ways_in(affirmed(text, "job")) if text else "")):
         close()
         alternatives, last, heading, degree = False, None, extra and not OPTIONAL.search(sentence), False
+        by_level = len({m[1].lower() for m in FOR_LEVEL.finditer(sentence)}) > 1
         for m in sorted([*YEARS_CN.finditer(sentence), *YEARS_RE.finditer(sentence)], key=lambda m: m.start()):
             before, after = sentence[:m.start()], sentence[m.end():]
             two = after.startswith(_DOT)             # perhaps two sentences
@@ -276,7 +285,7 @@ def experience(text: str) -> tuple[int | None, int | None]:
                 alternatives = True
             last, degree = m.end(), by_degree
             shorthand = bool(_SHORTHAND.match(after)) and not REQUIRED.search(sentence)         # "5 yr exp" may be anything: asked for, wished for or a heading
-            if optional is None or shorthand and LEVEL.match(sentence):
+            if optional is None or by_level or shorthand and LEVEL.match(sentence):
                 unclear.append(n)
             elif LEVEL.match(sentence):
                 levels.append(n)
@@ -289,6 +298,9 @@ def experience(text: str) -> tuple[int | None, int | None]:
         unclear.append(max(levels))
     else:
         sure += levels
+    if sure and GRADS_WELCOME.search(text):   # new graduates may apply, so the years are for somebody else
+        unclear += sure
+        sure = []
     need, seen = max(sure, default=None), max(unclear, default=None)
     return need, seen if seen is not None and seen > (need or 0) else None
 

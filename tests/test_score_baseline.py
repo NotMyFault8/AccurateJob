@@ -1,5 +1,5 @@
 """AJ-099 (codex/b1-spec), section 7: how scores come out today, written down before anybody changes the formula. No number here is a target:
-when Jimin decides on another formula, these rows show what moves. Until then a difference is a mistake."""
+if another formula is chosen, these rows show what moves. Until then a difference is a mistake."""
 import json
 from unittest.mock import Mock
 
