@@ -8,23 +8,23 @@
 
 | 类别 | 家数 |
 |---|---:|
-| 直链（解析器可识别 405） | 405 |
+| 直链（解析器可识别 401） | 401 |
 | 待验证 | 2 |
-| 不支持 | 212 |
+| 不支持 | 216 |
 | **合计** | **619** |
 
 ## 2. 直链按 ATS 分布
 
 | ATS | 家数 |
 |---|---:|
-| Workday | 130 |
+| Workday | 126 |
 | Greenhouse | 112 |
 | Ashby | 84 |
 | Lever | 41 |
 | BambooHR | 21 |
 | SmartRecruiters | 9 |
 | Workable | 8 |
-| **合计** | **405** |
+| **合计** | **401** |
 
 ## 3. 待验证
 
@@ -46,6 +46,10 @@ Eluta 的列表页要求人机验证，没有绕过。
 |---|---|---|
 | eBay | 不支持 | 不支持自动抓取；官方主职位板使用Workday，其robots.txt禁止自动访问，不探测、不绕过；robots仅允许子公司TCGplayer的board，不代表eBay，未采用 |
 | Kraft Heinz | 不支持 | 检索确认官方职位发布在自有招聘站jobs.kraftheinz.com；旧Workday职位板KraftHeinz_Careers的robots.txt现禁止自动访问，不探测、不绕过，已撤下直链 |
+| Verizon | 不支持 | 检索确认官方招聘站为mycareer.verizon.com；旧Workday职位板verizon-careers的robots.txt现禁止自动访问，不探测、不绕过，已撤下直链 |
+| T-Mobile | 不支持 | 官网招聘站的申请链接指向Workday；该Workday职位板External的robots.txt现禁止自动访问，不探测、不绕过，已撤下直链 |
+| Thermo Fisher Scientific | 不支持 | 检索确认官方招聘站为jobs.thermofisher.com；旧Workday职位板ThermoFisherCareers的robots.txt现禁止自动访问，不探测、不绕过，已撤下直链 |
+| Zoom | 不支持 | 检索确认官方招聘站为careers.zoom.us；旧Workday职位板Zoom的robots.txt现禁止自动访问，不探测、不绕过，已撤下直链 |
 
 ## 5. 失效抽查
 
@@ -59,17 +63,22 @@ Eluta 的列表页要求人机验证，没有绕过。
 | AJ-173 | Greenhouse 112、Ashby 84、Lever 41、SmartRecruiters 9、Workable 8，共 254 家全查 | 252 家正常（其中 6 家 0 职位）；Zocks、Trellis 失效，已修正 |
 | AJ-173 | BambooHR 4 家 | 全部正常 |
 | AJ-166/173 | Workday：Magna、FedEx、Walmart、Kraft Heinz | 前 3 家正常；Kraft Heinz 的 robots 禁止访问，已撤下直链。另有 17 次 429 |
-| AJ-181（本次） | Workday 5 家 | 5 家正常，robots 禁止 0 家，其他异常 0 家；途中 429 共 0 次 |
+| AJ-181（本次） | Workday 69 家 | 65 家正常，robots 禁止 4 家，其他异常 0 家；途中 429 共 1 次 |
 
-**覆盖率：** 当前 405 条直链中，266 条至少有一次成功抽查，139 条没有（Workday 122，BambooHR 17）。
+**覆盖率：** 当前 401 条直链中，326 条至少有一次成功抽查，75 条没有（Workday 58，BambooHR 17）。
 
 ### 本次异常与修正
 
-没有发现失效链接，CSV 不需要因抽查修正。
+| 公司 | 结果 | 证据 | 处理 |
+|---|---|---|---|
+| Verizon | robots-disallow | `verizon.wd12.myworkdayjobs.com/robots.txt` 对 `User-agent: *` 写明 `Disallow: /verizon-careers/`；没有请求职位接口 | 撤下直链，改为官网 <https://mycareer.verizon.com/>，标为不支持 |
+| T-Mobile | robots-disallow | `tmobile.wd1.myworkdayjobs.com/robots.txt` 对 `User-agent: *` 写明 `Disallow: /External/`；没有请求职位接口 | 撤下直链，改为官网 <https://careers.t-mobile.com/>，标为不支持 |
+| Thermo Fisher Scientific | robots-disallow | `thermofisher.wd5.myworkdayjobs.com/robots.txt` 对 `User-agent: *` 写明 `Disallow: /ThermoFisherCareers/`；没有请求职位接口 | 撤下直链，改为官网 <https://jobs.thermofisher.com/>，标为不支持 |
+| Zoom | robots-disallow | `zoom.wd5.myworkdayjobs.com/robots.txt` 对 `User-agent: *` 写明 `Disallow: /Zoom/`；没有请求职位接口 | 撤下直链，改为官网 <https://careers.zoom.us/>，标为不支持 |
 
 ### 本次逐家结果
 
-接口返回的职位数是查询当时的数；Workday 的 `total` 看起来封顶在 2000，等于 2000 时实际可能更多。
+接口返回的职位数是查询当时的数。部分 Workday 板的 `total` 正好是 2000，可能是接口上限，实际职位数或许更多。
 
 | 公司 | 查询时间（UTC） | robots.txt | 接口状态 | 职位数 |
 |---|---|---|---|---:|
@@ -78,20 +87,83 @@ Eluta 的列表页要求人机验证，没有绕过。
 | Manulife | 2026-12-25 10:08 | 允许 | 200 | 605 |
 | Fidelity Investments | 2026-12-25 10:08 | 允许 | 200 | 852 |
 | Canadian Tire | 2026-12-25 10:09 | 允许 | 200 | 81 |
+| Clio | 2026-12-25 10:09 | 允许 | 200 | 139 |
+| Wells Fargo | 2026-12-25 10:10 | 允许 | 200 | 1419 |
+| Morgan Stanley | 2026-12-25 10:10 | 允许 | 200 | 986 |
+| BlackRock | 2026-12-25 10:11 | 允许 | 200 | 253 |
+| PayPal | 2026-12-25 10:32 | 允许 | 200 | 495 |
+| CPP Investments | 2026-12-25 10:32 | 允许 | 200 | 36 |
+| OMERS | 2026-12-25 10:33 | 允许 | 200 | 39 |
+| Adobe | 2026-12-25 10:33 | 允许 | 200 | 284 |
+| Salesforce | 2026-12-25 10:34 | 允许 | 200 | 1163 |
+| Tim Hortons | 2026-12-25 10:34 | 允许 | 200 | 134 |
+| Procter & Gamble | 2026-12-25 10:35 | 允许 | 200 | 755 |
+| Kimberly-Clark | 2026-12-25 10:35 | 允许 | 200 | 133 |
+| Cleveland Clinic | 2026-12-25 10:36 | 允许 | 200 | 2296 |
+| The Cigna Group | 2026-12-25 10:36 | 允许 | 200 | 454 |
+| Elevance Health | 2026-12-25 10:37 | 允许 | 200 | 260 |
+| Humana | 2026-12-25 10:37 | 允许 | 200 | 446 |
+| Pfizer | 2026-12-25 10:41 | 允许 | 200 | 560 |
+| Regeneron | 2026-12-25 10:41 | 允许 | 200 | 704 |
+| Novartis | 2026-12-25 10:42 | 允许 | 200 | 875 |
+| Roche | 2026-12-25 10:42 | 允许 | 200 | 1251 |
+| GE HealthCare | 2026-12-25 10:43 | 允许 | 200 | 1067 |
+| Verizon | 2026-12-25 10:43 | 禁止 | robots-disallow |  |
+| T-Mobile | 2026-12-25 10:43 | 禁止 | robots-disallow |  |
+| UPS | 2026-12-25 10:44 | 允许 | 200 | 1300 |
+| AstraZeneca | 2026-12-25 10:44 | 允许 | 200 | 1381 |
+| Eli Lilly | 2026-12-25 10:45 | 允许 | 200 | 799 |
+| Bristol Myers Squibb | 2026-12-25 10:45 | 允许 | 200 | 655 |
+| Sanofi | 2026-12-25 10:46 | 允许 | 200 | 1080 |
+| Johnson & Johnson | 2026-12-25 10:49 | 允许 | 200 | 1525 |
+| GSK | 2026-12-25 10:50 | 允许 | 200 | 847 |
+| Bayer | 2026-12-25 10:50 | 允许 | 200 | 468 |
+| Takeda | 2026-12-25 10:51 | 允许 | 200 | 1602 |
+| CSL | 2026-12-25 10:51 | 允许 | 200 | 163 |
+| Moderna | 2026-12-25 10:52 | 允许 | 200 | 255 |
+| Vertex Pharmaceuticals | 2026-12-25 10:52 | 允许 | 200 | 264 |
+| Thermo Fisher Scientific | 2026-12-25 10:53 | 禁止 | robots-disallow |  |
+| Danaher | 2026-12-25 10:53 | 允许 | 200 | 1477 |
+| Philips | 2026-12-25 10:54 | 允许 | 200 | 710 |
+| Insulet Corporation | 2026-12-25 10:54 | 允许 | 200 | 150 |
+| Guardant Health | 2026-12-25 10:55 | 允许 | 200 | 291 |
+| Beckman Coulter | 2026-12-25 10:58 | 允许 | 200 | 1477 |
+| Mass General Brigham | 2026-12-25 10:58 | 允许 | 200 | 2000 |
+| Banner Health | 2026-12-25 10:59 | 允许 | 200 | 1325 |
+| St. Jude Children's Research Hospital | 2026-12-25 10:59 | 允许 | 200 | 222 |
+| Intact Financial | 2026-12-25 11:00 | 允许 | 200 | 143 |
+| Aviva Canada | 2026-12-25 11:00 | 允许 | 200 | 139 |
+| AGF Management | 2026-12-25 11:01 | 允许 | 200 | 10 |
+| CI Financial | 2026-12-25 11:02 | 允许 | 200 | 72 |
+| T. Rowe Price | 2026-12-25 11:02 | 允许 | 200 | 123 |
+| Vanguard | 2026-12-25 11:03 | 允许 | 200 | 339 |
+| Alimentation Couche-Tard | 2026-12-25 11:03 | 允许 | 200 | 2000 |
+| Giant Tiger | 2026-12-25 11:04 | 允许 | 200 | 478 |
+| Pet Valu | 2026-12-25 11:07 | 允许 | 200 | 423 |
+| Pattison Food Group | 2026-12-25 11:07 | 允许 | 200 | 21 |
+| Canada Goose | 2026-12-25 11:08 | 允许 | 200 | 73 |
+| Holt Renfrew | 2026-12-25 11:09 | 允许 | 200 | 63 |
+| Broadcom | 2026-12-25 11:09 | 允许 | 200 | 548 |
+| HP Inc. | 2026-12-25 11:10 | 允许 | 200 | 837 |
+| Rapid7 | 2026-12-25 11:10 | 允许 | 200 | 53 |
+| Zoom | 2026-12-25 11:10 | 禁止 | robots-disallow |  |
+| Unity | 2026-12-25 11:11 | 允许 | 200 | 106 |
+| Ledcor | 2026-12-25 11:11 | 允许 | 200 | 261 |
+| Ryder | 2026-12-25 11:12 | 允许 | 200 | 1693 |
+| AIG | 2026-12-25 11:12 | 允许 | 200 | 368 |
 
 ### 仍未抽查
 
 - **Workday，域名未放行（58 家）：** Sun Life、Capital One、The Home Depot、Boeing、Caterpillar、Enbridge、NVIDIA、Bank of America、Citigroup、U.S. Bank、State Street、Brookfield、Allstate、Travelers、Prudential Financial、Mastercard、Visa、Ontario Teachers’ Pension Plan、La Caisse、HOOPP、Intel、Palo Alto Networks、CrowdStrike、BlackBerry、Red Hat、Aritzia、Unilever、General Mills、Cineplex、Centene、Merck & Co.、Amgen、Gilead Sciences、Medtronic、Stryker、Abbott、BD、Jabil、Suncor、ConocoPhillips、AT&T、Accenture、Illumina、Edwards Lifesciences、ResMed、Alcon、Labcorp、Memorial Sloan Kettering Cancer Center、Desjardins、iA Financial Group、Beneva、Invesco、Workday、Johnson Controls、AltaGas、Northland Power、Comcast、EllisDon
-- **Workday，限流或其他原因（64 家）：** Clio、Wells Fargo、Morgan Stanley、BlackRock、AIG、PayPal、CPP Investments、OMERS、Adobe、Salesforce、Tim Hortons、Procter & Gamble、Kimberly-Clark、Cleveland Clinic、The Cigna Group、Elevance Health、Humana、Pfizer、Regeneron、Novartis、Roche、GE HealthCare、Verizon、T-Mobile、UPS、AstraZeneca、Eli Lilly、Bristol Myers Squibb、Sanofi、Johnson & Johnson、GSK、Bayer、Takeda、CSL、Moderna、Vertex Pharmaceuticals、Thermo Fisher Scientific、Danaher、Philips、Insulet Corporation、Guardant Health、Beckman Coulter、Mass General Brigham、Banner Health、St. Jude Children's Research Hospital、Intact Financial、Aviva Canada、AGF Management、CI Financial、T. Rowe Price、Vanguard、Alimentation Couche-Tard、Giant Tiger、Pet Valu、Pattison Food Group、Canada Goose、Holt Renfrew、Broadcom、HP Inc.、Rapid7、Zoom、Unity、Ledcor、Ryder
 - **BambooHR，域名未放行（17 家）：** Tulip、Encepta、GVF Group、Rally Assets、Canadian Strategic Missions、AVNAN、Flare、Critical Environment Technologies、NorthStar Earth & Space、Xradar、Convverge、FISPAN、FundThrough、Giatec Scientific、SideFX、CarbonCure、Thentia
 
-这些行在收录时有各自的依据（见 CSV 备注），只是本轮没有复查。
+这 75 行没有任何抽查结果，不能当作已确认有效。其中 56 行的备注只有“确信”，没有写依据（Workday 56，BambooHR 0）。本次 69 家 Workday 里有 4 家被 robots 禁止，所以剩下的 Workday 里也可能有同样情况。
 
 ## 6. 重复与共板审计
 
 - **公司名：** 619 个名字没有重复。去掉大小写、重音符号和 Inc、Group 等常见后缀后再比，也没有重复。
 - **直链共板：** 2 组。Danaher 与 Beckman Coulter 共用 `danaher.wd1.myworkdayjobs.com/DanaherJobs`；Fivetran 与 dbt Labs 共用 `fivetran`。前一组共用母公司的板，后一组两家已合并；备注里都写明了，保留。
-- **不同的板：** 405 条直链对应 403 个板。相差的 2 条就是上面两组共板。
+- **不同的板：** 401 条直链对应 399 个板。相差的 2 条就是上面两组共板。
 - **不支持的行：** Tangerine 用 Scotiabank 的招聘站，Juniper Networks 用 HPE 的招聘站。两组网址不同，均保留。
 
 ## 7. Indeed / LinkedIn 来源检查
@@ -114,6 +186,7 @@ Eluta 的列表页要求人机验证，没有绕过。
 | Eightfold | 11 |
 | Oracle Taleo | 7 |
 | UKG / UltiPro | 7 |
+| Workday（robots禁止） | 5 |
 | 多平台并用 | 5 |
 | 无公开职位板 | 5 |
 | ADP Workforce Now | 4 |
@@ -135,10 +208,9 @@ Eluta 的列表页要求人机验证，没有绕过。
 | HiBob | 1 |
 | Njoyn | 1 |
 | VidCruiter | 1 |
-| Workday（robots禁止） | 1 |
 | Workday（自定义主机） | 1 |
 | hiringplatform.ca | 1 |
-| **合计** | **212** |
+| **合计** | **216** |
 
 “自建/自有招聘站”包括底层平台查不到的公司。“多平台并用”指备注里写了两种以上平台。归类由脚本按备注文字得出，个别公司由人工指定。
 
@@ -148,8 +220,8 @@ Eluta 的列表页要求人机验证，没有绕过。
 
 | 类型 | 家数 | 含义 |
 |---|---:|---|
-| 官网/官方页面 | 141 | 备注写明来自公司官网、官方招聘站或官方声明 |
-| 检索结果 | 34 | 主要依据是搜索结果 |
+| 官网/官方页面 | 142 | 备注写明来自公司官网、官方招聘站或官方声明 |
+| 检索结果 | 37 | 主要依据是搜索结果 |
 | 仅记平台名 | 27 | 备注只有平台名，没有写出处，是最弱的一类 |
 | 网址格式 | 10 | 由招聘站的网址格式推断 |
 
@@ -361,6 +433,16 @@ Eluta 的列表页要求人机验证，没有绕过。
 | Wajax | 检索结果 | 检索确认官方职位位于UKG/UltiPro | <https://www.wajax.com/careers/> |
 | R.J. Burnside | 官网/官方页面 | 官网职业页链接UKG Pro/UltiPro招聘板 | <https://recruiting.ultipro.ca/RJB5000RJB/JobBoard/97e4b211-71fc-4d15-a97b-b11737d9764d/> |
 
+### Workday（robots禁止）（5）
+
+| 公司 | 证据类型 | 证据摘要 | 官方链接 |
+|---|---|---|---|
+| eBay | 官网/官方页面 | 不支持自动抓取；官方主职位板使用Workday，其robots.txt禁止自动访问，不探测、不绕过；robots仅允许子公司TCGplayer的board，不代表eBay，未采用 | <https://careers.ebayinc.com/> |
+| Verizon | 检索结果 | 检索确认官方招聘站为mycareer.verizon.com；旧Workday职位板verizon-careers的robots.txt现禁止自动访问，不探测、不绕过，已撤下直链 | <https://mycareer.verizon.com/> |
+| T-Mobile | 官网/官方页面 | 官网招聘站的申请链接指向Workday；该Workday职位板External的robots.txt现禁止自动访问，不探测、不绕过，已撤下直链 | <https://careers.t-mobile.com/> |
+| Thermo Fisher Scientific | 检索结果 | 检索确认官方招聘站为jobs.thermofisher.com；旧Workday职位板ThermoFisherCareers的robots.txt现禁止自动访问，不探测、不绕过，已撤下直链 | <https://jobs.thermofisher.com/> |
+| Zoom | 检索结果 | 检索确认官方招聘站为careers.zoom.us；旧Workday职位板Zoom的robots.txt现禁止自动访问，不探测、不绕过，已撤下直链 | <https://careers.zoom.us/> |
+
 ### 多平台并用（5）
 
 | 公司 | 证据类型 | 证据摘要 | 官方链接 |
@@ -511,12 +593,6 @@ Eluta 的列表页要求人机验证，没有绕过。
 | 公司 | 证据类型 | 证据摘要 | 官方链接 |
 |---|---|---|---|
 | RONA | 官网/官方页面 | 官方职位站由VidCruiter提供 | <https://jobs.ronainc.ca/> |
-
-### Workday（robots禁止）（1）
-
-| 公司 | 证据类型 | 证据摘要 | 官方链接 |
-|---|---|---|---|
-| eBay | 官网/官方页面 | 不支持自动抓取；官方主职位板使用Workday，其robots.txt禁止自动访问，不探测、不绕过；robots仅允许子公司TCGplayer的board，不代表eBay，未采用 | <https://careers.ebayinc.com/> |
 
 ### Workday（自定义主机）（1）
 
