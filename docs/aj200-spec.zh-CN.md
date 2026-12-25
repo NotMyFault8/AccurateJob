@@ -128,3 +128,63 @@ AJ-082 其余验收中，P1-02 见同 SHA 的 macOS app 工作流，P1-03 见既
 3. 在同一新 SHA 复跑全量、ruff、双平台和应用工作流，再由独立复核人核对。保留复核包直到二改完成。G13、评分公式、D8 均不由本次复核改动。
 
 **自总结**　找回 AJ-097 和 AJ-128 的实际派单，复跑历史样本和当前测试，用双版本对照分清回归与遗留问题，追到错误陈述进入 Word 和配置写入后的实际状态。为 Iris 保留逐项证据、未验证范围和 Claude 的验收标准。此次只交付复核结果。
+
+---
+
+## AJ-207 增量深审
+
+**建议退回二改。新增 4 项 P0、7 项 P1、2 项 P2。** 下列编号独立于 AJ-200，前批遗留另计。[dc76946 至 d17607e](https://github.com/NotMyFault8/AccurateJob/compare/dc76946...d17607e) 共 3 次提交、29 个文件。[b222b11](https://github.com/NotMyFault8/AccurateJob/commit/b222b11) 撤下 9 家，[3b36b88](https://github.com/NotMyFault8/AccurateJob/commit/3b36b88) 新增解析器、并行和预检，[d17607e](https://github.com/NotMyFault8/AccurateJob/commit/d17607e) 更新交接。下文定位均以 d17607e 的 src/accuratejob 为准。
+
+### 环境与通过项
+
+- 独立检出 `d17607ef453ffbc8043ff736c55587957f82372e`，Python 3.12，目标 src、tests 优先。全程离线样例，没用真实 key、招聘站请求或真实模型。[双平台 CI](https://github.com/NotMyFault8/AccurateJob/actions/runs/51833666799) 和 [macOS 应用](https://github.com/NotMyFault8/AccurateJob/actions/runs/51833666788) 成功。本机全量 **3,346 通过、3 项可选 DSPy 跳过**，ruff 和 git diff --check 通过。test_career_sites、test_directory、test_docs、test_download_page 单跑合计 189 通过。
+- [AJ-200 的 81 条过滤输入](AJ-200-filters.csv) 全部重跑，81 条决定与 dc76946 一致，旧误判也保留。事实校验、界面保存、Workday 雇主选择逻辑和 B1 公式没有变化。上批问题仍需独立验收。
+- 解析器复现统一使用 [test_career_sites.py 里的 Site、FEED、SF、PH、AV、page、field、results](https://github.com/NotMyFault8/AccurateJob/blob/d17607e/tests/test_career_sites.py#L14-L153)。取随包 settings 的 ats 段作为 cfg，用 `Fetcher(site, title_ok=title_matcher(cfg["title_keywords"], []), search_terms=["data analyst"], locations_any=cfg["locations_any"])`，默认 max_jobs 40。虚构公司 Acme、职位 Data Analyst、地点 Toronto、非空描述。crawl 使用相同地点清单和临时 BronzeRun.capture，之后 finish。核对请求顺序、搜索状态、原始数和最终数。以下复现只证明相应输入下的行为，不能推算线上频率。
+
+### AJ-207 P0
+
+**207-P0-1　并行时误报断网并丢弃已成功的公司。** [ats.py 861–902](https://github.com/NotMyFault8/AccurateJob/blob/d17607e/src/accuratejob/ats.py#L861-L902)、[930–954](https://github.com/NotMyFault8/AccurateJob/blob/d17607e/src/accuratejob/ats.py#L930-L954)，discovery.py 82–88。
+
+- 复现：注册顺序第一家 Greenhouse，假 fetch 等 120 毫秒后返回一条有效职位。之后一家 Lever、一家 Ashby、六家不同 BambooHR，均等 2 毫秒抛 URLError。单线程写入九批、一条原始职位。12 路连续三次均在八次快速失败后报 NoInternet。成功线程在关闭期间确实完成，但最终只有八批错误记录、零职位。线程均已退出。
+- 原因与验收：断网阈值按先完成的结果判断，关闭生成器时等待了线程却没收回它们的结果。判断全局断网前要让首批在途结果有界地完成。成功结果按原名录顺序恰好保存一次。调换完成顺序后，1 路与 12 路成功集合一致。保留真正断网时及时退出。
+
+**207-P0-2　Phenom 的粗略地点使符合条件的详情永远读不到。** [career_sites.py 138–153](https://github.com/NotMyFault8/AccurateJob/blob/d17607e/src/accuratejob/career_sites.py#L138-L153)，ats.py 486–497、791–797。
+
+- 复现：results 返回一条 jobSeqNo 为 ABC 的职位，地点 `Multiple Locations`，实际详情为 Toronto, ON, Canada 的有效 JobPosting。只请求列表一次，状态 empty。地点改为空或 Toronto 后相同详情可入库。另一组列表 Austin、详情 TELECOMMUTE，默认允许 remote 仍得零条，取消地点筛选则读到一条远程职位。
+- 验收：含糊地点按未知处理。详情可能给出其他地点或远程信息时，在预算内确认再排除。合并可信地点，保留明确不匹配且只允许现场的反例。监测详情请求上限。
+
+**207-P0-3　Avature 多个地点只保留第一项。** [career_sites.py 207–232](https://github.com/NotMyFault8/AccurateJob/blob/d17607e/src/accuratejob/career_sites.py#L207-L232)。
+
+- 复现：一条列表链接，详情为 `field("Location", "Boston, MA") + field("Location", "Toronto, ON") + field("", "You write SQL.")`。两页都读完，结果为空。交换地点后返回一条，只留 Toronto。重复 Location(s) 同样。facts.setdefault 保留了第一项。
+- 验收：收集全部有效地点并去重，每个地址独立保留。两种顺序都应得到同一职位，含两个城市。现有单字段多地点和地址拆列样例继续通过。
+
+**207-P0-4　招聘板发现的第二个主机缺少预检。** [ats.py 190–220](https://github.com/NotMyFault8/AccurateJob/blob/d17607e/src/accuratejob/ats.py#L190-L220)、462–478、688–707。重定向路径 147–151 也应按相同契约验收。
+
+- 复现：离线 Net 中，企业 JSON-LD 列表指向独立招聘详情主机。两个模拟主机的规则均明确拒绝该详情。同主机对照得到零条。分主机时依次读取列表主机规则、列表、详情，得到一条，未查询第二个主机的规则。未联系实际站点。
+- 验收：在需要预检的采集流程里，对每个实际目标先确定适用规则。用替身记录同主机、另一主机、重定向的请求顺序，拒绝目标的正文请求必须为零。保留已公开说明的 API 例外，并区分拒绝与正常空板。
+
+### AJ-207 P1
+
+| 编号与文件 | 复现输入与实测 | Claude 验收 |
+|---|---|---|
+| 207-P1-1 Eightfold 单条失效造成整板丢失。[career_sites.py 235–256](https://github.com/NotMyFault8/AccurateJob/blob/d17607e/src/accuratejob/career_sites.py#L235-L256)，ats.py 491–497、bronze.py 94–117 | 编号 1、2、3 的三条职位，前后详情有效，第二条返回 404。整板 error、计数 -1、原始零条，第三条没读。另两条中第一条详情为 `{"data":{}}`、第二条有效，max_jobs=1 得 ok、原始一条、最终零条，调到 2 才得到一条有效职位。 | 单条 404/410 单独跳过。满足必要字段后才占名额。保留同板有效职位，提示不完整，仍严格处理明确拒绝。 |
+| 207-P1-2 SAP SuccessFactors 把加州写成加拿大。[career_sites.py 49–52、63–71、122](https://github.com/NotMyFault8/AccurateJob/blob/d17607e/src/accuratejob/career_sites.py#L49-L71) | 把 FEED 的标题后缀和 g:location 同时改为 `San Diego, CA, 92101`，得到 San Diego, Canada, 92101，进入加拿大筛选。San Francisco, CA 也被改成 Canada。明确写 CA, US, 92101 则正确排除。 | 区分州省和国家，结合结构化地址、邮编和明确国家。含糊时保留原文。Regina, SK, CA 仍识别加拿大，加州样例不进入加拿大筛选。 |
+| 207-P1-3 不认识的响应被报成空板。career_sites.py 56–86、145–161、168–193、236–245，ats.py 922–928 | SAP sitemap、Avature 搜索各给只有 Please wait 的 HTML，Phenom 给仅含 siteConfig 的 phApp.ddo，Eightfold 返回缺 data 的错误对象。四组都是 empty、0 条。SAP 的有效链接仅含 JSON-LD JobPosting 时也静默丢失，同样职位换 microdata 得一条。 | 要有可识别结构或明确零结果才能报空。未知布局、响应不完整及暂时错误分别提示。明确拒绝时停止。仅有结构化职位页时能解析或提示暂不支持。保留真实零条对照。 |
+| 207-P1-4 取消未在派发前传到工作线程。[ats.py 873–902](https://github.com/NotMyFault8/AccurateJob/blob/d17607e/src/accuratejob/ats.py#L873-L902)，cancel.py 17–44 | 调用线程先绑定已经置位的取消事件。Greenhouse、Lever 各一板，Http 配模拟 opener。串行发出零次，12 路连续三次均在取消前发出两次模拟请求。工作线程绑定的是另一个初始为空的事件。 | 提交前检查取消，把调用方状态传到工作线程和重试。启动前已取消应零请求。中途取消保留完成批次、停止待执行任务、无遗留线程。 |
+| 207-P1-5 节流和预检共享。[ats.py 167–207](https://github.com/NotMyFault8/AccurateJob/blob/d17607e/src/accuratejob/ats.py#L167-L207)、228–244，robots.py 40–43 | 模拟时钟，已接受 Crawl-delay 45，遇 429 要等 20 秒，发送时点为 0、45、75，间隔反降到 30 秒。同一 wd1 组连续三次 429，各带 Retry-After 120，时点 0、120、240，另一主机 260 就开始。两条不同地区的 Phenom 板共用主机，首查同步到达时 robots.txt 请求两次。 | 退避不能缩短已接受的最小间隔。最后一次限流也应传递完整等待时间。两个例子的下一次请求至少等到 90、360。并行首查由同一目标的调用共享结果，模拟时钟覆盖成功、失败、取消。 |
+| 207-P1-6 全批准集无法按现有交接流程重建。[directory.py 209–254](https://github.com/NotMyFault8/AccurateJob/blob/d17607e/src/accuratejob/directory.py#L209-L254)，docs/handoff.md 10、110–114、141–146 | 新 26 行在 CSV 里仍写其他。按交接用全部 410 作为 approved，现有文件也得到 26 个差异、ready=False。空目标仅能得到 384 家候选。下文附成功对照。 | 随版本提供 26 条独立映射或修正上游。仅从独立输入重建与随包内容完全相等、批准差异 0、ready=True、重复导入零新增。保持严格批准检查。 |
+| 207-P1-7 Eightfold 推断域名导致公司静默合并。ats.py 386–405、800–813 | 两条虚构的 careers.alpha.co.uk 和 careers.beta.co.uk 不填 board，均得到 `eightfold:co.uk`，BoardRegistry 只保留一家且 problems 为空。明确填 alpha.co.uk 和 beta.co.uk 时保留两家。现有两家 .com 不受此例影响。 | 推断不确定时要求明确租户域名，或使用可靠的域名信息校验。冲突需要提示，不能静默丢公司。 |
+
+### AJ-207 P2
+
+1. **说明根路径预检的保守范围。** ats.py 471–478、career_sites.py 56–58。离线 SAP 规则明确允许 sitemap 和职位页，限制根路径。Robots.allows 判断 sitemap 可读，Fetcher 只查规则就返回 RobotsRefused。属于保守少收。说明是否额外要求根路径许可，提示实际被拒绝的范围，任何明确限制都需遵守。
+2. **耗时、可达和一次成功数分开报告。** [handoff 147–154](https://github.com/NotMyFault8/AccurateJob/blob/d17607e/docs/handoff.md#L147-L154)、ats.py 835–858、tests/test_career_sites.py 397–401。作者的 353 秒运行有 332 成功、3 家 Workable 限流、75 家不可达。改等待后 8 家 Workable 单独重跑 360 秒通过。当前名录默认估时为五分钟。千家测试是重复条目验证估时公式。请明确区分这些数字，使用同一 SHA、同一配置的一次完整重跑记录支持最终耗时。
+
+### 名录与二改交接
+
+- [随包 JSON](https://github.com/NotMyFault8/AccurateJob/blob/d17607e/src/accuratejob/companies.json) 为 410 个独立公司名和 410 个板键，大 140、中 117、小 153。393 减 9 家 SmartRecruiters，加 26 家（大 24、中 2）。新增 SAP SuccessFactors 16、Phenom 5、Avature 3、Eightfold 2。其他为 Workday 124、Greenhouse 109、Ashby 81、Lever 41、BambooHR 21、Workable 8。四组双语公开材料和复核时的 PR 正文一致。距实际导入 1,000 还差 590 家。
+- 使用 [d4f9d36 CSV](https://github.com/NotMyFault8/AccurateJob/blob/d4f9d36/company-directory.csv) 和 directory.read_rows。619 个原始公司名均独立，410 家都在其中。**导入器拒绝的 235 行包括已人工收录的 26 家，实际未收录 209 家。**
+- 对照实验仅在内存中把随包 ats 属于 ats.SITES 的 26 条追加给源行，以 directory.load() 为批准集，临时空目标实际写入后逐项完全相等、零差异、复跑零新增。该对照依赖现成输出，独立源映射仍缺失。
+- 给 Claude 的顺序为先补 P0 离线失败样例，再修逐条校验、限流、取消及批准集重建。保留 AJ-200 反例，在同一新 SHA 上复跑全量、CI 和应用工作流。上列复现无需抓取真实招聘站。
+
+**自总结**　AJ-207 已交付 AJ-200 的原始复核证据，核对了 410 家真实随包口径，定位了异步完成顺序、地点字段和目标主机变化时的漏收与预检问题。区分了离线复现和实现者的线上记录。未改 PR #3 代码、评分或发布状态，G13 继续搁置。
