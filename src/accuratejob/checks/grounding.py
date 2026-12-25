@@ -6,7 +6,7 @@ import re
 from ..matching import COMMON_SKILLS, _mentions
 from ..negation import asserted
 from .facts import NUM_RE, STOP, _norm_num, _numbers, _stem, missing_claims, named_tools, same_number, tokens, words_to_digits
-from .relations import _ACTS, _content, _covered, _toward, acts, mismatch, without_turned_down
+from .relations import _ANY_GROUP, _ACTS, _content, _covered, _toward, acts, mismatch, without_turned_down
 
 _BOUNDARY = re.compile(r"\n+|(?<=[.!?])\s+(?=\S)")
 _FIRST = re.compile(r"\b(?:i|my|me|we|our|mine)\b", re.I)
@@ -40,6 +40,9 @@ _HARMLESS = {_stem(w) for w in """also first then later next finally once while 
     using used use as well like some any all one way thing things kind get got""".split()}
 _IRREGULAR = (r"was|were|had|did|got|gave|made|took|told|said|saw|won|led|built|wrote|ran|grew|drove|cut|held|kept|came|became|began|chose|found|brought|bought|"
               r"taught|thought|sent|sold|spoke|stood|went|relied|loved|knew|felt|heard|met|paid|lost|left")
+# The same in the past and the present, or rare: they begin an action after "and", but alone don't tell of the past
+_ALSO_VERBS = (r"read|set(?! of\b)|put|let|hit|split|spread|shut|cost|bid|quit|spent|swept|caught|dealt|fought|sought|threw|drew|flew|hung|lent|bent|shot|sang|spun|stuck|struck|swore|tore|woke|wore|wove|fed|"
+               r"bred|dug|froze|hid|rode|rose|shook|slid|sped|strove|withdrew|overcame|undertook|undid|redid|rewrote|rebuilt|reran|oversaw|foresaw|broke|laid|lit|meant|understood|learnt|began|gathered")
 _PAST = re.compile(rf"\b(?:{_IRREGULAR})\b|\b(?!(?:need|requir|bas|relat|detail|advanc|unit|embedd|distribut|automat)ed\b)[a-z]{{2,}}ed\b", re.I)
 _NOT_PAST = re.compile(r"\b(?:an?|the|is|are|be|been|being|get|gets|by|of|with|your|well|to|for|and|or|in|on|how|more|most|clearly|properly|not|can|will|would)\s+$", re.I)
 _COMPARED = re.compile(r"\b(?:nobody|no one|no-one|everyone|everybody|(?:any|some)(?:one|body)(?: else)?|(?:the|my|our) (?:last|former|previous|old)\b|than (?:others|anyone|anybody|my|the rest|peers)|as (?:fast|well|good) as)\b", re.I)
@@ -77,11 +80,19 @@ def added_words(sentence: str, source: str, labels=frozenset()) -> set[str]:
 
 
 # ---------------------------------------------------------------- what belongs together: an action, its object, and for whom
-_VERB = rf"(?:(?:I|we)\s+)?(?:(?:then|later|also|often|first|finally|once)\s+)*(?:{_IRREGULAR}|(?!(?:need|requir|bas|relat|detail|advanc|unit|embedd|distribut|automat|weight|combin|unstructur|structur|varied|limit)(?:ed)?\b)[a-z]{{2,}}ed)\b"
+_VERB = rf"(?:(?:I|we)\s+)?(?:(?:then|later|also|often|first|finally|once)\s+)*(?:{_IRREGULAR}|{_ALSO_VERBS}|(?!(?:need|requir|bas|relat|detail|advanc|unit|embedd|distribut|automat|weight|combin|unstructur|structur|varied|limit)(?:ed)?\b)[a-z]{{2,}}ed)\b"
 _NEXT_ACTION = re.compile(rf"\s*[,;]?\s+(?:and|but|then)\s+(?={_VERB})|\s*[,;]\s*(?=(?:then\s+)?{_VERB})", re.I)
 _REFERS_BACK = re.compile(r"\b(?:it|them|this|that|these|those)\b(?=\s*(?:$|[.,;!?)]|(?:to|for|in|at|with|by|on|from|and|so|every|each|weekly|monthly|daily)\b))", re.I)
 
 _SIDE_CLAUSE = re.compile(r"\b(?:so|because|while|when|where|which|after|before|until|if)\b", re.I)       # "packaged the script so teammates could rerun it": "it" is the script
+
+
+# A line in the present, "Build dashboards and present findings": only where the line itself begins with such a verb
+_BASE = (r"(?:analy[sz]e|archive|assist|audit|automate|build|check|clean|coach|collect|compile|configure|coordinate|create|debug|define|deliver|deploy|design|develop|document|draft|evaluate|explain|explore|extract|forecast|"
+         r"gather|help|identify|implement|improve|integrate|investigate|join|launch|lead|load|maintain|manage|measure|merge|migrate|model|monitor|optimi[sz]e|organi[sz]e|own|plan|prepare|present|process|produce|program|"
+         r"query|read|report|research|review|run|schedule|sell|ship|support|teach|test|track|train|translate|update|use|validate|visuali[sz]e|write)")
+_PRESENT = re.compile(rf"^\W*(?:(?:I|we)\s+)?{_BASE}\s", re.I)
+_NEXT_PRESENT = re.compile(rf"\s*[,;]?\s+(?:and|but|then)\s+(?=(?:(?:I|we)\s+)?(?:(?:then|also|later)\s+)?{_BASE}\s+(?!(?:and|or|with|for|in|to)\b)\w)", re.I)
 
 
 def actions(text: str) -> list[str]:
@@ -89,7 +100,7 @@ def actions(text: str) -> list[str]:
     and so does a verb without an object of its own ("built and deployed the API")."""
     out: list[str] = []
     for sentence in split_sentences(text):
-        parts = [p for p in _NEXT_ACTION.split(sentence) if p and p.strip()]
+        parts = [p for q in _NEXT_ACTION.split(sentence) if q for p in (_NEXT_PRESENT.split(q) if _PRESENT.match(sentence) else [q]) if p and p.strip()]
         here: list[str] = []
         for part in parts:
             if here and (_REFERS_BACK.search(_SIDE_CLAUSE.split(part)[0]) or len(_content(here[-1])) < 2):
@@ -100,6 +111,56 @@ def actions(text: str) -> list[str]:
             here[-2:] = [" and ".join(here[-2:])]
         out += here
     return out
+
+
+def spoken_labels(sentence: str, owners) -> set[str]:
+    """The words of the employer, title or project that this sentence uses to say where: "at Northwind", "as a Data Analyst", "the Weather Pipeline project".
+    "Data" in a job title says nothing about "presented the data"."""
+    said, out = [_stem(w) for w in tokens(sentence)], set()
+    words = tokens(sentence)
+    for owner in owners:
+        title, _, employer = owner.rpartition(" at ")
+        out |= {_stem(w) for w in tokens(employer if title else "Project" if owner.startswith("Project ") else "")}
+        name = [_stem(w) for w in tokens(title or owner.removeprefix("Project "))]
+        pairs = set(zip(name, name[1:]))
+        for i, w in enumerate(said):
+            beside = said[i + 1] if i + 1 < len(said) else ""
+            if w in name and ((w, beside) in pairs or i and (said[i - 1], w) in pairs or beside in {_stem(x) for x in ("project", "role", "job", "internship", "position")}
+                              or i and words[i - 1] == "as" or i > 1 and words[i - 2] == "as" and words[i - 1] in {"a", "an", "the", "my"} or w in {_stem("intern"), _stem("internship")}):
+                out.add(w)
+        if len(name) == 1:
+            out |= set(name)
+    return out
+
+
+# "presented these findings", "presented the data": which ones stands before it
+_THESE = re.compile(r"\b(?:this|these|those|such|both)\s+(?:same\s+)?([\w'’-]+)\b", re.I)
+_THE_BARE = re.compile(rf"{_VERB}\s+the\s+(?:same\s+)?([\w'’-]+)(?=\s*(?:$|[.,;!?)]|(?:to|for|in|at|with|by|on|from|and|so|every|each|weekly|monthly|daily)\b))", re.I)
+_NO_THING = {_stem(w) for w in ("time", "year", "month", "week", "day", "summer", "way", "role", "job", "position", "team", "internship", "company", "reason", "experience", "is", "was", "taught", "helped", "meant", "people")}
+
+
+def points_at(part: str) -> str:
+    """The word that speaks of something named before ("findings" in "presented these findings"), or ""."""
+    m = _THESE.search(part)
+    if m and _stem(m[1].lower()) not in _NO_THING and m[1].lower() not in STOP:
+        return m[1]
+    m = _THE_BARE.search(part)
+    return m[1] if m and _stem(m[1].lower()) not in _NO_THING | _ANY_GROUP else ""
+
+
+def in_full(part: str, thing: str, before: str) -> str:
+    """The part with "these findings" written out as the text before it names them: "churn findings". "" when nothing there has that name."""
+    words = re.findall(r"[\w'’+-]+|[^\w\s]", before)
+    for i in range(len(words) - 1, -1, -1):
+        if _stem(words[i].lower()) != _stem(thing.lower()):
+            continue
+        more: list[str] = []
+        for w in reversed(words[max(i - 4, 0):i]):
+            if not re.match(r"\w", w) or w.lower() in STOP or w[0].isdigit() or re.fullmatch(_VERB, w, re.I) or any(p.fullmatch(w) for p in _ACTS.values()):
+                break
+            more.insert(0, w)
+        return re.sub(rf"\b(?:this|these|those|such|both|the)\s+(?:same\s+)?{re.escape(thing)}\b", lambda m: " ".join(["the", *more, thing]), part, count=1, flags=re.I)
+    return ""
 
 
 _ACTS_ON_IT = re.compile(rf"^\W*(?:(?:at|in|for)\s+[^,.;]{{1,40}},?\s+)?{_VERB}\s+{_REFERS_BACK.pattern}", re.I)
@@ -235,6 +296,10 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=(), title="",
     mine = "\n".join([background, *(f for f, _ in sources), *(o for os in owners.values() for o in os)])
     labels = {f: {_stem(w) for o in os for w in tokens(o)} for f, os in owners.items()}
 
+    def spoken(sentence, fact):
+        """Names in this sentence that say where the work was done; another employer's name: see "Wrong attribution"."""
+        return spoken_labels(sentence, owners[fact]) | elsewhere if fact in owners else set()
+
     everything = {}
     for f, os in owners.items():
         for o in os:
@@ -245,12 +310,13 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=(), title="",
 
     def beyond(sentence, fact):
         """("exact" | "near" | "", words): nothing added; only words from the same work or answer, for the model to confirm; more than that."""
-        words = added_words(sentence, fact, labels.get(fact, set()) | (elsewhere if fact in owners else set()))      # another employer's name: see "Wrong attribution"
+        where = spoken(sentence, fact)
+        words = added_words(sentence, fact, where)
         same = set().union(*(everything[o] for o in owners[fact])) if fact in owners else loose
-        if unlinked(sentence, fact, labels.get(fact, set()) | (elsewhere if fact in owners else set()), () if fact in owners else [f for f in facts if f and f not in owners]):
+        if unlinked(sentence, fact, where, () if fact in owners else [f for f in facts if f and f not in owners]):
             return "", words
         wider = {w for w in _content(sentence) if w in {"two", "both"}} - _content(fact)
-        reached = set().union(*(_toward(sentence).get(k, set()) for k in ("to", "for"))) - _content(fact) - labels.get(fact, set()) - _HARMLESS
+        reached = set().union(*(_toward(sentence).get(k, set()) for k in ("to", "for"))) - _content(fact) - where - _HARMLESS
         if words - same or reached:
             return "", words
         new_verb = {_stem(w) for p in _ACTS.values() for m in p.finditer(sentence) for w in tokens(m[0]) if w not in STOP} - _content(fact) - {"us"}
@@ -262,11 +328,23 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=(), title="",
             return whole
         # "I wrote X, and I presented Y": true when each half is, about the same work
         halves = actions(sentence)
-        got = [_support(h) for h in halves] if len(halves) > 1 else []
+        got = [_support(h) if not i or follows(h, halves[:i]) else (None, "", set()) for i, h in enumerate(halves)] if len(halves) > 1 else []
         if not got or any(f is None for f, *_ in got):
             return whole
         shared = set.intersection(*(owners.get(f, {"your text"}) for f, *_ in got))
         return (got[0][0], "exact" if all(p == "exact" for _, p, _ in got) else "near", set().union(*(a for *_, a in got))) if shared else whole
+
+    def follows(part, before: list[str]):
+        """Whether what the part points back at ("these findings", "the data") is what its own evidence speaks of. Two true halves can make a false whole
+        when the second names the first one's result."""
+        thing = points_at(part)
+        if not thing:
+            return True
+        source = _support(part)[0]
+        if source is None or re.search(rf"\b(?:the|this|these|those|such|both)\s+(?:[\w-]+\s+){{0,3}}?{re.escape(thing)}\b", source, re.I) and (not _THESE.search(part) or _THESE.search(source)):
+            return True                                      # nothing to keep, or your own words speak of it that way
+        named = in_full(part, thing, " and ".join(before))
+        return bool(named and _support(named)[0]) or bool(before) and _support(before[-1].rstrip(".!? ") + " and " + part)[0] is not None
 
     def _support(sentence):
         words, nums, tools, denied, neg = _features(sentence, vocabulary)
@@ -291,7 +369,7 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=(), title="",
         return best
 
     rows = []
-    signed, before = False, ""
+    signed, before, before_kind = False, "", ""
     for piece in _BOUNDARY.split(text):
         sentence = piece.strip()
         if not sentence:
@@ -308,7 +386,10 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=(), title="",
             # "I presented it to the team": what "it" is stands in the sentence before, and one source has to say both
             if source and _ACTS_ON_IT.match(actions(sentence)[0]) and not _REFERS_BACK.search(source) and support(before.rstrip(".!? ") + " and " + sentence)[0] is None:
                 source = None
-        before = sentence
+            first = actions(sentence)[0]
+            if source and (_THESE.search(first) or before_kind == "claim") and not follows(first, actions(before)):
+                source = None
+        before, before_kind = sentence, kind
         problem = ""
         if kind == "plan":
             # Tools and numbers in a plan sentence must come from your materials too, or "I would" would introduce things you never did.

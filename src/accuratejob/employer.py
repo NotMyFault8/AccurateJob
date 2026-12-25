@@ -5,7 +5,9 @@ Danaher's Workday board has the jobs of Beckman Coulter, Cytiva and others; the 
   the posting says who it is ("At Beckman Coulter Diagnostics, one of Danaher's operating companies"), and the employer its data names doesn't say otherwise
                                                                       → that company, with the board's owner kept beside it
   the data names another company, and the posting speaks as that company → that company
+  the posting says it is one company and the data names another          → the owner's name stays, and you are asked
   the data names a legal entity nobody would write to ("Themis Solutions Inc." for Clio), and the posting speaks as the owner → the owner
+                                                                        ("Danaher is an equal opportunity employer" stands under all its companies' jobs and says nothing)
   anything else that points to another company                          → the owner's name stays, and you are asked
 
 Nothing is fetched for this; it reads what the board already sent.
@@ -72,6 +74,10 @@ def _speaks_as(name: str, description: str) -> bool:
     return bool(re.search(rf"\b(?:at|join(?:ing)?|about|why)\s+{who}\b|\b{who}\s+(?:is|are|has|offers|seeks|was|delivers|provides|develops|makes)\b|^\W*{who}\b", " ".join(description.split()), re.I))
 
 
+# The group's own standard sentences stand under the jobs of all its companies
+_BOILERPLATE = re.compile(r"[^.!?\n]*\b(?:equal[- ](?:employment )?opportunit\w+|affirmative action|accommodations?|discriminat\w+|privacy (?:policy|notice|statement)|recruitment (?:agenc\w+|fraud|scams?)|regardless of|without regard to)\b[^.!?\n]*[.!?]?", re.I)
+
+
 def _names(company: str, description: str) -> bool:
     """Whether the text names this company, if only by the part people use ("Couche-Tard" for Alimentation Couche-Tard)."""
     words = [w for w in company.split() if w.lower() not in _COMMON] or company.split()
@@ -83,13 +89,18 @@ def settle(row: dict[str, Any], owner: str, named: str = "") -> dict[str, Any]:
     if not owner:
         return row
     description = row.get("description") or ""
-    entity = _plain(named)
+    several = [n for n in named.split(" / ") if _plain(n)]
+    if len(several) > 1 and not all(same(_plain(n), owner) for n in several):
+        return {**row, "board_owner": owner, "employer_unsure": " / ".join(map(_plain, several))}
+    entity = _plain(several[0] if several else "")
     other = entity and not same(entity, owner)
     said, speaks = _own_words(description, owner, str(row.get("title") or ""))
-    if said and (same(said, entity) or speaks and (other or not entity)):
+    if said and other and not same(said, entity):            # the data says one company and the text another
+        return {**row, "board_owner": owner, "employer_unsure": f"{said} / {entity}"}
+    if said and (same(said, entity) or speaks and not entity):
         return {**row, "company": said, "board_owner": owner}
     if other and _speaks_as(entity, description):
         return {**row, "company": entity, "board_owner": owner}
-    if said or other and not _names(owner, description) or other and re.search(rf"\b{re.escape(entity)}\b", description, re.I):
+    if said or other and not _names(owner, _BOILERPLATE.sub(" ", description)) or other and re.search(rf"\b{re.escape(entity)}\b", description, re.I):
         return {**row, "board_owner": owner, "employer_unsure": said or entity}
     return row

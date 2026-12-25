@@ -101,6 +101,35 @@ def _amounts(text: str) -> dict[str, str]:
     return out
 
 
+_NP_ENDS = re.compile(r"^(?:with|to|for|in|on|at|by|from|and|or|but|so|that|which|who|while|when|as|into|across|per|every|each|using|via|through|over|under|within|than|the|a|an|is|are|was|were|then|after|before|because)$", re.I)
+_UNIT_OF_TIME = {_stem(w) for w in ("hours", "hour", "minutes", "minute", "days", "day", "weeks", "week", "months", "month", "years", "year", "seconds", "dollars", "points", "times")}
+_HOW_OFTEN = {_stem(w) for w in ("weekly", "daily", "monthly", "quarterly", "yearly", "annually", "total", "overall", "together")}
+
+
+def counted(text: str) -> dict[str, set[str]]:
+    """What each number counts: "800K+ sensor readings with weather tables" → {800000: {sensor, reading}}. Percentages count nothing."""
+    text, out = words_to_digits(text), {}
+    for m in _AMOUNT.finditer(text):
+        after = text[m.end():]
+        if re.match(r"\s*(?:%|percent\b)", after):
+            continue
+        said: list[str] = []
+        for w in re.findall(r"[\w'’&/-]+|[^\w\s]", after):
+            if not re.match(r"\w", w) or _NP_ENDS.match(w):
+                break
+            if w.lower() == "of":
+                continue
+            said.append(_stem(w.lower()))
+            if said[-1] in _UNIT_OF_TIME or len(said) == 6:
+                break
+        while said and said[-1] in _HOW_OFTEN:
+            said.pop()
+        if not said:                                         # "readings (800K+)"
+            said = [_stem(w) for w in tokens(re.split(r"[.;]", text[:m.start()])[-1])[-4:] if w not in STOP]
+        out.setdefault(_norm_num(m[2] + (m[3] or "")), set()).update(said)
+    return out
+
+
 def _negative(text: str) -> bool:
     return any(w in {"never", "not", "no", "without", "neither", "nor", "nobody", "none"} or w.endswith(("n't", "n’t")) for w in tokens(text))
 
@@ -143,6 +172,9 @@ def mismatch(claim: str, source: str, skills=()) -> str:
     known = _amounts(source)
     if any(n in known and how != known[n] and (how, known[n]) != ("", "more") for n, how in _amounts(claim).items()):
         return "number"
+    counts, everything = counted(source), _content(source)
+    if any(counts.get(n) and (what & everything) - counts[n] for n, what in counted(claim).items()):
+        return "number"                                  # "800K+ reports" from "800K+ sensor readings … for reports"
     for c, _ in mine:                                    # "A saved 20% and B saved 5%"
         for n in _numbers_of(c):
             with_n = [x for x, _ in theirs if n in _numbers_of(x)]
@@ -152,7 +184,6 @@ def mismatch(claim: str, source: str, skills=()) -> str:
                 if _content(c) & (wrong - right) and not _content(c) & (right - wrong - {_stem(n)}) - {_stem(w) for w in tokens(n)}:
                     return "number"
     to, given = _toward(claim), _toward(source)
-    everything = _content(source)
     if any(k in given and not v & given[k] and v <= everything for k, v in to.items()):
         return "recipient"
     return ""

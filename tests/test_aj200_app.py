@@ -106,7 +106,7 @@ def test_a_job_of_another_company_on_the_board_gets_its_name():
 
 @pytest.mark.parametrize("owner,org,text", [
     ("Clio", "Themis Solutions Inc.", "Clio is the global leader in legal technology."), ("GSK", "841 GlaxoSmithKline Pakistan Limited", "Why GSK? Uniting science and technology."),
-    ("Broadcom", "5034 Avago Technologies (Malaysia) Sdn. Bhd.", "Broadcom is proud to be an equal opportunity employer."), ("Adobe", "NDIN-Adobe Systems India Private Limited", "Adobe is changing the world."),
+    ("Broadcom", "5034 Avago Technologies (Malaysia) Sdn. Bhd.", "At Broadcom, you analyze data."), ("Adobe", "NDIN-Adobe Systems India Private Limited", "Adobe is changing the world."),
     ("Aviva Canada", "Aviva Services Sp. z o. o.", "We look for an analyst."), ("Bayer", "", "The Senior Data Engineer is a member of the Bayer team."), ("Cloudflare", "", "Austin is one of Cloudflare's offices, a part of Cloudflare."),
     ("Alimentation Couche-Tard", "MC1 Mac's Convenience Stores, Inc", "At Couche-Tard/Circle K, our mission is simple."),
 ])

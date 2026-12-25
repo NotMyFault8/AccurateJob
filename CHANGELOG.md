@@ -17,7 +17,7 @@ The first public release. "Changed" and "Removed" compare it with the version on
 
 ### Added
 
-- A directory of 410 companies whose public job boards are read out of the box, and `accuratejob ats merge` to add a list.
+- A directory of 409 companies whose public job boards are read out of the box, and `accuratejob ats merge` to add a list.
 - Career sites on SAP SuccessFactors, Phenom, Avature and Eightfold, next to the nine systems read before.
 - Several companies are read at the same time (`ats.companies_at_once`, 12). The pause between two requests to one address stays, and after "too many requests" all companies on the same servers wait.
 - The robots.txt of a company's own career site, of Workday and of BambooHR is read first, and that of every other address such a site links or forwards to. What it shuts out isn't read, and the run says so.
@@ -67,9 +67,9 @@ The first public release. "Changed" and "Removed" compare it with the version on
 - The filters and lists are made for jobs in Canada and the US.
 - "San Francisco, CA" is California and "Regina, SK, CA" Canada. A small Canadian town written as "Town, CA", without province or postal code, isn't found by a search for Canada; add the town to the places.
 - A job that a Phenom site lists in another place, though it can be done remotely, is recognized only by opening it. At most 40 such jobs of a company are opened in a run.
-- Which company hires is read from the posting. A board that never says that a job is for another company of the group can't be told apart; read the posting before you send a letter.
+- Which company hires is read from the posting. A board that never says that a job is for another company of the group can't be told apart; read the posting before you send a letter. When the posting and its data name different companies, the letter keeps the name of the board's owner and asks you to confirm it; that can also happen when the other name is only the owner's legal name.
 - Of a SmartRecruiters board only the first 2,000 jobs of its list are looked at.
-- Reading the whole directory takes about 5 to 10 minutes. This is an estimate from one run of 353 seconds that reached 335 of the 410 companies, on an earlier version of this release. The run says how far it is. `ats.directory: false` reads only the companies you added.
+- Reading the whole directory takes about 5 to 10 minutes. This is an estimate from one run of 353 seconds that reached 335 of the 410 listed then, on an earlier version of this release. The run says how far it is. `ats.directory: false` reads only the companies you added.
 - A career site whose robots.txt shuts out its first page is left alone even when it allows the pages below, so its jobs are missing. The message names the page.
 - 75 job boards of the directory (58 on Workday and 17 on BambooHR) were confirmed when the list was compiled, but this program has not read them yet: the test machine's network blocks them. A run says at its end how many boards couldn't be read.
 - Boards on Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee and Personio are read through the interfaces that these systems publish for job lists, without looking at robots.txt. SmartRecruiters allows its interface only to LinkedIn's bot, so the directory has none of its boards; one that you add yourself is still read.

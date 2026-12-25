@@ -167,12 +167,17 @@ def check_models(node: dict[str, Any], where: str = "") -> None:
     for path, texts in parts:
         part: Any = node
         for key in path.split("."):
-            part = part.get(key) or {}
+            part = {} if part.get(key) is None else part[key]          # an empty section is fine, [] or false in its place isn't
             if not isinstance(part, dict):
                 raise Explained(f"Invalid {where}{path}: it must hold names with values")
         for key in texts:
-            if not isinstance(part.get(key) or "", str):
+            value = part.get(key)
+            if value is not None and not isinstance(value, str) and not (value is False and key == "escalate_model"):
                 raise Explained(f"Invalid {where}{path}.{key}: it must be a text; put quotes around a number")
+
+
+def _named_values(value: Any) -> bool:
+    return value is None or isinstance(value, dict)
 
 
 def load_settings(path: Path | None = None) -> Settings:
@@ -182,15 +187,15 @@ def load_settings(path: Path | None = None) -> Settings:
         raise FileNotFoundError(path)
     settings = Settings(raw=_load_yaml(path))
     for section in SECTIONS:
-        if not isinstance(settings.raw.get(section) or {}, dict):
+        if not _named_values(settings.raw.get(section)):
             raise Explained(f"Invalid {section}: it must hold names with values, one per line below it")
     check_models(settings.raw)
     for name, custom in (settings.raw.get("model_profiles") or {}).items():
         if not isinstance(name, str):
             raise Explained("Invalid model_profiles: the name of a profile must be a text; put quotes around a number")
-        if not isinstance(custom or {}, dict):
+        if not _named_values(custom):
             raise Explained("Invalid model_profiles: each profile must hold names with values")
-        if not isinstance((custom or {}).get("description") or "", str):
+        if not isinstance((custom or {}).get("description"), (str, type(None))):
             raise Explained(f"Invalid model_profiles.{name}.description: it must be a text")
         check_models(custom or {}, f"model_profiles.{name}.")
     for key, default in (("paths.data_dir", "x"), ("paths.output_dir", "x"), ("paths.db_path", "x"), ("active_model_profile", None)):
