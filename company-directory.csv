@@ -106,7 +106,7 @@ MongoDB,中,美国/加拿大,https://boards-api.greenhouse.io/v1/boards/mongodb/
 Elastic,中,美国/加拿大,https://boards.greenhouse.io/elastic,Greenhouse,确信（官网招聘入口确认Greenhouse；官方职位API确认316个职位；解析器识别直链）
 Cohere,中,加拿大/美国,https://jobs.ashbyhq.com/Cohere,Ashby,确信
 BlackBerry,中,加拿大,https://bb.wd3.myworkdayjobs.com/BlackBerry,Workday,确信
-OpenText,大,加拿大/美国,https://www.opentext.com/about/careers,Workday,待验证（官网职业页可访问但官方Workday直链未公开；未确认可解析board）
+OpenText,大,加拿大/美国,https://www.opentext.com/about/careers,Workday,待验证（官网职业URL当前返回HTTP 444；未能核实Workday直链或可解析board）
 Kinaxis,中,加拿大/美国,https://www.kinaxis.com/en/careers,自建,待验证
 Magnet Forensics,中,加拿大/美国,https://jobs.lever.co/magnetforensics,Lever,确信（官网招聘页链接Lever；API返回有效职位；解析器识别直链）
 D2L,中,加拿大/美国,https://boards.greenhouse.io/d2l,Greenhouse,确信（官网招聘页链接Greenhouse；官方职位API确认27个职位；项目解析器识别直链）
@@ -117,7 +117,7 @@ Indigo,中,加拿大,https://careers.smartrecruiters.com/IndigoBooksMusic,SmartR
 Dollarama,大,加拿大,https://www.dollarama.com/en-CA/careers,待验证,待验证（官网招聘链接当前404；ATS未确认）
 Metro Inc.,大,加拿大,https://jobs.metro.ca/,待验证,待验证
 Empire / Sobeys,大,加拿大,https://careers.sobeys.com/,待验证,待验证（招聘域名当前无法解析；ATS未确认）
-Starbucks,大,美国/加拿大/全球,https://careers.starbucks.com/,Workday,待验证（官网招聘页可访问；未找到可解析的官方myworkdayjobs直链）
+Starbucks,大,美国/加拿大/全球,https://careers.starbucks.com/,Workday,待验证（官网招聘页可访问；页面未暴露解析器支持的Workday直链）
 McDonald’s,大,美国/加拿大/全球,https://careers.mcdonalds.com/,待验证,待验证
 Tim Hortons,大,加拿大/美国,https://jobs.timhortons.ca/,待验证,待验证
 Chipotle,大,美国/加拿大,https://jobs.chipotle.com/,其他,确信（官网招聘站使用TalentBrew；解析器不支持）
@@ -391,7 +391,7 @@ Arcadis,大,加拿大/美国招聘,https://jobs.arcadis.com/careers,其他,确�
 Burns & McDonnell,大,美国,https://www.burnsmcd.com/careers,待验证,待验证
 Tetra Tech,大,美国/加拿大,https://www.tetratech.com/careers/,待验证,待验证
 EXP,中,加拿大/美国,https://www.exp.com/careers/,其他,待验证
-CIMA+,中,加拿大,https://www.cima.ca/carrieres/,SmartRecruiters,待验证（官网职业页使用SmartRecruiters；官方company board/API未确认）
+CIMA+,中,加拿大,https://www.cima.ca/carrieres/,SmartRecruiters,待验证（官网职业页嵌入SmartRecruiters职位列表；无可确认company board标识，无法验证受支持API直链）
 R.J. Burnside,小,加拿大,https://recruiting.ultipro.ca/RJB5000RJB/JobBoard/97e4b211-71fc-4d15-a97b-b11737d9764d/,其他,确信（官网职业页链接UKG Pro/UltiPro招聘板；解析器不支持）
 HDR,大,美国,https://www.hdrinc.com/careers,其他,待验证
 Terracon,大,美国,https://careers.terracon.com/,待验证,待验证
