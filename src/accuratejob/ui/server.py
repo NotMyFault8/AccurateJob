@@ -18,6 +18,7 @@ import os
 import re
 import secrets
 import signal
+import socketserver
 import sys
 import threading
 import webbrowser
@@ -236,9 +237,16 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, target.read_bytes(), ctype)
 
 
+class _Server(ThreadingHTTPServer):
+    def server_bind(self) -> None:
+        """Without the standard library's lookup of this computer's network name: nothing uses it, and on a Mac it can take half a minute."""
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 def make_server(app: App, port: int = 8765) -> tuple[ThreadingHTTPServer, str]:
     token = secrets.token_urlsafe(24)
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server = _Server(("127.0.0.1", port), Handler)
     actual = server.server_address[1]
     handler = type("BoundHandler", (Handler,), {"app": app, "token": token, "port": actual, "table": routes(app)})
     server.RequestHandlerClass = handler
