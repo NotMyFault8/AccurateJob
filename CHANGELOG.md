@@ -54,5 +54,6 @@ The first public release. "Changed" and "Removed" compare it with the version on
 - Writing with the real Claude and OpenAI services has not been tried; the tests use stand-ins.
 - The macOS app is not notarized by Apple, so macOS blocks its first start until you allow it.
 - The fact check is strict: true sentences in new words are sometimes left out. Without a graphics card one answer of the model took about two minutes on 4 processor cores, and a job with full materials needs many: let such a run work overnight.
+- A small local model sometimes adds true but unrelated sentences from your profile to a short answer. Such drafts say "Needs review"; delete what doesn't belong.
 - The filters and lists are made for jobs in Canada and the US.
 - Windows is not supported.
