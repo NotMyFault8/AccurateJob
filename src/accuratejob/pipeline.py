@@ -11,7 +11,7 @@ from typing import Any
 
 from . import cancel
 from .checks.style_metrics import homogeneity
-from .config import Settings, load_personal
+from .config import Explained, Settings, load_personal
 from .db import JobDB
 from .discovery import collect
 from .bronze import load_bronze
@@ -36,7 +36,7 @@ def require_own_profile(pd) -> None:
     """Real jobs are never prepared with the example identity."""
     basics = pd.profile.get("basics", {}) or {}
     if "profile" in pd.using_examples or not basics.get("first_name") or basics["first_name"] == "YOUR_FIRST_NAME":
-        raise ValueError("Fill in your own profile (accuratejob init) before running on real jobs; the example identity can't be used")
+        raise Explained("Fill in your own profile (accuratejob init) before running on real jobs; the example identity can't be used")
 
 
 def run(settings: Settings, *, sample: Path | None = None, offline: bool = False,
@@ -47,9 +47,9 @@ def run(settings: Settings, *, sample: Path | None = None, offline: bool = False
     if pd.using_examples:
         log.warning("Still using example files for: %s (copy to .yaml and fill in)", ", ".join(pd.using_examples))
     if sample is not None and bronze_run is not None:
-        raise ValueError("Choose sample or bronze_run, not both")
+        raise Explained("Choose sample or bronze_run, not both")
     if require_ollama and offline:
-        raise ValueError("Cannot combine offline and require_ollama")
+        raise Explained("Cannot combine offline and require_ollama")
     real = sample is None or is_import(settings.output_dir, sample)      # jobs imported by link are read from a file but are real
     if real:
         require_own_profile(pd)
@@ -62,7 +62,7 @@ def run(settings: Settings, *, sample: Path | None = None, offline: bool = False
     elif models.get("info"):
         log.info("Writing: %s", models["info"])
     if limit is not None and limit < 0:
-        raise ValueError("limit must be nonnegative")
+        raise Explained("limit must be nonnegative")
     resolver = None
     if not offline and real and settings.get("dedupe.resolve_web", True):
         from .identity import WebResolver
@@ -70,6 +70,11 @@ def run(settings: Settings, *, sample: Path | None = None, offline: bool = False
     with JobDB(settings.db_path) as db:
         return _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore or refresh_llm, bronze_run, resolver, refresh_llm,
                     models, live=real and bronze_run is None)
+
+
+class NoJobs(RuntimeError):
+    """Nothing came back and nothing waits: a quiet day, not a fault in the program."""
+    for_user = True
 
 
 def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run, resolver=None, refresh_llm=False, models=None, live=False):
@@ -80,7 +85,7 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
     threshold = min(focus_min, settings.get("routing.quick_min_score", 3))
     retry = llm.has("score")             # a model is there again: jobs it couldn't read before get another try
     reopened = db.reopen_filtered(lambda job: apply_filters(job, settings, pd.profile).passed)
-    discovery_error = None
+    discovery_error, notices = None, []
     if bronze_run:
         jobs = load_bronze(bronze_run)
         bronze_path = bronze_run
@@ -92,13 +97,13 @@ def _run(settings, pd, llm, emb, db, sample, tailor, limit, rescore, bronze_run,
                 raise
             discovery_error = str(exc)
             jobs, bronze_path = [], None
+            notices = [discovery_error] if getattr(exc, "for_user", False) else []
             log.warning("Discovery unavailable, processing backlog: %s", exc)
-    notices = []
     if bronze_path and sample is None and not bronze_run:
         manifest = bronze_path / "manifest.json"
         notices = (json.loads(manifest.read_text(encoding="utf-8")).get("notices") or []) if manifest.exists() else []
     if not jobs and sample is None and not db.pending(threshold, retry=retry):
-        raise RuntimeError("\n".join([*notices, f"No usable jobs; inspect {bronze_path / 'manifest.json'}"]))
+        raise NoJobs("\n".join([*notices, f"No usable jobs; inspect {bronze_path / 'manifest.json'}"]))
     fresh = db.insert_new(jobs, resolver=resolver,
                           window_days=int(settings.get("dedupe.fuzzy_window_days", 120)))
     gone = None

@@ -31,14 +31,14 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.error import HTTPError
 from urllib.request import Request, build_opener
 
 import yaml
 
 from . import cancel
-from .ollama_api import NotLocal, OllamaAPI, chat_ollama_host, embedding_ollama_host, is_loopback, local_opener, not_local_reason, same_host, shown
+from .ollama_api import NotInstalled, NotLocal, OllamaAPI, OllamaError, chat_ollama_host, embedding_ollama_host, is_loopback, local_opener, not_local_reason, same_host, shown
 from .privacy import error_text
 
 logger = logging.getLogger(__name__)
@@ -322,6 +322,17 @@ def _must_be_local(host: str, model: str) -> None:
         raise SetupError(f"{model} is an Ollama cloud model: it doesn't run on this computer, so it can't be the local model")
 
 
+def missing(host: str, model: str) -> bool:
+    """True when Ollama answers and doesn't have this model. When it doesn't answer nobody knows."""
+    try:
+        OllamaAPI(host).require_model(model)
+    except NotInstalled:
+        return True
+    except (OllamaError, ValueError):
+        pass
+    return False
+
+
 def pull(host: str, model: str, progress: Callable[[str, int | None, int | None], None] | None = None) -> None:
     """Stream Ollama's /api/pull: progress(status, completed bytes, total bytes) for each update. Stops at cancel.check()."""
     if not re.fullmatch(r"[\w.\-/]+(?::[\w.\-]+)?", model or ""):
@@ -373,6 +384,18 @@ def _download(url: str, dest: Path, opener, progress=None, size: int | None = No
     return h.hexdigest()
 
 
+NO_GITHUB = "No connection to GitHub. Check the internet connection or the proxy, or install Ollama from ollama.com/download"
+
+
+@contextmanager
+def _reaching_github():
+    try:
+        yield
+    except (URLError, TimeoutError, ConnectionError) as exc:
+        raise SetupError(f"GitHub refused the download (HTTP {exc.code}). Try again later, or install Ollama from ollama.com/download"
+                         if isinstance(exc, HTTPError) else NO_GITHUB) from None
+
+
 def install_ollama(root: Path, opener=None, progress=None, system: str | None = None, arch: str | None = None) -> dict[str, Any]:
     """Download the Ollama program from github.com/ollama/ollama (latest release), check its SHA-256 against the release's
     sha256sum.txt, unpack it into .runtime/ and link .runtime/ollama to it. The interface starts it from there."""
@@ -383,7 +406,9 @@ def install_ollama(root: Path, opener=None, progress=None, system: str | None = 
     opener = opener or build_opener()
     try:
         release = _get_json(RELEASES, 20, opener)
-    except HTTPError as exc:                       # 403 and 429: too many anonymous questions from this address, for example in an office
+    except (URLError, TimeoutError, ConnectionError) as exc:
+        if not isinstance(exc, HTTPError):
+            raise SetupError(NO_GITHUB) from None                       # 403 and 429: too many anonymous questions from this address, for example in an office
         raise SetupError(f"GitHub refused to say which Ollama release is the latest (HTTP {exc.code}). Try again in an hour, "
                          "or install Ollama from ollama.com/download") from None
     assets = {a["name"]: a for a in release.get("assets", []) if isinstance(a, dict) and a.get("name")}
@@ -396,7 +421,7 @@ def install_ollama(root: Path, opener=None, progress=None, system: str | None = 
     if not name or "sha256sum.txt" not in assets:
         raise SetupError("The latest Ollama release has no download for this computer; install Ollama from ollama.com")
     sums = {}
-    with opener.open(Request(assets["sha256sum.txt"]["browser_download_url"]), timeout=30) as resp:
+    with _reaching_github(), opener.open(Request(assets["sha256sum.txt"]["browser_download_url"]), timeout=30) as resp:
         for line in resp.read().decode("utf-8", "replace").splitlines():
             parts = line.split()
             if len(parts) == 2:
@@ -407,7 +432,8 @@ def install_ollama(root: Path, opener=None, progress=None, system: str | None = 
     downloads = rt / "downloads"
     downloads.mkdir(parents=True, exist_ok=True)
     archive = downloads / name
-    digest = _download(assets[name]["browser_download_url"], archive, opener, progress, assets[name].get("size"))
+    with _reaching_github():
+        digest = _download(assets[name]["browser_download_url"], archive, opener, progress, assets[name].get("size"))
     if digest != sums[name]:
         archive.unlink(missing_ok=True)
         raise SetupError(f"{name} doesn't match its published SHA-256; deleted it, nothing installed")

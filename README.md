@@ -22,7 +22,13 @@ The interface is in English by default; a button in the top bar switches it to C
 
 ## Quick start
 
-Requires Python 3.12 or later.
+Requires Python 3.12 or later on macOS or Linux.
+
+| System | What works |
+|---|---|
+| macOS | Everything: the source version and the [app](#macos-app) (macOS 14 or later). Every change is tested on macOS |
+| Linux | The source version, tested on Ubuntu with every change. There is no app; the interface opens in your browser, and the nightly run needs a line in cron that the program prints for you |
+| Windows | Not supported: the program stops with a note. The Linux version inside WSL may work, but nobody has tried it |
 
 ```bash
 git clone https://github.com/NotMyFault8/AccurateJob.git

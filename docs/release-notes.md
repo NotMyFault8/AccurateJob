@@ -10,7 +10,7 @@ English · [简体中文](release-notes.zh-CN.md)
 - **Private by default.** A local model on your computer does the work, with no usage data and no account. Cloud writing with your own Claude or OpenAI key is optional. [Every connection it makes](network.md).
 - **English and Chinese interface.** Exports to Word and PDF.
 
-**Install:** Python 3.12 or later, then follow the [quick start](../README.md#quick-start). `accuratejob ui --demo` shows a fictional person's jobs without a model or an account. For the macOS app, see [macOS app](../README.md#macos-app).
+**Install:** macOS or Linux (not Windows) with Python 3.12 or later, then follow the [quick start](../README.md#quick-start). `accuratejob ui --demo` shows a fictional person's jobs without a model or an account. For the macOS app, see [macOS app](../README.md#macos-app).
 
 **Before you rely on it**
 

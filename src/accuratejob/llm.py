@@ -18,7 +18,7 @@ import re
 from typing import Any
 
 from .config import Settings
-from .ollama_api import NotLocal, OllamaAPI, OllamaError, Unidentified, UnusableReply, local_opener, not_local_reason, shown
+from .ollama_api import NotInstalled, NotLocal, OllamaAPI, OllamaError, Unidentified, UnusableReply, local_opener, not_local_reason, shown
 from .privacy import failure, error_text
 
 log = logging.getLogger(__name__)
@@ -42,6 +42,10 @@ class Backend:
     def unsure(self) -> str:
         """Why it couldn't be told whether this model is on this computer; "" when it could, or when nothing answers."""
         return ""
+
+    def absent(self) -> bool:
+        """The local model program answers, but it doesn't have the model: not downloaded, or not loaded."""
+        return getattr(self, "_absent", False)
 
     def complete(self, system: str, prompt: str, *, json_schema: dict | None = None,
                  temperature: float = 0.3, model: str | None = None) -> str | None:
@@ -73,6 +77,7 @@ class OllamaBackend(Backend):
             except Exception as exc:
                 if isinstance(exc, NotLocal):
                     self._why = str(exc)
+                self._absent = isinstance(exc, NotInstalled)
                 log.warning("Ollama unavailable: %s", error_text(exc))
                 self._ok = False
         return self._ok
@@ -139,6 +144,7 @@ class OpenAILocalBackend(Backend):
                 if self._ok:
                     self._identify(self.model)
                 else:
+                    self._absent = True
                     log.warning("%s doesn't serve %s; it serves %s", self.host, self.model, sorted(ids))
             except Exception as exc:
                 log.warning("Local model server unavailable: %s", error_text(exc))

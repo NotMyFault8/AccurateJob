@@ -171,12 +171,14 @@ def model_mode(llm, emb, style_private: bool = False) -> dict[str, Any]:
     service = CLOUD.get(getattr(llm.cloud, "name", ""), CLOUD["anthropic"])
     elsewhere = local is False and bool(getattr(llm.local, "not_local", str)())
     unsure = local is False and bool(getattr(llm.local, "unsure", str)())
+    absent = local is False and bool(getattr(llm.local, "absent", bool)())
     no_cloud = {"key": f"there is no {service['key']}", "package": "the anthropic package isn't installed"}.get(missing, "")
     if not local and not cloud:
         out["mode"] = "none"
         name = getattr(llm.local, "model", "")
         how = (f"The local model {name} doesn't run on this computer, so nothing was sent to it" if elsewhere else
                f"It couldn't be checked where the local model {name} runs, so nothing was sent to it" if unsure else
+               f"The local model {name} isn't there: the program for local models runs, but the model isn't downloaded or loaded in it" if absent else
                f"The local model {name} isn't reachable" if name else "No local model is set") + (f" and {no_cloud}." if no_cloud else ".")
         out["notice"] = (f"{NO_MODEL_NOTICE} {how} Set up a local model under System → Local model, "
                          "or run accuratejob setup-model, then run again.")
@@ -185,6 +187,7 @@ def model_mode(llm, emb, style_private: bool = False) -> dict[str, Any]:
     if local is False:
         gaps.append("the local model doesn't run on this computer, so nothing was sent to it, and scoring and fact checks used rules" if elsewhere else
                     "it couldn't be checked where the local model runs, so nothing was sent to it, and scoring and fact checks used rules" if unsure
+                    else "the program for local models runs, but the model isn't downloaded or loaded in it, so scoring and fact checks used rules" if absent
                     else "the local model isn't reachable, so scoring and fact checks used rules")
     if local and style_private and not getattr(llm, "may_read_style", lambda: True)():
         gaps.append("the local model program may not read your style profile, so the drafts are your own text; allow it under System → Local model")
@@ -222,4 +225,5 @@ def cloud_failure_notice(failures: list[str], backend: str = "anthropic") -> str
     if not failures:
         return ""
     return (f"{CLOUD.get(backend, CLOUD['anthropic'])['label']} calls failed: {len(failures)} ({failures[-1]}). The local model wrote those drafts, "
-            "or your own text was kept.")
+            "or your own text was kept."
+            + ("\nThe service refused your API key. Check it in .env, then restart AccurateJob." if failures[-1].endswith(" 401") else ""))

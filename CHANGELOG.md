@@ -34,6 +34,7 @@ The first public release. "Changed" and "Removed" compare it with the version on
 - **Cloud models** get the posting, the one text a draft is based on and the stories linked to it, and nothing once a style profile exists. After a failed call that one draft and its later versions stay on your computer. Your name from the profile is added there, after the last request, and comes off again before a letter is reused for another job.
 - **macOS app:** quitting it also stops the Ollama it started, which used to stay in memory. That holds too when you quit while Ollama is just starting, and for the `run` and `nightly` commands when you log out or shut down.
 - **A run says what it is doing:** which job it scores or prepares, and at the end which of your own companies, or how many of the directory, couldn't be read.
+- **Clear messages instead of a traceback** when Ollama or the model is missing, an API key is refused, there is no internet, your profile isn't filled in, a file isn't there or a settings file has a typing mistake. Without internet a run stops after 8 companies.
 - **Ollama starts by itself** for every command that uses the model, for reading a resume and for the style profile, not only for runs, and stops afterwards. `accuratejob models --check` counts `auto` as working with a local model alone.
 - **Commands:** `setup-cloud`, `setup-model` and `ui` change the file you name with `--config`, and `setup-cloud` says when the current profile doesn't use what you saved.
 
@@ -54,3 +55,4 @@ The first public release. "Changed" and "Removed" compare it with the version on
 - The macOS app is not notarized by Apple, so macOS blocks its first start until you allow it.
 - The fact check is strict: true sentences in new words are sometimes left out. Without a graphics card one answer of the model took about two minutes on 4 processor cores, and a job with full materials needs many: let such a run work overnight.
 - The filters and lists are made for jobs in Canada and the US.
+- Windows is not supported.

@@ -22,7 +22,13 @@ AccurateJob 不是海投机器人。它只关心两件事：哪些职位值得�
 
 ## 快速开始
 
-需要 Python 3.12 或更高版本。
+需要 macOS 或 Linux，以及 Python 3.12 或更高版本。
+
+| 系统 | 支持情况 |
+|---|---|
+| macOS | 全部功能：源码版，以及 [App](#macos-app)（macOS 14 或更高版本）。每次改动都在 macOS 上测试 |
+| Linux | 源码版，每次改动都在 Ubuntu 上测试。没有 App，界面在浏览器里打开；夜间运行需要自己把程序给出的一行加进 cron |
+| Windows | 不支持：程序会给出说明后退出。在 WSL 里用 Linux 版也许可行，但没有人试过 |
 
 ```bash
 git clone https://github.com/NotMyFault8/AccurateJob.git

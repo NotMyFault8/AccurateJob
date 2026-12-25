@@ -10,7 +10,7 @@
 - **默认保护隐私。** 由你电脑上的本地模型工作，不收集使用数据，也不需要账号。可以选择用自己的 Claude 或 OpenAI key 进行云端写作。[全部联网行为](network.zh-CN.md)。
 - **中英文界面。** 可导出 Word 和 PDF。
 
-**安装：** 需要 Python 3.12 或更高版本，然后按[快速开始](../README.zh-CN.md#快速开始)操作。`accuratejob ui --demo` 用虚构人物演示，不需要模型或账号。macOS 应用见 [README](../README.zh-CN.md#macos-app)。
+**安装：** 需要 macOS 或 Linux（不支持 Windows）和 Python 3.12 或更高版本，然后按[快速开始](../README.zh-CN.md#快速开始)操作。`accuratejob ui --demo` 用虚构人物演示，不需要模型或账号。macOS 应用见 [README](../README.zh-CN.md#macos-app)。
 
 **使用前请知道**
 

@@ -713,6 +713,17 @@ def registry_for(settings) -> BoardRegistry:
     return BoardRegistry(cfg.get("boards", []) or [], load() if cfg.get("directory", True) else [])
 
 
+class NoInternet(RuntimeError):
+    for_user = True
+
+
+FIRST_TRIES = 8         # when not one of so many companies on several hosts can be reached, the rest isn't tried: 241 would take minutes
+
+
+def _no_connection(exc: BaseException) -> bool:
+    return isinstance(exc, (urllib.error.URLError, TimeoutError, ConnectionError)) and not isinstance(exc, urllib.error.HTTPError)
+
+
 def crawl(registry: BoardRegistry, fetcher: Fetcher, locations_any: list[str],
           capture: Callable[..., None]) -> dict[str, int]:
     """Fetch board by board, filter by location and pass the rows to capture (BronzeRun.capture)."""
@@ -720,13 +731,19 @@ def crawl(registry: BoardRegistry, fetcher: Fetcher, locations_any: list[str],
     for p in registry.problems:
         log.warning("This company can't be read: %s (%s)", p["entry"], p["error"])
         capture(p["ats"], {"board": p["entry"], "source": p["source"]}, [], status="error", errors={"exception": p["error"]})
+    unreached: set[str] | None = set()          # the kinds of job board that couldn't be reached so far; None once anything answered
     for b in registry.boards.values():
+        if unreached is not None and len(counts) >= FIRST_TRIES and len(unreached) >= 3:
+            raise NoInternet(f"No internet connection: none of the first {len(counts)} companies could be reached. Check the connection or the proxy, then run again")
         params = {"ats": b.ats, "board": b.board or b.url, "company": b.company, "source": b.source}
         try:
             rows = [r for r in fetcher.fetch(b) if location_ok(r, locations_any)]
             capture(b.ats, params, rows, status="ok" if rows else "empty")
             counts[b.key] = len(rows)
+            unreached = None
         except Exception as exc:
+            if unreached is not None:
+                unreached = unreached | {b.ats} if _no_connection(exc) else None
             log.warning("ATS %s failed: %s", b.key, exc)
             capture(b.ats, params, [], status="error", errors={"exception": str(exc)})
             counts[b.key] = -1

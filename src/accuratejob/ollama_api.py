@@ -112,6 +112,10 @@ class Unidentified(OllamaError):
     """Nothing says that this model runs on this computer, so nothing was sent."""
 
 
+class NotInstalled(Unidentified):
+    """The program answers, but it doesn't have this model."""
+
+
 class OllamaAPI:
     """Every request goes through request(), which refuses an address that isn't on this computer.
     Prompts and texts go out only through chat() and embed(), and both also refuse a model that runs elsewhere."""
@@ -159,7 +163,7 @@ class OllamaAPI:
         rows = self.models()
         found = [r for r in rows if full_name(r["name"]) == full_name(model)]
         if not found:
-            raise Unidentified(f"Ollama model {model!r} is not installed; installed: {sorted(r['name'] for r in rows)}")
+            raise NotInstalled(f"Ollama model {model!r} is not installed; installed: {sorted(r['name'] for r in rows)}")
         if remote := next((r["remote"] for r in found if r["remote"]), ""):
             raise NotLocal(f"{model} is forwarded to {remote}; it doesn't run on this computer")
 

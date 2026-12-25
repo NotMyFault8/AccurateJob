@@ -16,6 +16,7 @@ import re
 from datetime import datetime
 from typing import Any
 
+from .config import Explained
 from .matching import COMMON_SKILLS, _mentions
 
 API = "https://api.github.com"
@@ -36,7 +37,7 @@ def parse_user(value: str) -> str:
     v = (value or "").strip().rstrip("/")
     v = re.sub(r"(?i)^(?:https?://)?(?:www\.)?github\.com/", "", v).split("/")[0].split("?")[0]
     if not USER_RE.match(v):
-        raise ValueError("Enter a GitHub username or profile link, e.g. github.com/your-name")
+        raise Explained("Enter a GitHub username or profile link, e.g. github.com/your-name")
     return v
 
 
@@ -127,7 +128,7 @@ def fetch(user: str, http, *, now: str | None = None) -> dict[str, Any]:
     user = parse_user(user)
     repos = http.json(f"{API}/users/{user}/repos?per_page=100&type=owner&sort=pushed")
     if not isinstance(repos, list):
-        raise ValueError("GitHub returned no repository list")
+        raise Explained("GitHub returned no repository list")
     rows = []
     for r in [r for r in repos if isinstance(r, dict) and not r.get("fork")][:MAX_REPOS]:
         name = str(r.get("name") or "")
@@ -156,10 +157,10 @@ def to_draft(record: dict[str, Any], picks: list[dict[str, Any]]) -> dict[str, A
     for pick in picks:
         repo = repos.get(pick.get("repo"))
         if repo is None:
-            raise ValueError(f"No such repository: {pick.get('repo')}")
+            raise Explained(f"No such repository: {pick.get('repo')}")
         items = pick.get("items") or []
         if not all(isinstance(i, int) and 0 <= i < len(repo["candidates"]) for i in items):
-            raise ValueError(f"Invalid candidate number for {repo['name']}")
+            raise Explained(f"Invalid candidate number for {repo['name']}")
         if not items:
             continue
         chosen = [repo["candidates"][i] for i in items]

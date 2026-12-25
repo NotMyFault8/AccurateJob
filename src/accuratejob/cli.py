@@ -51,9 +51,10 @@ import time
 from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .config import ROOT, load_personal, load_settings
-from .privacy import SafeFormatter, quiet_clients
+from .privacy import SafeFormatter, quiet_clients, redact
 
 
 def _setup_logging(verbose: bool) -> None:
@@ -469,6 +470,8 @@ def cmd_setup_model(args, settings) -> None:
             r = app.use_local_model({"backend": "openai_local" if args.server else "ollama", "model": args.use,
                                      "host": args.server or lm.chat_ollama_host(settings)})
             print(f"Saved in {r['saved']}: local model {args.use}" + (f" (backup {r['backup']})" if r["backup"] else ""))
+            if not (args.server or args.pull) and lm.missing(lm.chat_ollama_host(settings), args.use):
+                print(f"⚠️  It isn't downloaded yet: accuratejob setup-model --pull {args.use}")
             if args.use not in lm.RECOMMENDED:
                 print(f"⚠️  {lm.OTHER_MODEL_NOTICE}")
         if args.install_ollama or args.pull or args.use:
@@ -702,6 +705,8 @@ def cmd_ui(args, settings) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
+    if sys.platform == "win32":               # file locks and signals it relies on don't exist there
+        sys.exit("AccurateJob runs on macOS and Linux, not on Windows. The Linux version inside WSL may work, but it hasn't been tried")
     p = argparse.ArgumentParser(prog="accuratejob", description="Personal job search agent: overnight matching + tailored applications")
     p.add_argument("-v", "--verbose", action="store_true")
     p.add_argument("--config", help="path to settings.yaml")
@@ -848,14 +853,36 @@ def main(argv: list[str] | None = None) -> None:
 
     args = p.parse_args(argv)
     _setup_logging(args.verbose)
-    settings = load_settings(Path(args.config) if args.config else None)
     from .model_profiles import apply_profile
-    settings = apply_profile(settings, args.profile)
     try:
+        settings = apply_profile(load_settings(Path(args.config) if args.config else None), args.profile)
         with _ends_cleanly():
             args.fn(args, settings)
     except Stopped:
         sys.exit(128 + signal.SIGTERM)
+    except Exception as exc:
+        text = "" if args.verbose else _explained(exc)
+        if not text:
+            raise
+        sys.exit(text)
+
+
+def _explained(exc: Exception) -> str:
+    """What to print instead of a traceback, for an error that isn't a fault in the program; "" for the others."""
+    from urllib.error import HTTPError, URLError
+    from .ollama_api import OllamaError
+    if isinstance(exc, OllamaError):
+        return f"{redact(exc)}\nWhat is missing and what to do: accuratejob setup-model"
+    if getattr(exc, "for_user", False):
+        return redact(exc)
+    if isinstance(exc, (FileNotFoundError, PermissionError, IsADirectoryError)):
+        path = exc.filename if exc.filename is not None else exc
+        return f"{'No permission to use' if isinstance(exc, PermissionError) else 'A folder, not a file:' if isinstance(exc, IsADirectoryError) else 'No such file or folder:'} {path}"
+    if isinstance(exc, HTTPError):
+        return f"{urlsplit(exc.url or '').hostname or 'The website'} answered HTTP {exc.code}. Try again later"
+    if isinstance(exc, (URLError, TimeoutError, ConnectionError)) and not isinstance(exc, BrokenPipeError):
+        return "No connection. Check the internet connection or the proxy, then try again"
+    return ""
 
 
 class Stopped(KeyboardInterrupt):

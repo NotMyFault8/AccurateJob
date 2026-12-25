@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from .config import Settings
+from .config import Explained, Settings
 from .models import Job, job_id_for
 
 log = logging.getLogger(__name__)
@@ -55,7 +55,7 @@ def collect(settings: Settings, *, sample: Path | None = None, sleep=None):
         run = BronzeRun(settings.output_dir / "bronze", "import" if is_import(settings.output_dir, sample) else "sample")
         rows = json.loads(sample.read_text(encoding="utf-8"))
         if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
-            raise ValueError("Sample must contain a list of job objects")
+            raise Explained("Sample must contain a list of job objects")
         for site in dict.fromkeys(str(r.get("site") or "sample") for r in rows):
             batch = [r for r in rows if str(r.get("site") or "sample") == site]
             run.capture(site, {"sample": str(sample)}, batch, status="ok")
@@ -65,10 +65,10 @@ def collect(settings: Settings, *, sample: Path | None = None, sleep=None):
     from .ats import Fetcher, Http, crawl, registry_for, title_matcher
     cfg = settings.get("ats", {}) or {}
     if not cfg.get("enabled", False):
-        raise ValueError("Reading company career pages is turned off, and job sites are never searched. Turn it on under Search & filters")
+        raise Explained("Reading company career pages is turned off, and job sites are never searched. Turn it on under Search & filters")
     reg = registry_for(settings)
     if not (reg.boards or reg.problems):
-        raise ValueError("No companies to read: add some under Search & filters, or turn on the company directory (ats.directory)")
+        raise Explained("No companies to read: add some under Search & filters, or turn on the company directory (ats.directory)")
     run = BronzeRun(settings.output_dir / "bronze", "live")
     run.notices += _no_longer_read(settings, reg)
     for notice in run.notices:

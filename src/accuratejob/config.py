@@ -20,6 +20,15 @@ import yaml
 from .privacy import repeated_name
 
 
+class Explained(ValueError):
+    """Something in your files or your request; its message is written for you and shown without a traceback."""
+    for_user = True
+
+
+class BrokenYaml(Explained, yaml.YAMLError):
+    """A settings or data file with a typing mistake. The message gives the line and quotes nothing: the file may hold private text."""
+
+
 def _root() -> Path:
     """The project folder, or the user's own data folder when running as the standalone app (see desktop.py)."""
     if getattr(sys, "frozen", False):
@@ -34,9 +43,14 @@ def _load_yaml(path: Path) -> dict[str, Any]:
     if not path.exists():
         return {}
     with path.open(encoding="utf-8") as f:
-        data = yaml.safe_load(f) or {}
+        try:
+            data = yaml.safe_load(f) or {}
+        except yaml.YAMLError as exc:
+            mark = getattr(exc, "problem_mark", None)
+            raise BrokenYaml(f"{path} can't be read" + (f": look at line {mark.line + 1} and the one before it" if mark else "")
+                             + ". Often a colon, a quote or the indentation is wrong") from None
     if not isinstance(data, dict):
-        raise ValueError(f"YAML must contain a mapping: {path}")
+        raise Explained(f"YAML must contain a mapping: {path}")
     return data
 
 
@@ -96,7 +110,7 @@ def skill_priority_weights(settings: Settings) -> dict[str, float]:
         weights = {"must": 0.8, "nice": 0.2, **own}
         if sum(weights.values()) > 0:
             return weights
-    raise ValueError("Invalid matching.skill_priority_weights; must and nice are numbers from 0 to 1, not both 0")
+    raise Explained("Invalid matching.skill_priority_weights; must and nice are numbers from 0 to 1, not both 0")
 
 
 def load_settings(path: Path | None = None) -> Settings:
@@ -109,31 +123,31 @@ def load_settings(path: Path | None = None) -> Settings:
     if not isinstance(weights, dict) or set(weights) - {"skills", "semantic", "llm"} or any(
         type(v) not in (int, float) or not 0 <= v <= 1 for v in weights.values()
     ) or weights.get("skills", 0) + weights.get("semantic", 0) <= 0:
-        raise ValueError("Invalid matching.weights; offline weights must have positive sum")
+        raise Explained("Invalid matching.weights; offline weights must have positive sum")
     if line := repeated_name(path.read_text(encoding="utf-8"), "matching", "skill_priority_weights"):
-        raise ValueError(f"Invalid matching.skill_priority_weights; line {line} repeats a name")
+        raise Explained(f"Invalid matching.skill_priority_weights; line {line} repeats a name")
     skill_priority_weights(settings)
     caps = settings.get("matching.experience_cap", {})
     if not isinstance(caps, dict) or any(not str(k).isdigit() or type(v) is not int or not 1 <= v <= 5
                                          for k, v in caps.items()):
-        raise ValueError("Invalid matching.experience_cap")
+        raise Explained("Invalid matching.experience_cap")
     extra = settings.get("matching.extra_skills", [])
     if not isinstance(extra, list) or any(not isinstance(group, (str, list)) or not group or
             any(not isinstance(a, str) or not a.strip() for a in ([group] if isinstance(group, str) else group))
             for group in extra):
-        raise ValueError("Invalid matching.extra_skills")
+        raise Explained("Invalid matching.extra_skills")
     if not isinstance(settings.get("voice", {}), dict) or type(settings.get("voice.letter_exemplars", False)) is not bool:
-        raise ValueError("Invalid voice.letter_exemplars")
+        raise Explained("Invalid voice.letter_exemplars")
     if not isinstance(settings.get("routing", {}), dict):
-        raise ValueError("Invalid routing")
+        raise Explained("Invalid routing")
     for key, default in (("routing.quick_letter_words", [90, 120]), ("routing.focus_letter_words", [110, 130])):
         words = settings.get(key, default)
         if not (isinstance(words, list) and len(words) == 2 and all(type(v) is int for v in words)
                 and 1 <= words[0] <= words[1] <= 280):
-            raise ValueError(f"Invalid {key}")
+            raise Explained(f"Invalid {key}")
     retention = settings.get("tailoring.min_retention", 0.70)
     if type(retention) not in (int, float) or not 0 <= retention <= 1:
-        raise ValueError("Invalid tailoring.min_retention")
+        raise Explained("Invalid tailoring.min_retention")
     for key, default, low, high in (
         ("routing.focus_min_score", settings.get("matching.min_score_to_tailor", 4), 1, 5),
         ("routing.quick_min_score", 3, 1, 5),
@@ -151,10 +165,10 @@ def load_settings(path: Path | None = None) -> Settings:
     ):
         value = settings.get(key, default)
         if type(value) is not int or not low <= value <= high:
-            raise ValueError(f"Invalid {key}: {value}")
+            raise Explained(f"Invalid {key}: {value}")
     if ("focus_min_score" in settings.get("routing", {}) and
             settings.get("routing.quick_min_score", 3) > settings.get("routing.focus_min_score")):
-        raise ValueError("routing.quick_min_score cannot exceed routing.focus_min_score")
+        raise Explained("routing.quick_min_score cannot exceed routing.focus_min_score")
     return settings
 
 
