@@ -81,7 +81,7 @@ This creates `dist/AccurateJob.app` and a `.zip` you can share. Use Python from 
 
 **Company career pages are the only source.** AccurateJob reads the public pages of companies on Greenhouse, Lever, Ashby, Workday and other applicant tracking systems:
 
-- **The company directory** comes with the program: 202 companies, large, medium and small, each with a job board that was confirmed when the list was compiled (December 2026). `ats.directory: false` in `config/settings.yaml` turns it off.
+- **The company directory** comes with the program: 216 companies, large, medium and small, each with a job board that was confirmed when the list was compiled (December 2026). `ats.directory: false` in `config/settings.yaml` turns it off.
 - **Your own companies**: paste a link under **Search & filters**, or add them to the settings file:
 
 ```yaml

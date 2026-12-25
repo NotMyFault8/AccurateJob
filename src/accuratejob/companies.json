@@ -99,6 +99,13 @@
    "confidence": "verified"
   },
   {
+   "company": "AnyScale",
+   "ats": "ashby",
+   "board": "anyscale",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "AON3D",
    "ats": "greenhouse",
    "board": "aon3d",
@@ -110,6 +117,13 @@
    "ats": "workday",
    "url": "https://aritzia.wd3.myworkdayjobs.com/External",
    "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "Asana",
+   "ats": "greenhouse",
+   "board": "asana",
+   "size": "small",
    "confidence": "verified"
   },
   {
@@ -295,6 +309,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Checkr",
+   "ats": "greenhouse",
+   "board": "checkr",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "CIBC",
    "ats": "workday",
    "url": "https://cibc.wd3.myworkdayjobs.com/search",
@@ -313,6 +334,13 @@
    "ats": "workday",
    "url": "https://citi.wd5.myworkdayjobs.com/2",
    "size": "large",
+   "confidence": "verified"
+  },
+  {
+   "company": "Clara",
+   "ats": "greenhouse",
+   "board": "clara",
+   "size": "small",
    "confidence": "verified"
   },
   {
@@ -421,10 +449,24 @@
    "confidence": "verified"
   },
   {
+   "company": "Discord",
+   "ats": "greenhouse",
+   "board": "discord",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "Docker",
    "ats": "ashby",
    "board": "docker",
    "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "Druva",
+   "ats": "greenhouse",
+   "board": "druva",
+   "size": "small",
    "confidence": "verified"
   },
   {
@@ -502,6 +544,13 @@
    "ats": "greenhouse",
    "board": "figma",
    "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "Figure",
+   "ats": "greenhouse",
+   "board": "figure",
+   "size": "small",
    "confidence": "verified"
   },
   {
@@ -932,6 +981,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Notion",
+   "ats": "ashby",
+   "board": "notion",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "NVIDIA",
    "ats": "workday",
    "url": "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite",
@@ -991,6 +1047,13 @@
    "company": "Pine",
    "ats": "greenhouse",
    "board": "pine",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Pinterest",
+   "ats": "greenhouse",
+   "board": "pinterest",
    "size": "small",
    "confidence": "verified"
   },
@@ -1058,6 +1121,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Ramp",
+   "ats": "ashby",
+   "board": "ramp",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "Red Hat",
    "ats": "workday",
    "url": "https://redhat.wd5.myworkdayjobs.com/jobs",
@@ -1097,6 +1167,20 @@
    "ats": "greenhouse",
    "board": "robinhood",
    "size": "medium",
+   "confidence": "verified"
+  },
+  {
+   "company": "Roblox",
+   "ats": "greenhouse",
+   "board": "roblox",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Scale AI",
+   "ats": "greenhouse",
+   "board": "scaleai",
+   "size": "small",
    "confidence": "verified"
   },
   {
@@ -1317,6 +1401,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Twitch",
+   "ats": "greenhouse",
+   "board": "twitch",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
    "company": "U.S. Bank",
    "ats": "workday",
    "url": "https://usbank.wd1.myworkdayjobs.com/US_Bank_Careers",
@@ -1341,6 +1432,13 @@
    "company": "Venn",
    "ats": "ashby",
    "board": "venn",
+   "size": "small",
+   "confidence": "verified"
+  },
+  {
+   "company": "Vercel",
+   "ats": "greenhouse",
+   "board": "vercel",
    "size": "small",
    "confidence": "verified"
   },

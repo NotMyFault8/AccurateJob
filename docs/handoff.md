@@ -20,7 +20,7 @@
 ## 下一步
 1. 用真实 API key 验证 G13（需要用户提供 key）。
 2. Codex 复核 AJ-055（下表）。`codex/aj046-spec` 出来后逐条对照，尤其是“没填身份时只提示、不淘汰”这条。
-3. 请 Iris 确认 AJ-060 里的两组公司（见下）。
+3. 请 Iris 确认 AJ-060 里的三个问题（见下）。
 4. 合并前删除本文件（AJ-017 #18）。
 
 ## AJ-055 (1)：过滤与资格的对抗性复审（39afe9f，测试 `tests/test_eligibility.py`，另有 `tests/test_hard_rules.py`）
@@ -75,13 +75,13 @@
 - 仍排除的 42 家“确信”行，平台程序读不了（Magna 的入口也不支持，Kaiser 的链接不是 https）：RBC、BMO、Scotiabank、American Express、CVS Health、UnitedHealth Group、Kaiser Permanente、GE Aerospace、Magna、Rogers、TELUS、Bell、Marriott International、Atlassian、JPMorgan Chase、PNC Financial Services、Franklin Templeton、Chubb、Fiserv、Cisco、Twilio、Chipotle、Hilton、Four Seasons、Air Canada、Celestica、Canadian Natural Resources、Hydro-Québec、EY Canada、Co‑operators、Fairmont Hotels & Resorts、Arm、Dell Technologies、Hewlett Packard Enterprise、Eaton、Hydro One、Ericsson、Kiewit、Arcadis、R.J. Burnside、Helcim、Axonify
 - 其余 288 行没有人确认过。
 
-## AJ-060：名录更新到 `0392869`
-开始时最新的是 `80e01f2`（523 行），提交前又更新到 `0392869`（537 行），按后者导入。`companies.json` 从 165 家变为 **202 家**（大 58、中 39、小 105），原有 165 条一字未改。
-- 537 行 = 253 行“确信” + 284 行待验证。253 行里 211 行能读；其中 9 行是重复（Metriport、Mintlify、Railway、Lovable、Gorgias、Astronomer、Dust、Synthesia、Lob 各出现两次，链接相同），合并后 202 家。
-- 新增 37 家：`80e01f2` 31 家，`0392869` 6 家（D2L、Baseten、ElevenLabs、Perplexity、Alloy、Carta）。
+## AJ-060：名录更新到 `cf652fe`
+开始时最新的是 `80e01f2`（523 行），期间更新到 `0392869`（537 行）和 `cf652fe`（542 行），按最后这个导入。`companies.json` 从 165 家变为 **216 家**（大 58、中 39、小 119），原有 165 条一字未改。
+- 542 行 = 258 行“确信” + 284 行待验证。258 行里 216 行能读，全部导入，没有重复。`0392869` 里的 9 行重复已由 Copilot 清掉。
+- 新增 51 家：`80e01f2` 31 家，`0392869` 6 家（D2L、Baseten、ElevenLabs、Perplexity、Alloy、Carta），`cf652fe` 14 家（Discord、Pinterest、Scale AI、Checkr、Ramp、Vercel、Clara、Druva、Figure、AnyScale、Notion、Asana、Roblox、Twitch）。
 - 派单写 `80e01f2` 有 197 条直链，程序能读 196 条。差的是 Magna：平台写 Workday，链接却是公司官网页面。
 - 仍排除的 42 家“确信”行与 AJ-056 相同。
-- 请 Iris 看一眼：① 20 家的备注只说接口有职位，没有写官网链接到这个招聘板，不能排除是同名的另一家公司：Baseten、ElevenLabs、Metriport、Perplexity、Mintlify、Railway、Lovable、Gorgias、Astronomer、Dust、Synthesia、Lob、Alloy、Carta、Cerebras、Tailscale、Sentry、Benchling、PostHog、Descript。② 其中除 Cerebras、Tailscale、Sentry、Benchling 外的 16 家，地区一栏没有加拿大。
+- 请 Iris 看一眼：① 34 家的备注只说接口有职位，没有写官网链接到这个招聘板，不能排除是同名的另一家公司：Baseten、ElevenLabs、Metriport、Perplexity、Mintlify、Railway、Lovable、Gorgias、Astronomer、Dust、Synthesia、Lob、Alloy、Carta、Cerebras、Tailscale、Sentry、Benchling、PostHog、Descript，以及 `cf652fe` 的全部 14 家。② 前 20 家里除 Cerebras、Tailscale、Sentry、Benchling 外的 16 家，地区一栏没有加拿大。③ 规模一栏照 CSV 写，Pinterest、Roblox、Asana 等标成“小”，看着不对。
 
 ## AJ-052：发布自检
 - 许可证：`LICENSE` 是 PolyForm Noncommercial 1.0.0 全文，`pyproject.toml` 和 README 一致，没有称为“开源”。
