@@ -12,7 +12,7 @@ def test_the_shipped_directory_is_valid():
     rows = directory.load()
     assert [directory.entry(r) for r in rows] == rows
     assert len({Board.from_cfg(r).key for r in rows}) == len(rows)
-    assert len(rows) == 165 and {r["confidence"] for r in rows} == {"verified"}       # approved by AJ-037 (101) and AJ-056 (64 with a remark)
+    assert len(rows) == 202 and {r["confidence"] for r in rows} == {"verified"}       # approved by AJ-037 (101), AJ-056 (64 with a remark) and AJ-060 (37)
 
 
 OK = {"confidence": "确信"}
@@ -237,3 +237,15 @@ def test_a_board_that_cannot_be_read_does_not_stop_the_others(tmp_path):
             return [{"location": "Toronto"}]
     crawl(reg, F(), [], lambda ats, params, rows, **k: seen.append((ats, k["status"], str(k.get("errors") or ""))))
     assert list(reg.boards) == ["lever:acme"] and [x[1] for x in seen] == ["error", "error", "ok"] and "Workday" in seen[0][2]
+
+
+def test_a_row_listed_twice_counts_once_and_two_names_for_a_board_stop_the_list(tmp_path):
+    """The collected list of AJ-060 has nine companies twice, with another remark."""
+    target, link = tmp_path / "companies.json", "https://jobs.ashbyhq.com/dust"
+    row = {"company": "Dust", "size": "小", "careers_url": link, "ats": "Ashby", "confidence": "确信（官方职位API确认）"}
+    again = {**row, "confidence": "确信（官方职位API确认29个职位）"}
+    result = directory.merge([row, again], target, approved=[row])
+    assert result["written"] and result["total"] == 1 and not result["problems"]
+    target.unlink()
+    result = directory.merge([row, {**again, "company": "Another Dust"}], target, approved=[row])
+    assert not result["ready"] and result["problems"] and not target.exists()

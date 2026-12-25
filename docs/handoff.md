@@ -1,4 +1,4 @@
-# AccurateJob 交接摘要（2026-12-25，AJ-052 后更新）
+# AccurateJob 交接摘要（2026-12-25，AJ-060 后更新）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
@@ -8,7 +8,7 @@
 
 ## 规格在哪里
 - AJ-038（十三项二改 + 第 5 步 + 48 场景）：分支 `codex/aj038-spec`，提交 `890dd65189b06c29b4a85b43e1b944f5e0ad7071`，文件 `docs/aj038-spec.md`。取法：`git fetch origin codex/aj038-spec && git show FETCH_HEAD:docs/aj038-spec.md`。20 项 NO-GO（G01–G20）在第 1125–1166 行。
-- AJ-046（14 项过滤与资格）：规格分支 `codex/aj046-spec` 截至本次更新还不存在。AJ-055 改派 Claude 自己复审，不等它。
+- AJ-046（14 项过滤与资格）：规格分支 `codex/aj046-spec` 截至本次更新还不存在。AJ-055 由 Claude 自己复审，结果见下。
 
 ## 已完成（提交号）
 - AJ-028 / AJ-037：本地模型必须在本机、编造经历第 1–4 步、名录门禁与 101 家、移除招聘网站抓取。
@@ -18,18 +18,70 @@
 - AJ-052：发布自检，见下。
 
 ## 下一步
-1. AJ-055 (1)：对抗性复审 AJ-017 #2/#6/#7（提交 `f344ddc`、`2d3dde2`，过滤、资格、重试），发现的 P0/P1 直接修并补测试。
-2. AJ-055 (2)：重判云端写作 G01–G20，能关的关掉，其余列出文件和严重度。
-3. 更新 PR #3 的描述。
-4. 用真实 Qwen3 8B 试逐句核查（见“风险”）。
+1. 用真实 API key 验证 G13（需要用户提供 key）。
+2. Codex 复核 AJ-055（下表）。`codex/aj046-spec` 出来后逐条对照，尤其是“没填身份时只提示、不淘汰”这条。
+3. 请 Iris 确认 AJ-060 里的两组公司（见下）。
+4. 合并前删除本文件（AJ-017 #18）。
 
-## AJ-052：名录差异（`copilot/company-directory` 的 `fe1c14d`）
-488 行，其中 202 行确信度以“确信”开头，160 行的链接程序能读。按 AJ-037 门禁试跑：**新增 0 家**，`companies.json` 仍是 101 家（全部仍在新表里，没有冲突、没有重复）。160 − 101 = 59 家的确信度带备注，门禁只收单词，所以没有收。把这些行的确信度改成单独的“确信”，或由 Jimin / Iris 逐家批准后，用 `accuratejob ats merge 文件 --approved 名单` 即可导入。括号里是 CSV 的数据行号。
-- 备注说有职位、没有疑点（52 家）：Figma（37）、Duolingo（38）、Magnet Forensics（110）、Indigo（115）、Cineplex（141）、Robinhood（278）、Snyk（340）、Fivetran（353）、Jane（424）、Neo Financial（425）、Rewind（426）、Mux（429）、Tulip（430）、Modal（431）、Supabase（432）、Borrowell（433）、OneVest（434）、Plooto（435）、Nomic AI（436）、Pine（437）、Lillio（438）、Mirego（439）、Encepta（440）、GVF Group（441）、Rally Assets（442）、Canadian Strategic Missions（443）、AON3D（444）、AVNAN（445）、Flare（446）、Critical Environment Technologies（447）、NorthStar Earth & Space（448）、Xradar（449）、Waterworth（450）、Convverge（451）、Spaceium（452）、TobogganLabs（453）、General Magic（454）、Botpress（455）、Fellow（456）、Solink（457）、Flashfood（458）、Giatec Scientific（461）、SWTCH Energy（462）、BioRender（463）、SideFX（464）、Miovision（465）、KOHO（466）、Loopio（467）、Auvik（468）、Stay22（469）、Newton（471）、Spellbook（472）
-- 备注说当前 0 个职位（6 家）：BenchSci（423）、Ada（427）、ZayZoon（428）、FISPAN（459）、FundThrough（460）、Prodigy Education（470）
-- 备注说接口被限流、没有核实到职位（1 家）：Brookfield（64）
-- 已确认、但平台是程序读不了的（42 家；Phenom、SuccessFactors、Oracle、iCIMS、Eightfold 等，Kaiser 的链接不是 https）：RBC、BMO、Scotiabank、American Express、CVS Health、UnitedHealth Group、Kaiser Permanente、GE Aerospace、Magna、Rogers、TELUS、Bell、Marriott International、Atlassian、JPMorgan Chase、PNC Financial Services、Franklin Templeton、Chubb、Fiserv、Cisco、Twilio、Chipotle、Hilton、Four Seasons、Air Canada、Celestica、Canadian Natural Resources、Hydro-Québec、EY Canada、Co‑operators、Fairmont Hotels & Resorts、Arm、Dell Technologies、Hewlett Packard Enterprise、Eaton、Hydro One、Ericsson、Kiewit、Arcadis、R.J. Burnside、Helcim、Axonify
-- 其余 286 行是“待验证”。
+## AJ-055 (1)：过滤与资格的对抗性复审（39afe9f，测试 `tests/test_eligibility.py`，另有 `tests/test_hard_rules.py`）
+| 级别 | 复审前的问题 | 现在 | 测试 |
+|---|---|---|---|
+| P0 | “公民或绿卡持有人”淘汰了绿卡持有人；`non-citizen`、`Canadian citizen` 因含 citizen 被当成美国公民 | 只认表单里的选项；公民、永久居民、工签分开判断（`eligibility.py`） | `test_us_citizens_green_cards_and_blanks`、`test_only_the_choices_of_the_form_count_as_a_status` |
+| P0 | 没填美国身份时直接淘汰 | 提示确认 | 同上 |
+| P0 | “最多 5 年”“少于 5 年”“不超过5年”被当成至少 5 年 | 识别为上限，不淘汰 | `test_an_upper_limit_is_no_minimum` |
+| P0 | “硕士加 2 年，或本科加 5 年”按最大值淘汰；一帖多级别也是 | 按最低途径判断，并提示 | `test_one_of_several_ways_in_goes_to_you` |
+| P0 | “Ideally 5+ years”“(preferred)”标题、经理或导师的年限被当成硬性要求 | 不算 | `test_extras_and_other_peoples_years_ask_nothing` |
+| P0 | “registered with FINTRAC / Professional Engineers”被当成在读学生 | 不算 | `test_a_professional_register_is_no_school` |
+| P0 | “Vancouver, BC or Toronto, ON”只看第一个省，选了 ON 的人被淘汰 | 任一地点合适即可 | `test_a_job_in_several_places_needs_one_that_suits_you` |
+| P0 | 有美国工作许可的人仍因 “must be authorized to work in the US” 被淘汰 | 许可与居住地分开判断 | `test_us_work_permits_are_not_us_addresses` |
+| P1 | 被过滤的职位永远不会重判，改了资料或规则也回不来 | 每次运行重判（`db.reopen_filtered`） | `test_a_job_the_filters_left_out_returns_when_your_profile_changes` |
+| P1 | 加拿大公民、永久居民、工签、担保要求完全不看 | 对照个人资料判断 | `test_canadian_citizens_permanent_residents_and_permits`、`test_an_employer_that_does_not_sponsor` |
+| P1 | “5+ years required, Python preferred” 因含 preferred 被整句放过 | 只看年限所在的部分 | `test_a_clear_minimum_still_drops_the_job` |
+| P1 | 全角域名 `linkedin。com` 绕过招聘网站拦截 | 先规范化再判断 | `test_no_spelling_of_a_job_site_gets_through` |
+| P2 | 职位名的复数、ML/AI/BI 缩写、中文职位名匹配不上；关键词 “ai” 命中 maintenance | 已修 | `test_titles_match_in_their_usual_spellings`、`test_a_short_keyword_is_a_word_not_a_part_of_one` |
+
+模型失败后的重试（456d87f）复查没有发现新问题，测试在 `tests/test_model_failure.py`。
+已知限制：明确在国外的现场职位（如 “New York, NY”）在“加拿大任何地方”规则下只提示、不淘汰，这是原有设计。
+
+## AJ-055 (2) / AJ-058：云端写作 G01–G20 重判
+19 项关闭，1 项未验证。
+| 编号 | 条件 | 判定 | 证据 |
+|---|---|---|---|
+| G01 | 正常风格档案禁止云端写作 | 关闭 | `test_release_gate.py[style profile]` |
+| G02 | 不完整风格档案禁止外发 | 关闭 5eddc82、ed02fd5 | `test_cloud_scope.py::test_any_part_of_a_style_profile_keeps_writing_here`、`test_release_gate.py[a piece of a style profile]` |
+| G03 | 写作样本禁止外发 | 关闭 5eddc82 | `test_cloud_scope.py::test_the_cloud_gets_one_answer_and_the_posting`、`test_release_gate.py`（MARKSAMPLE） |
+| G04 | personal_writing 全程本地 | 关闭 2b331ae | `test_local_only.py::test_personal_writing_refuses_cloud_models`、`test_personal_writing.py` |
+| G05 | 本地任务拒绝远程地址和错误后端 | 关闭 2b331ae、bab4bfd | `test_local_only.py`、`test_local_gate.py`、`test_release_gate.py[remote local model / cloud model as local]` |
+| G06 | 向量的私人数据不外发 | 关闭 bab4bfd | `test_two_ollamas.py`、`test_local_only.py::test_a_cloud_embedding_model_gets_nothing` |
+| G07 | 重试不会重新外发私人数据 | 关闭 5eddc82 | `test_cloud_scope.py::test_after_a_failure_nothing_goes_back`、`test_a_failure_later_on_locks_too`、`test_release_gate.py[cloud stops half way]` |
+| G08 | 设置流程不保存 API key | 关闭 8e3f0ce | `test_privacy.py::test_the_interface_never_shows_a_key_from_the_settings_file` |
+| G09 | 日志、报告、界面隔离密钥 | 关闭 723d000、8e3f0ce | `test_privacy.py`、`test_release_gate.py`（全部输出文件和日志查 key） |
+| G10 | API key 只交给必要进程 | 关闭 bab4bfd、AJ-058 提交 | `test_privacy.py::test_programs_that_need_no_key_get_none`、`test_the_tuning_program_gets_no_keys_and_its_error_no_text` |
+| G11 | OpenAI 空、拒绝、截断 | 关闭 | `test_cloud_writing.py` |
+| G12 | Claude 空、拒绝、截断 | 关闭 | `test_cloud_writing.py` |
+| G13 | 默认云端模型真实可用 | **未验证，阻塞** | 需要真实 API key 各跑一次；`llm.py` 的 `CLOUD` |
+| G14 | 事实许可独立于匹配分 | 关闭 c4f4edd | `test_relations.py` |
+| G15 | 否定、归属、数字、动作核验 | 关闭 c4f4edd、393c0d8 | `test_relations.py`、`test_sentence_verifier.py`（A、C 组）、`test_invented_experience.py` |
+| G16 | 检查失败不放行 | 关闭 393c0d8 | `test_sentence_verifier.py`（B 组）、`test_fact_delivery.py`（D01–D04） |
+| G17 | 没有模型时保留原文 | 关闭 | `test_fact_delivery.py` |
+| G18 | 重试耗尽保留原文 | 关闭 393c0d8 | `test_fact_delivery.py`、`test_cloud_scope.py::test_no_local_model_either_keeps_your_text` |
+| G19 | 离线云端客户端测试 | 关闭 | `test_cloud_writing.py` |
+| G20 | 全链路隐私和事实验收 | 关闭 ed02fd5 | `test_release_gate.py`（7 种情形：请求、文件、日志、导出） |
+
+## AJ-056：名录（`copilot/company-directory` 的 `e7223f3`）
+495 行：207 行“确信”，288 行待验证。207 行里 165 行的链接程序能读，**全部导入**（原 101 家不变，新增 64 家；大 58、中 37、小 70）。差额 64 家以前没收，唯一原因是确信度后面带备注。
+- 门禁：确信度的词后面可以跟一个括号备注，但链接本身必须解析出受支持的招聘板；备注里有“待验证、未确认、无法访问、404、not verified”等存疑说法仍然拒收。测试在 `tests/test_directory.py`。
+- 收录但当前没有职位的 8 家：BenchSci、Ada、ZayZoon、FISPAN、FundThrough、Prodigy Education、BlueDot、CarbonCure。Brookfield 的接口在核验时被限流，职位没有实测。
+- 仍排除的 42 家“确信”行，平台程序读不了（Magna 的入口也不支持，Kaiser 的链接不是 https）：RBC、BMO、Scotiabank、American Express、CVS Health、UnitedHealth Group、Kaiser Permanente、GE Aerospace、Magna、Rogers、TELUS、Bell、Marriott International、Atlassian、JPMorgan Chase、PNC Financial Services、Franklin Templeton、Chubb、Fiserv、Cisco、Twilio、Chipotle、Hilton、Four Seasons、Air Canada、Celestica、Canadian Natural Resources、Hydro-Québec、EY Canada、Co‑operators、Fairmont Hotels & Resorts、Arm、Dell Technologies、Hewlett Packard Enterprise、Eaton、Hydro One、Ericsson、Kiewit、Arcadis、R.J. Burnside、Helcim、Axonify
+- 其余 288 行没有人确认过。
+
+## AJ-060：名录更新到 `0392869`
+开始时最新的是 `80e01f2`（523 行），提交前又更新到 `0392869`（537 行），按后者导入。`companies.json` 从 165 家变为 **202 家**（大 58、中 39、小 105），原有 165 条一字未改。
+- 537 行 = 253 行“确信” + 284 行待验证。253 行里 211 行能读；其中 9 行是重复（Metriport、Mintlify、Railway、Lovable、Gorgias、Astronomer、Dust、Synthesia、Lob 各出现两次，链接相同），合并后 202 家。
+- 新增 37 家：`80e01f2` 31 家，`0392869` 6 家（D2L、Baseten、ElevenLabs、Perplexity、Alloy、Carta）。
+- 派单写 `80e01f2` 有 197 条直链，程序能读 196 条。差的是 Magna：平台写 Workday，链接却是公司官网页面。
+- 仍排除的 42 家“确信”行与 AJ-056 相同。
+- 请 Iris 看一眼：① 20 家的备注只说接口有职位，没有写官网链接到这个招聘板，不能排除是同名的另一家公司：Baseten、ElevenLabs、Metriport、Perplexity、Mintlify、Railway、Lovable、Gorgias、Astronomer、Dust、Synthesia、Lob、Alloy、Carta、Cerebras、Tailscale、Sentry、Benchling、PostHog、Descript。② 其中除 Cerebras、Tailscale、Sentry、Benchling 外的 16 家，地区一栏没有加拿大。
 
 ## AJ-052：发布自检
 - 许可证：`LICENSE` 是 PolyForm Noncommercial 1.0.0 全文，`pyproject.toml` 和 README 一致，没有称为“开源”。
@@ -41,9 +93,9 @@ AJ-012（匹配打分 B1→B2→B3）的完整规格没有收到，不要凭摘�
 
 ## 风险与约定
 - **云端写作没有用真实 key 测过**，Claude 和 OpenAI 都是，测试用假客户端。
-- 逐句核查的测试都用假模型。真实的 `qwen3:8b` 要另外试：速度、误拦和漏过都还没有数字。
+- 逐句核查的自动测试都用假模型。真实 `qwen3:8b`（llama.cpp，4 核 CPU）试了 32 句：16 句编造的一句都没放过，其中 3 句模型自己误判为“有依据”，由程序核对引文时拦下；16 句真话误拦 5 句，之后修了其中 2 句的规则（`test_true_sentences_near_a_denial_stay`），没有再用真模型整套重跑。每批 4 句约 80–175 秒。样本小，只能说明方向。
 - 名录的真实抓取没有跑过：云端环境访问不了多数招聘网站。
-- AJ-033 的三个验收包（48 场景）和 101 家批准名单的原件都没有收到，测试是照派单文字写的。
+- AJ-033 的三个验收包（48 场景）和最初 101 家批准名单的原件都没有收到，测试是照派单文字写的。
 - 有风格档案时云端模型不参与写作。这是用户定的规则。
 - CI：分支靠 PR 触发，新推送会取消上一个提交的那一轮；macOS 任务有时排队 15 分钟分不到机器，重跑失败的任务即可。
 - 许可证不是“开源”。不提交个人数据，提交信息里不写模型标识。
