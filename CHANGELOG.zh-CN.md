@@ -17,7 +17,7 @@
 
 ### 新增
 
-- 自带 253 家公司的名录，开箱就能读取它们的公开招聘板；`accuratejob ats merge` 可以添加名单。
+- 自带 288 家公司的名录，开箱就能读取它们的公开招聘板；`accuratejob ats merge` 可以添加名单。
 - 用自己的 Claude 或 OpenAI key 进行云端写作（系统 → 云端写作，或 `accuratejob setup-cloud`）。
 - 简历和求职信可导出为 Word 或 PDF。
 - 记录每一步申请进展，带日期和备注，并提醒跟进。

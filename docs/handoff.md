@@ -1,4 +1,4 @@
-# AccurateJob 交接摘要（2026-12-25，AJ-143 后）
+# AccurateJob 交接摘要（2026-12-25，AJ-147 后）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
@@ -19,6 +19,7 @@
 | AJ-129（关闭清单、三项 P2） | 完成，三项都已修（`b787d3c`） | 下面“AJ-129” |
 | AJ-131、AJ-136（AJ-128 的线索、名录） | 四条线索复现并修好；完整清单没有收到；名录无变化 | 下面“AJ-131 / AJ-136” |
 | AJ-143（AJ-139 规格、`f1318a3` 名录） | 9 条全部复现并修好；名录 241 → 253 家 | 下面“AJ-143” |
+| AJ-147（AJ-146 复核、共板冲突、`8f2a015` 名录） | 共板已处理；名录 253 → 288 家；AJ-146 的清单没有收到 | 下面“AJ-147” |
 | AJ-104 / AJ-106（代替 Codex 深审） | 查出并修好 4 个问题，等 Codex 复核 | 下面“AJ-106”表 |
 | AJ-110（按 README 从零走一遍，真实模型） | 完成 | 下面“AJ-110”表 |
 | AJ-111（合并就绪包） | 完成，等 Codex 复核 | 下面“合并、回滚” |
@@ -46,7 +47,7 @@
 | G13 真实 Claude / OpenAI 写作 | 没有 key，不索取；已写进已知限制 |
 | B1 评分公式 | 保持现状，不改；A/B 对照见“AJ-099 / B1”，等 Jimin 决定 |
 | “仍要打开”、Cmd+Q、任务运行中退出、真实 Ollama 的子进程 | 发布前由 Jimin 在自己的 Mac 上试，约 10 分钟 |
-| 79 家名录公司在本环境连不上（60 Workday、17 BambooHR、2 EU Lever） | 在自己的网络上跑一次 `accuratejob run --no-tailor`，看总结里没读到多少家 |
+| 96 家名录公司在本环境连不上（76 Workday、18 BambooHR、2 EU Lever；按平台推算，没有重跑整份名录） | 在自己的网络上跑一次 `accuratejob run --no-tailor`，看总结里没读到多少家 |
 
 **合并顺序、删除本文件的时机、回滚**：见下面“合并、回滚”。删除要在 Codex 复核和二改都结束之后：本文件是复核的入口，删早了复核的人就没有步骤可看。
 
@@ -55,6 +56,21 @@
 2. 逐项分级。冻结期只修 P0、P1；P2 以下写进中英文更新日志的“已知限制”。涉及评分公式的只记录，等 Jimin。
 3. 每项先写会失败的测试，在被复核的提交上确认失败，再修。相关文件：署名 `tailoring/signature.py`，设置与密钥 `privacy.py`、`config.py`，退出清理 `local_models.py`（`Started`、`end_programs`）、`ui/server.py`，首次运行提示 `cli.py`（`_explained`、`_ollama`）、`ats.py`（`crawl`）、`discovery.py`（`_unread`）。
 4. 全量测试、`ruff check .`、推送、核三项 CI，更新 PR 说明里的提交号和编号，在本节逐项写结果。
+
+## AJ-147：共板冲突与 `8f2a015` 名录
+**AJ-146 复核清单没有收到**：远程只有 aj038、aj082、aj091、aj139、b1-spec 五个 codex 分支，PR 没有新评论。到了先读全文，再逐条改。
+
+**共板（dbt Labs / Fivetran）**：dbt Labs 已并入 Fivetran，官网职位页链接的就是 Fivetran 的招聘板。导入会让同一批职位出现两次，所以只保留 Fivetran，决定登记在 `directory._SHARED`。没登记过的共板仍会让整份名单停下。
+
+**`8f2a015`**（580 行：确信 378、待验证 202；与 `f1318a3` 比新增 24 行、改 46 行、没有删行）：
+- 对账：确信且平台可读 295，减 Magna、5 家同名公司、dbt Labs = **288 家**（大 71、中 88、小 129）。没收录 292 行：待验证 202，确信但平台读不了 83，按规则排除 7。
+- 由待验证变为收录 11 家：Aviva Canada、CI Financial、Clarity、Clio、COBS Bread、Giant Tiger、Instacart、Pet Valu、PocketHealth、Snowflake、Zscaler。
+- 新行直接收录 24 家：Achievers、Arteria AI、Assent、Behaviour Interactive、Benevity、BioBox、Caseware、Faire、Ideogram、Kabam、Kepler Communications、Later、Maple、Moment Energy、Osedea、PointClickCare、PolicyMe、ShareGate、Smile Digital Health、SurveyMonkey、Tenstorrent、Visier、Vooban、Wave。
+- 改为确信但平台读不了 23 家（链接指向 SuccessFactors、Oracle、iCIMS、Dayforce、JazzHR、Rippling 等）：Aldo、Arolytics、ATB、Black & McDonald、Blue J、Calgary Co-op、Choices Markets、Coast Capital、Cozey、Definity、Etsy、EXP、FortisBC、Mary Brown's、Moxies、nesto、PCL、Purdys、Symend、Tangerine、Trimac、Unito、Wajax。
+- 仍待验证、只改备注 12 家：Acuity Insights、Home Hardware、Klipfolio、London Drugs、Longo's、Mackenzie、Mappedin、Meridian、Pizza Pizza、RVezy、St-Hubert、Vancity。
+- 核对：29 家用官方接口看过公司名或职位介绍，都是同一家公司。没能核对的 6 家：5 家 Workday（Aviva、CI、Clio、Giant Tiger、Pet Valu）在本环境连不上，COBS Bread 的 Workable 接口两次限流。依据是名录里的核实记录。
+
+**还有更新的 `7eb2090`**（AJ-144，590 行），派单没有点名，没有导入。试运行：比现在再多 14 家，没有新的共板。
 
 ## AJ-143：AJ-139 规格逐条结果
 规格全文：`codex/aj139-spec`（`01cb730`）的 `docs/aj139-spec.md`，复核的是 `49afacc`。9 条都先复现、再修。新测试在 `49afacc` 上失败、现在通过。
@@ -191,10 +207,10 @@ P2，不修：`resume import` 途中按 Ctrl+C 会打印一段 Python traceback�
 **数字口径**：
 | 数字 | 含义 | 可以写在哪里 |
 |---|---|---|
-| **253** | 随程序提供、每次运行会读的公司（`companies.json`） | README、更新日志、发布说明、界面只用这一个 |
-| 260 | CSV `f1318a3` 里“确信”且平台可直接读取的行；减 Magna、5 家同名公司和 dbt Labs（与 Fivetran 共板）= 253 | 只在本文件 |
-| 236 | CSV `f1318a3` 里待验证的行，没有收录 | 只在本文件 |
-| 320 / 556 | CSV `f1318a3` 里“确信”的行 / 总行数（320 + 236 = 556） | 只在本文件 |
+| **288** | 随程序提供、每次运行会读的公司（`companies.json`） | README、更新日志、发布说明、界面只用这一个 |
+| 295 | CSV `8f2a015` 里“确信”且平台可直接读取的行；减 Magna、5 家同名公司和 dbt Labs（与 Fivetran 共板）= 288 | 只在本文件 |
+| 202 | CSV `8f2a015` 里待验证的行，没有收录 | 只在本文件 |
+| 378 / 580 | CSV `8f2a015` 里“确信”的行 / 总行数（378 + 202 = 580） | 只在本文件 |
 
 **冻结**：从 AJ-115 起只修 P0、P1，其余写进两份更新日志的“已知限制”。
 

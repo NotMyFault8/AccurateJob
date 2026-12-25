@@ -719,7 +719,7 @@ class NoInternet(RuntimeError):
     for_user = True
 
 
-FIRST_TRIES = 8         # when not one of so many companies can be reached, the rest isn't tried: 250 would take minutes
+FIRST_TRIES = 8         # when not one of so many companies can be reached, the rest isn't tried: 290 would take minutes
 # Each of these serves all its companies from one address. The others have one for each company: eight dead links of yours don't mean there is no internet
 _SHARED_HOST = {"greenhouse", "lever", "ashby", "smartrecruiters", "workable"}
 
