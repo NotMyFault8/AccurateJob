@@ -1,4 +1,4 @@
-# 公司名录扩充报告（AJ-202）
+# 公司名录扩充报告（AJ-202、AJ-209）
 
 - 对象：`company-directory.csv`，分支 `copilot/company-directory`，基线 `d4f9d36`（619 家，直链 401）
 - 日期：2026-12-25（UTC）
@@ -9,34 +9,35 @@
 
 | 类别 | 基线 | 当前 |
 |---|---:|---:|
-| 直链（解析器可识别） | 401 | 1014 |
+| 直链（解析器可识别） | 401 | 1492 |
 | 不支持 | 217 | 217 |
 | 待验证（MEC） | 1 | 1 |
-| **合计** | **619** | **1232** |
+| **合计** | **619** | **1710** |
 
-1014 条直链对应 1012 个独立职位板；共用同一板的是：Danaher、Beckman Coulter；Fivetran、dbt Labs。
+1492 条直链对应 1490 个独立职位板；共用同一板的是：Danaher、Beckman Coulter；Fivetran、dbt Labs。
 
 | ATS | 直链家数 | 本次新增 |
 |---|---:|---:|
-| Greenhouse | 508 | 396 |
-| Ashby | 290 | 206 |
-| Workday | 126 | 0 |
-| Lever | 52 | 11 |
+| Greenhouse | 713 | 601 |
+| Ashby | 404 | 320 |
+| Lever | 179 | 138 |
+| Workday | 127 | 1 |
+| Workable | 39 | 31 |
 | BambooHR | 21 | 0 |
 | SmartRecruiters | 9 | 0 |
-| Workable | 8 | 0 |
-| **合计** | **1014** | **613** |
+| **合计** | **1492** | **1091** |
 
 | 批次 | 新增 | 大 | 中 | 小 | 有加拿大职位 | 总部或主要业务在加拿大 |
 |---|---:|---:|---:|---:|---:|---:|
 | AJ-202 | 613 | 33 | 207 | 373 | 177 | 39 |
+| AJ-209 | 478 | 13 | 164 | 301 | 164 | 75 |
 
 ## 2. 核验方法与限度
 
-每家新增公司都满足：公开职位 API 返回 200、当前至少有 1 个职位、至少 1 个职位在加拿大或美国、`robots.txt` 允许、职位正文或板名能对上公司身份。不满足的不收。
+每家新增公司都满足：公开职位 API 返回 200、当前至少有 1 个职位、至少 1 个职位在加拿大或美国、`robots.txt` 允许、职位正文或板名能对上公司身份。不满足的不收。AJ-209 另外剔除了加美职位占比低于 5% 的板。
 
-- **职位数**是查询当时的数，会变动；逐家的时间和数字见第 6 节。
-- **robots.txt**：`boards-api.greenhouse.io`、`job-boards.greenhouse.io`、`api.lever.co`、`apply.workable.com`、`jobs.ashbyhq.com` 均允许所用路径。`api.ashbyhq.com/robots.txt` 返回 401，没有可读的规则，按 RFC 9309 视为未限制。`jobs.lever.co` 在本环境未放行，没有核对它的 robots；程序实际请求的是 `api.lever.co`。
+- **职位数**是查询当时的数，会变动；逐家的时间和数字见第 7 节。
+- **robots.txt**：`boards-api.greenhouse.io`、`job-boards.greenhouse.io`、`api.lever.co`、`apply.workable.com`、`jobs.ashbyhq.com`、`myview.wd3.myworkdayjobs.com` 均允许所用路径。`api.ashbyhq.com/robots.txt` 返回 401，没有可读的规则，按 RFC 9309 视为未限制。`jobs.lever.co` 在本环境未放行，没有核对它的 robots；程序实际请求的是 `api.lever.co`。
 - **身份依据是 ATS 上的职位正文和板名**，没有逐家打开公司官网，因为官网域名大多未放行。
 - **规模和地区**：规模按公开印象估计（大约 5000 人以上为大，500 人以下为小），没有逐家查证人数；地区中的“加拿大招聘”来自查询时的职位地点。
 
@@ -72,8 +73,43 @@
 | Shannex | `greenhouse:shannexcorporate` | 与Parkland Retirement Living同集团，独立板 |
 | Parkland Retirement Living | `greenhouse:parklandretirementcareers` | 与Shannex同集团，独立板 |
 | AutoTrader.ca | `greenhouse:autotradercanada` | AutoSync、Dealertrack Canada等品牌共板 |
+| DataHub（Acryl Data） | `greenhouse:acryldata` | 板名现为DataHub |
+| Nooks（涉密设施） | `greenhouse:nooks` | 同名：非销售软件公司Nooks |
+| Fleet Data Centers | `greenhouse:fleet` | 同名：非设备管理软件公司Fleet |
+| Arcadia（医疗数据） | `lever:arcadia` | 同名：非能源平台Arcadia |
+| Sentra（企业记忆 AI） | `ashby:sentra` | 同名：非数据安全公司Sentra |
+| Aura Frames | `greenhouse:aura` | 同名：另有greenhouse:aura798属身份安全公司Aura |
+| Aura（身份安全） | `greenhouse:aura798` | 同名：另有greenhouse:aura属Aura Frames |
+| CUBE（监管科技） | `ashby:cube` | 同名：非数据分析公司Cube Dev |
+| Nooks | `ashby:nooks` | 同名：另有greenhouse:nooks属另一公司 |
+| Forward（嵌入式支付） | `greenhouse:forward` | 同名：非Forward Networks |
+| Forward Networks | `greenhouse:forwardnetworks` | 同名：greenhouse:forward属嵌入式支付公司 |
+| Magnolia | `greenhouse:magnolia` | 德州Waco家居零售（Chip & Joanna Gaines），非CMS公司Magnolia |
+| Matic | `greenhouse:matic` | 同名：为保险平台，非扫地机器人公司Matic |
+| Orchard（房产） | `greenhouse:orchard` | 得州房产交易平台，非其他同名公司 |
+| RADAR（零售RFID） | `greenhouse:radar` | 同名：为零售RFID公司，非定位平台Radar |
+| Rightway | `greenhouse:rightwayhealthcare` | 同名：greenhouse:rightway属车库门公司 |
+| Kraken（能源软件） | `ashby:krakentech` | 同名：Octopus系能源软件公司，非加密货币交易所Kraken |
+| Zola | `greenhouse:zola` | 婚礼电商，非能源公司 |
+| Orchard（农业AI） | `ashby:orchard` | 同名：另有greenhouse:orchard属房产公司 |
+| Osmo | `ashby:osmo` | 同名：气味AI公司，非教具品牌Osmo |
+| Radar | `ashby:radar` | 同名：定位平台Radar；greenhouse:radar属零售RFID公司 |
+| Rain | `ashby:rain` | 同名：稳定币支付公司 |
+| Stream | `ashby:stream` | 同名：getstream.io聊天API公司 |
+| Resilience（网络保险） | `greenhouse:resilience` | 同名：非生物制药公司Resilience |
+| Artera（癌症诊断AI） | `lever:artera` | 同名：非患者沟通平台Artera |
+| Momentum Financial Services Group | `greenhouse:momentumfinancialservicesgroup` | Money Mart母公司，与greenhouse:moneymart为不同板 |
+| DoorDash Canada | `greenhouse:doordashcanada` | DoorDash加拿大专板，与DoorDash总板分开 |
+| Connor, Clark & Lunn Private Capital | `greenhouse:pcm` | 板名缩写pcm，公司为CC&L私人资本 |
+| Go RH | `lever:gorh` | 招聘代理，职位多为代客户招聘 |
+| Syntronic | `lever:syntronic` | 正文为空，身份依据板名、职位与Kanata地点 |
+| Evolv Technology | `workable:evolv-technology` | 安检设备公司，美国职位为主 |
+| LOCAL Public Eatery | `workable:local-490` | JOEY集团旗下，与joey-restaurants-1为不同板 |
+| Valsoft | `workable:valsoft-corp` | Valsoft集团多家子公司共用此板 |
+| Pacific Energy Canada | `workable:woodfibre-management-limited` | 板地址为woodfibre-management-limited |
+| Choice Properties REIT | `workday:https://myview.wd3.myworkdayjobs.com/choice_properties_reit` | 与 Loblaw、Holt Renfrew 等共用 `myview` 租户，职位板独立 |
 
-下列板名与目标公司相同，但核对后不采用。
+下列职位板核对后不采用。
 
 | 职位板 | 原因 |
 |---|---|
@@ -99,6 +135,33 @@
 | `greenhouse:atbay` | 第二块板（At-Bay #2），采用主板 atbayjobs |
 | `greenhouse:consensys` | 板名为 MetaMask，采用 ashby:consensys |
 | `greenhouse:upboundext` | 与 greenhouse:upbound 同属 Upbound 的第二块板，采用主板 |
+| `ashby:indigo` | 正文未写明业务，未证实属 Indigo Ag |
+| `lever:patch` | 正文为空，身份不明 |
+| `greenhouse:rightway` | 实为 Right Way Garage Doors，与医疗导航公司 Rightway 同名，采用 greenhouse:rightwayhealthcare |
+| `greenhouse:autotrader` | 英国 Auto Trader，样本几乎全在英国，与 AutoTrader.ca 无关 |
+| `greenhouse:broadway` | 实为 Broadway Veterinary Clinic，不是查询目标 |
+| `lever:tsmg` | 数千条各国临时数据采集岗位，正文未写明公司身份 |
+| `ashby:signalfire` | 风投人才网络，不是具体职位 |
+| `ashby:8vc` | 岗位为第三方 MeritFirst 测评入口，不是公司自有职位 |
+| `ashby:roadrunner` | 正文未写明业务，身份不明 |
+| `ashby:conquest` | 实为一家 AI 模型研发公司，不是查询目标 Conquest Planning |
+| `greenhouse:aylo` | 成人娱乐行业，留给名录所有者决定，未自动纳入 |
+| `greenhouse:tcs` | 实为英国 Thornbury Community Services，不是 Tata Consultancy Services |
+| `greenhouse:galaxy` | 实为 Galaxy Integrated Technologies（安防集成），不是查询目标 |
+| `greenhouse:mthree` | mthree 的第二块板，采用加拿大岗位更多的 greenhouse:mthreerecruitingportal |
+| `ashby:garage` | 正文未写明业务，身份未证实 |
+| `greenhouse:bold` | 旧金山的同名公司 Bold，不是温尼伯的 Bold Commerce |
+| `lever:mulberry` | 实为英国时装品牌 Mulberry，不是查询目标 |
+| `lever:octoenergy` | 162 个职位中美国仅 1 个，其余在英国与欧洲，不符合加/美范围 |
+| `lever:linkedin` | 实为测试板（职位名如“jobReq 3 - public”，正文为空），不是 LinkedIn 官方招聘 |
+| `lever:planned` | 实为 Planned Parenthood of the Pacific Southwest，不是蒙特利尔的 Planned |
+| `lever:oliverwyman` | 正文是一家软件初创公司的岗位，没有证据属于 Oliver Wyman |
+| `lever:farfetch` | 51 个职位中美国仅 2 个、加拿大为 0，不符合加/美范围 |
+| `greenhouse:onrunning` | 92 个职位中美国仅 2 个、加拿大为 0，且样本正文为空 |
+| `greenhouse:sumup` | 311 个职位中加美仅 5 个，不符合加/美范围 |
+| `ashby:thoughtworks` | 45 个职位中美国仅 1 个、加拿大为 0，不符合加/美范围 |
+| `lever:rws` | TrainAI 众包录音与标注任务板，不是常规职位 |
+| `lever:bloom` | 职位多为代其他品牌招聘，雇主不是板主本身 |
 
 ## 4. 受阻：Workday 新域名未放行
 
@@ -161,15 +224,26 @@ Workday 每家公司一个子域名。以下 52 家的官方板地址来自网�
 | Fairstone Bank | 中 | 加拿大 | <https://fairstone.wd3.myworkdayjobs.com/FairstoneCareers> |
 | Cogeco | 大 | 加拿大/美国 | <https://cogeco.wd3.myworkdayjobs.com/Cogeco_Careers> |
 
-另有 Choice Properties REIT（<https://myview.wd3.myworkdayjobs.com/Choice_Properties_REIT>），域名已放行，但与 Loblaw、Holt Renfrew 等共用 `myview` 租户。尚未核验，未写入 CSV。
-
 ## 5. 需要决定：SmartRecruiters 的 robots
 
 `api.smartrecruiters.com/robots.txt` 只对 `LinkedInBot` 开放 `/v1/companies/`，对其他访问者写的是 `Disallow: /`。因此本次没有新增 SmartRecruiters 公司。
 
 基线里已有 9 家使用它（Indigo、AbbVie、Intuitive Surgical、Aecon、AECOM、Northwestern Medicine、Reitmans Canada、CIMA+、Assent），程序会请求这个 API。这些行本次没有改动，是否撤下需要负责人决定。
 
-## 6. 逐家结果
+## 6. 基线旧行复查与更正
+
+基线 401 条直链中，Greenhouse、Ashby、Lever 共 237 条，逐条读了一份职位正文来核对身份。6 行认错了公司或地区，已在 CSV 改正；其余没有发现身份不符。查询时没有在招职位、因此无法核对的有 5 家：Ada、BenchSci、ZayZoon、Prodigy Education、Bolt。Workday、BambooHR、SmartRecruiters、Workable 的旧行没有做这项复查。
+
+| 原公司名 | 现公司名 | 更正内容 |
+|---|---|---|
+| Lightspeed | Lightspeed Commerce | 原链接 `ashby:lightspeed` 属于伊利诺伊州建筑机器人公司 LightSpeed Build Technologies；改为 Lightspeed Commerce 的 `ashby:lightspeedhq` |
+| Solace | Solace（医疗导航） | 该板是美国医疗导航公司，不是渥太华的软件公司 Solace；名称和地区改正，未找到后者的职位板 |
+| Nomic AI | Nomic Bio | 该板正文是生物检测公司，职位在蒙特利尔和波士顿；名称和地区改正 |
+| Clara | Clara | 拉美企业金融公司，职位在墨西哥、巴西、哥伦比亚等地；地区改正 |
+| Fable | Fable Security | 该板是美国安全公司，不是加拿大无障碍测试公司 Fable；名称和地区改正，未找到后者的职位板 |
+| Ritual | Ritual（加密AI） | 该板是加密与 AI 公司，不是多伦多订餐应用 Ritual；名称和地区改正，未找到后者的职位板 |
+
+## 7. 逐家结果
 
 ### AJ-202（613）
 
@@ -788,3 +862,486 @@ Workday 每家公司一个子域名。以下 52 家的官方板地址来自网�
 | Zuora | `greenhouse:zuora` | 2026-12-25 20:20 | 42 | 0 | 22 |
 | Zus Health | `ashby:zus-health` | 2026-12-25 20:20 | 4 | 0 | 4 |
 | Zwift | `greenhouse:zwift` | 2026-12-25 20:21 | 7 | 0 | 4 |
+
+### AJ-209（478）
+
+| 公司 | 职位板 | 查询时间（UTC） | 职位数 | 加拿大 | 美国 |
+|---|---|---|---:|---:|---:|
+| 1-800 Contacts | `greenhouse:1800contacts` | 2026-12-25 20:38 | 5 | 0 | 5 |
+| 15Five | `lever:15five` | 2026-12-25 20:57 | 5 | 0 | 5 |
+| Abacus Insights | `greenhouse:abacusinsights` | 2026-12-25 20:38 | 14 | 0 | 7 |
+| Absci | `ashby:absci` | 2026-12-25 20:38 | 10 | 1 | 10 |
+| Accela | `greenhouse:accela` | 2026-12-25 20:38 | 8 | 0 | 8 |
+| Acceldata | `lever:acceldata` | 2026-12-25 20:56 | 41 | 10 | 13 |
+| Actian | `lever:actian` | 2026-12-25 20:56 | 6 | 0 | 2 |
+| AcuityMD | `greenhouse:acuitymd` | 2026-12-25 20:38 | 13 | 0 | 13 |
+| Ad Council | `greenhouse:adcouncil` | 2026-12-25 20:38 | 4 | 0 | 4 |
+| Addition Wealth | `lever:additionwealth` | 2026-12-25 20:56 | 9 | 1 | 3 |
+| Afresh | `greenhouse:afresh` | 2026-12-25 20:38 | 13 | 0 | 11 |
+| AfterShip | `greenhouse:aftership` | 2026-12-25 20:38 | 7 | 3 | 3 |
+| AIRCO（原 Air Company） | `greenhouse:aircompany` | 2026-12-25 20:38 | 5 | 0 | 5 |
+| Alarm.com | `greenhouse:alarmcom` | 2026-12-25 20:38 | 93 | 0 | 68 |
+| Allied Properties REIT | `lever:alliedreit` | 2026-12-25 20:56 | 9 | 9 | 0 |
+| AllTrails | `lever:alltrails` | 2026-12-25 20:55 | 5 | 0 | 3 |
+| Alo Yoga | `greenhouse:aloyoga` | 2026-12-25 20:38 | 412 | 12 | 244 |
+| AlphaSense | `greenhouse:alphasense` | 2026-12-25 20:38 | 157 | 5 | 67 |
+| Altana | `ashby:altana` | 2026-12-25 20:38 | 31 | 0 | 26 |
+| Amperity | `greenhouse:amperity` | 2026-12-25 20:38 | 14 | 0 | 12 |
+| Analytic Partners | `lever:analyticpartners` | 2026-12-25 20:56 | 22 | 0 | 15 |
+| Anchorage Digital | `lever:anchorage` | 2026-12-25 20:55 | 9 | 1 | 6 |
+| AngelList | `lever:angellist` | 2026-12-25 20:55 | 31 | 0 | 31 |
+| Anomalo | `ashby:anomalo` | 2026-12-25 20:38 | 1 | 0 | 1 |
+| Apollo GraphQL | `ashby:apollo-graphql` | 2026-12-25 20:38 | 9 | 4 | 7 |
+| Apply Digital | `lever:applydigital` | 2026-12-25 20:56 | 11 | 9 | 2 |
+| AppsFlyer | `greenhouse:appsflyer` | 2026-12-25 20:38 | 41 | 0 | 3 |
+| Apryse | `lever:apryse` | 2026-12-25 20:56 | 15 | 2 | 2 |
+| Arc'teryx | `lever:arcteryx.com` | 2026-12-25 20:56 | 185 | 82 | 48 |
+| Arcadia（医疗数据） | `lever:arcadia` | 2026-12-25 20:55 | 12 | 0 | 12 |
+| Arcesium | `greenhouse:arcesiumllc` | 2026-12-25 20:38 | 42 | 0 | 14 |
+| Arnett & Burgess Energy Services | `workable:abpipeliners` | 2026-12-25 20:26 | 6 | 6 | 0 |
+| Arrive Logistics | `greenhouse:arrivelogistics` | 2026-12-25 20:38 | 78 | 0 | 54 |
+| ARS Pharmaceuticals | `greenhouse:arspharmaceuticalsoperationsinc` | 2026-12-25 20:38 | 14 | 0 | 14 |
+| Arsenal Bio | `lever:arsenalbio` | 2026-12-25 20:55 | 1 | 0 | 1 |
+| Artera（癌症诊断AI） | `lever:artera` | 2026-12-25 20:56 | 4 | 0 | 4 |
+| Artisan | `ashby:artisan` | 2026-12-25 20:38 | 4 | 0 | 4 |
+| Artsy | `ashby:artsy` | 2026-12-25 20:38 | 14 | 0 | 9 |
+| Asimov | `ashby:asimov` | 2026-12-25 20:38 | 11 | 0 | 11 |
+| Astera Institute | `ashby:astera` | 2026-12-25 20:38 | 47 | 0 | 47 |
+| Atlan | `ashby:atlan` | 2026-12-25 20:38 | 6 | 0 | 1 |
+| Atmosera | `lever:atmosera` | 2026-12-25 20:56 | 9 | 0 | 4 |
+| Attain | `greenhouse:attain` | 2026-12-25 20:38 | 14 | 0 | 13 |
+| Atticus | `ashby:atticus` | 2026-12-25 20:38 | 24 | 0 | 24 |
+| Attio | `ashby:attio` | 2026-12-25 20:38 | 25 | 0 | 2 |
+| Aura Frames | `greenhouse:aura` | 2026-12-25 20:38 | 4 | 0 | 4 |
+| Aura（身份安全） | `greenhouse:aura798` | 2026-12-25 20:38 | 6 | 0 | 5 |
+| AutoLeap | `workable:autoleap` | 2026-12-25 20:19 | 9 | 1 | 1 |
+| Automox | `greenhouse:automox` | 2026-12-25 20:38 | 2 | 0 | 2 |
+| AvePoint | `greenhouse:avepoint` | 2026-12-25 20:38 | 277 | 0 | 66 |
+| Aviso Wealth | `workable:aviso` | 2026-12-25 18:48 | 45 | 45 | 0 |
+| Axle（生物信息） | `greenhouse:axle` | 2026-12-25 20:38 | 57 | 0 | 47 |
+| Aya Healthcare | `greenhouse:ayahealthcare` | 2026-12-25 20:38 | 55 | 0 | 55 |
+| Bardel Entertainment | `workable:bardel-entertainment` | 2026-12-25 20:20 | 5 | 5 | 0 |
+| Basetwo | `workable:basetwo` | 2026-12-25 20:24 | 3 | 2 | 1 |
+| Bath Fitter | `greenhouse:bathfitterdistributinginc` | 2026-12-25 20:38 | 27 | 2 | 24 |
+| Beacon Biosignals | `greenhouse:beaconbiosignals` | 2026-12-25 20:38 | 15 | 0 | 12 |
+| Beedie | `lever:beedie` | 2026-12-25 20:56 | 2 | 2 | 0 |
+| Beyond Finance | `greenhouse:beyondfinance` | 2026-12-25 20:38 | 23 | 0 | 15 |
+| Big Health | `lever:bighealth` | 2026-12-25 20:56 | 8 | 0 | 8 |
+| Binti | `ashby:binti` | 2026-12-25 20:38 | 12 | 0 | 12 |
+| Bishop Fox | `greenhouse:bishopfox` | 2026-12-25 20:38 | 10 | 0 | 10 |
+| Bitwarden | `greenhouse:bitwarden` | 2026-12-25 20:38 | 21 | 0 | 11 |
+| Bombas | `greenhouse:bombas` | 2026-12-25 20:38 | 8 | 0 | 8 |
+| Bond Vet | `greenhouse:bondvet` | 2026-12-25 20:38 | 101 | 0 | 93 |
+| Boulevard | `greenhouse:boulevard` | 2026-12-25 20:38 | 13 | 0 | 13 |
+| BoxLunch & Hot Topic | `lever:boxlunch` | 2026-12-25 20:57 | 4644 | 233 | 4293 |
+| Bright Machines | `lever:brightmachines` | 2026-12-25 20:55 | 14 | 0 | 7 |
+| BrightEdge | `lever:brightedge` | 2026-12-25 20:56 | 18 | 0 | 10 |
+| Brightwheel | `ashby:brightwheel` | 2026-12-25 20:38 | 20 | 0 | 15 |
+| Brilliant | `lever:brilliant` | 2026-12-25 20:55 | 1 | 0 | 1 |
+| Brooklinen | `ashby:brooklinen` | 2026-12-25 20:38 | 7 | 0 | 7 |
+| Bubble | `ashby:bubble` | 2026-12-25 20:38 | 1 | 0 | 1 |
+| Bugcrowd | `greenhouse:bugcrowd` | 2026-12-25 20:38 | 12 | 0 | 6 |
+| Buzz Solutions | `greenhouse:buzzsolutions` | 2026-12-25 20:38 | 9 | 0 | 4 |
+| C3 AI | `greenhouse:c3iot` | 2026-12-25 20:38 | 90 | 0 | 76 |
+| CallRail | `greenhouse:callrail` | 2026-12-25 20:38 | 17 | 0 | 17 |
+| Capco | `greenhouse:capco` | 2026-12-25 20:38 | 652 | 40 | 27 |
+| CaptivateIQ | `ashby:captivateiq` | 2026-12-25 20:38 | 17 | 13 | 15 |
+| Carbon Robotics | `ashby:carbon-robotics` | 2026-12-25 20:38 | 6 | 0 | 5 |
+| CarGurus | `greenhouse:cargurus` | 2026-12-25 20:38 | 42 | 1 | 37 |
+| Carta Healthcare | `greenhouse:cartahealthcare` | 2026-12-25 20:38 | 15 | 0 | 15 |
+| Celero Communications | `greenhouse:celerocommunicationsinc` | 2026-12-25 20:38 | 32 | 7 | 18 |
+| Cellares | `lever:cellares` | 2026-12-25 20:56 | 1 | 0 | 1 |
+| Censys | `greenhouse:censys` | 2026-12-25 20:38 | 27 | 15 | 23 |
+| Chai Discovery | `ashby:chaidiscovery` | 2026-12-25 20:38 | 24 | 0 | 24 |
+| Chainguard | `greenhouse:chainguard` | 2026-12-25 20:38 | 84 | 4 | 50 |
+| Charlie Health | `greenhouse:charliehealth` | 2026-12-25 20:38 | 286 | 0 | 275 |
+| Charm Industrial | `lever:charmindustrial` | 2026-12-25 20:55 | 9 | 0 | 9 |
+| CharterUP | `greenhouse:charterup` | 2026-12-25 20:38 | 18 | 1 | 16 |
+| Checkly | `ashby:checkly` | 2026-12-25 20:38 | 2 | 0 | 1 |
+| Cherre | `lever:cherre` | 2026-12-25 20:55 | 1 | 0 | 1 |
+| Chief | `ashby:chief` | 2026-12-25 20:38 | 3 | 0 | 3 |
+| Choice Properties REIT | `workday:https://myview.wd3.myworkdayjobs.com/choice_properties_reit` | 2026-12-25 20:22 | 11 | 11 | 0 |
+| ChowNow | `lever:chownow` | 2026-12-25 20:55 | 4 | 0 | 4 |
+| Cinder | `ashby:cinder` | 2026-12-25 20:38 | 9 | 0 | 6 |
+| Cirque du Soleil | `lever:cirquedusoleil` | 2026-12-25 20:57 | 47 | 20 | 22 |
+| Citylitics | `workable:citylitics` | 2026-12-25 20:28 | 3 | 3 | 0 |
+| Civis Analytics | `greenhouse:civisanalytics` | 2026-12-25 20:38 | 3 | 0 | 2 |
+| Clarify Health | `lever:clarifyhealth` | 2026-12-25 20:57 | 3 | 0 | 3 |
+| CLEAR | `greenhouse:clear` | 2026-12-25 20:38 | 63 | 0 | 62 |
+| Clerk | `ashby:clerk` | 2026-12-25 20:38 | 1 | 0 | 1 |
+| Cloaked | `ashby:cloaked` | 2026-12-25 20:38 | 11 | 0 | 11 |
+| Close | `ashby:close` | 2026-12-25 20:38 | 1 | 0 | 1 |
+| CloudBees | `ashby:cloudbees` | 2026-12-25 20:38 | 25 | 0 | 11 |
+| Cloudinary | `lever:cloudinary` | 2026-12-25 20:56 | 17 | 0 | 5 |
+| CloudKitchens | `greenhouse:css` | 2026-12-25 20:38 | 25 | 0 | 17 |
+| CloudZero | `ashby:cloudzero` | 2026-12-25 20:38 | 12 | 0 | 12 |
+| Club Monaco | `greenhouse:clubmonaco` | 2026-12-25 20:38 | 16 | 9 | 0 |
+| Coalesce | `ashby:coalesce` | 2026-12-25 20:38 | 4 | 0 | 2 |
+| Coalfire | `lever:coalfire` | 2026-12-25 20:57 | 25 | 0 | 13 |
+| Cobalt | `greenhouse:cobaltio` | 2026-12-25 20:38 | 6 | 0 | 4 |
+| Cobalt Robotics | `lever:cobaltrobotics` | 2026-12-25 20:56 | 10 | 1 | 6 |
+| Code and Theory | `greenhouse:codeandtheory` | 2026-12-25 20:38 | 51 | 0 | 37 |
+| CodePath | `greenhouse:codepath` | 2026-12-25 20:38 | 11 | 0 | 11 |
+| Commonwealth Fusion Systems | `lever:cfsenergy` | 2026-12-25 20:57 | 138 | 0 | 138 |
+| Concert Health | `greenhouse:concerthealth` | 2026-12-25 20:38 | 10 | 0 | 10 |
+| Connor, Clark & Lunn Private Capital | `greenhouse:pcm` | 2026-12-25 20:38 | 22 | 22 | 0 |
+| Contentsquare | `lever:contentsquare` | 2026-12-25 20:55 | 18 | 0 | 5 |
+| Contrast Security | `ashby:contrast-security` | 2026-12-25 20:38 | 2 | 0 | 1 |
+| Convergent Research | `lever:convergentresearch` | 2026-12-25 20:56 | 30 | 0 | 29 |
+| Conversica | `ashby:conversica` | 2026-12-25 20:38 | 2 | 0 | 2 |
+| Cortex | `greenhouse:cortex` | 2026-12-25 20:38 | 6 | 0 | 1 |
+| Couchbase | `greenhouse:couchbaseinc` | 2026-12-25 20:38 | 22 | 0 | 8 |
+| Cradle | `ashby:cradlebio` | 2026-12-25 20:38 | 6 | 0 | 2 |
+| CreatorIQ | `ashby:creatoriq` | 2026-12-25 20:38 | 23 | 1 | 14 |
+| Credible | `greenhouse:credible` | 2026-12-25 20:38 | 10 | 0 | 10 |
+| Creyos | `workable:creyos` | 2026-12-25 18:49 | 9 | 3 | 6 |
+| CUBE（监管科技） | `ashby:cube` | 2026-12-25 20:38 | 17 | 1 | 2 |
+| Culdesac | `lever:culdesac` | 2026-12-25 20:56 | 1 | 0 | 1 |
+| Cutover | `greenhouse:cutover` | 2026-12-25 20:38 | 4 | 0 | 3 |
+| CX2 | `lever:cx2` | 2026-12-25 20:56 | 9 | 0 | 9 |
+| CXT Software | `lever:cxtsoftware` | 2026-12-25 20:56 | 3 | 2 | 0 |
+| Cyberhaven | `ashby:cyberhaven` | 2026-12-25 20:38 | 27 | 1 | 13 |
+| Cyderes | `lever:cyderes` | 2026-12-25 20:57 | 12 | 1 | 3 |
+| DailyPay | `ashby:dailypay` | 2026-12-25 20:38 | 12 | 0 | 12 |
+| Daiya Foods | `greenhouse:daiyafoodsinc` | 2026-12-25 20:38 | 4 | 4 | 0 |
+| Dandy | `ashby:dandy` | 2026-12-25 20:38 | 64 | 2 | 19 |
+| Dashlane | `greenhouse:dashlane` | 2026-12-25 20:38 | 20 | 0 | 8 |
+| DataGrail | `greenhouse:datagrail` | 2026-12-25 20:38 | 5 | 0 | 5 |
+| DataHub（Acryl Data） | `greenhouse:acryldata` | 2026-12-25 20:38 | 5 | 0 | 4 |
+| Deep Sky | `lever:deepsky` | 2026-12-25 20:57 | 8 | 7 | 1 |
+| DeleteMe | `lever:deleteme` | 2026-12-25 20:56 | 8 | 0 | 7 |
+| Delfi Diagnostics | `lever:delfidiagnostics` | 2026-12-25 20:56 | 8 | 0 | 8 |
+| Dexterity | `lever:dexterity` | 2026-12-25 20:55 | 5 | 0 | 5 |
+| DIALOG | `lever:dialogdesign` | 2026-12-25 20:56 | 14 | 14 | 1 |
+| DigitalOcean | `greenhouse:digitalocean98` | 2026-12-25 20:38 | 122 | 0 | 93 |
+| DISQO | `lever:disqo` | 2026-12-25 20:56 | 1 | 0 | 1 |
+| DistillerSR | `workable:distillersr-inc` | 2026-12-25 20:26 | 1 | 1 | 0 |
+| Doman Building Materials | `workable:doman-building-materials` | 2026-12-25 20:25 | 19 | 19 | 0 |
+| DoorDash Canada | `greenhouse:doordashcanada` | 2026-12-25 20:38 | 34 | 34 | 0 |
+| Duetto | `greenhouse:duettoresearch` | 2026-12-25 20:38 | 8 | 0 | 5 |
+| Dutch | `lever:dutch` | 2026-12-25 20:57 | 29 | 5 | 24 |
+| Ecosystem（能源工程） | `lever:ecosystem` | 2026-12-25 20:56 | 14 | 5 | 9 |
+| Edmentum | `greenhouse:edmentum` | 2026-12-25 20:38 | 31 | 0 | 31 |
+| Eliyan | `lever:eliyan` | 2026-12-25 20:56 | 20 | 7 | 20 |
+| Elk Valley Resources | `lever:evr` | 2026-12-25 20:56 | 59 | 59 | 0 |
+| Emburse | `lever:emburse` | 2026-12-25 20:56 | 46 | 10 | 26 |
+| Eminent Valet | `workable:eminent-valet` | 2026-12-25 20:24 | 17 | 17 | 0 |
+| Enable | `lever:enable` | 2026-12-25 20:56 | 3 | 1 | 1 |
+| Endor Labs | `greenhouse:endorlabs` | 2026-12-25 20:38 | 29 | 0 | 21 |
+| Entrata | `lever:entrata` | 2026-12-25 20:55 | 34 | 0 | 19 |
+| Enveda | `lever:enveda` | 2026-12-25 20:56 | 7 | 0 | 4 |
+| Envoy | `ashby:envoy` | 2026-12-25 20:38 | 26 | 0 | 24 |
+| Everbridge | `lever:everbridge` | 2026-12-25 20:57 | 26 | 1 | 12 |
+| Everlywell | `lever:everlywell` | 2026-12-25 20:56 | 14 | 0 | 14 |
+| Evolv Technology | `workable:evolv-technology` | 2026-12-25 20:19 | 30 | 1 | 29 |
+| Evolving Web | `workable:evolving-web` | 2026-12-25 20:24 | 13 | 13 | 0 |
+| Export Development Canada | `workable:export-development-canada` | 2026-12-25 20:21 | 69 | 61 | 0 |
+| Fandom | `greenhouse:fandom` | 2026-12-25 20:38 | 2 | 0 | 1 |
+| FCB | `greenhouse:fcbworldwide` | 2026-12-25 20:38 | 1 | 1 | 1 |
+| Finout | `ashby:finout` | 2026-12-25 20:38 | 12 | 0 | 10 |
+| Fleet Data Centers | `greenhouse:fleet` | 2026-12-25 20:38 | 24 | 0 | 24 |
+| Fleetworthy | `greenhouse:bestpass` | 2026-12-25 20:38 | 20 | 7 | 11 |
+| Flinks | `workable:flinks` | 2026-12-25 20:24 | 4 | 4 | 0 |
+| Flynn Group of Companies | `lever:flynncompanies` | 2026-12-25 20:56 | 113 | 79 | 31 |
+| Foodsmart | `lever:foodsmart` | 2026-12-25 20:56 | 19 | 0 | 19 |
+| Forbes Bros | `greenhouse:forbesbrosgroupofcompanies` | 2026-12-25 20:38 | 35 | 22 | 13 |
+| Forward Networks | `greenhouse:forwardnetworks` | 2026-12-25 20:38 | 25 | 0 | 20 |
+| Forward（嵌入式支付） | `greenhouse:forward` | 2026-12-25 20:38 | 2 | 0 | 2 |
+| Fundrise | `lever:fundrise` | 2026-12-25 20:55 | 1 | 0 | 1 |
+| Futurpreneur | `workable:futurpreneur` | 2026-12-25 20:30 | 6 | 6 | 0 |
+| G2 | `ashby:g2` | 2026-12-25 20:38 | 38 | 0 | 18 |
+| Getty Images | `lever:gettyimages` | 2026-12-25 20:55 | 10 | 1 | 3 |
+| GiveWell | `greenhouse:givewell` | 2026-12-25 20:38 | 8 | 0 | 8 |
+| Go RH | `lever:gorh` | 2026-12-25 20:57 | 220 | 215 | 2 |
+| GoGuardian | `greenhouse:goguardian` | 2026-12-25 20:38 | 9 | 0 | 8 |
+| GoMaterials | `lever:gomaterials` | 2026-12-25 20:56 | 6 | 5 | 0 |
+| Good Eggs | `lever:goodeggs` | 2026-12-25 20:57 | 1 | 0 | 1 |
+| GoodRx | `ashby:goodrx` | 2026-12-25 20:38 | 9 | 0 | 9 |
+| Gremlin | `greenhouse:gremlin` | 2026-12-25 20:38 | 1 | 0 | 1 |
+| GreyNoise | `greenhouse:greynoiseintelligence` | 2026-12-25 20:38 | 6 | 0 | 3 |
+| Grove Collaborative | `greenhouse:grovecollaborative` | 2026-12-25 20:38 | 9 | 0 | 5 |
+| GumGum | `greenhouse:gumgum` | 2026-12-25 20:38 | 10 | 0 | 5 |
+| H1 | `lever:h1` | 2026-12-25 20:57 | 20 | 0 | 16 |
+| HackerOne | `ashby:hackerone` | 2026-12-25 20:38 | 14 | 0 | 11 |
+| Harry's | `greenhouse:harrys` | 2026-12-25 20:38 | 11 | 0 | 10 |
+| HealthJoy | `greenhouse:healthjoy` | 2026-12-25 20:38 | 1 | 0 | 1 |
+| Hearst | `greenhouse:hearst` | 2026-12-25 20:38 | 406 | 0 | 382 |
+| Helm.ai | `ashby:helm-ai` | 2026-12-25 20:38 | 6 | 2 | 4 |
+| Help Scout | `ashby:helpscout` | 2026-12-25 20:38 | 8 | 0 | 8 |
+| Hermeus | `lever:hermeus` | 2026-12-25 20:55 | 80 | 0 | 80 |
+| Highdive | `greenhouse:highdive` | 2026-12-25 20:38 | 9 | 9 | 0 |
+| HomeLight | `greenhouse:homelight` | 2026-12-25 20:38 | 3 | 0 | 2 |
+| Horizon3.ai | `ashby:horizon3ai` | 2026-12-25 20:38 | 179 | 3 | 148 |
+| Hoxhunt | `ashby:hoxhunt` | 2026-12-25 20:38 | 13 | 0 | 3 |
+| Human Rights Watch | `greenhouse:humanrightswatch` | 2026-12-25 20:38 | 19 | 3 | 10 |
+| Hungryroot | `greenhouse:hungryroot` | 2026-12-25 20:38 | 4 | 0 | 1 |
+| Hyperproof | `greenhouse:hyperproof` | 2026-12-25 20:38 | 4 | 0 | 3 |
+| Iambic Therapeutics | `ashby:iambic-therapeutics` | 2026-12-25 20:38 | 24 | 0 | 23 |
+| ID.me | `greenhouse:idme` | 2026-12-25 20:38 | 34 | 0 | 34 |
+| IDEO | `greenhouse:ideo` | 2026-12-25 20:38 | 10 | 0 | 8 |
+| IEX | `greenhouse:iex` | 2026-12-25 20:38 | 8 | 0 | 8 |
+| iFIT | `greenhouse:ifit` | 2026-12-25 20:38 | 23 | 0 | 8 |
+| Immuta | `lever:immuta` | 2026-12-25 20:56 | 6 | 0 | 5 |
+| Imply | `greenhouse:imply` | 2026-12-25 20:38 | 2 | 0 | 2 |
+| incident.io | `ashby:incident` | 2026-12-25 20:38 | 24 | 0 | 14 |
+| InfluxData | `ashby:influxdata` | 2026-12-25 20:38 | 5 | 2 | 2 |
+| International Business University | `greenhouse:internationalbusinessuniversity` | 2026-12-25 20:38 | 11 | 11 | 0 |
+| Jam City | `lever:jamcity` | 2026-12-25 20:55 | 8 | 1 | 7 |
+| Jamf | `greenhouse:jamf` | 2026-12-25 20:38 | 20 | 0 | 6 |
+| JOEY Restaurants | `workable:joey-restaurants-1` | 2026-12-25 18:48 | 246 | 246 | 0 |
+| JumpCloud | `lever:jumpcloud` | 2026-12-25 20:57 | 29 | 0 | 4 |
+| Juno Veterinary | `greenhouse:junoveterinary` | 2026-12-25 20:38 | 16 | 16 | 0 |
+| Ketch | `greenhouse:ketch` | 2026-12-25 20:38 | 13 | 0 | 8 |
+| Kickstart Entertainment | `workable:kickstart-entertainment` | 2026-12-25 20:20 | 1 | 1 | 0 |
+| Knock | `ashby:knock` | 2026-12-25 20:38 | 2 | 0 | 2 |
+| KnowBe4 | `greenhouse:knowbe4` | 2026-12-25 20:38 | 71 | 0 | 12 |
+| Kraken（能源软件） | `ashby:krakentech` | 2026-12-25 20:38 | 41 | 0 | 6 |
+| Kyowa Kirin North America | `greenhouse:kyowakirinusa90` | 2026-12-25 20:38 | 18 | 0 | 17 |
+| Lantern（数字产品公司） | `greenhouse:lanternstudiosinc` | 2026-12-25 20:38 | 21 | 15 | 16 |
+| LeanTaaS | `lever:leantaas` | 2026-12-25 20:56 | 4 | 0 | 4 |
+| Legalist | `greenhouse:legalist` | 2026-12-25 20:38 | 2 | 0 | 2 |
+| Legend | `lever:legend` | 2026-12-25 20:57 | 21 | 4 | 0 |
+| Levio | `greenhouse:levio` | 2026-12-25 20:38 | 63 | 63 | 0 |
+| Liberty Mutual Canada | `workable:liberty-mutual-canada` | 2026-12-25 18:48 | 15 | 15 | 0 |
+| Lightning AI | `greenhouse:lightningai` | 2026-12-25 20:38 | 51 | 1 | 42 |
+| Liquid Death | `greenhouse:liquiddeath` | 2026-12-25 20:38 | 1 | 0 | 1 |
+| LOCAL Public Eatery | `workable:local-490` | 2026-12-25 20:20 | 114 | 114 | 0 |
+| LogicGate | `ashby:logicgate` | 2026-12-25 20:38 | 11 | 0 | 11 |
+| LogicMonitor | `greenhouse:logicmonitor` | 2026-12-25 20:38 | 35 | 0 | 13 |
+| LogRocket | `lever:logrocket` | 2026-12-25 20:55 | 8 | 0 | 8 |
+| Long View Systems | `lever:lvs1` | 2026-12-25 20:56 | 39 | 37 | 2 |
+| Loop Returns | `lever:loopreturns` | 2026-12-25 20:56 | 4 | 0 | 4 |
+| Lucidworks | `lever:lucidworks` | 2026-12-25 20:55 | 4 | 0 | 4 |
+| Lumafield | `lever:lumafield` | 2026-12-25 20:57 | 27 | 0 | 27 |
+| LumApps | `lever:lumapps` | 2026-12-25 20:57 | 3 | 0 | 1 |
+| Lumotive | `lever:lumotive` | 2026-12-25 20:57 | 14 | 3 | 7 |
+| Lyra Health | `lever:lyrahealth` | 2026-12-25 20:55 | 423 | 1 | 361 |
+| M13 | `ashby:m13` | 2026-12-25 20:38 | 4 | 0 | 4 |
+| Magnolia | `greenhouse:magnolia` | 2026-12-25 20:38 | 4 | 0 | 4 |
+| Mapbox | `ashby:mapbox` | 2026-12-25 20:38 | 36 | 0 | 15 |
+| Maple Reinders | `workable:maple-reinders` | 2026-12-25 20:25 | 11 | 11 | 0 |
+| MasTec Purnell | `workable:mastec-purnell` | 2026-12-25 20:26 | 7 | 7 | 0 |
+| Match Group | `lever:matchgroup` | 2026-12-25 20:55 | 65 | 3 | 41 |
+| Material Security | `ashby:materialsecurity` | 2026-12-25 20:38 | 7 | 0 | 7 |
+| Materialize | `ashby:materialize` | 2026-12-25 20:38 | 5 | 0 | 5 |
+| Matic | `greenhouse:matic` | 2026-12-25 20:38 | 8 | 0 | 6 |
+| Matillion | `lever:matillion` | 2026-12-25 20:55 | 10 | 0 | 2 |
+| Mattermost | `greenhouse:mattermost` | 2026-12-25 20:38 | 11 | 4 | 7 |
+| MeridianLink | `ashby:meridianlink` | 2026-12-25 20:38 | 32 | 0 | 32 |
+| Metabase | `lever:metabase` | 2026-12-25 20:55 | 21 | 0 | 20 |
+| Metergy Solutions | `lever:metergysolutions` | 2026-12-25 20:56 | 12 | 8 | 4 |
+| Misfits Market | `greenhouse:misfitsmarket` | 2026-12-25 20:38 | 40 | 0 | 10 |
+| Mission Lane | `greenhouse:missionlane` | 2026-12-25 20:38 | 12 | 0 | 12 |
+| Momentum Financial Services Group | `greenhouse:momentumfinancialservicesgroup` | 2026-12-25 20:38 | 17 | 13 | 1 |
+| Morning Brew | `lever:morningbrew` | 2026-12-25 20:57 | 4 | 0 | 4 |
+| Morning Consult | `ashby:morningconsult` | 2026-12-25 20:38 | 12 | 0 | 11 |
+| MotherDuck | `ashby:motherduck` | 2026-12-25 20:38 | 7 | 0 | 5 |
+| Motional | `greenhouse:motional` | 2026-12-25 20:38 | 76 | 0 | 64 |
+| Movable Ink | `greenhouse:movableink` | 2026-12-25 20:38 | 19 | 16 | 3 |
+| mthree | `greenhouse:mthreerecruitingportal` | 2026-12-25 20:38 | 58 | 25 | 22 |
+| Multiply Labs | `lever:multiplylabs` | 2026-12-25 20:56 | 17 | 0 | 16 |
+| Mutiny | `ashby:mutiny` | 2026-12-25 20:38 | 7 | 0 | 7 |
+| MyFitnessPal | `greenhouse:myfitnesspal` | 2026-12-25 20:38 | 5 | 0 | 5 |
+| Mythic | `lever:mythic-ai.com` | 2026-12-25 20:56 | 28 | 3 | 21 |
+| Narvar | `greenhouse:narvar` | 2026-12-25 20:38 | 7 | 3 | 4 |
+| NATIONAL（公关公司） | `greenhouse:national` | 2026-12-25 20:39 | 6 | 6 | 0 |
+| Nebius | `greenhouse:nebius` | 2026-12-25 20:38 | 316 | 1 | 93 |
+| Neo4j | `greenhouse:neo4j` | 2026-12-25 20:38 | 54 | 1 | 18 |
+| NetBox Labs | `ashby:netboxlabs` | 2026-12-25 20:38 | 18 | 0 | 13 |
+| NetDocuments | `greenhouse:netdocuments` | 2026-12-25 20:38 | 12 | 0 | 10 |
+| Netomi | `lever:netomi` | 2026-12-25 20:57 | 19 | 4 | 9 |
+| NewsBreak | `greenhouse:newsbreak` | 2026-12-25 20:38 | 33 | 0 | 33 |
+| Nift | `greenhouse:nift` | 2026-12-25 20:38 | 9 | 0 | 7 |
+| Nightfall AI | `ashby:nightfall-ai` | 2026-12-25 20:38 | 14 | 1 | 6 |
+| NinjaOne | `greenhouse:ninjaone` | 2026-12-25 20:38 | 154 | 0 | 102 |
+| Nium | `lever:nium` | 2026-12-25 20:55 | 40 | 0 | 5 |
+| Noodle | `lever:noodle` | 2026-12-25 20:57 | 4 | 0 | 4 |
+| Nooks | `ashby:nooks` | 2026-12-25 20:38 | 61 | 0 | 57 |
+| Nooks（涉密设施） | `greenhouse:nooks` | 2026-12-25 20:38 | 1 | 0 | 1 |
+| Northbeam | `greenhouse:northbeam` | 2026-12-25 20:38 | 30 | 8 | 21 |
+| Nudge | `ashby:nudge` | 2026-12-25 20:38 | 20 | 0 | 20 |
+| Nudge Security | `ashby:nudgesecurity` | 2026-12-25 20:38 | 5 | 0 | 5 |
+| Numeris | `lever:numeris` | 2026-12-25 20:56 | 2 | 2 | 0 |
+| Offchain Labs | `lever:offchainlabs` | 2026-12-25 20:55 | 9 | 0 | 8 |
+| OfferUp | `greenhouse:offerup` | 2026-12-25 20:38 | 6 | 0 | 3 |
+| Ogilvy Health Canada | `greenhouse:ogilvyhealthcanada` | 2026-12-25 20:38 | 6 | 6 | 0 |
+| Okanagan College | `lever:okanagan` | 2026-12-25 20:57 | 61 | 61 | 0 |
+| Olipop | `greenhouse:olipop` | 2026-12-25 20:38 | 29 | 0 | 7 |
+| Olo | `lever:olo` | 2026-12-25 20:55 | 11 | 0 | 4 |
+| Omni Analytics | `ashby:omni` | 2026-12-25 20:38 | 27 | 0 | 19 |
+| Opal Security | `ashby:opal` | 2026-12-25 20:38 | 10 | 0 | 10 |
+| OpenTable | `greenhouse:opentable` | 2026-12-25 20:38 | 70 | 25 | 19 |
+| OpenX | `lever:openx` | 2026-12-25 20:56 | 14 | 0 | 9 |
+| Optix | `workable:optix` | 2026-12-25 20:20 | 2 | 2 | 0 |
+| OpusClip | `ashby:opusclip` | 2026-12-25 20:38 | 12 | 2 | 9 |
+| Orchard（农业AI） | `ashby:orchard` | 2026-12-25 20:38 | 31 | 0 | 21 |
+| Orchard（房产） | `greenhouse:orchard` | 2026-12-25 20:38 | 32 | 0 | 31 |
+| Orennia | `greenhouse:orennia` | 2026-12-25 20:38 | 10 | 4 | 2 |
+| Orum | `ashby:orum` | 2026-12-25 20:38 | 3 | 0 | 3 |
+| Osano | `greenhouse:osano` | 2026-12-25 20:38 | 10 | 0 | 1 |
+| Osmo | `ashby:osmo` | 2026-12-25 20:38 | 45 | 0 | 45 |
+| OTI Lumionics | `lever:otilumionics` | 2026-12-25 20:56 | 5 | 5 | 0 |
+| Outreach | `lever:outreach` | 2026-12-25 20:55 | 14 | 0 | 10 |
+| Overstory | `ashby:overstory` | 2026-12-25 20:38 | 11 | 9 | 9 |
+| P3 Veterinary Partners | `lever:p3vetpartners` | 2026-12-25 20:57 | 55 | 55 | 0 |
+| Pacific Energy Canada | `workable:woodfibre-management-limited` | 2026-12-25 20:29 | 22 | 22 | 0 |
+| Panopto | `lever:panopto` | 2026-12-25 20:57 | 11 | 0 | 9 |
+| Parachute Health | `greenhouse:parachutehealth` | 2026-12-25 20:38 | 10 | 0 | 10 |
+| Parachute Home | `greenhouse:parachutehome` | 2026-12-25 20:38 | 9 | 0 | 9 |
+| Parallel Domain | `lever:paralleldomain` | 2026-12-25 20:56 | 7 | 4 | 4 |
+| Pendulum | `lever:pendulum` | 2026-12-25 20:57 | 5 | 0 | 5 |
+| Perpay | `greenhouse:perpay` | 2026-12-25 20:38 | 13 | 0 | 13 |
+| Peter Lucas Project Management | `workable:peterlucas` | 2026-12-25 20:20 | 29 | 5 | 24 |
+| PHMG | `greenhouse:phmg` | 2026-12-25 20:38 | 21 | 0 | 5 |
+| Pilot.com | `greenhouse:pilothq` | 2026-12-25 20:38 | 1 | 0 | 1 |
+| Pindrop | `greenhouse:pindropsecurity` | 2026-12-25 20:38 | 16 | 0 | 12 |
+| Ping Identity | `greenhouse:pingidentity` | 2026-12-25 20:38 | 62 | 1 | 36 |
+| Pivot | `ashby:pivot` | 2026-12-25 20:38 | 8 | 0 | 3 |
+| Placer.ai | `greenhouse:placerlabs` | 2026-12-25 20:38 | 18 | 0 | 9 |
+| Pomelo Care | `ashby:pomelo-care` | 2026-12-25 20:38 | 62 | 0 | 62 |
+| Posit | `greenhouse:rstudio` | 2026-12-25 20:38 | 3 | 0 | 3 |
+| Praxis Precision Medicines | `greenhouse:praxisprecisionmedicines` | 2026-12-25 20:38 | 55 | 0 | 54 |
+| Primary（风投） | `ashby:primary` | 2026-12-25 20:38 | 5 | 0 | 5 |
+| Prose | `ashby:prose` | 2026-12-25 20:38 | 3 | 0 | 3 |
+| Protolabs | `lever:protolabs` | 2026-12-25 20:55 | 72 | 0 | 57 |
+| Pulumi | `greenhouse:pulumicorporation` | 2026-12-25 20:38 | 4 | 0 | 1 |
+| Pure Storage | `greenhouse:purestorage` | 2026-12-25 20:38 | 454 | 3 | 225 |
+| Pushpay | `greenhouse:pushpay` | 2026-12-25 20:38 | 17 | 0 | 9 |
+| Quantum Metric | `lever:quantummetric` | 2026-12-25 20:55 | 8 | 0 | 3 |
+| QuinStreet | `greenhouse:quinstreet` | 2026-12-25 20:38 | 26 | 1 | 18 |
+| Quizlet | `ashby:quizlet-inc` | 2026-12-25 20:38 | 10 | 0 | 10 |
+| Radar | `ashby:radar` | 2026-12-25 20:38 | 17 | 0 | 17 |
+| RADAR（零售RFID） | `greenhouse:radar` | 2026-12-25 20:38 | 4 | 0 | 4 |
+| Rain | `ashby:rain` | 2026-12-25 20:38 | 46 | 0 | 42 |
+| Rainmaker | `ashby:rainmaker` | 2026-12-25 20:38 | 21 | 0 | 20 |
+| Reach Security | `ashby:reach` | 2026-12-25 20:38 | 6 | 0 | 4 |
+| Redis | `ashby:redis` | 2026-12-25 20:38 | 26 | 3 | 8 |
+| Rent the Runway | `greenhouse:renttherunway` | 2026-12-25 20:38 | 27 | 0 | 25 |
+| Replicant | `ashby:replicant` | 2026-12-25 20:38 | 11 | 9 | 9 |
+| Resilience（网络保险） | `greenhouse:resilience` | 2026-12-25 20:38 | 2 | 0 | 2 |
+| Restaurant365 | `lever:restaurant365` | 2026-12-25 20:55 | 49 | 0 | 43 |
+| Reusables.com | `workable:reusables-dot-c-om` | 2026-12-25 20:20 | 5 | 5 | 0 |
+| Revlon | `greenhouse:revloncorporate` | 2026-12-25 20:38 | 69 | 1 | 25 |
+| Rightway | `greenhouse:rightwayhealthcare` | 2026-12-25 20:38 | 30 | 0 | 13 |
+| RigUp | `greenhouse:rigup` | 2026-12-25 20:38 | 4 | 1 | 3 |
+| RioCan | `lever:riocan` | 2026-12-25 20:56 | 6 | 6 | 0 |
+| Ro | `lever:ro` | 2026-12-25 20:55 | 51 | 0 | 51 |
+| Rothy's | `ashby:rothys` | 2026-12-25 20:38 | 45 | 0 | 45 |
+| Route | `greenhouse:route` | 2026-12-25 20:38 | 5 | 0 | 5 |
+| Rover | `lever:rover` | 2026-12-25 20:57 | 12 | 0 | 9 |
+| RunPod | `ashby:runpod` | 2026-12-25 20:38 | 15 | 0 | 13 |
+| SageSure | `greenhouse:sagesure` | 2026-12-25 20:38 | 17 | 0 | 17 |
+| Sana Benefits | `lever:sanabenefits` | 2026-12-25 20:57 | 10 | 0 | 10 |
+| Saviynt | `lever:saviynt` | 2026-12-25 20:56 | 59 | 1 | 32 |
+| Scalar | `ashby:scalar` | 2026-12-25 20:38 | 5 | 2 | 3 |
+| Second Nature | `ashby:second-nature` | 2026-12-25 20:38 | 6 | 0 | 6 |
+| Secureframe | `ashby:secureframe` | 2026-12-25 20:38 | 12 | 0 | 12 |
+| Semgrep | `ashby:semgrep` | 2026-12-25 20:38 | 16 | 0 | 12 |
+| Sendbird | `greenhouse:sendbird` | 2026-12-25 20:38 | 4 | 0 | 2 |
+| SentiLink | `ashby:sentilink` | 2026-12-25 20:38 | 53 | 0 | 53 |
+| Sentra（企业记忆 AI） | `ashby:sentra` | 2026-12-25 20:38 | 3 | 0 | 3 |
+| Shield AI | `ashby:shield` | 2026-12-25 20:38 | 726 | 0 | 619 |
+| Sid Lee | `greenhouse:sidlee` | 2026-12-25 20:38 | 19 | 17 | 2 |
+| Sidecar Health | `greenhouse:sidecarhealth` | 2026-12-25 20:38 | 10 | 0 | 1 |
+| Sidetrade | `workable:sidetrade` | 2026-12-25 20:25 | 21 | 6 | 6 |
+| Signifyd | `greenhouse:signifyd95` | 2026-12-25 20:38 | 10 | 0 | 6 |
+| Simon Data | `ashby:simondata` | 2026-12-25 20:38 | 2 | 0 | 2 |
+| Skyflow | `ashby:skyflow` | 2026-12-25 20:38 | 17 | 0 | 11 |
+| SmartAsset | `ashby:smartasset` | 2026-12-25 20:38 | 1 | 0 | 1 |
+| SMCP North America | `greenhouse:smcp` | 2026-12-25 20:38 | 30 | 2 | 28 |
+| Socket | `ashby:socket` | 2026-12-25 20:38 | 27 | 4 | 21 |
+| Sonar | `lever:sonarsource` | 2026-12-25 20:55 | 110 | 0 | 60 |
+| Sophos | `ashby:sophos` | 2026-12-25 20:38 | 104 | 17 | 11 |
+| Sovrn | `greenhouse:sovrn` | 2026-12-25 20:38 | 2 | 0 | 2 |
+| Sparkfund | `greenhouse:sparkfund` | 2026-12-25 20:38 | 7 | 0 | 6 |
+| Spiria | `lever:spiria` | 2026-12-25 20:57 | 8 | 8 | 0 |
+| SpotHero | `greenhouse:spothero` | 2026-12-25 20:38 | 9 | 2 | 8 |
+| Sprout Social | `greenhouse:sproutsocial` | 2026-12-25 20:38 | 21 | 1 | 13 |
+| SpryPoint | `lever:sprypointservices` | 2026-12-25 20:56 | 3 | 2 | 2 |
+| SpyCloud | `greenhouse:spycloud` | 2026-12-25 20:38 | 8 | 0 | 5 |
+| StarTree | `greenhouse:startree` | 2026-12-25 20:38 | 3 | 0 | 1 |
+| Stash | `greenhouse:stashinvest` | 2026-12-25 20:38 | 8 | 0 | 4 |
+| Storable | `greenhouse:storable` | 2026-12-25 20:38 | 37 | 0 | 37 |
+| Stream | `ashby:stream` | 2026-12-25 20:38 | 7 | 1 | 3 |
+| StreamNative | `greenhouse:streamnative` | 2026-12-25 20:38 | 2 | 0 | 2 |
+| Sunday（家用机器人） | `ashby:sunday` | 2026-12-25 20:38 | 35 | 0 | 35 |
+| Sunrise Farms | `lever:sunrisefarms` | 2026-12-25 20:57 | 27 | 27 | 0 |
+| Superside | `lever:superside` | 2026-12-25 20:57 | 11 | 2 | 0 |
+| Symphony（通信平台） | `greenhouse:symphony` | 2026-12-25 20:38 | 17 | 0 | 6 |
+| Synack | `greenhouse:synack` | 2026-12-25 20:38 | 7 | 0 | 5 |
+| Syndio | `greenhouse:syndio` | 2026-12-25 20:38 | 9 | 1 | 8 |
+| Synthego | `lever:synthego` | 2026-12-25 20:56 | 5 | 0 | 5 |
+| Syntronic | `lever:syntronic` | 2026-12-25 20:57 | 34 | 26 | 8 |
+| Systemex | `lever:systemex` | 2026-12-25 20:56 | 25 | 25 | 0 |
+| TeamSnap | `lever:teamsnap` | 2026-12-25 20:57 | 9 | 0 | 9 |
+| Tecsys | `workable:tecsys` | 2026-12-25 20:21 | 38 | 32 | 0 |
+| Tekion | `ashby:tekion` | 2026-12-25 20:38 | 45 | 1 | 24 |
+| Teleport | `ashby:goteleport` | 2026-12-25 20:38 | 31 | 0 | 25 |
+| Teneo | `greenhouse:teneo` | 2026-12-25 20:38 | 52 | 3 | 15 |
+| TensorWave | `ashby:tensorwave` | 2026-12-25 20:38 | 47 | 0 | 47 |
+| The Athletic | `lever:theathletic` | 2026-12-25 20:57 | 7 | 0 | 7 |
+| The Farmer's Dog | `greenhouse:thefarmersdog` | 2026-12-25 20:38 | 21 | 0 | 21 |
+| The Knot Worldwide | `greenhouse:theknotworldwide` | 2026-12-25 20:38 | 44 | 0 | 30 |
+| The Sales Factory | `lever:thesalesfactory` | 2026-12-25 20:56 | 10 | 10 | 0 |
+| Thiess | `greenhouse:thiess` | 2026-12-25 20:38 | 6 | 4 | 2 |
+| ThirdLove | `greenhouse:thirdlove` | 2026-12-25 20:38 | 8 | 0 | 8 |
+| Thoropass | `greenhouse:thoropass` | 2026-12-25 20:38 | 5 | 0 | 3 |
+| Thrive Market | `greenhouse:thrivemarket` | 2026-12-25 20:38 | 19 | 0 | 11 |
+| TigerData（Timescale） | `ashby:tigerdata` | 2026-12-25 20:38 | 5 | 0 | 3 |
+| Tines | `greenhouse:tines` | 2026-12-25 20:38 | 30 | 3 | 20 |
+| tonies | `ashby:tonies` | 2026-12-25 20:38 | 21 | 0 | 3 |
+| Too Good To Go | `ashby:toogoodtogo` | 2026-12-25 20:38 | 57 | 8 | 17 |
+| Toptal | `lever:toptal` | 2026-12-25 20:55 | 11 | 1 | 10 |
+| Torq | `greenhouse:torq` | 2026-12-25 20:38 | 39 | 0 | 25 |
+| Trail Appliances | `lever:trailappliances` | 2026-12-25 20:57 | 16 | 16 | 0 |
+| Transmit Security | `greenhouse:transmitsecurity` | 2026-12-25 20:38 | 9 | 0 | 1 |
+| Tread | `ashby:tread` | 2026-12-25 20:38 | 6 | 0 | 6 |
+| Triple Whale | `greenhouse:triplewhale` | 2026-12-25 20:38 | 14 | 0 | 9 |
+| True Environmental | `lever:true-environmental` | 2026-12-25 20:56 | 56 | 7 | 47 |
+| Trust & Will | `greenhouse:trustwill` | 2026-12-25 20:38 | 2 | 0 | 2 |
+| Twin Health | `greenhouse:twinhealth` | 2026-12-25 20:38 | 37 | 0 | 25 |
+| Twingate | `lever:twingate` | 2026-12-25 20:56 | 3 | 0 | 3 |
+| Two Six Technologies | `greenhouse:twosixtechnologies` | 2026-12-25 20:38 | 76 | 0 | 76 |
+| Unify | `ashby:unify` | 2026-12-25 20:38 | 13 | 0 | 13 |
+| Unite Us | `greenhouse:uniteus` | 2026-12-25 20:38 | 7 | 0 | 7 |
+| Upgrade（消费金融） | `ashby:upgrade` | 2026-12-25 20:38 | 26 | 6 | 20 |
+| UpKeep | `greenhouse:upkeep` | 2026-12-25 20:38 | 7 | 0 | 6 |
+| Upside（返现平台） | `ashby:upside` | 2026-12-25 20:38 | 12 | 0 | 12 |
+| Valard Construction | `workable:valard-construction-lp` | 2026-12-25 20:25 | 24 | 24 | 0 |
+| Valon | `ashby:valon` | 2026-12-25 20:38 | 28 | 0 | 28 |
+| Valsoft | `workable:valsoft-corp` | 2026-12-25 20:25 | 288 | 111 | 48 |
+| Valtech | `greenhouse:valtech` | 2026-12-25 20:38 | 134 | 15 | 9 |
+| Vantage | `ashby:vantage` | 2026-12-25 20:38 | 4 | 0 | 4 |
+| Vast.ai | `ashby:vastai` | 2026-12-25 20:38 | 10 | 0 | 10 |
+| Vaxcyte | `greenhouse:vaxcyte` | 2026-12-25 20:38 | 37 | 0 | 31 |
+| Veriff | `greenhouse:veriff` | 2026-12-25 20:38 | 6 | 0 | 4 |
+| Verifiable | `lever:verifiable` | 2026-12-25 20:56 | 1 | 0 | 1 |
+| Verifone | `greenhouse:verifone` | 2026-12-25 20:38 | 35 | 0 | 9 |
+| veritree | `workable:veritree` | 2026-12-25 20:19 | 7 | 7 | 0 |
+| Vestwell | `greenhouse:vestwell` | 2026-12-25 20:38 | 31 | 0 | 31 |
+| Via | `greenhouse:via` | 2026-12-25 20:38 | 191 | 5 | 123 |
+| Victor Energy | `workable:victor-energy` | 2026-12-25 20:30 | 4 | 2 | 2 |
+| VML Canada | `greenhouse:vmlcanadaen` | 2026-12-25 20:38 | 16 | 16 | 0 |
+| Voltus | `lever:voltus` | 2026-12-25 20:57 | 10 | 0 | 10 |
+| VRChat | `lever:vrchat` | 2026-12-25 20:55 | 6 | 0 | 6 |
+| Vultr | `ashby:vultr` | 2026-12-25 20:38 | 72 | 0 | 63 |
+| Wealthfront | `lever:wealthfront` | 2026-12-25 20:55 | 12 | 0 | 12 |
+| Weedmaps | `greenhouse:weedmaps77` | 2026-12-25 20:38 | 2 | 0 | 2 |
+| Weee! | `greenhouse:weee` | 2026-12-25 20:38 | 15 | 0 | 15 |
+| WeightWatchers | `greenhouse:ww` | 2026-12-25 20:38 | 93 | 15 | 78 |
+| Wellth | `ashby:wellth` | 2026-12-25 20:38 | 5 | 0 | 5 |
+| Wiehler Mechanical | `greenhouse:wiehlermechanical` | 2026-12-25 20:38 | 9 | 9 | 0 |
+| Wonderschool | `greenhouse:wonderschool` | 2026-12-25 20:38 | 35 | 0 | 30 |
+| WorkBoard | `greenhouse:workboard` | 2026-12-25 20:38 | 4 | 0 | 3 |
+| WorkOS | `ashby:workos` | 2026-12-25 20:38 | 29 | 21 | 29 |
+| Wpromote | `lever:wpromote` | 2026-12-25 20:57 | 36 | 0 | 36 |
+| Xero | `ashby:xero` | 2026-12-25 20:38 | 117 | 34 | 11 |
+| Xsolla | `lever:xsolla` | 2026-12-25 20:57 | 177 | 42 | 38 |
+| YipitData | `greenhouse:yipitdata` | 2026-12-25 20:38 | 35 | 0 | 28 |
+| Yugabyte | `greenhouse:yugabyte` | 2026-12-25 20:38 | 21 | 0 | 16 |
+| ZenBusiness | `greenhouse:zenbusiness` | 2026-12-25 20:38 | 5 | 0 | 2 |
+| Zencore | `lever:zencore` | 2026-12-25 20:57 | 20 | 0 | 8 |
+| Zenoti | `greenhouse:zenoti` | 2026-12-25 20:38 | 56 | 0 | 21 |
+| Zola | `greenhouse:zola` | 2026-12-25 20:38 | 1 | 0 | 1 |
+| Zoro | `greenhouse:zoro` | 2026-12-25 20:38 | 24 | 0 | 24 |
+| Zulu Alpha Kilo | `greenhouse:zulualphakilo` | 2026-12-25 20:38 | 7 | 7 | 0 |
