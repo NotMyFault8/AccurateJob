@@ -1,4 +1,4 @@
-# AccurateJob 交接摘要（2026-12-25，AJ-112 后）
+# AccurateJob 交接摘要（2026-12-25，AJ-117 后）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
@@ -18,7 +18,49 @@
 | AJ-104 / AJ-106（代替 Codex 深审） | 查出并修好 4 个问题，等 Codex 复核 | 下面“AJ-106”表 |
 | AJ-110（按 README 从零走一遍，真实模型） | 完成 | 下面“AJ-110”表 |
 | AJ-111（合并就绪包） | 完成，等 Codex 复核 | 下面“合并、回滚” |
+| AJ-115（复核包）、AJ-117（冻结终版清单） | 完成 | 下面两节 |
 | AJ-112（发布候选终验） | 完成；Codex 对 `740497e` 之后的复核还没有到（05:20 UTC 查远程分支） | 下面“AJ-112”表 |
+
+## 发布候选冻结：终版清单与二改入口（AJ-117）
+**判定：代码 GO，合并 NO-GO，直到下面四项都打勾。** 细项和依据见“发布清单终版”。
+
+- [ ] 最新提交三项 CI 全绿（编号在 PR 说明 “For the reviewer”）
+- [ ] Codex 独立复核通过（复核包见下一节）
+- [ ] Iris 确认 AJ-097 除已点名的三项外没有别的
+- [ ] 最后一个提交删除本文件，再等一次三项 CI
+
+不挡合并：G13（没有真实 key，已写进已知限制）；B1 评分公式（A/B 对照见“AJ-099 / B1”，等 Jimin 决定，不改）；“仍要打开”、Cmd+Q、任务运行中退出、真实 Ollama 的子进程（要 Jimin 在自己的 Mac 上试，发布前做）。
+
+**Codex 复核后怎么接着改**：
+1. `git ls-remote --heads origin 'codex/*'`。现有 aj038、aj082、aj091、b1-spec 四个都已处理完，新分支才是新意见。先读规格全文，没有全文就向 Iris 要，不凭摘要猜。
+2. 逐项分级。冻结期只修 P0、P1；P2 以下写进中英文更新日志的“已知限制”。涉及评分公式的只记录，等 Jimin。
+3. 每项先写会失败的测试，在被复核的提交上确认失败，再修。相关文件：署名 `tailoring/signature.py`，设置与密钥 `privacy.py`、`config.py`，退出清理 `local_models.py`（`Started`、`end_programs`）、`ui/server.py`，首次运行提示 `cli.py`（`_explained`、`_ollama`）、`ats.py`（`crawl`）、`discovery.py`（`_unread`）。
+4. 全量测试、`ruff check .`、推送、核三项 CI，更新 PR 说明里的提交号和编号，在本节逐项写结果。
+
+## 给 Codex 的独立复核包（AJ-115）
+**范围**：`740497e`（AJ-106 批）和它之后到 PR 最新提交的全部改动：`git diff ffaa69c..HEAD`（含 AJ-106），或 `git diff 740497e..HEAD`（只看 AJ-110 到 AJ-115）。最新提交号和三项 CI 的运行编号写在 PR 说明的 “For the reviewer” 一节，每次推送后更新。只读复核，不需要真实 key；所有测试离线、用临时文件夹。
+
+准备：`python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev,ui,cloud]"`。“旧代码上”指把新测试文件（含 `tests/conftest.py`）放到所写提交上运行。
+
+| 重点 | 怎么复现 | 应该看到 | 旧代码上 |
+|---|---|---|---|
+| 1. 跨申请署名（P0，G07、G20） | `.venv/bin/python -m pytest -q tests/test_reused_letters.py`。要自己构造：确认一封程序署过名的信，改姓名，再给另一个职位生成信件，拦截发往云端的请求 | 125 个通过；请求里没有新旧姓名，来源不明的信只在本机使用 | 见“AJ-091”“AJ-106”两表 |
+| 2. YAML 重复键（P1，G08） | `… tests/test_settings_files.py`（199 个）。自己构造：同一个 key 写两次、用 `<<` 合并键盖住、把 key 写进注释，再从界面或命令行保存设置 | 拒绝保存，只报行号，`config/.backups/` 里没有新文件 | 同上 |
+| 3. Ollama 退出清理（P1，G09） | `… tests/test_ending.py`（44 个）；真 Mac：`macOS app` 工作流。自己构造：`accuratejob run` 刚启动 Ollama 时按 Ctrl+C，或发两次 SIGTERM | `pgrep -f "ollama serve"` 没有本程序启动的进程；你自己开的 Ollama 还在 | 同上 |
+| 4. `setup-model` 后再启动 | `… tests/test_from_zero.py`（29 个）。真实 Ollama：`accuratejob setup-model --pull recommended`，确认没有进程，再运行 `accuratejob resume import 简历.txt` | 先打印 “Started Ollama for this run”，日志是 “Method: Local model”，结束后没有进程 | `740497e`：24 个失败，5 个对照通过 |
+| 5. 首次运行的错误提示 | `… tests/test_first_errors.py`（39 个）。手动：没填档案就 `run`；`HTTPS_PROXY=http://127.0.0.1:9 accuratejob run`；设置文件里少写一个引号；`setup-model --use 没下载的模型` | 一两句说明，没有 traceback；断网约 5 秒停下；写错的设置不引用内容 | `740497e`：30 个失败，9 个对照通过 |
+
+**请特别攻击**：`ats.crawl` 的提前停止会不会在网络正常时误停（条件：前 8 家全部连不上，且至少 3 种平台，任何一次应答都取消）；`cli._explained` 会不会遮住程序自身的错误；自动启动 Ollama 会不会留下进程或碰到用户自己开的；`discovery._unread` 会不会把链接里的密码写进报告。
+
+**数字口径**：
+| 数字 | 含义 | 可以写在哪里 |
+|---|---|---|
+| **241** | 随程序提供、每次运行会读的公司（`companies.json`） | README、更新日志、发布说明、界面只用这一个 |
+| 247 | CSV `c79c01e` 里“确信”且平台可直接读取的行；减 Magna 和 5 家同名公司 = 241 | 只在本文件 |
+| 258 | CSV 里待验证的行，没有收录 | 只在本文件 |
+| 298 / 556 | CSV 里“确信”的行 / 总行数（298 + 258 = 556） | 只在本文件 |
+
+**冻结**：从 AJ-115 起只修 P0、P1，其余写进两份更新日志的“已知限制”。
 
 ## AJ-110：新克隆，按 README 中英文各走一遍（真实 Ollama 0.40.25 + qwen3:8b，4 核无显卡）
 | 环节 | 结果 |
@@ -27,7 +69,7 @@
 | `setup-model --pull recommended` | 真实下载 1 分 55 秒，写入设置，结束后没有残留进程。Ollama 本体来自 conda-forge：本环境不能访问它的 GitHub release |
 | `run` 实时抓取，全部 241 家 | 4 分 21 秒，260 次请求；能访问的 162 家都有应答，55 个符合条件的职位，8 个进队列。79 家（60 Workday、17 BambooHR、2 EU Lever）被本环境的网络名单挡住，不是程序出错。LinkedIn、Indeed 请求 0 次 |
 | 虚构人物的简历、风格 | 模型解析简历 2 分 16 秒，39 处全部逐字对上原文；风格档案 1 分 50 秒 |
-| 打分、信件 | @@E2E@@ |
+| 打分、信件 | 6 个样例职位：1 个精投（4 分）、1 个快投（3 分）、4 个被过滤，用时约 23 分钟（多数时间在逐词生成技能权重，之后有缓存）。信件和事实核查的结果写在 PR 说明的 Testing 一节 |
 
 查出并修复（测试 `tests/test_from_zero.py`）：
 - **`setup-model` 结束后 Ollama 不在运行，README 的下一步 `resume import`、`style build`、`models --check` 就悄悄改用规则。** 现在凡是要用模型的命令，以及界面里的解析简历和风格档案，都会启动已安装的 Ollama，用完停掉。
@@ -256,7 +298,7 @@
 **合并顺序建议**：CI 与 macOS app 全绿 → 最后一个提交删除本文件，等 CI → Squash and merge → 看 `main` 的 CI → 发布另行决定（两份更新日志填日期、打 `v0.1.0`、Mac 上打包、用 `docs/release-notes.md` 作说明）。`copilot/company-directory` 和各个 `codex/*-spec` 是工作数据，不合并。
 
 ## AJ-072：名录更新到 `ae79c59`，查出 5 家同名错配
-556 行 = 291 行“确信” + 265 行待验证。`companies.json` 从 223 家变为 **241 家**（大 64、中 64、小 113）。
+当时（`ae79c59`，后来是 298 + 258）：556 行 = 291 行“确信” + 265 行待验证。`companies.json` 从 223 家变为 **241 家**（大 64、中 64、小 113）。
 - 247 与 241 的差：247 条是“确信”且平台不是“其他”。减 Magna（写 Workday，链接是官网页面，程序读不了）= 246；再减 5 家同名错配 = 241。
 - **同名错配**（CSV 指加拿大公司，招聘板是另一家公司；`directory._NAMESAKES` 会一直拒收，测试 `test_the_board_of_a_namesake_stays_out`）：
   - 新增里不收：Lightspeed（`ashby:lightspeed` 是伊利诺伊州的建筑机器人公司）、Ritual（`greenhouse:ritual` 是 AI 区块链公司）。
