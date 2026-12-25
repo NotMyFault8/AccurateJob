@@ -109,9 +109,50 @@ def test_after_you_changed_your_name_the_letter_has_the_new_one(wire):
     assert out.text.endswith("NEWFIRST NEWLAST") and not mentions(out.text, NAME) and out.auto_signature == "NEWFIRST NEWLAST"
 
 
+NEW = "NEWFIRST NEWLAST"
+
+
+@pytest.mark.parametrize("line", [NEW, f"— {NEW}", f"{NEW}\n{NAME}", "NEWFIRST"])
+def test_your_new_name_in_place_of_the_old_signature(wire, line):
+    """AJ-106: the program signed with your old name, you changed your name in the profile and under the letter, and confirmed it."""
+    w = wire(replies=[LONG, LONG, GOOD])
+    out = reuse(w, f"{LETTER}\n\n{line}", now=NEW, auto_signature=NAME)
+    assert len(w.sent) == 3 and not [m for r in w.sent for m in (*MARKS, *NEW.split()) if m in r]
+    assert out.text.count(NEW) == 1 and out.auto_signature == NEW and ONLY_HERE not in out.check.problems
+
+
+INSTEAD = ["NEWFIRST NEWLAST", "NEWFIRST N.", "Newfirst de la Newlast", "Newfirst Newlast, MSc", "Newfirst Newlast\nToronto", "Jos\u00e9 N\u00fa\u00f1ez"]
+
+
+@pytest.mark.parametrize("line", INSTEAD)
+@pytest.mark.parametrize("local", [GOOD, None])
+def test_a_name_from_between_two_changes_stays_here(wire, line, local):
+    """The signature the program recorded is gone, the one in its place is neither that nor the name of today."""
+    w = wire(local=local)
+    out = reuse(w, f"{LETTER}\n\n{line}", now="THIRD PERSON", auto_signature=NAME)
+    assert w.sent == [] and ONLY_HERE in out.check.problems and out.auto_signature is None
+
+
+def test_a_letter_of_bullets_still_goes(wire):
+    w = wire(replies=[GOOD])
+    reuse(w, f"Dear Team,\n\n{MINE}\nCleaned GPS trip data in pandas and flagged bad records\nBuilt weekly SQL reports\u0020on delays\n\nBest regards,\n{NAME}", auto_signature=NAME)
+    assert w.sent and "Cleaned GPS trip data" in w.sent[0] and not [m for r in w.sent for m in MARKS if m in r]
+
+
+@pytest.mark.parametrize("stored,typed", [("NFC", "NFD"), ("NFD", "NFC")])
+def test_an_accent_stored_another_way_is_the_same_name(stored, typed):
+    import unicodedata
+    name = "Jos\u00e9 O'N\u00fa\u00f1ez"
+    auto, text = unicodedata.normalize(stored, name), unicodedata.normalize(typed, name).replace("'", "\u2019")
+    out = unsigned({"id": "a", "learned_job_id": "1", "question_type": "cover_letter", "auto_signature": auto, "answer": f"{LETTER}\n{text}"}, "")
+    assert out["answer"].endswith("[Your Name]") and text not in out["answer"] and out["only_here"] is False and mentions(text, auto)
+
+
 UNCLEAR = {"learned before this was recorded": ({}, SIGNED["under it"], NAME), "and your name changed since": ({}, SIGNED["under it"], "NEWFIRST NEWLAST"),
            "on one line": ({}, SIGNED["on the same line"], "NEWFIRST NEWLAST"), "nobody can say": ({"auto_signature": None}, SIGNED["under it"], NAME),
            "in a sentence too": ({"auto_signature": NAME}, LETTER.replace(MINE, f"I’m MARKFIRST. {MINE}") + f"\n{NAME}", NAME),
+           "in the greeting": ({}, LETTER.replace("Dear Recruiting Team,", f"Hello, this is {NAME} writing to you,"), "NEWFIRST NEWLAST"),
+           "at the end of a sentence": ({}, LETTER.replace(MINE, f"{MINE} I look forward to hearing from you, {NAME}."), "NEWFIRST NEWLAST"),
            "introduced": ({}, LETTER.replace(MINE, f"My name is {NAME}. {MINE}"), "NEWFIRST NEWLAST")}
 
 
@@ -163,6 +204,8 @@ def test_what_was_added():
 
 
 def test_a_name_that_is_also_a_word():
+    grant = "In May I was given a Grant award."
+    assert added(f"{grant}\nThanks,\nMay Grant", {"answer": f"{grant}\nThanks,\n[Your Name]"}, "May Grant") == "May Grant"
     mine = {"id": "a", "answer": "I will check it and grant access.\n\nThanks,\nWill Grant", "learned_job_id": "1", "auto_signature": "Will Grant"}
     out = unsigned(mine, "Will Grant")
     assert out["answer"].startswith("I will check it and grant access.") and out["answer"].endswith("Thanks,\n[Your Name]") and out["only_here"] is False

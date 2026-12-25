@@ -13,9 +13,13 @@ import yaml
 SECRET_NAME = re.compile(r"key|token|secret|passw|credential", re.I)
 _LOOKS_SECRET = re.compile(r"\b(?:sk|sk-ant|sk-proj|ghp|gho|github_pat|xox[abp])[-_][\w-]{8,}|(?<=[Bb]earer )[\w.~+/-]{8,}=*")
 _IN_URL = re.compile(r"(?<=://)[^/\s@]+@")
-_YAML_SECRET = re.compile(r"(?mi)^(([ \t]*)(?:-\s*)?[\"']?[\w-]*(?:api[_-]?key|access[_-]?token|secret|password)[\w-]*[\"']?\s*:[ \t]*)(?=\S)(?!null\b|~)(?:[|>][^\n]*(?:\n\2[ \t]+[^\n]*)*|[^\n]+)")
-_FLOW_SECRET = re.compile(r"(?i)([{,]\s*[\"']?[\w-]*(?:api[_-]?key|access[_-]?token|secret|password)[\w-]*[\"']?\s*:\s*)(?:\"[^\"]*\"|'[^']*'|[^,}\n]+)")
-_SECRET_KEY = re.compile(r"api[_-]?key|access[_-]?token|secret|password", re.I)
+# what a key or password is called in settings; max_tokens or title_keywords is neither
+_NAMES = r"(?:[\w-]*(?:api[_-]?key|(?:access|auth|bearer|refresh|session)[_-]?token|secret|passw|credential)[\w-]*|(?:[\w-]*[_-])?(?:pwd|key|token))"
+_YAML_SECRET = re.compile(rf"(?mi)^(([ \t]*)(?:-\s*)?[\"']?{_NAMES}[\"']?\s*:[ \t]*)(?=\S|\n\2[ \t]+\S)(?!null\b|~)[^\n]*(?:\n\2[ \t]+[^\n]*)*")
+_FLOW_SECRET = re.compile(rf"(?i)([{{,]\s*[\"']?{_NAMES}[\"']?\s*:\s*)(?:\"[^\"]*\"|'[^']*'|[^,}}\n]+)")
+_SECRET_KEY = re.compile(_NAMES, re.I)
+# in a comment only what looks like a value: "password: goes into .env" is an explanation
+_COMMENT_SECRET = re.compile(rf"(?im)(#.*?(?<![\w-]){_NAMES}[\"']?\s*[:=]\s*)[\"']?(?=[^\s\"']*\d)(?=[^\s\"']*[a-z])[^\s\"']{{8,}}")
 HIDDEN = "(hidden)"
 
 
@@ -32,14 +36,21 @@ def redact(text: str) -> str:
 
 
 def hide_settings(text: str) -> str:
-    """A settings file for the screen: keys that someone wrote into it are masked. They belong in .env."""
-    return redact(_YAML_SECRET.sub(rf"\1{HIDDEN}", _FLOW_SECRET.sub(rf"\1{HIDDEN}", text)))
+    """A settings file for the screen: keys that someone wrote into it are masked. They belong in .env.
+    What is a value is read from the file's structure; the patterns are for comments and for files with a mistake in them."""
+    for start, end in sorted(_secret_places(text), reverse=True):
+        text = text[:start] + HIDDEN + text[end:]
+    return redact(_COMMENT_SECRET.sub(rf"\1{HIDDEN}", _YAML_SECRET.sub(rf"\1{HIDDEN}", _FLOW_SECRET.sub(rf"\1{HIDDEN}", text))))
+
+
+def secret_in_comment(text: str) -> bool:
+    return bool(_COMMENT_SECRET.search(text))
 
 
 def has_secret(data: Any) -> bool:
     """Whether settings hold a key or password, or the mask of one, which must not be saved over it."""
     if isinstance(data, dict):
-        return any(bool(v) and bool(_SECRET_KEY.search(str(k))) or has_secret(v) for k, v in data.items())
+        return any(bool(v) and bool(_SECRET_KEY.fullmatch(str(k))) or has_secret(v) for k, v in data.items())
     return any(map(has_secret, data)) if isinstance(data, list) else isinstance(data, str) and (redact(data) != data or data == HIDDEN)
 
 
@@ -48,6 +59,25 @@ def _tree(text: str) -> yaml.Node | None:
         return yaml.compose(text, Loader=yaml.SafeLoader)
     except yaml.YAMLError:
         return None
+
+
+def _secret_places(text: str) -> set[tuple[int, int]]:
+    """Where the values with the name of a key or password stand, also on the next line, in a list, below a section or behind an alias."""
+    places, seen, todo = set(), set(), [(_tree(text), False)]
+    while todo:
+        node, secret = todo.pop()
+        if node is None or (id(node), secret) in seen:
+            continue
+        seen.add((id(node), secret))
+        if isinstance(node, yaml.MappingNode):
+            for k, v in node.value:
+                todo += [(k, False), (v, secret or isinstance(k, yaml.ScalarNode) and bool(_SECRET_KEY.fullmatch(k.value)))]
+        elif isinstance(node, yaml.SequenceNode):
+            todo += [(v, secret) for v in node.value]
+        elif secret and node.tag != "tag:yaml.org,2002:null" and node.value:
+            start = node.start_mark.index
+            places.add((start, start + len(text[start:node.end_mark.index].rstrip())))
+    return places
 
 
 def as_written(text: str) -> Any:
@@ -99,7 +129,7 @@ def repeated_name(text: str, *path: str) -> int:
 
 def hide_values(data: Any) -> Any:
     if isinstance(data, dict):
-        return {k: HIDDEN if _SECRET_KEY.search(str(k)) and v else hide_values(v) for k, v in data.items()}
+        return {k: HIDDEN if _SECRET_KEY.fullmatch(str(k)) and v else hide_values(v) for k, v in data.items()}
     return [hide_values(v) for v in data] if isinstance(data, list) else redact(data) if isinstance(data, str) else data
 
 

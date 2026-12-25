@@ -201,7 +201,8 @@ def end_programs(procs, wait: float = 5) -> list[subprocess.Popen]:
             return False
 
     def gone(proc) -> bool:
-        return attempt(proc.poll) and proc.poll() is not None
+        status: list[int | None] = [None]
+        return attempt(lambda: status.append(proc.poll())) and status[-1] is not None
     left = [p for p in procs if not gone(p)]
     asked = [p for p in left if attempt(p.terminate)]
     end = time.monotonic() + wait                                 # one limit for all of them

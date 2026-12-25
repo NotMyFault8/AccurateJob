@@ -29,7 +29,7 @@ import yaml
 
 from ..config import ROOT, Settings, _load_yaml, load_personal, load_settings, strip_template
 from ..llm import CLOUD, cloud_key, cloud_missing
-from ..privacy import as_written, error_text, has_secret, hide_settings, hide_values, redact, repeated_name
+from ..privacy import as_written, error_text, has_secret, hide_settings, hide_values, redact, repeated_name, secret_in_comment
 from ..model_profiles import apply_profile, availability, profiles
 from ..tailoring.style import private_style
 from .catalog import COMMON_QUESTIONS, QUESTION_TYPES, STORY_TAGS
@@ -204,7 +204,7 @@ class App:
                 data = yaml.safe_load(text)
             except yaml.YAMLError:
                 data = None
-            if has_secret(data) or has_secret(as_written(text)) or redact(text) != text or data is None and hide_settings(text) != text:
+            if has_secret(data) or has_secret(as_written(text)) or redact(text) != text or secret_in_comment(text) or data is None and hide_settings(text) != text:
                 raise ApiError(message)
 
     def _save_settings(self, text: str) -> dict[str, Any]:

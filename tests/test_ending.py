@@ -169,6 +169,31 @@ def test_trouble_with_one_doesnt_keep_the_other_running(caplog):
             p.stdout.close()
 
 
+@pytest.mark.parametrize("ask", ["poll", "terminate", "wait", "kill"])
+@pytest.mark.parametrize("time_it_fails", [1, 2, 3])
+def test_one_that_fails_at_any_question_doesnt_stop_the_others(ask, time_it_fails):
+    """AJ-106: the state of a program is asked more than once, and each of these can fail."""
+    from unittest.mock import Mock
+
+    from accuratejob.local_models import end_programs
+
+    def program(broken):
+        calls, state = [0], {"code": None}
+
+        def answer(what, value=None):
+            if broken and what == ask:
+                calls[0] += 1
+                if calls[0] >= time_it_fails:
+                    raise OSError("MARKED")
+            if what == "terminate" and not broken:
+                state["code"] = 0
+            return state["code"] if what == "poll" else value
+        return Mock(**{f"{w}.side_effect": (lambda *a, w=w, **k: answer(w)) for w in ("poll", "terminate", "wait", "kill")})
+    first, bad, last = program(False), program(True), program(False)
+    left = end_programs([first, bad, last], .05)
+    assert left == [bad] and first.terminate.called and last.terminate.called and bad.kill.called
+
+
 def test_what_is_still_there_is_kept_and_tried_again(app):
     app.start_ollama()
     first = app.ollama_procs[0] = Refuses(app.made[0], times=99, also=("kill",))

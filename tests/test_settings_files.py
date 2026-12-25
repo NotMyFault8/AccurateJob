@@ -6,14 +6,21 @@ import yaml
 
 from accuratejob import cli, config
 from accuratejob.config import Settings, load_settings, skill_priority_weights
-from accuratejob.privacy import repeated_name
+from accuratejob.privacy import has_secret, hide_settings, hide_values, repeated_name, secret_in_comment
 from accuratejob.skill_evidence import coverage_score
 from accuratejob.ui.api import ApiError, App
 
-MARK = "DUMMY-CANARY"
+MARK, LONG = "DUMMY-CANARY", "-12ab34cd"
 CLEAN = "# my notes\nactive_model_profile: auto   # keep\nfilters:\n  max_years_required: 3\n"
 KEYS = {"a field": f"llm:\n  cloud:\n    api_key: {MARK}\n", "a list": f"boards:\n  - {{name: x, password: '{MARK}'}}\n", "a comment": f"# sk-{MARK}-0123456789\n",
-        "an address": f"proxy: http://me:{MARK}@proxy.example\n", "a broken file": f"llm: [\n  api_key: {MARK}\n"}
+        "an address": f"proxy: http://me:{MARK}@proxy.example\n", "a broken file": f"llm: [\n  api_key: {MARK}\n",
+        # AJ-106
+        "a comment with its name": f"# api_key: {MARK}{LONG}\n", "a comment behind a line": f"boards: []   # my password = '{MARK}{LONG}'\n", "a token": f"llm: {{token: {MARK}}}\n",
+        "a token with a name": f"hf_token: {MARK}\n", "a short name": f"passwd: {MARK}\n", "a service's key": f"llm: {{openai_key: {MARK}}}\n", "a number": "password: 12345678901\n",
+        "a section": f"credentials:\n  openai: {MARK}\n", "the next line": f"api_key:\n  {MARK}\n", "the next line of a broken file": f"api_key:\n  {MARK}\nllm: [\n",
+        "an alias": f"x: &a {MARK}\napi_key: *a\n", "an escaped name": f'"api\\x5fkey": {MARK}\n', "a second document": f"---\ntoken: {MARK}\n"}
+SHOWN = {**KEYS, "asked for": f"? api_key\n: {MARK}\n", "two lines": f"api_key: abc\n  {MARK}\n", "quoted": f'api_key: "abc\n  {MARK}"\n', "a list below": f"api_key:\n- {MARK}\n",
+         "a list in a line": f"a: {{api_key: [1, {MARK}]}}\n", "a block": f"api_key: |\n  {MARK}\nx: 1\n", "replaced": f"api_key: {MARK}\napi_key: null\n"}
 
 
 @pytest.fixture
@@ -34,6 +41,20 @@ SAVES = {
 
 def backups(root):
     return sorted((root / ".backups").glob("*"))
+
+
+@pytest.mark.parametrize("where", SHOWN)
+def test_it_is_not_shown_either(where):
+    text = CLEAN + SHOWN[where]
+    shown = hide_settings(text)
+    assert MARK not in shown and "12345678901" not in shown and shown.startswith(CLEAN) and hide_settings(shown) == shown
+
+
+def test_what_only_looks_like_a_key():
+    text = ("# api_key goes into .env, never in here. password: see docs/network.md\nats: {title_keywords: [data analyst]}\nllm:\n  max_tokens: 8000\n  api_key: null\n  token:\n"
+            "monkey: a\nkeywords: [key, token]\n")
+    data = yaml.safe_load(text)
+    assert hide_settings(text) == text and hide_values(data) == data and not has_secret(data) and not secret_in_comment(text)
 
 
 @pytest.mark.parametrize("way", SAVES)
