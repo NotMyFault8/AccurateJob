@@ -1,10 +1,11 @@
-# AccurateJob 交接摘要（2026-12-25，AJ-201）
+# AccurateJob 交接摘要（2026-12-25，AJ-208）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
-## 接手速览（AJ-201）
-- **最新一批（AJ-201、AJ-203）**：新增四个平台的解析器（SAP SuccessFactors、Phenom、Avature、Eightfold），导入 26 家，名录 384 → **410 家**；多家公司同时读取，整份名录从约 45 分钟降到约 6 分钟；读公司网站前先查 robots.txt。Oracle 和 iCIMS 还没做，原因和要放行的主机都在下面“AJ-201”。
-- **上一批（AJ-180）**：名录更新到 `3484781`，再按项目负责人的决定撤下 SmartRecruiters 的 9 家（397 → 393 → 384 家；撤下的 14 家都是 robots.txt 不许访问）；修了一批会误淘汰职位的写法（`6b21fe8`）；从新克隆用虚构人物和真实 Qwen3 8B 又走了一遍；发布步骤演练过，没有发布。结果都在下面“AJ-180”。
+## 接手速览（AJ-208）
+- **最新一批（AJ-208）**：按 Codex 的 AJ-200 完整复核（`codex/aj200-spec`，`a1f7652`）逐项二改，P0 五项、P1 五项、P2 两项都已处理，结果在下面“AJ-208”。等 Codex 复核 `d17607e..HEAD`。
+- **再上一批（AJ-201、AJ-203）**：新增四个平台的解析器（SAP SuccessFactors、Phenom、Avature、Eightfold），导入 26 家，名录 384 → **410 家**；多家公司同时读取，整份名录从约 45 分钟降到约 6 分钟；读公司网站前先查 robots.txt。Oracle 和 iCIMS 还没做，原因和要放行的主机都在下面“AJ-201”。
+- **更早（AJ-180）**：名录更新到 `3484781`，再按项目负责人的决定撤下 SmartRecruiters 的 9 家（397 → 393 → 384 家；撤下的 14 家都是 robots.txt 不许访问）；修了一批会误淘汰职位的写法（`6b21fe8`）；从新克隆用虚构人物和真实 Qwen3 8B 又走了一遍；发布步骤演练过，没有发布。结果都在下面“AJ-180”。
 - **接着做**：
   1. 看 PR 说明 “For the reviewer” 里最新提交的三项 CI。真失败才修；Mac 因没有机器被取消（0 个步骤）时，隔一段时间重跑。
   2. `git ls-remote --heads origin 'codex/*' 'copilot/*'`。名录有新提交就先比 `company-directory.csv`：用 `directory.merge(rows, approved=现有 + 新增, dry_run=True)`；同名公司看 `_NAMESAKES`，共用招聘板看 `_SHARED`，robots.txt 不许访问的看 `_CLOSED`，混有其他品牌职位的看 `_MIXED`。合并只会新增：改过或撤下的链接要先从 `companies.json` 里拿掉。写入后同步公开数字：两份 README、CHANGELOG、`docs/release-notes`、`docs/download`、PR 说明、`tests/test_directory.py`。
@@ -24,8 +25,9 @@
 | PR 上两条 Codex 行内意见 | 早已修好 | 删掉的面试记录不再计入：`calibration.load_outcomes` 只看有效历史；建议分数低于快速档下限：`App.apply_calibration` 会一起下调 |
 | AJ-096（AJ-091 规格） | 修完，等 Codex 复核 | 下面“AJ-091”表 |
 | AJ-100：AJ-099（`codex/b1-spec`，`bfc4e04`）| 不改变评分的部分已修，公式等项目负责人决定 | 下面“AJ-099 / B1”表 |
-| AJ-097 | 没有收到全文 | 证据表和缺口见“AJ-126” |
-| AJ-126（AJ-097 证据表、测试盲区） | 完成，修了 1 个 P0、3 个 P1 | 下面“AJ-126” |
+| AJ-208（AJ-200 完整复核的二改） | 12 项全部处理 | 下面“AJ-208” |
+| AJ-097 | **关闭**：Codex 找回了派单和回执，14 例全部有结论 | “AJ-208”第 4 点；“AJ-126”那张表是另一回事 |
+| AJ-126（11 个过滤主题 + 3 项 AJ-099 的证据表、测试盲区；**不是** AJ-097 的清单） | 完成，修了 1 个 P0、3 个 P1 | 下面“AJ-126” |
 | AJ-129（关闭清单、三项 P2） | 完成，三项都已修（`b787d3c`） | 下面“AJ-129” |
 | AJ-131、AJ-136（AJ-128 的线索、名录） | 四条线索复现并修好；完整清单没有收到；名录无变化 | 下面“AJ-131 / AJ-136” |
 | AJ-143（AJ-139 规格、`f1318a3` 名录） | 9 条全部复现并修好；名录 241 → 253 家 | 下面“AJ-143” |
@@ -49,8 +51,8 @@
 | 合并条件 | 现状 | 谁来定 |
 |---|---|---|
 | 1. 最新提交三项 CI | 编号和结果在 PR 说明 “For the reviewer”。Linux、macOS 测试必须通过；macOS app 见下面的“基础设施限制” | CI；例外由项目负责人定 |
-| 2. Codex 独立复核 `740497e` 之后的提交 | 部分到。AJ-139 复核了 `49afacc`，9 条已修。AJ-146 复核 `55705c5` 时中断：原过滤样例和 16 种退出场景通过，另外两条线索和保存接口已在 AJ-150 自查修好。Codex 恢复后要独立复核 `55705c5..HEAD` | Codex |
-| 3. AJ-097 十四项没有遗漏 | 清单没有收到；按能查到的来源写了 14 行证据，见“AJ-126” | Iris 对照原清单确认 |
+| 2. Codex 独立复核 `740497e` 之后的提交 | AJ-200 复核了 `dc76946`（全部范围），意见已在 AJ-208 二改；**还要复核 `d17607e..HEAD`**。以前的：AJ-139 复核了 `49afacc`，9 条已修。AJ-146 复核 `55705c5` 时中断：原过滤样例和 16 种退出场景通过，另外两条线索和保存接口已在 AJ-150 自查修好。Codex 恢复后要独立复核 `55705c5..HEAD` | Codex |
+| 3. AJ-097 十四例没有遗漏 | 满足：原派单是“AJ-096 没落地就重跑 AJ-091 清单的第 8–14 例，外加评分设计和重叠分析”。AJ-200 给出了 14 例回执，见“AJ-208”第 4 点 | 已核对 |
 | 4. 最后一个提交删除本文件，再等一次 CI | 前三项满足后才做 | 合并的人 |
 
 **CI 终局记录**（最新提交的结果只写在 PR 说明里，免得为记录再触发一轮检查）
@@ -66,7 +68,7 @@
 | `52ccfdb` | AJ-157 | 通过（51754771252） | 通过（51754771252） | 通过（51754771224） |
 | `a5241bd` | AJ-162 | 通过（51758805465） | 通过（51758805465） | 通过（51758805459） |
 | `3946a48` | AJ-172 | **通过**（51763832293） | **通过**（同一运行，第一次没有机器，重跑后通过） | **通过**（51763832473） |
-| **`2a7c47b`** | AJ-180，之后只改了文档 | **通过**（51770500138） | **通过**（51770500138） | **通过**（51770500139） |
+| **`2a7c47b`** | AJ-180。之后到 `dc76946` 不只是文档：还从 `companies.json` 删了 28 行、改了 `test_directory.py`，所以这行结果只属于这个提交 | **通过**（51770500138） | **通过**（51770500138） | **通过**（51770500139） |
 | `f0b3c6e` | AJ-180 名录 | 通过（51768303736） | 排队时被下一个提交取代 | 通过（51768303787） |
 
 **给 Codex 的复核入口**：见下面的“给 Codex 的复核包”；程序重点是 `filters.one_requirement`、`filters.experience`、`App._save_settings`、`local_models.in_braces`、`config.check_profile`。
@@ -92,29 +94,29 @@
 **合并顺序、删除本文件的时机、回滚**：见下面“合并、回滚”。删除要在 Codex 复核和二改都结束之后：本文件是复核的入口，删早了复核的人就没有步骤可看。
 
 **Codex 复核后怎么接着改**：
-1. `git ls-remote --heads origin 'codex/*'`。现有 aj038、aj082、aj091、aj139、b1-spec 五个都已处理完，新分支才是新意见。先读规格全文，没有全文就向 Iris 要，不凭摘要猜。
+1. `git ls-remote --heads origin 'codex/*'`。现有 aj038、aj082、aj091、aj139、aj200、b1-spec 六个都已处理完，新分支才是新意见。先读规格全文，没有全文就向 Iris 要，不凭摘要猜。
 2. 逐项分级。冻结期只修 P0、P1；P2 以下写进中英文更新日志的“已知限制”。涉及评分公式的只记录，等项目负责人。
 3. 每项先写会失败的测试，在被复核的提交上确认失败，再修。相关文件：署名 `tailoring/signature.py`，设置与密钥 `privacy.py`、`config.py`，退出清理 `local_models.py`（`Started`、`end_programs`）、`ui/server.py`，首次运行提示 `cli.py`（`_explained`、`_ollama`）、`ats.py`（`crawl`）、`discovery.py`（`_unread`）。
 4. 全量测试、`ruff check .`、推送、核三项 CI，更新 PR 说明里的提交号和编号，在本节逐项写结果。
 
-## 给 Codex 的复核包（AJ-157，AJ-180 更新）
-AJ-201 的重点问题在下面“AJ-201”末尾。这里只列范围、命令和要回答的问题。前面各节的结论是实现者自己的，**不能代替复核**。
+## 给 Codex 的复核包（AJ-157，AJ-208 更新）
+AJ-208 要攻击的地方在“AJ-208”末尾；AJ-201 的重点问题在下面“AJ-201”末尾。这里只列范围、命令和要回答的问题。前面各节的结论是实现者自己的，**不能代替复核**。
 
 **规格**：AJ-141 的要点由 Iris 在 AJ-172 里转来，逐条对照见“AJ-172”。AJ-151 是交给 Codex 的任务，把 AJ-146 的规格写进分支；写好后请先对照它，再看本节。
 
 | 项目 | 内容 |
 |---|---|
-| 复核对象 | PR #3 的最新提交；上次中断在 `55705c5`，上次完整复核在 `49afacc` |
-| 差异 | `git diff 55705c5..HEAD -- src tests docs/download`；只看这一批：`git diff 3946a48..HEAD -- src tests` |
+| 复核对象 | PR #3 的最新提交；上次完整复核在 `dc76946`（AJ-200） |
+| 差异 | `git diff dc76946..HEAD -- src tests docs/download`；只看二改：`git diff d17607e..HEAD -- src tests` |
 | 环境 | `python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev,ui,cloud]"`；测试全部离线 |
 | 全量 | `.venv/bin/python -m pytest -q`，`.venv/bin/ruff check .` |
-| 过滤回归 | `.venv/bin/python -m pytest -q tests/test_ways_in.py tests/test_eligibility.py tests/test_hard_rules.py tests/test_negation*.py tests/test_regressions.py` |
+| 过滤回归 | `.venv/bin/python -m pytest -q tests/test_aj200_filters.py tests/test_ways_in.py tests/test_eligibility.py tests/test_hard_rules.py tests/test_negation*.py tests/test_regressions.py` |
 | 保存接口 | `.venv/bin/python -m pytest -q tests/test_settings_files.py` |
 | 名录 | `git show origin/copilot/company-directory:company-directory.csv > /tmp/dir.csv`，再 `.venv/bin/accuratejob ats merge /tmp/dir.csv --dry-run`：应当新增 0 家、共 410 家，大 140、中 117、小 153，235 行没有收录，其中 26 行是 CSV 里平台写着“其他”、由本分支自己导入的公司（最后一行的 “Nothing written” 是正常的，因为没有带批准清单） |
 | 下载页 | 打开 `docs/download/index.html`；`tests/test_download_page.py` |
 
 **请独立回答**（请自己写句子，不要用测试里的例子）：
-1. 过滤：还有没有真实写法会把用户够格的职位淘汰？重点：缩写后的句号和大写词、括号里的愿望、“or” 两边的年限、跨行列表，以及这一批新加的：加分项（bonus、extra points、even better）、一句话里的几个级别（`FOR_LEVEL`）、“Analyst II:” 开头的行（`LEVEL`）、欢迎应届生（`GRADS_WELCOME`，对整份职位有效，最值得攻击）、历史数据的年数（`OLD_DATA`）。反过来，明确的硬性要求有没有被放过？
+1. 过滤：还有没有真实写法会把用户够格的职位淘汰？重点：缩写后的句号和大写词、括号里的愿望、“or” 两边的年限、跨行列表，以及这一批新加的：加分项（bonus、extra points、even better）、一句话里的几个级别（`FOR_LEVEL`）、“Analyst II:” 开头的行（`LEVEL`）、欢迎应届生（`_graduates_may_apply`，AJ-208 起按句判断是不是这个职位）、历史数据的年数（`OLD_DATA`）。反过来，明确的硬性要求有没有被放过？
 2. 保存：有没有一种请求返回 200，之后某个页面却读不回来？有没有一种请求返回 400，文件却已经变了？
 3. 名录：抽查 AJ-150 的 63 家、AJ-162 的 45 家、Magna 和 Nymi，公司名和招聘板是不是同一家？整份名录里有 75 家在实现环境连不上（名单见“AJ-172”），最需要抽查。还有没有像 Tim Hortons 那样混着其他品牌职位的招聘板？`_NAMESAKES`、`_SHARED`、`_MIXED`、`_CLOSED` 的登记对不对？
 4. 公开数字 410 在两份 README、更新日志、发布说明、下载页、PR 说明里是否一致？PR 说明里还有大 140、中 117、小 153。
@@ -123,6 +125,39 @@ AJ-201 的重点问题在下面“AJ-201”末尾。这里只列范围、命令�
 **实现环境没能验证的**：真实职位的对比（以前 164 条，这次 2,346 条）用的是没有进仓库的数据，要自己抓一批才能重跑；真实 Mac 上的“仍要打开”；真实 key 的写作（G13，搁置）。
 
 **意见请放在** `codex/<编号>-spec` 分支，写明输入、实际结果、期望结果和级别（P0、P1、P2）。评分公式（B1）等项目负责人定，不在本次范围。
+
+## AJ-208：AJ-200 完整复核的二改
+规格：`codex/aj200-spec` 的 `a1f7652`（`docs/aj200-spec.md`、81 条过滤对照、名录对照），复核对象 `dc76946`。每项都先写测试，在 `d17607e` 上确认失败再修：三个新文件共 223 项，旧代码上失败 103 项。
+
+**1. P0**
+| 项 | 改了什么 | 测试 |
+|---|---|---|
+| P0-1 数据年数、薪资门槛误淘汰 | `filters.OF_RECORDS`、`_DONE_WITH`：看年数说的是什么，“分析 10 年客户数据”不算工龄，“10 年数据分析经验”照算；`_PAY_DEPENDS`、`_PAID_MORE`：只影响薪资的年数不算要求 | `test_aj200_filters.py`：`test_the_reviewed_postings`（规格的 81 条都有期望结果）、`test_years_of_records…`、反例 `test_years_of_work_with_data_still_count` |
+| P0-2 省略单位、unless、学历豁免 | `_name_the_unit` 补上省略的“年”，包括跨行、括号、分号；`_ANOTHER_WAY`、`_NONE_WITH_DEGREE` | `test_the_easier_way_in_counts`，反例 `test_one_clear_minimum_still_drops` |
+| P0-3 一个职位几个级别 | `_level` 给每个年数找级别，整份职位一起看；“不要求经验”的级别算 0 | `test_the_lowest_level_counts`，反例 `test_a_single_senior_job_still_drops` |
+| P0-4 括号里的愿望 | `only_a_wish`：片段里除了“优先、不是必须”没有别的意思才算；“(banking preferred)”不放松年数 | `test_a_wish_in_any_wording…`、`test_a_wish_about_something_else_changes_nothing` |
+| P0-5 两件真事拼成一件假事 | `grounding.actions`、`unlinked`：每个动作连同对象和受众，要由你资料的同一个动作支持；`sentence_verifier.judge` 对模型的引用用同一标准；指代前一句的 “it” 也查；删句子后把剩下的信再读一遍 | `test_aj200_facts.py`：9 句拼接的假话和 5 句真话，都查到 Markdown、Word、PDF 里 |
+
+**2. P1**
+| 项 | 改了什么 | 测试 |
+|---|---|---|
+| P1-1 应届生例外 | 按句判断；实习、招聘会、其他职位和否定的欢迎不算 | `test_a_welcome_to_something_else_is_none` |
+| P1-2 加分项 | “and extra points for Excel” 只说 Excel | #36、70、71，`test_a_wish_about_something_else…` |
+| P1-3 返回 400 却已写入 | `App._save_settings(text, answer)`：先算出要返回的内容，再写文件 | `test_aj200_app.py::test_a_cloud_choice_that_ends_in_an_error_changes_nothing` |
+| P1-4 能保存却打不开 | `config.check_models` 检查所有嵌套的模型设置，只报字段名；空着的小节等于没写 | `test_a_wrong_value_in_any_model_setting_is_refused_by_its_name`、`test_what_can_be_saved_can_be_shown` |
+| P1-5 招聘板主人不是雇主 | 新模块 `employer.py`：职位自己说的公司（“At Beckman Coulter Diagnostics, one of Danaher’s…”）对照数据里的雇主；拿不准就保留板主并请用户确认；黑名单对板主也有效。没有多发请求 | `test_a_job_of_another_company_on_the_board_gets_its_name`、`test_the_letter_names_the_employer_or_asks` |
+
+**3. P2-1**：关闭时正好在启动 Ollama，“听话退出”和“还活着、下次再试”分成两个测试（`test_ending.py` 末尾）；清理逻辑没有放松。AJ-082 附录那个用例失败，是因为替身在 `wait` 之后仍说自己活着，不是程序的问题。
+
+**4. P2-2，AJ-097 的十四例**（来自 AJ-200 的回执，Codex 在 `dc76946` 上独立复现）：1–4 两家云服务 × 自己的信和按资料写的信，请求里没有自动署名；5–6 夜间 auto、local，云端请求为 0；7 SDK 503 只发一次；8–9 已有假凭据时，云端和本地的保存都拒绝，文件和备份不变；10 启动中退出，见上面 P2-1；11 指定设置文件时默认文件不变；12 local 配置下，已保存和正在使用分开显示；13–14 must 权重为 0 不会除以零，负数被拒绝。原来没做完的是第 8–14 例，现在全部有结论。
+
+**谁验证的**：上面第 4 点和 AJ-200 规格里写“通过”的是 Codex 独立复现的。第 1–3 点、下面的真实职位对比、真实模型的运行、名录“335 家读通”都只有实现者自己测过。
+
+**5. 真实数据对比**（只有实现者测过，数据不进仓库）：60 家公司的 6,000 条真实职位，新旧规则只有 2 条结果不同，都是 “7+ years for Senior, 10+ for Staff” 从提示改成淘汰，正确。本环境能连的 Workday 招聘板抽了 135 条职位：Danaher 的 12 条全部认出真正的公司（10 种法律实体名），Clio、GSK、Broadcom、Bayer 等没有被改成法律实体名，1 条请用户确认。BlackBerry 的主机被本环境挡住，QNX 只用模拟数据试过。
+
+**6. 仍有的限制**：同一句资料内部的角色对调（谁和谁合并）仍靠检查模型；一句话里不用动词把两件真事连在一起，会被删掉（宁可多删）；招聘板从不说明的子公司认不出；“Minimum 5 years of claims.” 这种没写 experience 的读成数据年数，不淘汰。
+
+**7. 请特别攻击**：`grounding.actions` 切分动作时漏掉的不规则动词；`_level` 把“senior stakeholders”之类当成级别；`only_a_wish` 的词表；`OF_RECORDS` 会不会放过真正的硬性要求；`employer._own_words` 会不会把产品名当成公司；`check_models` 之外还有没有能保存却读不回来的字段。
 
 ## AJ-201：解析器第一批、同时读取、robots.txt
 
@@ -389,7 +424,9 @@ cp tests/test_eligibility.py tests/test_new_attacks.py /tmp/before/tests/
 
 **四、AJ-123 的四个 P1**（修复 `18d9453`，之前 `612f792`，44 个失败）：见“AJ-123”一节的表。
 
-## AJ-126：“AJ-097 十四项”关闭证据（请 Iris 核对）
+## AJ-126：11 个过滤主题 + 3 项 AJ-099 的证据表
+**更正（AJ-208）**：这张表是当时没有派单时自己拼出来的，和 AJ-097 无关；AJ-097 的结论见“AJ-208”第 4 点。第 5、6 行（多条路径、必须与优先）在 AJ-200 里重新打开，已在 AJ-208 修好。下面是当时的原文。
+
 **先说缺口：AJ-097 的清单从来没有收到。** 远程没有对应分支，派单里也没有逐项内容。记录里唯一的“14 项”是 Codex 的 AJ-046（过滤与资格，6 个 P0、6 个 P1、2 个 P2），`codex/aj046-spec` 也没有推送过，只在 AJ-050 派单里列了 11 个主题名。下表按这 11 个主题，加上 AJ-106 派单点名的 3 项（派单说它们属于 AJ-099）。加起来恰好 14 行，**但这不证明它们就是 AJ-097 的十四项**：请对照原清单，把缺的发过来。
 
 | 主题（来源） | 修复提交 | 对抗测试 | 仍存风险 |
@@ -602,12 +639,12 @@ P2，不修：`resume import` 途中按 Ctrl+C 会打印一段 Python traceback�
 | G12 | Claude 空、拒绝、截断 | 关闭 | `test_cloud_writing.py` |
 | G13 | 默认云端模型真实可用 | **未验证，阻塞** | 需要真实 API key 各跑一次；`llm.py` 的 `CLOUD` |
 | G14 | 事实许可独立于匹配分 | 关闭 c4f4edd | `test_relations.py` |
-| G15 | 否定、归属、数字、动作核验 | 关闭 c4f4edd、393c0d8 | `test_relations.py`、`test_sentence_verifier.py`（A、C 组）、`test_invented_experience.py` |
-| G16 | 检查失败不放行 | 关闭 393c0d8 | `test_sentence_verifier.py`（B 组）、`test_fact_delivery.py`（D01–D04） |
+| G15 | 否定、归属、数字、动作核验 | AJ-200 重新打开（弱检查模型放行拼接的经历），AJ-208 修好 | `test_aj200_facts.py`、`test_relations.py`、`test_sentence_verifier.py`（A、C 组）、`test_invented_experience.py` |
+| G16 | 检查失败不放行 | 关闭 393c0d8；AJ-208 加了 Markdown、Word、PDF 三种导出的检查 | `test_aj200_facts.py`、`test_sentence_verifier.py`（B 组）、`test_fact_delivery.py`（D01–D04） |
 | G17 | 没有模型时保留原文 | 关闭 | `test_fact_delivery.py` |
 | G18 | 重试耗尽保留原文 | 关闭 393c0d8 | `test_fact_delivery.py`、`test_cloud_scope.py::test_no_local_model_either_keeps_your_text` |
 | G19 | 离线云端客户端测试 | 关闭 | `test_cloud_writing.py` |
-| G20 | 全链路隐私和事实验收 | 关闭，AJ-088 扩充 | `test_release_gate.py`（9 种情形 × 两家服务：请求、姓名、文件、日志、导出、夜间） |
+| G20 | 全链路隐私和事实验收 | 关闭，AJ-088 扩充；AJ-208 加了导出检查 | `test_aj200_facts.py`、`test_release_gate.py`（9 种情形 × 两家服务：请求、姓名、文件、日志、导出、夜间） |
 
 ## AJ-056：名录（`copilot/company-directory` 的 `e7223f3`）
 495 行：207 行“确信”，288 行待验证。207 行里 165 行的链接程序能读，**全部导入**（原 101 家不变，新增 64 家；大 58、中 37、小 70）。差额 64 家以前没收，唯一原因是确信度后面带备注。

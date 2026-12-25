@@ -31,8 +31,10 @@ The first public release. "Changed" and "Removed" compare it with the version on
 
 ### Changed
 
-- **Facts:** each sentence a model writes needs a line of your own materials that backs it. The program checks the quote itself, and only confirmed text reaches a file.
-- **Filters:** a job is dropped only when the posting clearly rules you out. Unclear requirements and empty profile fields become a note. Work permits and citizenship for Canada and the US are compared with your profile.
+- **Facts:** each sentence a model writes needs a line of your own materials that backs it. The program checks the quote itself, and only confirmed text reaches a file. Two true lines don't add up to a third: each action, with its object and for whom, has to stand in one line of yours.
+- **Filters:** a job is dropped only when the posting clearly rules you out. Unclear requirements and empty profile fields become a note. Work permits and citizenship for Canada and the US are compared with your profile. When a posting names several levels or several ways in, the lowest counts.
+- **Employers:** when a company's job board also has the jobs of its other companies (Danaher's has those of Beckman Coulter), a job gets the name of the company that hires. If the posting leaves that open, you are asked before a letter names one.
+- **Settings:** a choice that ends in an error leaves the file, its backups and the models in use as they were, and a wrong value in a model profile is refused by its name.
 - **Scores:** without evidence a score is at most 2, and a job the model failed on is scored again next time.
 - **Local models** must run on this computer. Qwen3 8B is recommended; others work, without a promise about quality.
 - **Cloud models** get the posting, the one text a draft is based on and the stories linked to it, and nothing once a style profile exists. After a failed call that one draft and its later versions stay on your computer. Your name from the profile is added there, after the last request, and comes off again before a letter is reused for another job.
@@ -62,6 +64,7 @@ The first public release. "Changed" and "Removed" compare it with the version on
 - A question to the employer in a letter may assume something the posting doesn't say. The fact check covers what a letter says about you, not about the company; read it before you send it.
 - If the local model doesn't finish while your style profile is built (it has 5 minutes), only the statistics are saved, and the interface doesn't say so. Drafts use the statistics, so this changes only the description you see; build it again to get one.
 - The filters and lists are made for jobs in Canada and the US.
+- Which company hires is read from the posting. A board that never says that a job is for another company of the group can't be told apart; read the posting before you send a letter.
 - Of a SmartRecruiters board only the first 2,000 jobs of its list are looked at.
 - Reading the whole directory takes about 5 to 10 minutes. The run says how far it is. `ats.directory: false` reads only the companies you added.
 - 75 job boards of the directory (58 on Workday and 17 on BambooHR) were confirmed when the list was compiled, but this program has not read them yet: the test machine's network blocks them. A run says at its end how many boards couldn't be read.
