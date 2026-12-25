@@ -50,7 +50,16 @@ python3.12 -m venv .venv
 
 ## macOS App
 
-App 里已经装好 Python 和所有依赖，使用时不需要终端。在 macOS 14 或更高版本上构建：
+App 需要 macOS 14 或更高版本，里面已经装好 Python 和所有依赖，使用时不需要终端。
+
+**0.1.0 版还没有发布。** 发布以后，从 [Releases 页面](https://github.com/NotMyFault8/AccurateJob/releases)下载 `AccurateJob-0.1.0-macos-arm64.zip`（Apple 芯片）和 `SHA256SUMS`。打开之前先校验，结果必须以 `OK` 结尾：
+
+```bash
+cd ~/Downloads
+grep AccurateJob-0.1.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c
+```
+
+在那之前，或者用的是 Intel Mac，请在 Mac 上自己构建：
 
 ```bash
 .venv/bin/pip install -e ".[app]"
@@ -87,7 +96,7 @@ App 里已经装好 Python 和所有依赖，使用时不需要终端。在 macO
 
 **只读取公司招聘页。** AccurateJob 读取公司在 Greenhouse、Lever、Ashby、Workday 等系统上的公开页面：
 
-- **公司名录**随程序提供：396 家大、中、小公司，招聘页在整理名单时都已确认（2026 年 12 月）。在 `config/settings.yaml` 里设 `ats.directory: false` 可以关闭。
+- **公司名录**随程序提供：397 家大、中、小公司，招聘页在整理名单时都已确认（2026 年 12 月）。在 `config/settings.yaml` 里设 `ats.directory: false` 可以关闭。
 - **你自己的公司**：在“搜索与过滤”页粘贴链接，或写进设置文件：
 
 ```yaml
@@ -297,4 +306,4 @@ tests/              测试，不联网、不调用模型
 
 ## 许可证
 
-[PolyForm Noncommercial 1.0.0](LICENSE)。出于任何非商业目的，包括自己求职，都可以使用、学习、修改和分享 AccurateJob；不允许商用。因此本项目是“源码公开”，不是严格意义上的“开源”。
+[PolyForm Noncommercial 1.0.0](LICENSE)。出于任何非商业目的，包括自己求职，都可以使用、学习、修改和分享 AccurateJob；不允许商业使用。因此本项目是“源码公开”，不是严格意义上的“开源”。

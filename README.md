@@ -50,14 +50,23 @@ The same run from the command line:
 
 ## macOS app
 
-The app needs no Python or terminal: Python and all dependencies are inside. Build it on a Mac with macOS 14 or later:
+The app needs macOS 14 or later, and no Python or terminal: Python and all dependencies are inside.
+
+**Version 0.1.0 is not published yet.** Once it is, download `AccurateJob-0.1.0-macos-arm64.zip` (for Apple silicon) and `SHA256SUMS` from the [releases page](https://github.com/NotMyFault8/AccurateJob/releases). Check the file before you open it; the answer has to end with `OK`:
+
+```bash
+cd ~/Downloads
+grep AccurateJob-0.1.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c
+```
+
+Until then, or for an Intel Mac, build the app yourself on a Mac:
 
 ```bash
 .venv/bin/pip install -e ".[app]"
 .venv/bin/python scripts/build_app.py
 ```
 
-This creates `dist/AccurateJob.app` and a `.zip` you can share. Use Python from [python.org](https://www.python.org/downloads/) or conda-forge for the build. An app built on Apple silicon runs on Apple silicon only; build on an Intel Mac for Intel.
+This creates `dist/AccurateJob.app` and a `.zip` you can share. For the build, use Python from [python.org](https://www.python.org/downloads/) or conda-forge. An app built on Apple silicon runs on Apple silicon only; build on an Intel Mac for Intel.
 
 - **First start.** The app is not notarized by Apple, so macOS blocks it the first time. If you trust where you got it, open **System Settings → Privacy & Security** and choose **Open Anyway**.
 - **Your data** is in `~/Library/Application Support/AccurateJob`, not inside the app. Replacing the app with a newer version keeps it.
@@ -87,7 +96,7 @@ This creates `dist/AccurateJob.app` and a `.zip` you can share. Use Python from 
 
 **Company career pages are the only source.** AccurateJob reads the public pages of companies on Greenhouse, Lever, Ashby, Workday and other applicant tracking systems:
 
-- **The company directory** comes with the program: 396 companies, large, medium and small, each with a job board that was confirmed when the list was compiled (December 2026). `ats.directory: false` in `config/settings.yaml` turns it off.
+- **The company directory** comes with the program: 397 companies, large, medium and small, each with a job board that was confirmed when the list was compiled (December 2026). `ats.directory: false` in `config/settings.yaml` turns it off.
 - **Your own companies**: paste a link under **Search & filters**, or add them to the settings file:
 
 ```yaml

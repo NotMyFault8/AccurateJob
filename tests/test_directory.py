@@ -1,5 +1,6 @@
 """The company directory (directory.py): official career pages only, one entry per board, nothing guessed."""
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,7 @@ def test_the_shipped_directory_is_valid():
     rows = directory.load()
     assert [directory.entry(r) for r in rows] == rows
     assert len({Board.from_cfg(r).key for r in rows}) == len(rows)
-    assert len(rows) == 396 and {r["confidence"] for r in rows} == {"verified"}       # approved by AJ-037 (101), AJ-056 (64 with a remark), AJ-060 (51), AJ-066 (7) and AJ-072 (21 new, 3 namesakes taken out), AJ-143 (12), AJ-147 (35), AJ-150 (63), AJ-159 and AJ-162 (26 + 19)
+    assert len(rows) == 397 and {r["confidence"] for r in rows} == {"verified"}       # approved by AJ-037 (101), AJ-056 (64 with a remark), AJ-060 (51), AJ-066 (7) and AJ-072 (21 new, 3 namesakes taken out), AJ-143 (12), AJ-147 (35), AJ-150 (63), AJ-159 and AJ-162 (26 + 19), AJ-172 (1)
 
 
 OK = {"confidence": "确信"}
@@ -290,3 +291,24 @@ def test_a_board_with_the_jobs_of_other_brands_is_not_listed_under_one_brand(tmp
     res = directory.merge([tims, owner, other], path, approved=[owner, other])
     assert res["ready"] and {e["company"] for e in directory.load(path)} == {"Fivetran", "Restaurant Brands International"}
     assert "Tim Hortons" not in {e["company"] for e in directory.load()}
+
+
+def test_a_long_reading_says_how_far_it_is(caplog):
+    """The whole directory takes about 45 minutes, and there was not one line before the end."""
+    from accuratejob.ats import Board, BoardRegistry, crawl
+
+    class F:
+        def fetch(self, b):
+            return []
+
+    def said(boards):
+        caplog.clear()
+        reg = BoardRegistry(boards)
+        with caplog.at_level("INFO"):
+            assert len(crawl(reg, F(), [], lambda *a, **k: None)) == len(boards)
+        return [r.getMessage() for r in caplog.records]
+    lines = said(directory.load())
+    n = len(directory.load())
+    assert lines[0].startswith(f"Reading the career pages of {n} companies, about ") and 30 <= int(re.search(r"about (\d+)", lines[0]).group(1)) <= 60
+    assert lines[1] == f"Read 20 of {n} companies" and len(lines) == 1 + (n - 1) // 20
+    assert not said([{"ats": "lever", "board": f"mine{i}"} for i in range(20)])          # a short list of your own needs no lines

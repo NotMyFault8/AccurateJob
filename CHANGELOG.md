@@ -17,7 +17,7 @@ The first public release. "Changed" and "Removed" compare it with the version on
 
 ### Added
 
-- A directory of 396 companies whose public job boards are read out of the box, and `accuratejob ats merge` to add a list.
+- A directory of 397 companies whose public job boards are read out of the box, and `accuratejob ats merge` to add a list.
 - Cloud writing with your own Claude or OpenAI key (System → Cloud writing, `accuratejob setup-cloud`).
 - Resume and cover letter as Word or PDF.
 - A record of every application step with dates and notes, and follow-up reminders.
@@ -34,7 +34,7 @@ The first public release. "Changed" and "Removed" compare it with the version on
 - **Local models** must run on this computer. Qwen3 8B is recommended; others work, without a promise about quality.
 - **Cloud models** get the posting, the one text a draft is based on and the stories linked to it, and nothing once a style profile exists. After a failed call that one draft and its later versions stay on your computer. Your name from the profile is added there, after the last request, and comes off again before a letter is reused for another job.
 - **macOS app:** quitting it also stops the Ollama it started, which used to stay in memory. That holds too when you quit while Ollama is just starting, and for the `run` and `nightly` commands when you log out or shut down.
-- **A run says what it is doing:** which job it scores or prepares, and at the end which of your own companies, or how many of the directory, couldn't be read.
+- **A run says what it is doing:** how many companies it has read, which job it scores or prepares, and at the end which of your own companies, or how many of the directory, couldn't be read.
 - **Clear messages instead of a traceback** when Ollama or the model is missing, an API key is refused, there is no internet, your profile isn't filled in, a file isn't there or a settings file has a typing mistake. Without internet a run stops after 8 companies.
 - **Ollama starts by itself** for every command that uses the model, for reading a resume and for the style profile, not only for runs, and stops afterwards. `accuratejob models --check` counts `auto` as working with a local model alone.
 - **Commands:** `setup-cloud`, `setup-model` and `ui` change the file you name with `--config`, and `setup-cloud` says when the current profile doesn't use what you saved.
@@ -58,5 +58,7 @@ The first public release. "Changed" and "Removed" compare it with the version on
 - A small local model sometimes adds true but unrelated sentences from your profile to a short answer. Such drafts say "Needs review"; delete what doesn't belong.
 - The filters and lists are made for jobs in Canada and the US.
 - Of a SmartRecruiters board only the first 2,000 jobs of its list are looked at. In the directory that matters for AECOM (about 6,200) and AbbVie (about 2,100).
+- Reading the whole directory takes about 45 minutes, most of it for companies on Workday: the boards are read one after another, with a pause between requests. The run says how far it is. `ats.directory: false` reads only the companies you added.
+- 77 job boards of the directory (58 on Workday, 17 on BambooHR and 2 on Lever's EU address) were confirmed when the list was compiled, but this program has not read them yet: the test machine's network blocks them. A run says at its end how many boards couldn't be read.
 - Files must be saved as UTF-8. With a damaged database a command still ends with Python's own error text.
 - Windows is not supported.

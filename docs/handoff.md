@@ -1,9 +1,9 @@
-# AccurateJob 交接摘要（2026-12-25，AJ-162）
+# AccurateJob 交接摘要（2026-12-25，AJ-172）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
-## 接手速览（AJ-162）
-- **做到哪**：AJ-159、AJ-162 已完成。公司名录 396 家，来自 `a1bfbab`（08:44 UTC）；全量测试 3,242 过、5 跳过。
+## 接手速览（AJ-172）
+- **做到哪**：AJ-172 已完成。公司名录 397 家，来自 `7734e41`（09:20 UTC）；全量测试 3,247 过、5 跳过。
 - **接着做**：
   1. 核最新提交的三项 CI。真失败才修；Mac 因没有机器被取消（0 个步骤）只记录，不重跑。结果写进 PR 说明。
   2. `git fetch origin copilot/company-directory:refs/remotes/origin/copilot/company-directory`。有新提交就取 `company-directory.csv`，用 `directory.merge(rows, approved=现有 + 新增, dry_run=True)` 看差异；同名公司看 `_NAMESAKES`，共用招聘板看 `_SHARED`，混有其他品牌职位的看 `_MIXED`，没登记的会让整份停下。写入后同步公开数字：两份 README、CHANGELOG、`docs/release-notes`、`docs/download`、PR 说明、`tests/test_directory.py`。
@@ -12,7 +12,7 @@
 - **改过滤规则时**：跑 `tests/test_ways_in.py`、`test_eligibility.py`、`test_hard_rules.py`、`test_negation*.py`，再跑全量。原则是能读成两种意思的只提示，不淘汰。
 
 ## 先看这里
-**现状**：分支 `claude/quirky-planck-mnqf2g`，PR #3 开着，没有合并、标签或发布。各提交的 CI 看 PR；最近全绿的是 `52ccfdb`（CI 51754771252、macOS app 51754771224），见下面的 CI 终局记录
+**现状**：分支 `claude/quirky-planck-mnqf2g`，PR #3 开着，没有合并、标签或发布。各提交的 CI 看 PR；最近全绿的是 `a5241bd`（CI 51758805465、macOS app 51758805459），见下面的 CI 终局记录
 **规矩**：全量测试 → 推 PR #3 → 核三项 CI；不合并、不打 tag、不发布；G13 搁置，不索取真实 key；评分公式的改动由 Jimin 决定。推送会取消还在排队的检查，攒好一批再推。先读 `AGENTS.md`。
 
 | 派单 | 状态 | 证据 |
@@ -29,6 +29,7 @@
 | AJ-131、AJ-136（AJ-128 的线索、名录） | 四条线索复现并修好；完整清单没有收到；名录无变化 | 下面“AJ-131 / AJ-136” |
 | AJ-143（AJ-139 规格、`f1318a3` 名录） | 9 条全部复现并修好；名录 241 → 253 家 | 下面“AJ-143” |
 | AJ-147（AJ-146 复核、共板冲突、`8f2a015` 名录） | 共板已处理；名录 253 → 288 家；AJ-146 的清单没有收到 | 下面“AJ-147” |
+| AJ-172（AJ-141 逐条对照、`7734e41` 名录、连不上口径、决策包） | 名录 397 家；320 家实际读通；补了下载路径、模型说明和抓取进度 | 下面“AJ-172” |
 | AJ-159、AJ-162（`3132a29` 和 `a1bfbab` 名录、CI、复核包） | 名录 351 → 377 → 396 家；Tim Hortons 因混有其他品牌职位不收 | 下面“AJ-162” |
 | AJ-157（复核包、下载页） | 下载页落地，不部署；AJ-141、AJ-151 规格没有收到 | 下面两节 |
 | AJ-150（代 Codex 自查、`be0b571` 名录、冻结清单） | 修了两处误淘汰、一处同类问题和保存接口；名录 288 → 351 家 | 下面“AJ-150” |
@@ -39,7 +40,7 @@
 | AJ-123（对抗预审） | 完成，修了 4 个 P1 | 下面“AJ-123”表 |
 | AJ-112（发布候选终验） | 完成；Codex 对 `740497e` 之后的复核还没有到（05:20 UTC 查远程分支） | 下面“AJ-112”表 |
 
-## 发布候选冻结：决策包与二改入口（AJ-117、AJ-122，AJ-150 更新）
+## 发布候选冻结：决策包与二改入口（AJ-117、AJ-122，AJ-172 更新）
 **判定：代码 GO；合并 NO-GO，直到下面四个条件都满足；发布 NO-GO，合并后另行决定。**
 
 | 合并条件 | 现状 | 谁来定 |
@@ -59,9 +60,10 @@
 | `9e027c6` | AJ-147 | 通过（51751075582） | 排队约 10 分钟没有机器，被下一个提交取代 | 同左 |
 | `c901132` | AJ-150 | 运行中被下一个提交取代，没有失败的步骤 | 同左 | 同左 |
 | `60a27eb` | AJ-154，程序与 `c901132` 相同 | **通过**（51752933248） | **通过**（51752933248） | **通过**（51752933258） |
-| **`52ccfdb`** | AJ-157 | **通过**（51754771252） | **通过**（51754771252） | **通过**（51754771224） |
+| `52ccfdb` | AJ-157 | 通过（51754771252） | 通过（51754771252） | 通过（51754771224） |
+| **`a5241bd`** | AJ-162 | **通过**（51758805465） | **通过**（51758805465） | **通过**（51758805459） |
 
-**`52ccfdb` 是最近一次三项全绿。** 之后的 AJ-162 改了名录和 `directory.py`，要看它自己的三项结果；合并前以最新提交为准。
+**`a5241bd` 是最近一次三项全绿。** 之后的 AJ-172 改了名录、抓取进度提示和文档，要看它自己的三项结果；合并前以最新提交为准。
 
 **给 Codex 的复核入口**：见下面的“给 Codex 的复核包”；程序重点是 `filters.one_requirement`、`filters.experience`、`App._save_settings`、`local_models.in_braces`、`config.check_profile`。
 
@@ -69,13 +71,18 @@
 - 被取消的运行 0 个步骤；有任何一步失败都按真失败处理。
 - `git diff --stat <基准> HEAD -- . ':!docs' ':!*.md'` 没有输出，即程序、脚本、依赖和工作流都没有变。
 
+**等 Jimin 决定，不挡合并**（只列在这里，没有改评分，也没有索取 key）
+- **B1 评分公式**：保持现状、A 或 B。影响和取舍见“AJ-099 / B1”。
+- **G13 真实云端写作**：是否在发布前用自己的 key 试一次。不试就保留已知限制里的说明。
+- **抓取速度**：读完整份名录约 47 分钟，见“AJ-172”。发布后是否改成不同网站同时读。
+
 **不挡合并**
 | 项目 | 处理 |
 |---|---|
 | G13 真实 Claude / OpenAI 写作 | 没有 key，不索取；已写进已知限制 |
 | B1 评分公式 | 保持现状，不改；A/B 对照见“AJ-099 / B1”，等 Jimin 决定 |
 | “仍要打开”、Cmd+Q、任务运行中退出、真实 Ollama 的子进程 | 发布前由 Jimin 在自己的 Mac 上试，约 10 分钟 |
-| 150 家名录公司在本环境连不上（128 Workday、20 BambooHR、2 EU Lever；按平台推算，没有重跑整份名录） | 在自己的网络上跑一次 `accuratejob run --no-tailor`，看总结里没读到多少家 |
+| 77 家名录公司在本环境连不上（58 Workday、17 BambooHR、2 EU Lever；09:23 UTC 逐个网址实测），本程序没有实际读过 | 在自己的网络上跑一次 `accuratejob run --no-tailor`（约 45 分钟），看总结里没读到多少家 |
 
 **合并顺序、删除本文件的时机、回滚**：见下面“合并、回滚”。删除要在 Codex 复核和二改都结束之后：本文件是复核的入口，删早了复核的人就没有步骤可看。
 
@@ -88,7 +95,7 @@
 ## 给 Codex 的复核包（AJ-157）
 这里只列范围、命令和要回答的问题。前面各节的结论是实现者自己的，**不能代替复核**。
 
-**缺的东西**：AJ-151 规格和 AJ-141 规格都没有收到。08:12 UTC 查过全部分支、提交、PR 和 issue 评论。拿到原文后请先对照原文，再看本节。
+**规格**：AJ-141 的要点由 Iris 在 AJ-172 里转来，逐条对照见“AJ-172”。AJ-151 是交给 Codex 的任务，把 AJ-146 的规格写进分支；写好后请先对照它，再看本节。
 
 | 项目 | 内容 |
 |---|---|
@@ -98,19 +105,52 @@
 | 全量 | `.venv/bin/python -m pytest -q`，`.venv/bin/ruff check .` |
 | 过滤回归 | `.venv/bin/python -m pytest -q tests/test_ways_in.py tests/test_eligibility.py tests/test_hard_rules.py tests/test_negation*.py tests/test_regressions.py` |
 | 保存接口 | `.venv/bin/python -m pytest -q tests/test_settings_files.py` |
-| 名录 | `git show origin/copilot/company-directory:company-directory.csv > /tmp/dir.csv`，再 `.venv/bin/accuratejob ats merge /tmp/dir.csv --dry-run`：应当新增 0 家、共 396 家（最后一行的 “Nothing written” 是正常的，因为没有带批准清单） |
+| 名录 | `git show origin/copilot/company-directory:company-directory.csv > /tmp/dir.csv`，再 `.venv/bin/accuratejob ats merge /tmp/dir.csv --dry-run`：应当新增 0 家、共 397 家（最后一行的 “Nothing written” 是正常的，因为没有带批准清单） |
 | 下载页 | 打开 `docs/download/index.html`；`tests/test_download_page.py` |
 
 **请独立回答**（请自己写句子，不要用测试里的例子）：
 1. 过滤：还有没有真实写法会把用户够格的职位淘汰？重点：缩写后的句号和大写词、括号里的愿望、“or” 两边的年限、跨行列表。反过来，明确的硬性要求有没有被放过？
 2. 保存：有没有一种请求返回 200，之后某个页面却读不回来？有没有一种请求返回 400，文件却已经变了？
-3. 名录：抽查 AJ-150 的 63 家和 AJ-162 的 45 家，公司名和招聘板是不是同一家？其中 54 家（Workday、BambooHR）在实现环境连不上，最需要抽查。还有没有像 Tim Hortons 那样混着其他品牌职位的招聘板？`_NAMESAKES`、`_SHARED`、`_MIXED` 的登记对不对？
-4. 公开数字 396、大 124、中 120、小 152，在两份 README、更新日志、发布说明、下载页、PR 说明里是否一致？
+3. 名录：抽查 AJ-150 的 63 家、AJ-162 的 45 家和 Magna，公司名和招聘板是不是同一家？整份名录里有 77 家在实现环境连不上（名单见“AJ-172”），最需要抽查。还有没有像 Tim Hortons 那样混着其他品牌职位的招聘板？`_NAMESAKES`、`_SHARED`、`_MIXED` 的登记对不对？
+4. 公开数字 397、大 125、中 120、小 152，在两份 README、更新日志、发布说明、下载页、PR 说明里是否一致？
 5. 下载页：有没有向其他网站发请求？校验步骤在真实 Mac 上走得通吗？
 
 **实现环境没能验证的**：164 条真实职位的对比用的是没有进仓库的数据，无法直接重跑；真实 Mac 上的“仍要打开”；真实 key 的写作（G13，搁置）。
 
 **意见请放在** `codex/<编号>-spec` 分支，写明输入、实际结果、期望结果和级别（P0、P1、P2）。评分公式（B1）等 Jimin 定，不在本次范围。
+
+## AJ-172：AJ-141 对照、`7734e41` 名录、连不上的口径
+**1. AJ-141 逐条对照**（README、发布说明、下载页，中英各一份；`test_the_public_pages_say_the_same_about_installing` 逐条检查六个文件）
+| 要点 | 对照前缺什么 | 现在 |
+|---|---|---|
+| 0.1.0，尚未发布 | README 没有写 | 三处都有；更新日志标题写“尚未发布” |
+| 下载路径 | README 和发布说明没有 | 都指向 GitHub Releases，文件名相同 |
+| 下载物校验 | 只有下载页有 | 三处用同一条命令 |
+| macOS、Linux，不支持 Windows，Python 3.12，macOS 14 | 齐 | 齐 |
+| 安装命令 | 发布说明只有链接 | 三处同一段命令 |
+| 推荐 Qwen3 8B，可自选，不保证质量 | 下载页没有“可自选、不保证”，发布说明只写了推荐 | 三处都有 |
+| 云端自带 key，订阅不等于 key | 发布说明和下载页没有写订阅 | 三处都有 |
+| 非商用许可 | 中文“不允许商用／商业使用”“源码可见／公开”混用 | 已统一 |
+| 只读公司官网，不读招聘网站 | 下载页没有写 | 三处都有 |
+| 下载页静态、不收集信息 | 齐 | 齐，见“AJ-157” |
+
+**2. 名录 396 → 397 家**：`7734e41` 有 619 行，确信 616、待验证 3。与 `a1bfbab` 比改 12 行，没有增删行。
+- **新收录 1 家**：Magna。以前的链接程序读不了，现在有了 Workday 直链，已实际读通。
+- **由待验证改为确信但平台读不了 8 家**：HCA Healthcare、InnVest Hotels、Progressive、RVezy、St-Hubert、Vancity、Wayfair、eBay。eBay 的招聘板用 robots.txt 禁止自动访问，所以不收。
+- **仍待验证、只改备注 3 家**：MEC、Nestlé、Nymi。
+- **对账**：确信且平台可读 405，减 5 家同名公司、dbt Labs、Beckman Coulter、Tim Hortons = 397 家（大 125、中 120、小 152）。没收录 222 行：待验证 3，确信但平台读不了 211，按规则排除 8。
+- **没有 Indeed、LinkedIn 来源**：CSV 619 行和名录 397 家的网址逐个查过，都不是招聘网站。Osmow's 和 Silver Hotel Group 的备注提到它们的官网链接到 Indeed，这两家没有收录。
+
+**3. “连不上”改正：150 → 77 家**。150 是按平台推算的，没有实测，说多了。本环境的网络名单已放行一部分 Workday 和 BambooHR 网址，所以逐家实测：
+- **320 家用程序自己的代码和默认设置读过，0 个错误**，共 103 个符合条件的职位。其中 74 家 Workday、BambooHR 另外看过职位内容，公司都对得上。
+- **77 家被本环境的网络名单挡住**，依据仍是名录里的核实记录。已写进中英文更新日志的“已知限制”。
+  - Workday 58 家：Abbott、Accenture、Alcon、Allstate、AltaGas、Amgen、Aritzia、AT&T、Bank of America、BD、Beneva、BlackBerry、Boeing、Brookfield、Capital One、Caterpillar、Centene、Cineplex、Citigroup、Comcast、ConocoPhillips、CrowdStrike、Desjardins、Edwards Lifesciences、EllisDon、Enbridge、General Mills、Gilead Sciences、HOOPP、iA Financial Group、Illumina、Intel、Invesco、Jabil、Johnson Controls、La Caisse、Labcorp、Mastercard、Medtronic、Memorial Sloan Kettering、Merck & Co.、Northland Power、NVIDIA、Ontario Teachers’、Palo Alto Networks、Prudential Financial、Red Hat、ResMed、State Street、Stryker、Sun Life、Suncor、The Home Depot、Travelers、U.S. Bank、Unilever、Visa、Workday。
+  - BambooHR 17 家：AVNAN、Canadian Strategic Missions、CarbonCure、Convverge、Critical Environment Technologies、Encepta、FISPAN、Flare、FundThrough、Giatec Scientific、GVF Group、NorthStar Earth & Space、Rally Assets、SideFX、Thentia、Tulip、Xradar。
+  - Lever 欧盟地址 2 家：Trellis、Zocks。
+
+**4. 查出一个首次使用问题（P1，已修）**：实测 Workday 平均每家 18 秒，SmartRecruiters 13 秒，其他约 2 秒，一家接一家读完整份名录约 47 分钟，期间**一条进度都没有**，像卡死。以前的“4.5 分钟”是 Workday 几乎全被网络挡住时测的，不能再引用。
+- 现在开始时说明多少家、约几分钟，之后每 20 家报一次进度，中英文都有；测试 `test_a_long_reading_says_how_far_it_is`。
+- 抓取顺序和请求频率没有动。把不同网站放在一起同时读会快很多（实测脚本 12 路并行，320 家 3 分钟），但那是结构改动，冻结期不做，列给 Jimin 决定。
 
 ## AJ-162（续）：`a1bfbab` 名录，377 → 396 家
 推送前又来了 `f1d01cf` 和 `a1bfbab`（08:44 UTC），一起导入。619 行：确信 608、待验证 11。与 `3132a29` 比新增 17 行、改 43 行、删 1 行。
@@ -310,10 +350,11 @@ P2，不修：`resume import` 途中按 Ctrl+C 会打印一段 Python traceback�
 **数字口径**：
 | 数字 | 含义 | 可以写在哪里 |
 |---|---|---|
-| **396** | 随程序提供、每次运行会读的公司（`companies.json`） | README、更新日志、发布说明、界面只用这一个 |
-| 405 | CSV `a1bfbab` 里“确信”且平台可直接读取的行；减 Magna、5 家同名公司、2 家共板的（dbt Labs、Beckman Coulter）和 Tim Hortons = 396 | 只在本文件 |
-| 11 | CSV `a1bfbab` 里待验证的行，没有收录 | 只在本文件 |
-| 608 / 619 | CSV `a1bfbab` 里“确信”的行 / 总行数（608 + 11 = 619） | 只在本文件 |
+| **397** | 随程序提供、每次运行会读的公司（`companies.json`） | README、更新日志、发布说明、界面只用这一个 |
+| 405 | CSV `7734e41` 里“确信”且平台可直接读取的行；减 5 家同名公司、2 家共板的（dbt Labs、Beckman Coulter）和 Tim Hortons = 397 | 只在本文件 |
+| 77 / 320 | 名录里本程序还没有实际读过 / 实际读通的公司（77 + 320 = 397） | 77 在更新日志的已知限制 |
+| 3 | CSV `7734e41` 里待验证的行，没有收录 | 只在本文件 |
+| 616 / 619 | CSV `7734e41` 里“确信”的行 / 总行数（616 + 3 = 619） | 只在本文件 |
 
 **冻结**：从 AJ-115 起只修 P0、P1，其余写进两份更新日志的“已知限制”。
 
@@ -349,6 +390,10 @@ P2，不修：`resume import` 途中按 Ctrl+C 会打印一段 Python traceback�
 
 ## 合并、回滚
 **合并**：Codex 复核通过 → 最后一个提交删除本文件，等检查全绿 → Squash and merge → 看 `main` 的 CI。发布另行决定。
+
+**删除本文件的时机**：Codex 复核完、二改结束、Iris 确认 AJ-097 之后，作为合并前最后一个提交；删除后再等一次三项检查。删早了，复核的人就没有步骤可看。
+
+**发布时要做的**（合并后另行决定）：两份更新日志填日期 → 打 `v0.1.0` → 在 Apple 芯片的 Mac 上打包 → 在 `dist/` 里生成 `SHA256SUMS` → 连同 zip 放到 Release → 把 README 和下载页的“还没有发布”改掉。`docs/release-notes.md` 贴到 Release 时，相对链接要换成完整网址。
 
 **回滚**：合并前 `main` 是 `d0a8f17`。合并后有问题，在 PR 页点 Revert（或 `git revert <squash 提交>`）再合并，不要强推 `main`。在 `d0a8f17` 上实际试过：旧版能直接读新版升级过的数据库和设置（`queue`、`stats`、`run`），不用转换。要知道的：
 - 旧版不认识“已关闭”状态，这些职位不会显示，数据还在。

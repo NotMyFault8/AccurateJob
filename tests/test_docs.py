@@ -1,4 +1,5 @@
 """The two READMEs and the two AGENTS files say the same: same sections, commands, settings and numbers in both languages."""
+import html
 import re
 
 import pytest
@@ -87,3 +88,22 @@ def test_every_site_the_program_can_ask_is_listed():
         for host in re.findall(r"https?://([a-z0-9][a-z0-9.-]*\.[a-z]{2,}|localhost)(?![\w.{])", path.read_text(encoding="utf-8")):
             if host not in never_asked and not re.search(r"(?:^|\.)example(?:\.|$)", host):
                 assert host in known and known[host] in listed, f"{path.name}: {host}"
+
+
+# What each public page has to say, in both languages: (English, Chinese)
+SAID = {"version": ("0.1.0", "0.1.0"), "systems": ("macOS or Linux|macOS and Linux", "macOS 和 Linux|macOS 或 Linux"), "not on": ("Windows", "Windows"), "python": (r"Python 3\.12 or later", r"Python 3\.12 或更高版本"),
+        "app": ("macOS 14 or later", "macOS 14 或更高版本"), "model": (r"Qwen3 8B[^.]*recommended|recommended Qwen3 8B", "推荐[^。]*Qwen3 8B"), "other models": ("without a promise about quality|Quality is not guaranteed", "不保证(?:生成)?质量"),
+        "key": ("your own (?:Claude or OpenAI )?API key", "自己的 (?:Claude 或 OpenAI )?API key"), "subscription": ("subscription is not an API key", "订阅不等于 API key"), "licence": (r"PolyForm Noncommercial 1\.0\.0", r"PolyForm Noncommercial 1\.0\.0"),
+        "commercial": ("[Cc]ommercial use is not allowed", "不允许商业使用"), "job sites": ("LinkedIn, Indeed|LinkedIn and Indeed", "LinkedIn、Indeed"), "where": ("AccurateJob/releases", "AccurateJob/releases"), "sums": ("SHA256SUMS", "SHA256SUMS")}
+
+
+@pytest.mark.parametrize("english,chinese", [("README.md", "README.zh-CN.md"), ("docs/release-notes.md", "docs/release-notes.zh-CN.md"), ("docs/download/index.html", "docs/download/index.zh-CN.html")])
+def test_the_public_pages_say_the_same_about_installing(english, chinese):
+    for n, name in enumerate((english, chinese)):
+        text = html.unescape((ROOT / name).read_text(encoding="utf-8"))
+        plain = re.sub(r"</?(?:strong|code|a)\b[^>]*>|\*\*", "", text)
+        for what, words in SAID.items():
+            assert re.search(words[n], plain) or re.search(words[n], text), (name, what)
+        for box in ('git clone https://github.com/NotMyFault8/AccurateJob.git\ncd AccurateJob\npython3.12 -m venv .venv\n.venv/bin/pip install -e ".[dev,ui,cloud]"\n.venv/bin/accuratejob ui --demo',
+                    f"cd ~/Downloads\ngrep AccurateJob-{__version__}-macos-arm64.zip SHA256SUMS | shasum -a 256 -c"):
+            assert box in text, (name, box[:30])

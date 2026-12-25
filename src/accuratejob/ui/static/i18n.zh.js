@@ -1435,6 +1435,8 @@ window.I18N_ZH = {
   "Fill in your own profile (accuratejob init) before running on real jobs; the example identity can't be used": "真实职位运行前必须填写个人资料（accuratejob init），不能使用 example 身份",
   "Model: {} · embedding: {}": "模型：{} · embedding：{}",
   "Fetched {}, new {}, to process {}": "抓取 {} 条，新职位 {} 条，待处理 {} 条",
+  "Reading the career pages of {} companies, about {} minutes": "正在读取 {} 家公司的招聘页，大约需要 {} 分钟",
+  "Read {} of {} companies": "已读取 {} 家，共 {} 家公司",
   "Scoring job {} of {}: {}": "正在打分，第 {} 个，共 {} 个：{}",
   "Preparing job {} of {}: {}": "正在准备材料，第 {} 个，共 {} 个：{}",
   "File is over 10 MB": "文件超过 10 MB",

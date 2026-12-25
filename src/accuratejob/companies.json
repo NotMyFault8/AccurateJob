@@ -1485,6 +1485,13 @@
    "confidence": "verified"
   },
   {
+   "company": "Magna",
+   "ats": "workday",
+   "url": "https://magna.wd3.myworkdayjobs.com/Magna",
+   "size": "large",
+   "confidence": "verified"
+  },
+  {
    "company": "Magnet Forensics",
    "ats": "lever",
    "board": "magnetforensics",

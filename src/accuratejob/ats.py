@@ -728,6 +728,10 @@ def _no_connection(exc: BaseException) -> bool:
     return isinstance(exc, (urllib.error.URLError, TimeoutError, ConnectionError)) and not isinstance(exc, urllib.error.HTTPError)
 
 
+EVERY = 20              # companies between two lines of progress: silence for minutes looks like a program that hangs
+_SECONDS = {"workday": 18, "smartrecruiters": 13}         # measured with the default settings on 320 boards; the others take about 2
+
+
 def crawl(registry: BoardRegistry, fetcher: Fetcher, locations_any: list[str],
           capture: Callable[..., None]) -> dict[str, int]:
     """Fetch board by board, filter by location and pass the rows to capture (BronzeRun.capture)."""
@@ -736,7 +740,12 @@ def crawl(registry: BoardRegistry, fetcher: Fetcher, locations_any: list[str],
         log.warning("This company can't be read: %s (%s)", p["entry"], p["error"])
         capture(p["ats"], {"board": p["entry"], "source": p["source"]}, [], status="error", errors={"exception": p["error"]})
     unreached: set[str] | None = set()          # the kinds of job board that couldn't be reached so far; None once anything answered
+    total = len(registry.boards)
+    if total > EVERY:
+        log.info("Reading the career pages of %d companies, about %d minutes", total, max(1, round(sum(_SECONDS.get(b.ats, 2) for b in registry.boards.values()) / 60)))
     for b in registry.boards.values():
+        if counts and len(counts) % EVERY == 0:
+            log.info("Read %d of %d companies", len(counts), total)
         if unreached is not None and len(counts) >= FIRST_TRIES and len(unreached) >= 3 and len(unreached & _SHARED_HOST) >= 2:
             raise NoInternet(f"No internet connection: none of the first {len(counts)} companies could be reached. Check the connection or the proxy, then run again")
         params = hide_link({"ats": b.ats, "board": b.board or b.url, "company": b.company, "source": b.source})

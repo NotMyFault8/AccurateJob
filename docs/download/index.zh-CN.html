@@ -33,7 +33,7 @@ footer { color: var(--muted); font-size: .92rem; border-top: 1px solid var(--lin
 <header><strong>AccurateJob</strong><a href="index.html" lang="en" hreflang="en">English</a></header>
 <main>
 <h1>下载 AccurateJob</h1>
-<p>它从公司官网招聘页找职位，对照你的经历打分，并用你自己的话准备每份申请，全部在你自己的电脑上完成。所有内容由你审阅、由你提交。程序自带 396 家公司，也可以添加自己的。</p>
+<p>它从公司官网招聘页找职位，对照你的经历打分，并用你自己的话准备每份申请，全部在你自己的电脑上完成。所有内容由你审阅、由你提交。程序自带 397 家公司，也可以添加自己的。从不读取 LinkedIn、Indeed 等招聘网站。</p>
 <p class="note"><strong>0.1.0 版还没有发布。</strong>现在没有可以下载的 App。发布之前请用下面的源码版。</p>
 
 <h2 id="source">源码版：macOS 和 Linux</h2>
@@ -68,6 +68,13 @@ grep AccurateJob-0.1.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c</code></pre
 <h3>第一次打开</h3>
 <p>App 没有经过 Apple 公证，macOS 第一次会拦截。上面的校验通过后，到<strong>系统设置 → 隐私与安全性</strong>点<strong>仍要打开</strong>。</p>
 
+<h2 id="models">模型</h2>
+<ul>
+<li><strong>推荐 Qwen3 8B。</strong>它在你自己的电脑上运行，需要 10 GB 或更多内存，程序可以帮你安装。</li>
+<li>可以选用任何其他本地模型，但不保证生成质量。</li>
+<li>云端写作是可选的，需要你自己的 Claude 或 OpenAI API key。订阅不等于 API key，用量由服务商向你收费。</li>
+</ul>
+
 <h2 id="privacy">你的数据</h2>
 <ul>
 <li>本页没有表单、cookie、脚本和访问统计，也不从其他网站加载任何内容。和所有网站一样，托管本页的服务商能看到你的网络地址，下载时 GitHub 也能看到。</li>
@@ -77,7 +84,6 @@ grep AccurateJob-0.1.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c</code></pre
 <h2 id="before">使用前请知道</h2>
 <ul>
 <li>每份草稿发送前都要读一遍。程序只对照你写过的内容，不能判断你写的是否属实。</li>
-<li>本地模型需要内存：推荐的 Qwen3 8B 需要 10 GB 或更多内存的电脑。</li>
 <li>还没有用真实的 Claude 和 OpenAI 服务试过写作。</li>
 </ul>
 </main>

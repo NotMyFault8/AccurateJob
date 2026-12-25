@@ -236,3 +236,9 @@ def test_model_notices_have_a_chinese_version(tmp_path):
     assert got[1].endswith("\n" + got[0]) and "style profile" not in got[1] and "package" not in got[1]
     assert "package" not in got[2] and HAN.search(got[2])
     assert all("不在这台电脑上运行" in x and "computer" not in x and "package" not in x for x in got[3:])
+
+
+@needs_js
+def test_the_progress_of_reading_companies_is_translated(tmp_path):
+    out = _run(tmp_path, ["12:00:01 INFO    accuratejob.ats \u00b7 Reading the career pages of 397 companies, about 47 minutes", "12:00:01 INFO    accuratejob.ats \u00b7 Read 20 of 397 companies"], "zh")["out"]
+    assert "正在读取 397 家公司的招聘页，大约需要 47 分钟" in out[0] and "已读取 20 家，共 397 家公司" in out[1]
