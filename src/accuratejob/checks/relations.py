@@ -69,6 +69,11 @@ def _by_others(text: str) -> tuple[set[str], set[str]]:
     return others, {_stem(m[1].lower()) for m in _MINE.finditer(text)}
 
 
+def _without_others(text: str) -> str:
+    """The text without what somebody else did meanwhile: "… while finance delivered KPI reports weekly", "… and the team sent the reports"."""
+    return _OTHERS_CLAUSE.sub(" ", _DONE_BY.sub(" ", text))
+
+
 def _content(text: str) -> set[str]:
     return {_stem(w) for w in tokens(text) if w not in STOP}
 
@@ -86,6 +91,17 @@ def _toward(text: str) -> dict[str, set[str]]:
 def _numbers_of(clause: str) -> set[str]:
     return {_norm_num(n) for n in NUM_RE.findall(words_to_digits(clause))}
 
+
+# who may stand before a verb after "and"; after "while" it may be anybody
+_DOERS = {_stem(w) for w in _ANY_GROUP} | {_stem(w) for w in ("finance", "marketing", "sales", "engineering", "operations", "managers", "colleagues", "colleague", "analysts", "vendors", "vendor", "others", "teams", "clients", "customers", "users", "accounting")}
+
+_SOMEBODY = r"(?:leads?|heads?|owners?|reps?|interns?|students?|professors?|co-?workers?|teammates?|developers?|scientists?|designers?|accountants?|auditors?|agents?|contractors?|consultants?|researchers?|officers?|coordinators?|specialists?|founders?|president|ceo|cto|cfo|teams?|groups?|departments?|people|managers?|staff|clients?|customers?|users?|company|finance|marketing|sales|engineering|operations|accounting|colleagues?|analysts?|engineers?|vendors?|others|they|he|she|we|someone|supervisor|mentor|boss|director|partners?|board)"
+_DID = r"(?:[a-z]{2,}ed|built|wrote|led|ran|made|won|cut|did|grew|drove|sold|set|sent|got|chose|began|took|gave|kept|held|brought|put)"
+_OTHERS_CLAUSE = re.compile(rf"(?:,?\s*\b(?:while|whereas|whilst|as|before|after|because|since|until|once|when|so(?:\s+that)?)\s+(?!I\b)(?:(?:the|my|our|an?)\s+)?(?!{_DID}\b|[a-z]+ing\b)(?:[\w'’-]+\s+){{0,4}}?[\w'’-]+|(?:[.;]\s+|(?:,\s*|\s+)(?:and|but)\s+)(?!I\b)(?:(?:the|my|our|an?)\s+)?(?!{_DID}\b)(?:[\w'’-]+\s+){{0,2}}?{_SOMEBODY}(?:\s+(?:at|in|from|of)\s+(?:the\s+)?[\w'’-]+)?)"
+                            rf"\s+(?:(?:then|also|later|already)\s+)?{_DID}\s+(?!(?:by|in|on|for|at|from|with|to|and|or|weekly|daily|monthly|quarterly|yearly)\b)[^.;,!?]*", re.I)
+
+# "findings prepared by the platform team"
+_DONE_BY = re.compile(rf"(?:,\s*|\s+)(?:(?:that|which)\s+)?(?:(?:is|are|was|were|had been|has been|have been)\s+)?{_DID}\s+by\s+(?:(?:the|my|our|an?|another)\s+)?(?:[\w'’-]+\s+){{0,3}}?{_SOMEBODY}\b", re.I)
 
 _AMOUNT = re.compile(r"(?:\b(over|more than|at least|above|under|less than|fewer than|nearly|almost|about|around|approximately|roughly|up to)\s+)?"
                      r"(?<![\w.,])[$€£]?(\d+(?:,\d{3})*(?:\.\d+)?)\s*(k|m|million|billion)?\b\s*(\+)?", re.I)
@@ -148,10 +164,10 @@ def _counts_another(claim: str, source: str) -> bool:
     return any(n in known and head != known[n][0] and head in known[n][1] for n, (head, _) in heads(claim).items())
 
 
-_BREAKS = STOP | set(_ANY_GROUP) - {"company", "client", "customer", "user", "people", "staff"} | set("with to for in on at by from and or but so that which who while when as into across per every each using via through over under within than of about then after before because".split())
+_BREAKS = STOP | set(_ANY_GROUP) - {"company", "client", "customer", "user", "people", "staff"} | set("with to for in on at by from and or but so that which who while when as into across per every each using via through over under within than of about then after before because against between among toward towards onto upon alongside".split())
 _WHOLE = _BREAKS - _ANY_GROUP             # "data team standups" in one piece
 _OF = {"of", "for", "on", "about", "from", "in"}
-_VERB_FORM = re.compile(r"(?:\w{2,}(?:ed|ing)|wrote|built|ran|led|made|read|taught|won|cut|sold|set|kept|found|took|gave|got|did|grew|drove|spoke|held|brought|sent|told|met|began|chose|saw|showed|put|paid|spent)", re.I)
+_VERB_FORM = re.compile(r"(?:\w{2,}(?:ed|ing)|went|came|wrote|built|ran|led|made|read|taught|won|cut|sold|set|kept|found|took|gave|got|did|grew|drove|spoke|held|brought|sent|told|met|began|chose|saw|showed|put|paid|spent)", re.I)
 
 
 def _pieces(text: str, breaks: set[str] = _BREAKS) -> list[tuple[str, list[str], list[str]]]:
@@ -173,7 +189,9 @@ _IS_ABOUT = re.compile(r"(?:track|monitor|report|show|display|visuali[sz]e|analy
 
 
 # "to track sales figures" is about sales. "To track sales team expenses" is about expenses, not about sales
-_MEASURED = {_stem(w) for w in ("rate", "rates", "figures", "numbers", "data", "trends", "trend", "performance", "metrics", "volume", "volumes", "totals", "levels", "statistics", "stats", "history", "patterns", "kpis", "results")}
+_MEASURED = {_stem(w) for w in ("rate", "rates", "figures", "numbers", "data", "trends", "trend", "performance", "metrics", "volume", "volumes", "totals", "levels", "statistics", "stats", "history", "patterns", "kpis", "results",
+                                    "growth", "revenue", "revenues", "activity", "activities", "conversion", "conversions", "counts", "amounts", "value", "values", "margin", "margins", "profit", "profits", "progress", "targets", "goals",
+                                    "quotas", "changes", "decline", "seasonality", "velocity", "pipeline", "bookings", "leads", "forecast", "forecasts")}
 
 
 def _subject(stems: list[str]) -> set[str]:
@@ -184,6 +202,9 @@ def _subject(stems: list[str]) -> set[str]:
         left.pop()
         found.add(left[-1])
     return found
+
+
+_ING_NOUNS = {"marketing", "engineering", "accounting", "pricing", "billing", "banking", "training", "hiring", "shipping", "manufacturing", "staffing", "spending", "purchasing", "advertising"}
 
 
 def _recombined(claim: str, source: str, skills) -> bool:
@@ -198,7 +219,7 @@ def _recombined(claim: str, source: str, skills) -> bool:
                 return True
             if i and b in groups[i - 1][1] and a in stems:           # "reports for the pricing team": pricing reports
                 link = set(groups[i][0].split())
-                if link & _OF and a == stems[-1]:
+                if link & _OF and a == stems[-1] or "for" in link and len(stems) > 1 and stems[-1] in _ANY_GROUP and a == stems[-2]:
                     return True
             if i and a in _subject(stems[1:]) and _IS_ABOUT.fullmatch(groups[i][2][0]) and groups[i][0].split()[-1:] in (["to"], ["that"], ["which"]) and b == groups[i - 1][1][-1]:
                 return True
@@ -210,7 +231,7 @@ def _recombined(claim: str, source: str, skills) -> bool:
         for (i, a), (j, b) in zip(said, said[1:]):
             if a not in known or b not in known or {a, b} & often or a[0].isdigit() or b[0].isdigit():
                 continue
-            if _VERB_FORM.fullmatch(words[i]) or _VERB_FORM.fullmatch(words[j]) or i == 0 and link.split()[-1:] in (["to"], ["i"], ["we"]):
+            if _VERB_FORM.fullmatch(words[i]) and words[i].lower() not in _ING_NOUNS or _VERB_FORM.fullmatch(words[j]) and words[j].lower() not in _ING_NOUNS or i == 0 and link.split()[-1:] in (["to"], ["i"], ["we"]):
                 continue
             head = said[-1][1]
             if not together(a, b) and not (b != head and together(a, head) and together(b, head)):          # "internal churn reports": two words for one thing
@@ -219,11 +240,19 @@ def _recombined(claim: str, source: str, skills) -> bool:
 
 
 _JOINS = re.compile(r"\b(?:join|merg|combin|blend|match|link|integrat|reconcil)(?:e|es|s|ed|ing)?\b", re.I)
-_MAKES = re.compile(r"(?:build|create|produce|generate|make|prepare|write|feed|power|support|deliver|get|give|update|inform|automate|improve|populate|answer|calculate|compute|find)s?", re.I)
-# "cleaned survey data for board reports": what is worked on goes in, too
-_WORKED_ON = re.compile(r"\b(?:quer(?:y|ies|ied|ying)|(?:clean|process|load|import|extract|pull|transform|aggregat|validat|filter|pars)(?:e|es|s|ed|ing)?)\b", re.I)
-_JOIN_ENDS = {"so", "which", "that", "then", "while", "because", "when", "where", "who", "before", "after", ".", ";", ":", "?", "!"}
+# What "to …" and a verb begin: something the work was done for. "To clean survey data" is the work itself
+_WORK = re.compile(r"(?:quer(?:y|ies|ied|ying)|(?:join|merg|combin|blend|match|link|integrat|reconcil|clean|process|load|import|extract|pull|transform|aggregat|validat|filter|pars)(?:e|es|s|ed|ing)?)", re.I)
+_DOES = re.compile(r"(?:accelerate|achieve|adjust|aid|align|allocate|allow|anticipate|answer|assemble|assign|assist|audit|author|automate|balance|boost|brief|bring|build|calculate|calibrate|catch|check|choose|circulate|collect|communicate|compile|"
+                   r"complete|compose|compute|conduct|confirm|construct|convert|correct|coach|create|cut|decide|decrease|define|deliver|demonstrate|deploy|derive|design|determine|develop|diagnose|distribute|document|draft|draw|drive|edit|educate|"
+                   r"eliminate|enable|enhance|enrich|ensure|establish|expand|feed|file|fill|finali[sz]e|find|finish|fix|form|formulate|fuel|gauge|generate|get|give|grow|guide|help|identify|illustrate|implement|improve|increase|inform|inspect|investigate|"
+                   r"issue|keep|launch|lead|learn|let|lower|maintain|make|manage|map|meet|minimi[sz]e|model|offer|optimi[sz]e|organi[sz]e|outline|perform|pinpoint|populate|power|prepare|prevent|print|prioriti[sz]e|produce|project|propose|prove|provide|publish|put|"
+                   r"raise|rank|reach|read|rebuild|recommend|record|reduce|refine|refresh|release|replace|reproduce|resolve|reveal|run|save|schedule|score|select|sell|send|serve|set|share|ship|shape|simplify|solve|speed|standardi[sz]e|start|streamline|submit|"
+                   r"supply|support|surface|teach|tell|test|train|translate|understand|update|verify|win|write|uncover|target|segment|classify|label|quantify|simulate|benchmark|adapt|address|advise|attract|avoid|begin|craft|finance|fund|guarantee|hand|hold|host)s?", re.I)
+_JOIN_ENDS = {"so", "which", "that", "then", "while", "whereas", "because", "when", "where", "who", "before", "after", ".", ";", ":", "?", "!"}
 _MEANS = {"using", "via", "in", "by", "through"}
+_BESIDE = {"on", "about", "at", "under", "during", "within", "across", "over", "around", "per"}
+_DETERMINERS = {"the", "a", "an", "my", "our", "their", "its", "these", "those", "this", "both", "all", "some"}
+Role = tuple[str, str, list[str], set[str]]
 
 
 def _past(word: str) -> bool:
@@ -239,32 +268,96 @@ def _named(words: list[str]) -> list[str]:
     return [_stem(w.lower()) for w in left]
 
 
-def _join_roles(text: str, verb: re.Pattern = _JOINS) -> tuple[list[tuple[str, str, list[str]]], bool]:
-    """What stands where around "join": (goes in | means | comes out | first, small word before it, stems of the thing, how often it comes) for each word group; whether there is a join at all.
+def _purpose(word: str) -> bool:
+    """Whether "to" and this word say what something was for: "to compile", "to track". Not "to clean", which is the work, and not "to KPI reports"."""
+    return bool(_DOES.fullmatch(word) or _IS_ABOUT.fullmatch(word))
+
+
+_AND_ANOTHER = re.compile(r"^\s*(?:,|&|(?:,\s*)?(?:and|or|then)\b)\s*(?:(?:and|then|also|later)\s+)*(?=([\w-]+))")
+
+
+def _shared_object(text: str) -> str:
+    """The text after a verb without the other verbs that share its object: " survey data" after "cleaned" in "cleaned, checked and loaded survey data"."""
+    while (m := _AND_ANOTHER.match(text)) and _VERB_FORM.fullmatch(m[1]):
+        text = text[m.end() + len(m[1]):]
+    return text
+
+
+_USES = re.compile(r"(?:feeding|supporting|powering|driving|informing|covering|describing|underlying|needed|used|requested|required|behind|ahead|beneath)", re.I)
+
+
+def _cut_at_uses(groups):
+    """ "survey data feeding board reports" as two things: the data, and what they feed."""
+    ahead = False
+    for link, stems, words in groups:
+        link, ahead = " for" if ahead and link == " of" else link, words[-1].lower() == "ahead"          # "survey data ahead of board reports"
+        k = next((k for k, w in enumerate(words) if k and _USES.fullmatch(w) and k < len(words) - 1), 0)
+        if k:
+            yield link, stems[:k], words[:k]
+            link, stems, words = " for", stems[k + 1:], words[k + 1:]
+        yield link, stems, words
+
+
+def _roles_of(text: str, start: int, end: int) -> list[Role]:
+    """What stands where around the verb at start:end: (goes in | means | comes out | first, small word before it, stems of the thing, all stems of the group) for each word group.
     A comma, "and" and "of" go on with what came before; "to" and "with" bring another input, "for" and "to build" what it was done for."""
-    out, found = [], False
-    text = words_to_digits(text)
-    for m in verb.finditer(text):
-        found = True
-        role = "in"
-        for link, stems, words in _pieces(text[m.end():]):
-            small = link.split()
-            if _JOIN_ENDS & set(small) or small and small[-1] in {"and", "but", ",", "i", "we"} and _VERB_FORM.fullmatch(words[0]) and not words[0].lower().endswith("ing"):
-                break
-            last = next((w for w in reversed(small) if w not in {"the", "a", "an", "my", "our", "their", "its", "these", "those", "this", "both", "all", "some"}), "")
-            if last in {"for", "into"} or last == "to" and (_MAKES.fullmatch(words[0]) or _IS_ABOUT.fullmatch(words[0])) or re.fullmatch(r"(?:build|creat|produc|generat|prepar|writ|feed|mak)ing", words[0], re.I):
-                role = "out"
-            elif last in _MEANS:
-                role = "means"
-            elif last and last not in {"and", "or", "&", "/", ",", "of", "(", ")"}:
-                role = "in"
-            out.append((role, last, _named(words) + [x for x in stems if x in _PERIOD_WORDS]))
-        before = re.split(r"[.;:,]|\b(?:and|but)\b", text[:m.start()])[-1]
-        passive = re.search(r"\b(?:is|are|was|were|been|being|got|get)\s+(?:\w+ly\s+|then\s+|also\s+)?$", before, re.I)
-        if passive:
-            before = re.split(r"[.;:]", text[:m.start()])[-1]
-        out += [("in" if passive else "first", (link.split() or [""])[-1], _named(words)) for link, _, words in _pieces(before) if passive or re.search(r"\bto\s+(?:\w+ly\s+)?$", before)]
-    return out, found
+    out: list[Role] = []
+    joins, role, partner = bool(_JOINS.fullmatch(text[start:end])), "in", False
+    for link, stems, words in _cut_at_uses(_pieces(_shared_object(text[end:]))):
+        small = link.split()
+        if _JOIN_ENDS & set(small) or small and small[-1] in {"and", "but", ",", "i", "we"} and _VERB_FORM.fullmatch(words[0]) and not words[0].lower().endswith("ing"):
+            break
+        last = next((w for w in reversed(small) if w not in _DETERMINERS), "")
+        if last in {"for", "into"} or last == "to" and small[-1] == "to" and (_purpose(words[0]) or joins and _WORK.fullmatch(words[0])) or re.fullmatch(r"(?:build|creat|produc|generat|prepar|writ|feed|mak|compil|draft|publish|design|assembl)ing", words[0], re.I):
+            role = "out"
+        elif role == "out" and (last in _MEANS or last == "about" or partner and last in {"with", "from", "on", "about", "at"}):
+            pass                                      # "for training in Python", "for reports with charts": said of what it was for
+        elif last in _MEANS:
+            role = "means"
+        elif last and last not in {"and", "or", "&", "/", ",", "of", "(", ")"}:
+            role = "beside" if not joins and out and last in _BESIDE else "in"          # "audited survey data | behind board reports", but "worked | on reports"
+        partner = partner or role == "in" and bool(out)
+        out.append((role, last, _named(words) + [x for x in stems if x in _PERIOD_WORDS], set(stems)))
+    before = re.split(r"[.;:,]|\b(?:and|but)\b", text[:start])[-1]
+    passive = re.search(r"\b(?:is|are|was|were|been|being|got|get)\s+(?:\w+ly\s+|then\s+|also\s+)?$", before, re.I)
+    if passive:
+        before = re.split(r"[.;:]", text[:start])[-1]
+    if led := re.match(r"\s*(?:I\s+)?(?:using|with|via|through|in)\s+([^,]+),", re.split(r"[.;:!?]\s", text[:start])[-1], re.I):          # "Using Python, I joined …"
+        out += [("means", "using", _named(words), set(stems)) for _, stems, words in _pieces(led[1])]
+    out += [("in" if passive else "first", (link.split() or [""])[-1], _named(words), set(stems)) for link, stems, words in _pieces(before) if passive or re.search(r"\bto\s+(?:\w+ly\s+)?$", before)]
+    return out
+
+
+def _root(word: str) -> str:
+    """One spelling for the forms of a verb: queried, query → query; mapped, map → map."""
+    w = re.sub(r"(?:ies|ied)$", "y", word.lower())
+    w = re.sub(r"(?:ing|ed|es|s|e)$", "", w) if len(w) > 4 else w
+    return re.sub(r"([bdgklmnprt])\1$", r"\1", w)
+
+
+# where a verb of its own may stand
+_VERB_PLACE = re.compile(r"(?:^|[.;:!?,]\s*|\b(?:I|we|and|but|then|to|also|later|first|while|that|which|by|\w{3,}ly)\s+)$", re.I)
+
+
+def _verbs(text: str) -> list[tuple[str, int, int]]:
+    """The verbs of a text and where they stand: "Audited" and "sent" in "Audited survey data and sent board reports", "clean" in "used SQL to clean it"."""
+    out = []
+    for m in re.finditer(r"[A-Za-z][\w-]*", text):
+        before = text[max(m.start() - 30, 0):m.start()]
+        if _VERB_PLACE.search(before) and (_VERB_FORM.fullmatch(m[0]) or re.search(r"(?:^|[.;:!?]\s+|\bto\s+)$", before, re.I) and (_purpose(m[0]) or _WORK.fullmatch(m[0]))):
+            out.append((_root(m[0]), m.start(), m.end()))
+    return out
+
+
+def _begins(text: str, at: int) -> str:
+    """What stands before a verb in its own action: "Used Python to" before "clean", nothing before "cleaned" in "wrote Python scripts and cleaned data"."""
+    before = re.split(r"[.;!?]\s", text[:at])[-1]
+    if re.match(r"\s*(?:using|with|in|via|through)\b", before, re.I):
+        return before
+    if _VERB_FORM.match(text, at) and re.search(r"(?:,|\b(?:and|but|then))\s+(?:(?:also|then|later|\w{3,}ly)\s+)*$", before, re.I):
+        return ""
+    cuts = [m.start(1) for m in re.finditer(r"(?:,|\b(?:and|but|then))\s+(\w+)", before) if _past(m[1])]
+    return before[cuts[-1]:] if cuts else before
 
 
 # "wrote SQL using KPI reports", "queried KPI reports": what the work was done with. Without a "join" of its own a claim shows it only this way
@@ -277,46 +370,70 @@ def _split_head(stems: list[str]) -> tuple[str, set[str]]:
     return (nouns[-1], set(stems) - {nouns[-1]}) if nouns else (stems[-1], set())
 
 
-def _done_with(claim: str) -> list[tuple[str, str, list[str]]]:
-    out = []
+def _done_with(claim: str) -> list[Role]:
+    out: list[Role] = []
     for m in _DONE_WITH.finditer(claim):
-        for i, (link, _, words) in enumerate(_pieces(claim[m.end():])):
-            small = set(link.split()) - {"the", "a", "an", "my", "our", "their", "its", "these", "those", "this", "both", "all", "some"}
+        for i, (link, stems, words) in enumerate(_pieces(claim[m.end():])):
+            small = set(link.split()) - _DETERMINERS
             if small - {"and", "or", "&", ",", "/", "with"} or i and _VERB_FORM.fullmatch(words[0]):
                 break
-            out.append(("means", "using", _named(words)))
+            out.append(("means", "using", _named(words), set(stems)))
     return out
 
 
-def _joins_another(claim: str, source: str, skills=()) -> bool:
-    """What goes in and what comes out: "joined weather tables with KPI reports", "… to KPI reports", "weather tables, KPI reports and readings", "wrote SQL using KPI reports"
-    from "joined readings with weather tables for KPI reports". Two things with the same last word are told apart by the words before it: "sales reports", "revenue reports"."""
-    (mine, said), (theirs, known) = _join_roles(claim), _join_roles(source)
-    if not known:
-        (mine, said), (theirs, known) = _join_roles(claim, _WORKED_ON), _join_roles(source, _WORKED_ON)
-    if not known:
-        return False
-    if not said:
-        mine = _done_with(claim)
-    everything, tools = _content(source), {_stem(w) for x in skills for w in tokens(x)}
-    things = [(role, *_split_head(stems)) for role, _, stems in theirs]
-    inside = {w for role, _, stems in theirs if role in {"in", "means"} for w in stems}
+def _other_roles(mine: list[Role], theirs: list[Role], source: str, tools: set[str], first: set[str], making=False, joins=False) -> bool:
+    """Whether a thing of the claim has another part in the work than in this one action of the source.
+    making: "wrote SQL for KPI reports" and "built a page to track sales" are also writing the reports and building a sales page. joins: two things are put together, so what it was for is neither of them."""
+    everything = _content(source)
+    things = [(role, *_split_head(stems)) for role, _, stems, _ in theirs]
+    inside = {w for role, _, stems, _ in theirs if role in {"in", "means"} for w in stems}
+    around = first | set().union(*(group for *_, group in theirs))
     results = {head for role, head, _ in things if role == "out"}
-    first = _content((_JOINS if _JOINS.search(source) else _WORKED_ON).split(source)[0])
-    for role, link, stems in mine:
+    only_for = set().union(*(group for role, *_, group in theirs if role == "out")) - set().union(first, *(group for role, *_, group in theirs if role != "out"))
+    for role, link, stems, _ in mine:
         head, more = _split_head(stems)
         if head not in everything or head[0].isdigit() or head in _HOW_OFTEN:
             continue
         same = [(r, words) for r, h, words in things if h == head]
         told = more & set().union(*(words for _, words in same))
+        told |= (more & everything) - around - tools - _PERIOD_WORDS     # "revenue reports": the word belongs to something outside this action
         fits = {r for r, words in same if told <= words}                 # what the thing with these words was in the source
-        if role == "in" and not fits & {"in", "means"} and (same or head not in inside) and not (set(stems) <= tools | _HOW_OFTEN and head not in results):
+        if role == "beside":
+            continue
+        a_tool = set(stems) <= tools | _HOW_OFTEN | {"used"}            # "used Python to join"
+        if role != "out" and a_tool and set(stems) & tools and head not in around:
+            return True                                                   # a tool of another action: "cleaned data in SQL; the Python training …"
+        if role != "out" and (a_tool or role == "means") and head in only_for and not fits & {"in", "means", "first"}:
+            return True                                                   # "using Python" from "… for Python training"
+        if role == "in" and not making and not fits & ({"in", "means"} if joins or link in _MEANS | _BESIDE | {"from"} else {"in"}) and (same or head not in inside) and not (a_tool and head not in results):
             return True
         if (role == "means" or role == "first" and link != "for") and head in results and not fits & {"in", "means", "first"} and not (role == "first" and head in first):
             return True
-        if role == "out" and link == "for" and same and "out" not in fits:
+        if role == "out" and link == "for" and joins and same and "out" not in fits:
             return True
     return False
+
+
+def _joins_another(claim: str, source: str, skills=()) -> bool:
+    """What goes in and what comes out of each action: "joined weather tables with KPI reports", "… to KPI reports", "weather tables, KPI reports and readings", "wrote SQL using KPI reports"
+    from "joined readings with weather tables for KPI reports"; "audited board reports" from "audited survey data for board reports"; "using Python" from "… for Python training".
+    Two things with the same last word are told apart by the words before it: "sales reports", "revenue reports". Each action of the claim is held against the same action of the source."""
+    claim, source, tools = words_to_digits(claim), words_to_digits(source), {_stem(w) for x in skills for w in tokens(x)}
+    said, known = _verbs(claim), _verbs(source)
+
+    def joins(text: str) -> list[tuple[int, int]]:
+        return [(m.start(), m.end()) for m in _JOINS.finditer(text) if not re.search(r"\b(?:the|these|those|all|my|our|an?|of)\s+$", text[:m.start()], re.I)]          # "checked the joins" joins nothing
+    joined = joins(source)
+
+    def differs(mine: list[Role], places: list[tuple[int, int]], making=False) -> bool:
+        there = [(roles, _content(_begins(source, at))) for at, end in places if (roles := _roles_of(source, at, end))]
+        return bool(mine and there) and all(_other_roles(mine, roles, source, tools, first, making, places is joined) for roles, first in there)
+    if any(differs(_roles_of(claim, *at), joined) for at in joins(claim)):
+        return True
+    for verb, start, end in said:
+        if not _JOINS.fullmatch(claim[start:end]) and differs(_roles_of(claim, start, end), [(a, b) for v, a, b in known if v == verb], bool(_ACTS["build"].fullmatch(claim[start:end]))):
+            return True
+    return not joins(claim) and differs(_done_with(claim), joined or [(a, b) for _, a, b in known])
 
 
 _PERIODS = {"day": "daily", "week": "weekly", "month": "monthly", "quarter": "quarterly", "year": "yearly"}
@@ -363,12 +480,31 @@ def _verb(groups: list[tuple[str, list[str], list[str]]]) -> str:
     return stems[0] if _VERB_FORM.fullmatch(words[0]) or link.split()[-1:] == ["to"] and _JOINS.fullmatch(words[0]) else ""
 
 
+_MEANWHILE = {"while", "whereas", "whilst", "because", "when", "whenever", "although", "though", "since", "until", "if", "so", "before", "after"}
+
+
+def _does_something(groups: list[tuple[str, list[str], list[str]]], j: int) -> bool:
+    """Whether this word group has a doer, a verb and its object: "team delivered KPI reports", "finance sent | the reports". Not "KPI reports delivered weekly"."""
+    words = groups[j][2]
+    for k, w in enumerate(words):
+        if not k or not (_past(w) or _stem(words[0].lower()) in _DOERS and re.fullmatch(r"[a-z]{3,}s", w)):
+            continue
+        rest = [x for x in words[k + 1:] if _stem(x.lower()) not in _PERIOD_WORDS and not re.fullmatch(r"\w{3,}ly", x, re.I)]
+        if rest or k == len(words) - 1 and j + 1 < len(groups) and groups[j + 1][0].split() and set(groups[j + 1][0].split()) <= _DETERMINERS:
+            return True
+    return False
+
+
 def _where_said(groups: list[tuple[str, list[str], list[str]]], i: int) -> int:
     """The first word group that a "weekly" at the end of group i is said of."""
+    clause = False                                      # whether somebody else does something from here on: "… while the team delivered KPI reports weekly"
     for j in range(i, -1, -1):
         link, stems, words = groups[j]
         small = link.split()
         nouns = [w for w in words if _stem(w.lower()) not in _PERIOD_WORDS]
+        clause = clause or _does_something(groups, j)
+        if j and (set(small) & _MEANWHILE or clause and set(small) & {"as", "and", "but", "or", ",", "–", "—", "-", "("}):
+            return j
         if j and set(small) & {"that", "which", "who", "where"}:                                     # "the report that finance needs monthly"
             return j - 1
         if any(_past(w) for w in nouns[1:]) and _named(nouns) != [_stem(w.lower()) for w in nouns]:       # "KPI reports delivered weekly", "… sent to the team weekly"
@@ -377,7 +513,7 @@ def _where_said(groups: list[tuple[str, list[str], list[str]]], i: int) -> int:
             return j - 1                                                                              # "KPI reports, delivered weekly"
         if j and nouns and small[-1:] and small[-1] in {"and", "but", "then", "while"} and _VERB_FORM.fullmatch(nouns[0]):
             return j                                                                                  # "joined the readings and sent reports weekly"
-        if j and small[-1:] == ["to"] and (_JOINS.fullmatch(words[0]) or _MAKES.fullmatch(words[0]) or _IS_ABOUT.fullmatch(words[0])):
+        if j and small[-1:] == ["to"] and (_WORK.fullmatch(words[0]) or _purpose(words[0])):
             return j
         if j and small and "for" in small and set(stems) & _HANDED_ON:
             return j
@@ -387,7 +523,8 @@ def _where_said(groups: list[tuple[str, list[str], list[str]]], i: int) -> int:
 def _another_rhythm(claim: str, source: str) -> bool:
     """ "joined the readings every week", "wrote weekly SQL" from "SQL to join readings for weekly KPI reports" or "for KPI reports delivered weekly": the week belongs to the reports."""
     known = _said_how_often(source)
-    inputs = {_split_head(stems)[0] for role, _, stems in _join_roles(source)[0] if role == "in"}
+    text = words_to_digits(source)
+    inputs = {_split_head(stems)[0] for m in _JOINS.finditer(text) for role, _, stems, _ in _roles_of(text, m.start(), m.end()) if role == "in"}
     for p, behind, _, verb, things in _said_how_often(claim):
         there = [k for k in known if k[0] == p]
         if not there or not things:
@@ -450,6 +587,9 @@ def mismatch(claim: str, source: str, skills=()) -> str:
     verbs = {_stem(w) for w in tokens(claim)}
     if (others - own - claimed_others) & verbs and not (own & verbs):
         return "actor"
+    if (own_part := _without_others(source)) != source and _without_others(claim) == claim:          # what somebody else did, and with which tool
+        if any(_mentions(source, s) and not _mentions(own_part, s) for s in named) or {v for v, *_ in _verbs(claim)} & {_root(w) for w in re.findall(r"[A-Za-z]+", source)} - {_root(w) for w in re.findall(r"[A-Za-z]+", own_part)}:
+            return "actor"
     known = _amounts(source)
     if any(n in known and how != known[n] and (how, known[n]) != ("", "more") for n, how in _amounts(claim).items()):
         return "number"

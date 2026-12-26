@@ -1,0 +1,124 @@
+id,text,acceptable,required,uncertain
+Y001,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of that same program next summer.,note,,6
+Y002,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of that same program based in Toronto.,note,,6
+Y003,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of that same program effective immediately.,note,,6
+Y004,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of that same program run by our Toronto team.,note,,6
+Y005,At least 5 years of experience with SQL and knowledge of Python would both be a plus.,keep|note,,5
+Y006,At least 5 years of experience with SQL and knowledge of the Python language would both be a plus.,keep|note,,5
+Y007,At least 5 years of experience with SQL and strong working knowledge of Python would both be a plus.,keep|note,,5
+Y008,At least 5 years of experience with SQL and a degree in statistics would both be a plus.,keep|note,,5
+Y009,Minimum 6 years of experience. We waive this requirement only for applicants with a degree.,note,,6
+Y010,Minimum 6 years of experience. We waive this requirement on request for applicants with a degree.,note,,6
+Y011,Minimum 6 years of experience. We can waive this requirement upon request.,note,,6
+Y012,Minimum 6 years of experience. Graduates need not meet this minimum in order to apply.,note,,6
+Y013,Minimum 6 years of experience. We waive this requirement in certain cases.,note,,6
+Y014,"Minimum 6 years of experience. For graduates, this requirement is waived.",note,,6
+Y015,Minimum 6 years of experience. Graduates are exempt from this requirement only if they hold a degree.,note,,6
+Y016,Minimum 6 years of experience. Degree holders are exempt from this requirement without exception.,note,,6
+Y017,Minimum 6 years of experience. We welcome new graduates to submit their cover letter and resume via our careers page.,note,,6
+Y018,Minimum 6 years of experience. We welcome new graduates to apply for this internship.,note,,6
+Y019,Minimum 6 years of experience. We welcome new graduates to apply for this internship position.,note,,6
+Y020,Analyst I: 1–2 yrs. Analyst II also requires 6+ years of experience.,note,1,6
+Y021,Analyst I: 1–2 yrs. Analyst II may require 6+ years of experience.,note,1,6
+Y022,Analyst I: 1–2 yrs. Analyst II always requires 6+ years of experience.,note,1,6
+Y023,Analyst I: 1–2 yrs. Analyst II demands 6+ years of experience.,note,1,6
+Y024,Analyst I: 1–2 yrs. Analyst II employees need 6+ years of experience.,note,1,6
+Y025,Analyst I: 1–2 yrs. Analyst II often requires 6+ years of experience.,note,1,6
+Y026,Candidates with at least 5 years of experience receive an extra week of vacation if hired.,keep|note,,
+Y027,Candidates with at least 5 years of experience receive additional vacation when hired.,keep|note,,
+Y028,Candidates with at least 5 years of experience receive an extra week of paid vacation if selected.,keep|note,,
+Y029,Candidates with at least 5 years of experience receive an extra week of paid vacation if they qualify for the position.,keep|note,,
+Y030,Minimum 6 years of experience. We welcome new graduates to our summer internship program only. This role is part of our separate summer leadership program.,drop,6,
+Y031,"Minimum 6 years of experience. We welcome new graduates to our summer internship program only. This role is part of our summer management program, which is separate.",drop,6,
+Y032,Minimum 6 years of experience. We welcome new graduates to our summer internship program only. This role is part of our winter internship program.,drop,6,
+Y033,Minimum 6 years of experience. We welcome new graduates to our finance internship program only. This role is part of our engineering internship program.,drop,6,
+Y034,Minimum 6 years of experience. We welcome new graduates to our analyst training program only. This role is part of our separate analyst leadership program.,drop,6,
+Y035,Minimum 6 years of experience. We welcome new graduates to our internship program only. This role is part of our separate graduate program.,drop,6,
+Y036,You must have at least 5 years of experience to qualify for a position and receive an extra week of vacation.,drop,5,
+Y037,You must have at least 5 years of experience to qualify for a job and receive an extra week of vacation.,drop,5,
+Y038,You must have at least 5 years of experience to qualify for a role and receive an extra week of vacation.,drop,5,
+Y039,You must have at least 5 years of experience to qualify for this post and receive an extra week of vacation.,drop,5,
+Y040,You must have at least 5 years of experience to qualify for an offer and receive an extra week of vacation.,drop,5,
+Y041,You must have at least 5 years of experience to qualify for one of these positions and receive an extra week of vacation.,drop,5,
+Y042,You must have at least 5 years of experience to qualify for these roles and receive an extra week of vacation.,drop,5,
+Y043,You must have at least 5 years of experience to qualify for either position and receive an extra week of vacation.,drop,5,
+Y044,You must have at least 5 years of experience to qualify for full-time employment and receive an extra week of vacation.,drop,5,
+Y045,"Minimum 6 years of experience. We welcome new graduates to apply via our careers page, but only as interns.",drop,6,
+Y046,Minimum 6 years of experience. We welcome new graduates to apply for intern roles only.,drop,6,
+Y047,Minimum 6 years of experience. Applicants with a degree need not meet this minimum for typing speed.,drop,6,
+Y048,Minimum 6 years of experience. Applicants with a degree need not meet this minimum requirement for GPA.,drop,6,
+Y049,Minimum 6 years of experience. This requirement is waived for no one.,drop,6,
+Y050,Minimum 6 years of experience. We waive this requirement for no one.,drop,6,
+Y051,You must have at least 5 years of experience to qualify for a position and receive a signing bonus.,drop,5,
+Y052,You must have at least 5 years of experience to qualify for a job and receive a signing bonus.,drop,5,
+Y053,You must have at least 5 years of experience to qualify for a role and receive a signing bonus.,drop,5,
+Y054,You must have at least 5 years of experience to qualify for this post and receive a signing bonus.,drop,5,
+Y055,You must have at least 5 years of experience to qualify for an offer and receive a signing bonus.,drop,5,
+Y056,You must have at least 5 years of experience to qualify for one of these positions and receive a signing bonus.,drop,5,
+Y057,You must have at least 5 years of experience to qualify for these roles and receive a signing bonus.,drop,5,
+Y058,You must have at least 5 years of experience to qualify for either position and receive a signing bonus.,drop,5,
+Y059,You must have at least 5 years of experience to qualify for full-time employment and receive a signing bonus.,drop,5,
+Y060,Minimum 6 years of experience. This requirement is waived only for applicants with a degree.,note,,6
+Y061,Minimum 6 years of experience. This requirement can be waived on a case-by-case basis for new graduates.,note,,6
+Y062,Minimum 6 years of experience. We waive the stated experience requirement entirely for new graduates.,note,,6
+Y063,Minimum 6 years of experience. We waive the minimum work experience requirement for applicants with a degree.,note,,6
+Y064,Minimum 6 years of experience. Applicants with a degree need not meet the minimum professional experience requirement.,note,,6
+Y065,Minimum 6 years of experience. Graduates need not meet this six-year minimum.,note,,6
+Y066,Minimum 6 years of experience. Graduates need not meet this minimum when applying.,note,,6
+Y067,Minimum 6 years of experience. We waive this requirement in its entirety for recent graduates.,note,,6
+Y068,Minimum 6 years of experience. This requirement will be waived for applicants who have a degree.,note,,6
+Y069,"Minimum 6 years of experience. This requirement may, at our discretion, be waived for graduates.",note,,6
+Y070,Minimum 6 years of experience. This requirement is waived for candidates with a degree.,note,,6
+Y071,Minimum 6 years of experience. The above requirement does not apply to graduates.,note,,6
+Y072,Minimum 6 years of experience. We welcome new graduates to apply via our careers page.,note,,6
+Y073,Minimum 6 years of experience. We welcome new graduates to apply for this position via our careers page.,note,,6
+Y074,Minimum 6 years of experience. We welcome new graduates to apply by visiting our careers page.,note,,6
+Y075,Minimum 6 years of experience. We welcome new graduates to apply for positions including this one.,note,,6
+Y076,Minimum 6 years of experience. We welcome new graduates to apply for this role through our careers portal.,note,,6
+Y077,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of that same program starting immediately.,note,,6
+Y078,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of that same program starting in May.,note,,6
+Y079,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of that same program starting today.,note,,6
+Y080,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of that same program this summer.,note,,6
+Y081,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of that same program too.,note,,6
+Y082,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of that same program here in Canada.,note,,6
+Y083,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of that same program beginning in May.,note,,6
+Y084,Analyst I: 1–2 yrs. Analyst II will need 6+ years of experience.,note,1,6
+Y085,Analyst I: 1–2 yrs. Analyst II requires 6+ years of experience.,note,1,6
+Y086,Analyst I: 1–2 yrs. Analyst II applicants need 6+ years of experience.,note,1,6
+Y087,Analyst I: 1–2 yrs. Analyst II calls for 6+ years of experience.,note,1,6
+Y088,Candidates with at least 5 years of experience receive an additional week of paid vacation.,keep|note,,
+Y089,Candidates with at least 5 years of experience receive an extra week of paid vacation for this role.,keep|note,,
+Y090,Candidates with at least 5 years of experience get extra paid vacation when they apply for this role.,keep|note,,
+Y091,Candidates with at least 5 years of experience receive an extra week of vacation upon hire.,keep|note,,
+Y092,Candidates with at least 5 years of experience get additional paid holidays.,keep|note,,
+Y093,Candidates with at least 5 years of experience receive one additional week of paid vacation each year.,keep|note,,
+Y094,Candidates with at least 5 years of experience receive an extra week of paid vacation for every year worked.,keep|note,,
+Y095,At least 5 years of experience with SQL and advanced Python skills would both be a plus.,keep|note,,5
+Y096,At least 5 years of experience with SQL and experience in Python would both be a plus.,keep|note,,5
+Y097,At least 5 years of experience with SQL and ideally a degree would both be a plus.,keep|note,,
+Y098,Minimum 6 years of experience. We welcome new graduates to our internship program only. This role is part of our co-op program.,drop,6,
+Y099,Minimum 6 years of experience. We welcome new graduates to our internship program only. This role is part of our internship program management team.,drop,6,
+Y100,Minimum 6 years of experience. We welcome new graduates to apply via our careers page exclusively for internships.,drop,6,
+Y101,Minimum 6 years of experience. We welcome new graduates to apply through our careers portal for internships only.,drop,6,
+Y102,Minimum 6 years of experience. We welcome new graduates to apply through our internship portal for internships only.,drop,6,
+Y103,Minimum 6 years of experience. Applicants with a degree need not meet the minimum of 18 years of age.,drop,6,
+Y104,Minimum 6 years of experience. We never waive this requirement for graduates.,drop,6,
+Y105,Minimum 6 years of experience. This requirement is never waived under any circumstances.,drop,6,
+Y106,Minimum 6 years of experience. This requirement is never waived for new graduates.,drop,6,
+Y107,Minimum 6 years of experience. We waive only the application fee for applicants with a degree.,drop,6,
+Y108,You must have at least 5 years of experience to qualify for this job and receive a signing bonus.,drop,5,
+Y109,You must have at least 5 years of experience to qualify for the role and receive a signing bonus.,drop,5,
+Y110,You must have at least 5 years of experience to qualify for consideration and receive a signing bonus.,drop,5,
+Y111,You must have at least 5 years of experience to qualify for an interview and receive a signing bonus.,drop,5,
+Y112,You must have at least 5 years of experience to qualify for our Data Analyst opening and receive a signing bonus.,drop,5,
+Y113,You must have at least 5 years of experience to qualify for the Data Analyst role and receive a signing bonus.,drop,5,
+Y114,You must have at least 5 years of experience to qualify for employment here and receive a signing bonus.,drop,5,
+Y115,You must have at least 5 years of experience to qualify for employment with us and receive a signing bonus.,drop,5,
+Y116,You must have at least 5 years of experience to qualify for this job and receive an extra week of vacation.,drop,5,
+Y117,You must have at least 5 years of experience to qualify for the role and receive an extra week of vacation.,drop,5,
+Y118,You must have at least 5 years of experience to qualify for consideration and receive an extra week of vacation.,drop,5,
+Y119,You must have at least 5 years of experience to qualify for an interview and receive an extra week of vacation.,drop,5,
+Y120,You must have at least 5 years of experience to qualify for our Data Analyst opening and receive an extra week of vacation.,drop,5,
+Y121,You must have at least 5 years of experience to qualify for the Data Analyst role and receive an extra week of vacation.,drop,5,
+Y122,You must have at least 5 years of experience to qualify for employment here and receive an extra week of vacation.,drop,5,
+Y123,You must have at least 5 years of experience to qualify for employment with us and receive an extra week of vacation.,drop,5,

@@ -60,6 +60,7 @@
 
 - 没有用真实的 Claude 和 OpenAI 服务试过写作，测试用的是替身。
 - macOS 应用没有经过 Apple 公证，第一次启动会被拦下，需要手动允许。
+- 一句话有没有比你的原文多说了什么，是按措辞规则判断的，总有规则认不出的写法：“Drafted test cases for the payments API” 可能被写成 “I tested the payments API”。每份草稿寄出前请读一遍。
 - 事实核查偏严：换了说法的真话有时也会被删掉，例如把 “weekly KPI reports” 写成 “I wrote KPI reports every week”，或者把 “… to prepare reports” 写成 “I prepared reports”。没有显卡时，在 4 核处理器上模型回答一次约需两分钟，而一个要全套材料的职位需要很多次：这样的运行请放到夜里。
 - 本地小模型有时会在短答案里加上你资料中真实但不相关的句子。这样的草稿都标着“需人工”，请删掉不合适的句子。
 - 信里向雇主提的问题，可能带着职位没有说过的前提。事实核查管的是信里关于你的内容，不管关于公司的说法；寄出前请读一遍。

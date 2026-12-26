@@ -194,9 +194,11 @@ _SAID_WHO = {("ritual（加密ai）", "greenhouse:ritual"), ("solace（医疗导
 def _bare(name: str) -> str:
     """A name without what a list says behind it to tell which company it is, in any language, however often and with any sign between them:
     "Super.com (Canada)", "Super.com—Canada", "Solace/Canadian software". Only for the lists below, together with the board: "Coca-Cola" may lose its half here."""
-    plain = "".join(c for c in unicodedata.normalize("NFKC", str(name)) if unicodedata.category(c) != "Cf")
-    bare = re.split(r"\s*[()\[\]【】〔〕<>《》「」{}|/\\:;,、·•~=*#_]\s*|\s*[-‐‑‒–—―−]+\s*|\s+(?:canad\w*|加拿大)|(?=加拿大)", " ".join(plain.split()).strip(), flags=re.I)[0].casefold()
-    return re.sub(r"(?:\s+(?:usa?|inc|ltd|corp|llc)\.?)+$", "", bare)
+    plain = "".join(c for c in unicodedata.normalize("NFKC", re.sub("[™®©℠]", " ", str(name))) if unicodedata.category(c) != "Cf")
+    plain = " ".join("".join(c if c in ".+&'’" or unicodedata.category(c)[0] in "LNM" else " " if c.isspace() else "|" for c in plain).split())          # any sign there is, not a list of some
+    plain = re.sub(r"(?<!\S)[.+&'’]+(?=\w)|(?<!\S)[.+&'’]+(?!\S)|(?<=\w)['’](?:s\b)?(?!\w)", "|", plain)          # "Super.com & Canada", "Super.com's …"; "CIMA+" keeps its sign
+    bare = re.split(r"[\s|]*\|[\s|]*|[\s.]+(?:canad\w*|加拿大)|(?=加拿大)", plain.strip("| "), flags=re.I)[0].casefold()
+    return re.sub(r"(?:\s+(?:usa?|ca|can|inc|ltd|corp|llc|in|of|the|and|for)\.?)+$", "", bare)
 
 
 def _namesake(name: str, key: str) -> str:

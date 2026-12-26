@@ -27,6 +27,7 @@ companies are read at the same time (crawl). On sites of the companies themselve
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import html
 import http.client
 import ipaddress
@@ -38,6 +39,7 @@ import re
 import socket
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -182,16 +184,28 @@ class NotNow(ValueError):
 
 LONGEST_WAIT = 600      # seconds a run waits when a site asks for it; its companies are left for the next run when it asks for more
 _ASKED: dict[str, float] = {}                  # family of hosts → time of day until which it asked to be left alone. Holds for every Http of this program
+_ASKED_LOCK = threading.RLock()                 # several Http, each with threads of its own, share it
 _REMEMBERED = 30 * 86400                       # a longer wait is kept as this one: then the site is asked once more. One far beyond it in the file is a damaged file
 _VAGUE = re.compile(r"(?i)\b(?:multiple|various|several|many|different|flexible|all|\d+)\s+(?:\w+\s+)?(?:locations?|sites|cities|offices|places)\b|^\W*(?:multiple|various|several|flexible|any|tbd|n/?a|not specified|see (?:job )?description)\W*$")
 _NOTHING_SAID = re.compile(r"(?i)\b(?:multiple|various|several|many|different|flexible|all|any|other|tbd|n/?a|not specified|see (?:job )?description|hybrid|in[- ]office|on[- ]?site|distributed|worldwide|global|anywhere|"
                            r"office|in[- ]?person|(?:full|part)[- ]time|days?|weeks?|week(?:ly|days)|per|based|setup|schedule|model|policy|arrangement|"
                            r"job|work(?:ing|place)?|locations?|sites|cities|offices|places|and|or|in|at|the|a|to)\b|\d+|[^\w]|_")
+# How the work is done. What else such a label says in small letters explains that, "(3 days in office required)", and so do these words with a capital
+_WORK_MODE = re.compile(r"(?i)\b(?:hybrid|in[- ]?office|on[- ]?site|in[- ]?person|on[- ]?campus|office[- ]based)\b")
+_ABOUT_THE_MODE = re.compile(r"(?i)\b(?:only|required|requirement|mandatory|preferred|optional|possible|available|eligible|friendly|first|environment|roles?|positions?|opportunity|teams?|wfh|rto|home|campus|hours?|months?|quarter|hq|headquarters|"
+                             r"min(?:imum)?|max(?:imum)?|up|least|once|twice|times|x|\d+x|one|two|three|four|five|mon(?:day)?s?|tue(?:s(?:day)?)?s?|wed(?:nesday)?s?|thu(?:r(?:s(?:day)?)?)?s?|fri(?:day)?s?|from|with|of|on|is|as|no|not|plus|attendance|presence|"
+                             r"monthly|daily|options?|modes?|types?|status|permanent|temporary|contract|local|candidates?|employees?|split|mix|combination|client|customer)\b")
+_DASHES = re.compile(r"[\u2010-\u2015\u2212\u2043\ufe58\ufe63\uff0d]")
 
 
 def names_a_place(text: str) -> bool:
-    """Whether there is a place, or "remote", beside the vague words: "Canada - Multiple Locations", not "3 Locations"."""
-    return bool(_NOTHING_SAID.sub("", text or ""))
+    """Whether there is a place, or "remote", beside the vague words: "Canada - Multiple Locations", not "3 Locations" or "Hybrid (3 days in office required)"."""
+    text = _DASHES.sub("-", "".join(c for c in str(text or "") if unicodedata.category(c) != "Cf"))
+    if not _WORK_MODE.search(text):
+        return bool(_NOTHING_SAID.sub("", text))
+    left = _ABOUT_THE_MODE.sub(" ", _NOTHING_SAID.sub(" ", text))
+    capitals = any(w[0].isupper() for w in re.findall(r"[^\W\d_]+", text))
+    return any(w[0].isupper() or not w[0].islower() or not capitals or w == "remote" for w in left.split())
 
 
 def _seconds_asked(headers: Any) -> int:
@@ -226,7 +240,8 @@ class Http:
 
     def _remembered(self) -> dict[str, float]:
         """Until when sites asked to be left alone (time of day), from this program and from the file, where other runs write too."""
-        until = dict(_ASKED)
+        with _ASKED_LOCK:
+            until = dict(_ASKED)
         for group, t in self._in_file().items():
             until[group] = max(t, until.get(group, 0))
         now = time.time()
@@ -254,24 +269,48 @@ class Http:
         if left > LONGEST_WAIT:
             self.later.add(group)
 
+    @contextlib.contextmanager
+    def _writing(self) -> Iterator[None]:
+        """One run at a time reads the file, adds to it and replaces it; two at once would each lose what the other one noted.
+        The lock is a file of its own, because the notes are replaced. It ends with the program that holds it, however that ends."""
+        self.waits.parent.mkdir(parents=True, exist_ok=True)
+        with self.waits.with_name(f".{self.waits.name}.lock").open("a") as lock:
+            for _ in range(100):                              # writing takes a moment; whoever is stopped while holding it must not stop this run for ever
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    time.sleep(.05)
+            else:
+                raise OSError("another run is still writing it")
+            yield
+
     def _remember(self, group: str, seconds: float) -> None:
         """Keeps a wait that a site asked for; 0 when it answers again. With self._lock held."""
-        until, now = self._remembered(), time.time()
-        if seconds > 0:
-            until[group] = self._known[group] = max(now + min(seconds, _REMEMBERED), until.get(group, 0))
-        elif until.get(group, 0) > self._known.get(group, 0) + 1 or not until.pop(group, 0):          # another one was told to wait longer, or there is nothing to forget
-            return
-        _ASKED.clear()
-        _ASKED.update(until)
-        if self.waits:
-            tmp = self.waits.with_name(f".{self.waits.name}.{os.getpid()}.tmp")
-            try:
-                self.waits.parent.mkdir(parents=True, exist_ok=True)
-                tmp.write_text(json.dumps(_ASKED), encoding="utf-8")
-                os.replace(tmp, self.waits)
-            except OSError as exc:
-                log.warning("Couldn't note how long a site asked to wait: %s", exc)
-                tmp.unlink(missing_ok=True)
+        try:
+            with self._writing() if self.waits else contextlib.nullcontext():
+                if self._note(group, seconds) and self.waits:
+                    tmp = self.waits.with_name(f".{self.waits.name}.{os.getpid()}.tmp")
+                    try:
+                        tmp.write_text(json.dumps(dict(_ASKED)), encoding="utf-8")
+                        os.replace(tmp, self.waits)
+                    finally:
+                        tmp.unlink(missing_ok=True)
+        except OSError as exc:
+            log.warning("Couldn't note how long a site asked to wait: %s", exc)
+            self._note(group, seconds)                        # this program still knows
+
+    def _note(self, group: str, seconds: float) -> bool:
+        """The longest wait of each family that is known now, with this one. False when nothing changes."""
+        with _ASKED_LOCK:
+            until, now = self._remembered(), time.time()
+            if seconds > 0:
+                until[group] = self._known[group] = max(now + min(seconds, _REMEMBERED), until.get(group, 0))
+            elif until.get(group, 0) > self._known.get(group, 0) + 1 or not until.pop(group, 0):          # another one was told to wait longer, or there is nothing to forget
+                return False
+            _ASKED.clear()
+            _ASKED.update(until)
+            return True
 
     def _pace(self, url: str) -> None:
         """Waits for this host's next turn. The turn is taken before the wait, so two threads never get the same one."""

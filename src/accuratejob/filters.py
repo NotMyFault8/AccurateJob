@@ -141,37 +141,52 @@ LEVEL = re.compile(r"^\W*(?:(?:level|grade|tier|band|l)\s*(?:\d|i{1,3}v?|iv)\b|(
 # "7+ years for the senior level, 1+ for the intermediate level": the levels of one posting in one sentence
 FOR_LEVEL = re.compile(r"\bfor (?:the |an? |our )?(junior|intermediate|mid|senior|entry|lead|staff|principal|associate)\b", re.I)
 _GRADS = r"\b(?:new|recent|fresh) (?:university |college )?grad(?:uate)?s?\b"
-GRADS_WELCOME = re.compile(rf"{_GRADS}(?:(?!\bnot\b|n['’]t\b)[^.;\n]){{0,40}}\b(?:welcome|encouraged|invited|considered)\b|"
+GRADS_WELCOME = re.compile(rf"{_GRADS}(?:(?!\bnot\b|n['’]t\b)[^.;\n]){{0,40}}\b(?:welcome|encouraged|invited|considered|(?:may|can)\s+(?:(?:also|still)\s+)?apply|eligible\s+(?:to apply|for this (?:role|position|job|opportunity)))\b|"
                            rf"(?<!not )\b(?:welcome|encourage|invite|consider)\b(?:(?!\bnot\b)[^.;\n]){{0,30}}{_GRADS}", re.I)
 _NOT_GRADS = re.compile(rf"(?:\bnot\b|n['’]t\b|\bcannot\b|\bnever\b|\brarely\b|\bseldom\b|\bno longer\b)(?:\s+\w+){{0,3}}\s+(?:consider|welcome|encourage|invite|accept)\w*\b[^.;\n]{{0,30}}{_GRADS}", re.I)
 # "… to apply for our internship program", "… to our career fair": welcome, but not to this job
 _KEEP_IN_TOUCH = r"(?:linkedin|facebook|instagram|social(?: media)?)(?:\s+(?:pages?|channels?|accounts?|groups?))?|(?:talent|alumni|career\w*|recruit\w*|mentor\w*|professional|graduate|student)\s+(?:networks?|groups?|circles?|channels?|pages?|databases?)|lists?|newsletters?|mailings?|alerts?|forums?|blogs?|podcasts?|courses?|academy|scholarships?|bursaries|mentorships?|databases?"
-_WELCOME_ELSEWHERE = re.compile(r"\belsewhere\b|\b(?:to|for|at|in|into|through|via|attend|join|visit|follow)\s+(?:(?!(?:and|or|to|for|at|in|on|of|with|as|who|that)\b)[\w'’-]+\s+){0,6}?"
+_WELCOME_ELSEWHERE = re.compile(r"\belsewhere\b|\b(?:only|but|solely|exclusively|strictly|apply(?:ing)?|join(?:ing)?|start(?:ing)?)\s+(?:(?:only|solely|exclusively|strictly)\s+)?as\s+(?:an?\s+)?(?:[\w-]+\s+){0,2}?(?:interns?|co-?ops?|trainees?|apprentices?|volunteers?|students?)\b|\b(?:to|for|at|in|into|through|via|attend|join|visit|follow)\s+(?:(?!(?:and|or|to|for|at|in|on|of|with|as|who|that)\b)[\w'’-]+\s+){0,6}?"
                                 r"(?:internships?|co-?ops?|fairs?|events?|webinars?|workshops?|sessions?|open houses?|meet-?ups?|hackathons?|boot-?camps?|roles?|positions?|openings?|jobs?|teams?|program(?:me)?s?|pools?|community|" + _KEEP_IN_TOUCH + r")\b", re.I)
 # "this role", "this opening", "the Data Analyst position", but not "the internship position"
-_THIS_JOB = re.compile(r"(?<!not )(?<!not for )(?<!not to )(?<!not in )(?<!not including )(?<!except )(?<!except for )\b(?:this one\b|(?:this|the)\s+(?:(?!(?:other|separate|different|internships?|co-?op|summer|student|next|and|or|to|for|at|in|on|of|with)\b)[\w'’-]+\s+){0,4}?(?:role|position|job|opportunity|posting|opening|vacancy)\b(?!\s+(?:fair|event|board|market)))", re.I)
-_OTHER_JOBS = re.compile(r"\b(?:other|separate|different|(?<!current and )(?<!current or )future)\b[^.;\n]*\b(?:roles?|positions?|openings?|jobs?|teams?)\b|\b(?:internships?|co-?ops?|fairs?|events?|webinars?|workshops?|sessions?|houses?|meet-?ups?|hackathons?|boot-?camps?|"
+_THIS_JOB = re.compile(r"(?<!not for )(?<!except for )(?<!not to )\bthis\s+(?:[\w'’-]+\s+){0,2}?(?:internship|co-?op)\b(?!\s+(?:fairs?|events?|boards?|markets?))|(?<!not )(?<!not for )(?<!not to )(?<!not in )(?<!not including )(?<!except )(?<!except for )\b(?:this one\b|(?:this|the)\s+(?:(?!(?:other|separate|different|internships?|co-?op|summer|student|next|and|or|to|for|at|in|on|of|with)\b)[\w'’-]+\s+){0,4}?(?:role|position|job|opportunity|posting|opening|vacancy)\b(?!\s+(?:fair|event|board|market)))", re.I)
+_OTHER_JOBS = re.compile(r"\b(?:other|separate|different|(?<!current and )(?<!current or )future)\b[^.;\n]*\b(?:roles?|positions?|openings?|jobs?|teams?)\b|\b(?:interns?|internships?|co-?ops?|trainees?|apprentices?|volunteers?|students?|fairs?|events?|webinars?|workshops?|sessions?|houses?|meet-?ups?|hackathons?|boot-?camps?|"
                          r"programs?|programmes?|community|pools?|elsewhere|" + _KEEP_IN_TOUCH + r")\b", re.I)
 _BUT_NOT_THIS = re.compile(r"\b(?:exclud(?:e[sd]?|ing)|except(?:ing)?(?: for| in)?|with the exception of|other than(?: for)?|apart from|aside from|besides|but not(?: for| to| in)?|not including)\s+(?:for\s+)?(?:this one\b|(?:this|the present|the current)\s+(?:[\w'’-]+\s+){0,3}?(?:role|position|job|opportunity|posting|opening|vacancy)\b)", re.I)
 # "… to apply via our careers page", "… through our talent network": the way to apply, not what they apply to
-_HOW_TO_APPLY = re.compile(r"\b(?:apply(?:ing)?|(?:submit(?:ting)?|send(?:ing)?)\s+(?:in\s+)?(?:(?:an?|the|their|your)\s+)?(?:(?:online|completed|job)\s+)?(?:applications?|resumes?|r[ée]sum[ée]s?|cvs?))\s+(?:(?:online|today|now|here|early|in person|\w{3,}ly)\s+){0,3}(?:via|through|on|at|using|by|with)\s+(?:(?!(?:and|or|to|for|at|in|on|of|with|as|who|that)\b)[\w'’-]+\s+){0,5}?"
+_PAPERS = r"(?:applications?|resumes?|r[ée]sum[ée]s?|cvs?|cover(?:ing)? letters?|portfolios?|transcripts?|references|documents|materials)"
+_HOW_TO_APPLY = re.compile(r"\b(?:apply(?:ing)?|(?:submit(?:ting)?|send(?:ing)?)\s+(?:in\s+)?(?:(?:an?|the|their|your)\s+)?(?:(?:online|completed|job)\s+)?" + _PAPERS + r"(?:\s*(?:,|and|or|&|with)\s+(?:(?:and|or)\s+)?(?:(?:an?|the|their|your)\s+)?" + _PAPERS + r"){0,3})\s+(?:(?:online|today|now|here|early|in person|\w{3,}ly)\s+){0,3}(?:via|through|on|at|using|by|with)\s+(?:(?!(?:and|or|to|for|at|in|on|of|with|as|who|that)\b)[\w'’-]+\s+){0,5}?"
                            r"(?:(?:web)?sites?|portals?|(?:web)?pages?|e-?mail|links?|forms?|" + _KEEP_IN_TOUCH + r")\b(?!\s+(?:program|event|position|role|job))", re.I)
 # "This role is part of that program.", but not "… part of our finance department"
-_PART_OF_IT = re.compile(r"^\W*(?:and\s+)?(?:this|the)\s+(?:[\w'’-]+\s+){0,3}?(?:role|position|job|opportunity|posting|opening|vacancy|one)\s+(?:is\s+(?:also\s+)?(?:a\s+)?(?:part of|one of|within|in|included in|covered by|offered (?:through|under|by|in))|belongs to|falls (?:under|within)|counts as (?:part of)?)\s+"
-                         r"(?:(?P<alone>it|that|this|them|those|these)\s*(?=$|[.,;:!)]|\b(?:and|too|as well|so|which)\b)|(?:that|this|these|those|the|our)\s+(?P<what>(?:[\w'’-]+\s+){0,4}?)(?P<kind>program(?:me)?s?|initiatives?|schemes?|intakes?|cohorts?|streams?|tracks?|pathways?|internships?|co-?ops?|rotations?)\b"
-                         r"(?=\s*(?:$|[.,;:!?()–—-]|\b(?:and|or|which|that|this|for|in|at|with|within|too|as|by|to|on|of|from|is|starting|beginning|where|here|also|each|every|\d+)\b)))", re.I)          # not "our program management team"
+_KIND_OF_PROGRAM = r"(?:program(?:me)?s?|initiatives?|schemes?|intakes?|cohorts?|streams?|tracks?|pathways?|internships?|apprenticeships?|placements?|co-?ops?|rotations?)\b"
+# "our program management team": the people who run a program. "That program run by our Toronto team" is the program
+_RUNS_IT = (r"(?:\s+(?!(?:and|or|which|that|this|for|in|at|with|within|by|to|on|of|from|is|as|run|led|held|\w+ed|starting|beginning|running|launching|opening|taking|under|through|via|across|during|throughout|outside|until|after|before|since|over|near|alongside|without|here|where|next|every|each)\b)[\w'’-]+){0,3}?"
+            r"\s+(?:teams?|offices?|groups?|departments?|units?|management|operations|delivery|administration|staff|committee|board|coordinat\w+|managers?|directors?|leads?)\b")
+_PART_OF_IT = re.compile(r"^\W*(?:and\s+)?(?:this|the)\s+(?:[\w'’-]+\s+){0,3}?(?:role|position|job|opportunity|posting|opening|vacancy|one)\s+(?:is\s+(?:also\s+)?(?:a\s+)?(?:part of|one of|within|in|included in|covered by|offered (?:through|under|by|in))|belongs to|(?:falls|sits|comes|runs) (?:under|within|in)|forms (?:a\s+)?part of|counts as (?:part of)?)\s+"
+                         r"(?:(?P<alone>it|that|this|them|those|these)\s*(?=$|[.,;:!)]|\b(?:and|too|as well|so|which)\b)|(?P<points>that|this|these|those|the|our)\s+(?P<what>(?:[\w'’-]+\s+){0,4}?)(?P<kind>" + _KIND_OF_PROGRAM + r")(?!" + _RUNS_IT + r"))(?P<rest>[^.;!?\n]*)", re.I)
+_PROGRAM_NAMED = re.compile(r"\b(?:to|for|in|into|of)\s+(?:(?:our|the|an?|this|that|these|any)\s+)?(?P<what>(?:(?!(?:to|for|in|into|of|and|or|our|the|with)\b)[\w'’-]+\s+){0,5}?)(?P<kind>" + _KIND_OF_PROGRAM + r")(?!\s+(?:program|" + _KIND_OF_PROGRAM + r"))", re.I)
+_ANOTHER_ONE = re.compile(r"\b(?:separate|different|another|other|distinct|unrelated|independent|not (?:the|our|that|an?))\b", re.I)
+# says nothing about which program it is
+_ANY_PROGRAM = {"same", "very", "new", "own", "our", "the", "that", "this", "program", "programme", "paid", "unpaid", "annual", "yearly", "current", "exciting", "great", "popular", "existing", "official", "full-time", "part-time", "graduate", "grad", "year", "month", "week", "long", "said", "above"}
+
+
+def _which_program(m: re.Match) -> set[str]:
+    return {w for w in (x.rstrip("s") for x in re.findall(r"[a-z'’-]+", f"{m['what'] or ''} {m['kind'] or ''}".lower())) if w not in _ANY_PROGRAM and not re.match(r"(?:one|two|three|four|six|eight|ten|twelve)-", w) and not w.startswith("-")}
 
 
 def _part_of_it(said: str, then: str) -> bool:
-    """Whether the next sentence puts this job into the program that the graduates were invited to, not into another one."""
+    """Whether the next sentence puts this job into the program that the graduates were invited to, not into another one: "our summer leadership program" isn't the summer internship program,
+    whatever words they share. One name may say more than the other ("our paid summer internship program"), but not something else."""
     m = _PART_OF_IT.search(then)
-    if not m:
+    if not m or _ANOTHER_ONE.search(f"{m['what'] or ''} {m['rest']}") and not re.search(r"\bsame\b", m["what"] or "", re.I):
         return False
-    def words(text: str) -> set[str]:
-        return {w.rstrip("s") for w in re.findall(r"[\w'’-]+", text.lower())} - {"same", "very", "new", "own", "our", "the", "program", "programme"}
-    if not (named := words(m["what"] or "")):
-        return True
-    return bool((named | words(m["kind"])) & words(said))          # "our paid internship program" may be the one they mean, "our finance program" is another
+    here = _which_program(m) if m["kind"] else set()
+    if (m["points"] or "").lower() in {"that", "this", "these", "those"} and not (m["what"] or "").strip():
+        return True                                           # "this initiative": what the sentence before was about
+    there = [_which_program(x) for x in _PROGRAM_NAMED.finditer(said)]
+    if not here:                                              # "that same program", "our program", "our graduate program"
+        return m["points"] is None or not re.search(r"\bgrad", m["what"] or "", re.I) or any(not x for x in there)
+    return any(here <= x or x <= here and (x or not re.search(r"\bgrad", said_of.group(), re.I)) for x, said_of in zip(there, _PROGRAM_NAMED.finditer(said)))
 
 
 def _graduates_may_apply(text: str) -> bool:
@@ -205,20 +220,25 @@ _PAY_DEPENDS = re.compile(rf"{_PAY}[^.;\n]*\b(?:depend\w*|var(?:y|ies)|based|det
 _PAID_MORE = re.compile(rf"[^.;\n]*\b(?:earns?\s+(?:more|the (?:top|upper|higher)|up to|an? (?:higher|additional)|\$)|top of (?:the|our) (?:\w+ )?(?:range|band|scale)|(?:is|are) paid|(?:higher|upper|top) end|higher (?:[a-z-]+ ){{0,2}}?{_PAY[2:]}|"
                         rf"\b(?:qualif\w+ (?:(?:you|them|candidates|applicants|employees) )?for|placed (?:in|at|on)|start (?:in|at|on)|move (?:in|up )?to|fall (?:in|into)|eligible for)\s+(?:the\s+|an?\s+|our\s+)?(?:higher|upper|top|better|premium|additional|highest)\s+(?:(?:pay|salary|compensation|wage)\s+)?(?:bands?|ranges?|tiers?|brackets?|steps?|{_PAY[2:]}))", re.I)
 _EXTRA_PAY = (r"(?:(?:an?|the|our|additional|extra|more)\s+)*(?:[\w-]+\s+){0,2}?(?:bonus(?:es)?|allowances?|stipends?|equity|stock(?: options)?|premiums?|incentives?|raises?|"
-              r"(?:(?:weeks?|days?|hours?)\s+(?:of\s+)?)?(?:(?:paid|annual|personal|flexible)\s+)*(?:vacation|holidays?|leave|time off|days? off|pto)|perks?|benefits?)\b")
+              r"(?:(?:weeks?|days?|hours?)\s+(?:of\s+)?)?(?:(?:paid|annual|personal|flexible)\s+)*(?:vacation|holidays?|leave|time off|days? off|pto)|sabbaticals?|perks?|benefits?)\b")
 _PAID_EXTRA = re.compile(rf"[^.;\n]*\b(?:qualif\w+ (?:(?:you|them|candidates|applicants|employees) )?for|eligible for|entitled to|receives?|gets?|earns?|enjoys?|starts? with|(?:is|are) (?:offered|given|paid))\s+{_EXTRA_PAY}", re.I)
 # "Candidates with at least 5 years of experience receive …", "5 years of experience to qualify for a bonus": who is paid more, not who may apply
 _THOSE_WITH = re.compile(r"(?<!\bonly )\b(?:candidates?|applicants?|employees?|hires?|those|people|anyone|individuals?|colleagues?|staff|analysts?|engineers?|team members?)\s+(?:with|having|(?:who|that) (?:have|has|bring)|bringing)\s+(?:(?:at least|a minimum of|minimum|over|more than|about)\s+)*$", re.I)
 _PAYS = re.compile(r"\s*(?:of\s+)?(?:[\w-]+\s+){0,4}?experience\s+(?:(?:in|with)\s+(?:[\w-]+\s+){1,4}?)?(?:(?:will|can|may|also|usually|typically)\s+)*(?:qualif\w+|(?:is|are|be)\s+(?:paid|offered|given|eligible|entitled|placed)|receives?|gets?|earns?|starts?)\b", re.I)
 _TO_BE_PAID = re.compile(r"\s*(?:of\s+)?(?:[\w-]+\s+){0,4}?experience\s+(?:(?:is|are)\s+(?:needed|required|necessary)\s+)?(?:in order\s+)?to\s+(?:qualify|be\s+(?:eligible|paid|placed|entitled)|receive|get|earn)\b", re.I)
 # "… to qualify for this role and receive a bonus": the years are for the job, whatever comes with it
-_FOR_THE_JOB = re.compile(r"\b(?:eligible|qualif\w+|considered|required|needed|necessary)\s+(?:to (?:apply|be (?:considered|hired|interviewed|shortlisted))\b|(?:for|in)\s+(?:(?:this|the|our|any)\s+(?:[\w-]+\s+){0,3}?(?:role|position|job|opening|opportunity|vacancy|posting)|"
-                          r"employment|consideration|hire|an interview)\b(?!['’]s|\s+(?:bonus|pay|salary|premium|band)))|\bto\s+(?:apply|be\s+(?:considered|hired|interviewed|shortlisted))\b", re.I)
+_THE_JOB = (r"(?:(?:(?:this|the|our|any|an?|these|those|either|both|each|every|all|one of (?:the|these|those|our))\s+(?:(?!(?:higher|better|bigger|larger|extra|additional|top|premium)\b)[\w-]+\s+){0,3}?)?(?:roles?|positions?|jobs?|openings?|opportunit(?:y|ies)|vacanc(?:y|ies)|postings?|posts?)|"
+            r"(?:(?:this|the|our|any|full-time|part-time|permanent|regular|continued|direct|paid)\s+)*employment|consideration|(?:(?:being|direct)\s+)?hir(?:e|ing)|selection|(?:this|the|our|any|an?)\s+(?:[\w-]+\s+)?(?:contract|assignment|team)|an?\s+(?:(?:job|employment|formal|written)\s+)?(?:interview|offer)|(?:an?\s+)?job offers?)\b(?!['’]s|\s+(?:bonus|pay|salary|premium|band|allowance|benefit|perk))")
+_FOR_THE_JOB = re.compile(r"\b(?:eligible|qualif\w+|considered|required|needed|necessary)\s+(?:to (?:apply|be (?:considered|hired|interviewed|shortlisted))\b|(?:for|in)\s+" + _THE_JOB + r")|\bto\s+(?:apply|be\s+(?:considered|hired|interviewed|shortlisted)|(?:get|land|obtain|secure|win|join)\s+(?:(?:this|the|our)\s+(?:[\w-]+\s+)?(?:job|role|position|team|company)|us))\b", re.I)
+# "… receive an extra week of vacation if hired": when they get it, not who is let in
+_ONCE_HIRED = re.compile(r",?\s*\b(?:if|when|once|after|upon|as soon as)\s+(?:(?:they|you|and when|being|are|is|get|have been|successfully)\s+)*(?:hired|selected|accepted|chosen|successful|employed|(?:hire|hiring|selection|joining|employment)\b|(?:offered|given)\s+(?:the|a|this)\s+(?:role|position|job)|(?:join|start)\b|qualif\w+\s+(?:for|in)\s+" + _THE_JOB + r")", re.I)
 _LET_IN = re.compile(r"\b(?:considered|shortlisted|hired|interviewed|invited|selected|accepted|only)\b|\b(?:eligible|qualif\w+)\s+(?:to apply|for (?:this|the) (?:[\w-]+\s+)?(?:role|position|job))\b", re.I)
 
 
 def _about_pay(sentence: str, before: str, after: str) -> bool:
     """Whether these years only decide what somebody is paid."""
+    if _THOSE_WITH.search(before) or _PAYS.match(after):
+        sentence, after = _ONCE_HIRED.sub(" ", sentence), _ONCE_HIRED.sub(" ", after)
     if _PAY_DEPENDS.search(before) and not REQUIRED.search(re.split(_PAY, before, flags=re.I)[-1] + after):
         return True
     if not (_PAID_MORE.match(after) or _PAID_EXTRA.match(after)):
@@ -297,6 +317,13 @@ def _wish_beside(clause: str, start: int, end: int) -> bool | None:
         if own and own["rather"] and wish is first:           # "preferably a degree and 5 years": perhaps both
             continue
         firm = REQUIRED.search(_AT_LEAST.sub(" ", mine))
+        if own and own["verb"] and wish is second and not firm and (every := re.search(r"\b(both|all|each)\b", own["verb"], re.I)):
+            if re.search(r"\bwith\b", c[0]):                  # the "and" in "with SQL and knowledge of Python" comes next
+                continue
+            subject = wish.strip(" -•*:")[:own.start("verb")]
+            if every[1].lower() == "both" and re.search(r"\band\b", subject):
+                return True if REQUIRED.search(mine) else None
+            return None                                   # "5 years with SQL and knowledge of Python would both be a plus". Not "…, and Python and Excel would both be"
         if own and own["rather"] and not firm and (both := _SAID_OF_BOTH.match(wish.strip(" -•*:"), own.end())):
             if re.search(r"\b(?:are|both)\b", both[0]):       # "5 years and ideally a degree are preferred": both are
                 return False
@@ -369,6 +396,9 @@ _PEOPLE = r"(?:those|candidates?|applicants?|people|anyone|someone|individuals?)
 _GRADUATES = rf"(?:{_PEOPLE}\s+{_ANY_DEGREE}|{_DEGREE}\s+holders?|(?:university|college)\s+graduates?)"
 _IF_DEGREE = rf"(?:(?:with|for|and|having|holding)\s+{_ANY_DEGREE}|(?:for|from)\s+{_GRADUATES}|(?:if|when|where)\s+(?:you|the candidate)\b)"
 _A_LEVEL = rf"(?:{_LEVELS}{_LEVEL_NOUN}?|(?:[a-z]+\s+){{0,3}}{_ROLE}\s+(?:\d|i{{1,3}}v?|iv)|(?:level|grade|tier|band)\s+(?:\d|i{{1,3}}v?|iv))"
+# "Analyst II | also requires", "… employees need", "… may ask for"
+_LEVEL_ASKS = (r"(?:(?:candidates?|applicants?|hires?|roles?|positions?|employees?|staff|colleagues|jobs?|levels?|openings?)\s+)?(?:(?:[a-z]{3,}ly|also|always|often|sometimes|still|then|now|even|in turn|may|might|can|could|must|should|will|would|does|do)\s+){0,3}"
+               r"(?:requires?|needs?|demands?|asks?|calls?|expects?|wants?|seeks?|looks?|involves?|takes?|starts?|begins?|comes?|must|should|will|would|is|are|have|has|with|at least|minimum)\b")
 _FOR_A_LEVEL = rf"\s+(?:for|at)\s+(?:(?:the|an?|our|those|applicants|candidates|to|at)\s+)*{_A_LEVEL}\b"
 # "10+ for Staff", "Junior: 1+", "2+ (Junior)": a number that says "years" only elsewhere in the same lines
 _BARE_BEFORE = re.compile(rf"(?<![\w.$/-])({_FEW})(?={_FOR_A_LEVEL}|\s*\((?:for\s+)?{_A_LEVEL}\))", re.I)
@@ -398,14 +428,14 @@ def _name_the_unit(text: str) -> str:
 
 
 # "automatically", "entirely", "in full": how something is waived, not what
-_HOW = (r"(?:(?!(?:fami|assemb|supp|rep|week|month|dai|year|hour|quarter|friend|ear|elder|on)ly\b)[a-z]{3,}ly|in (?:full|part|whole|its entirety|most cases|some cases|many cases|general|practice|principle|all cases)|"
+_HOW = (r"(?:(?!(?:fami|assemb|supp|rep|week|month|dai|year|hour|quarter|friend|ear|elder|on)ly\b)[a-z]{3,}ly|in (?:full|part|whole|its entirety|general|practice|principle|(?:most|some|many|all|certain|special|exceptional|rare|individual) (?:cases|circumstances|situations))|(?:on|upon) request|"
         r"altogether|outright|always|often|sometimes|also|too|both|however|as well|as a rule|across the board|at our discretion|by default|for good)")
 _REPLACES = r"(?:waives?|replaces?|satisf(?:y|ies)|fulfil(?:l|ls|s)?|meets?|removes?|(?:substitutes?|stands? in|makes? up) for)"          # said of a degree
 _NEED_NOT = rf"(?:(?:{_HOW}\s+)?(?:need\s+not|needn['’]t|(?:do|does)(?:\s+not|n['’]t)\s+(?:{_HOW}\s+)?(?:need|have)\s+to|(?:is|are)(?:\s+not|n['’]t)\s+(?:{_HOW}\s+)?(?:required|expected|obliged)\s+to)\s+(?:meet|have|satisfy|fulfil+|show|possess|bring)|(?:do|does)(?:\s+not|n['’]t)\s+(?:need|require))"
 # "This requirement is waived for degree holders.": about the sentence before it
-_ABOUT_BEFORE = re.compile(r"(?<=[\w)])\.\s+((?:this|that|these|the|it|they|certain|some)\b\s*(?:(?:above|stated|listed|usual|same|experience|years?|minimum)\s+)*(?:requirements?|experience|minimum|years?|rule)?\s*(?:is|are|may|can|could|will|would|has|have|does not|do not|doesn['’]t|don['’]t),?\s+"
+_ABOUT_BEFORE = re.compile(r"(?<=[\w)])\.\s+((?:(?:for|if|when|where|in|with|as|on|upon)\b[^.,;:\n]{2,70},\s+|(?:in|under) (?:certain|some|many|most|special|exceptional|rare|individual) (?:cases|circumstances|situations)\s+)?(?:this|that|these|the|it|they|certain|some)\b\s*(?:(?:above|stated|listed|usual|same|experience|years?|minimum)\s+)*(?:requirements?|experience|minimum|years?|rule)?\s*(?:is|are|may|can|could|will|would|has|have|does not|do not|doesn['’]t|don['’]t),?\s+"
                            rf"(?:(?:be|been|being|{_HOW}),?\s+){{0,3}}(?:waived?|reduced|apply|relaxed|lifted)\b[^.\n]{{0,80}}|"
-                           rf"we\s+(?:(?:can|may|will|could|do|have|{_HOW}),?\s+){{0,3}}(?:waived?|drop(?:ped)?|relax(?:ed)?|lift(?:ed)?)\s+(?:{_HOW}\s+)?(?:this|that|these|the|it)\b[^.\n]{{0,100}}|"
+                           rf"(?:(?:for|if|when|where|in|with|as|on|upon)\b[^.,;:\n]{{2,70}},\s+|(?:in|under) (?:certain|some|many|most|special|exceptional|rare|individual) (?:cases|circumstances|situations)\s+)?we\s+(?:(?:can|may|will|could|do|have|{_HOW}),?\s+){{0,3}}(?:waived?|drop(?:ped)?|relax(?:ed)?|lift(?:ed)?)\s+(?:{_HOW}\s+)?(?:this|that|these|the|it)\b[^.\n]{{0,100}}|"
                            rf"(?!(?:no|not|nobody|none)\b)[^.\n]{{3,80}}?\s(?:is|are|will be|may be|can be)\s+(?:{_HOW}\s+){{0,2}}(?:exempt(?:ed)?|excused)\s+(?:{_HOW}\s+)?from\s+(?:this|that|these|the|it)\b[^.\n]{{0,80}}|"
                            rf"(?!(?:no|not|nobody|none)\b)[^.\n]{{2,80}}?\s(?:(?:is|are)(?:\s+not|n['’]t)\s+(?:{_HOW}\s+)?(?:bound|covered)\s+by\s+(?:this|that|these|the|it)\b|(?:have|has|get)\s+(?:this|that|these|the)\s+(?:[a-z]+\s+){{0,3}}?waived\b)[^.\n]{{0,80}}|"
                            rf"(?!(?:no|not|nobody|none)\b)[^.\n]{{2,80}}?\s(?:{_REPLACES}|{_NEED_NOT})\s+(?:this|that|these|those|the|it)\b[^.\n]{{0,80}})", re.I)
@@ -418,7 +448,7 @@ def one_requirement(text: str) -> str:
         text = pattern.sub(full, text)
     text = re.sub(
         rf"\b([Yy][Rr][Ss]?)\.(?=[\s,;)]*{_BULLET}(?:[a-z(]|(?i:{_GOES_ON})|$))", r"\1", text)
-    text = re.sub(rf"\b([Yy][Rr][Ss]?)\.[ \t]+(?=[A-Z])(?=(?i:{_A_LEVEL})\s*(?:[:–—(]|-\s|(?i:(?:(?:candidates?|applicants?|hires?|roles?|positions?)\s+)?(?:requires?|needs?|must|should|will|would|typically|usually|generally|normally|have|has|asks?|calls?|expects?|is|are|with|at least|minimum))\b))", "\\1\n", text)        # "1–2 yrs. Analyst II: 6+ years": two levels
+    text = re.sub(rf"\b([Yy][Rr][Ss]?)\.[ \t]+(?=[A-Z])(?=(?i:{_A_LEVEL})\s*(?:[:–—(]|-\s|(?i:{_LEVEL_ASKS})))", "\\1\n", text)        # "1–2 yrs. Analyst II: 6+ years": two levels
     text = re.sub(rf"\b([Yy][Rr][Ss]?)\.(?=[ \t]+(?!{_STARTS}\b)[A-Z])", rf"\1{_DOT}", text)            # "5 yrs. Python preferred": may be one sentence or two
     text = re.sub(r"(?i)\bjr\b\.?", "junior", re.sub(r"(?i)\bsr\b\.?(?=\s*[a-z:(])", "senior", text))
     text = re.sub(r"(?i)\b(\d{1,2}\s*\+?)\s*yoe\b", r"\1 years exp", text)
@@ -450,13 +480,29 @@ def _means_the_years(what: str) -> bool:
 
 def _object_of(after: str) -> str:
     """ "this requirement" of "this requirement for applicants with a degree"."""
-    return re.split(r"[,;:()]|\b(?:for|if|when|with|where|who|to|and|but)\b", after)[0]
+    return re.split(r"[,;:()]|\b(?:for|if|when|with|without|where|who|to|and|but|only|upon|on|in|at|by|under|unless|except|as|from|whenever|depending|subject|per)\b", after)[0]
+
+
+_SOMEBODY = re.compile(rf"\W*(?:(?:all|any|some|most|many|our|the|certain|new|recent|other|strong|exceptional|qualified|internal|external|suitable|outstanding)\s+)*(?:{_GRADUATES}|graduates?|grads?|those|anyone|anybody|everyone|everybody|someone|people|persons?|"
+                       r"candidates?|applicants?|individuals?|veterans?|employees?|students?|holders?|you|whoever|hires?|professionals?)\b", re.I)
+
+
+def _of_something_else(after: str) -> bool:
+    """ "this minimum | for typing speed", "this requirement | for GPA": not the years. "For applicants with a degree" says for whom."""
+    m = re.match(r"[^,;:()]*?\b(?:for|of|in|on|regarding|concerning|about)\s+(?P<what>(?:(?!\b(?:for|if|when|who|that)\b)[^,;:()]){1,50})", after, re.I)
+    return bool(m and not _SOMEBODY.match(m["what"]) and _OTHER_DEMAND.search(m["what"]) and not _YEARS_OR_EXPERIENCE.search(m["what"]))
+
+
+# "waived for no one", "under no circumstances". "For no one but graduates" is a waiver
+_FOR_NOBODY = re.compile(r"\bfor\s+(?:no[- ]?one|nobody|none|no\s+(?:applicants?|candidates?|person|reason|graduates?|exceptions?))\b(?!\s+(?:but|except|other than|besides|apart from))|\b(?:under|in)\s+no\s+(?:circumstances?|cases?|event|way)\b|\bat no time\b", re.I)
 
 
 def _another_way(sentence: str) -> bool:
     """Whether the sentence lets some people in without these years. "The degree requirement can be waived" and "exempt from the dress code" let nobody in without them."""
     for m in _ANOTHER_WAY.finditer(sentence):
         word, before = m[0].lower(), sentence[:m.start()]
+        if word != "unless" and (_FOR_NOBODY.search(re.split(r"[;(]|\bbut\b(?! graduates| for)", sentence[m.end():])[0]) or _of_something_else(sentence[m.end():])):
+            continue
         waived = word.startswith("waiv")
         if (waived or m["degree"] or word.startswith(("exempt", "excused"))) and re.search(rf"(?:\b(?:not|never|cannot|no longer|nobody is|no one is)|n['’]t)(?:\s+(?:be|been|ever|{_HOW}))*\s+$|^\W*(?:nobody|no one|no)\b[^,;]*$", re.split(r"[,;:(]|\bbut\b", before)[-1]):
             continue                         # "this can't be waived"
@@ -498,14 +544,14 @@ _NEED_NOT_MEET = re.compile(rf"\b{_GRADUATES}(?:['’]?s)?(?:\s+degree)?\s+{_NEE
 
 def _none_with_degree(text: str) -> bool:
     """Whether the years are only for people without a degree: "need not meet this minimum", but not "… the minimum age"."""
-    return bool(_NONE_WITH_DEGREE.search(text)) or any(_means_the_years(_object_of(m["what"])) for m in _NEED_NOT_MEET.finditer(text))
+    return bool(_NONE_WITH_DEGREE.search(text)) or any(_means_the_years(_object_of(m["what"])) and not _of_something_else(m["what"]) for m in _NEED_NOT_MEET.finditer(text))
 
 
 # ---------------------------------------------------------------- the level some years belong to
 _RANK = r"(?:\d|i{1,3}v?|iv)"
-_THEN = r"(?=\s*(?:[:,–—(-]|$)|\s+(?:requires?|needs?|must|should|will|would|typically|usually|generally|normally|expects?|you|with|have|has|is|are|asks?|calls?|at least|minimum|no|0|experience)\b)"
+_THEN = rf"(?=\s*(?:[:,–—(-]|$)|\s+(?:{_LEVEL_ASKS}|(?:typically|usually|generally|normally|you|no|0|experience)\b))"
 _LEVEL_FIRST = re.compile(rf"^\W*(?:(?:and|or|while|but)\s+)?(?:(?:for|at)\s+)?(?:(?:the|an?|our)\s+)?(?:(?P<word>{_LEVELS})(?P<noun>{_LEVEL_NOUN})?|(?:level|grade|tier|band)\s*(?P<rank>{_RANK})\b|"
-                          rf"(?:[a-z]+\s+){{0,3}}{_ROLE}\s*(?:[,(–-]\s*)?(?:(?P<after>{_LEVELS})\b\)?|(?P<number>{_RANK})\b(?:\s+(?:candidates?|applicants?|hires?|roles?|positions?)\b)?)|(?P<base>(?:[a-z]+\s+){{0,3}}{_ROLE})(?=\s*[:–—]))\s*{_THEN}", re.I)
+                          rf"(?:[a-z]+\s+){{0,3}}{_ROLE}\s*(?:[,(–-]\s*)?(?:(?P<after>{_LEVELS})\b\)?|(?P<number>{_RANK})\b(?:\s+(?:candidates?|applicants?|hires?|roles?|positions?|employees?|staff)\b)?)|(?P<base>(?:[a-z]+\s+){{0,3}}{_ROLE})(?=\s*[:–—]))\s*{_THEN}", re.I)
 _LEVEL_AFTER = re.compile(rf"^[^.;,\n]{{0,60}}?(?:\bfor\s+(?:(?:the|an?|our|candidates|applicants|applying|to|at|more)\s+)*(?P<word>{_LEVELS})(?P<noun>{_LEVEL_NOUN})?(?=\s*(?:[.,;:)]|$|only\b|and\b|or\b|but\b|required\b|while\b))|"
                           rf"\((?:the\s+|for\s+)?(?P<word2>{_LEVELS}){_LEVEL_NOUN}?\))", re.I)
 
