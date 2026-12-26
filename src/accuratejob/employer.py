@@ -33,6 +33,9 @@ _NAME = r"[A-Z][\w&+.'’-]*(?:\s+(?:(?:of|and|&|de|for)\s+)?[A-Z][\w&+.'’-]*)
 _ROLE = re.compile(r"\b(?:analyst|engineer|scientist|developer|manager|director|specialist|consultant|coordinator|administrator|associate|assistant|lead|architect|officer|intern|team|department|role|position)s?\b", re.I)
 
 
+_JOB = r"(?i:analyst|engineer|scientist|developer|manager|director|specialist|consultant|coordinator|administrator|associate|assistant|lead|architect|officer|intern|designer|advis[eo]r|member|student)\b"
+
+
 def _words(name: str) -> list[str]:
     return norm_company(name).split()
 
@@ -81,9 +84,14 @@ _SPEAKER = re.compile(rf"\b(?:At|About)\s+(?P<n>{_NAME})\s*(?:\([^()]{{1,20}}\))
 _BEGINS = r"(?:^|(?<=[.!?:•*¶-]\s))"
 _SPEAKER_TOO = re.compile(rf"{_BEGINS}At\s+(?P<n>{_NAME})\s*(?:\([^()]{{1,20}}\))?\s*,\s+(?:the|this|your|an?|as|every|everyone|people|employees)\b|"
                           rf"\b(?:Join|Joining)\s+(?P<n2>{_NAME})\s*(?:\([^()]{{1,20}}\))?\s*(?:,?\s*(?:as|and|to|in|where|for|you|we)\b|[.!¶])|"
-                          rf"{_BEGINS}(?P<n3>{_NAME})\s*(?:\([^()]{{1,20}}\))?\s+(?:is\s+(?:currently\s+|now\s+|actively\s+)?(?:hiring|recruiting|(?:seeking|looking\s+for|searching\s+for)\s+(?:an?|our|someone|talented|experienced|motivated)\b)|"
-                          r"seeks\s+(?:an?|our|talented|experienced|motivated)\b)")
-_NOBODY = {"our", "who", "this", "my", "your", "that", "it", "he", "she", "we", "you", "if", "each", "what", "everyone", "nobody", "someone", "client"}
+                          rf"{_BEGINS}(?P<n3>{_NAME})\s*(?:\([^()]{{1,20}}\))?\s+(?:is\s+(?:currently\s+|now\s+|actively\s+)?(?:hiring|recruiting|(?:seeking|looking\s+for|searching\s+for|in\s+(?:search|need)\s+of)\s+(?:an?|our|someone|talented|experienced|motivated)\b|"
+                          r"(?:looking|seeking|hoping|planning|excited)\s+to\s+(?:hire|recruit|add|appoint|bring|fill|welcome|expand|grow)\b)|"
+                          r"(?:seeks|needs|wants|requires)\s+(?:an?|our|talented|experienced|motivated|to\s+(?:hire|recruit|add|appoint|fill))\b|has\s+an?\s+(?:[\w-]+\s+){0,3}?(?:opening|opportunity|vacancy|position|role)\b)|"
+                          # inside a sentence only with the job beside the name: "join WEBTOON as a Data Analyst", not "join Slack channels", "join Orders as a source"
+                          rf"\bjoin(?:ing)?\s+(?P<n4>{_NAME})\s*(?:\([^()]{{1,20}}\))?\s*,?\s+(?:in\s+[A-Z]\w+,?\s+)?as\s+(?:an?|our|the|its|their)\s+(?:[\w/&-]+\s+){{0,5}}?{_JOB}|"
+                          rf"\bjoin(?:ing)?\s+(?P<n5>{_NAME})['’]s?\s+(?:[\w&-]+\s+){{0,4}}?team\b|"
+                          rf"\b[Aa]s\s+(?:an?|our|the)\s+(?:[\w/&-]+\s+){{0,5}}?{_JOB}\s+(?:at|with|for)\s+(?P<n6>{_NAME})\s*,\s*(?:you|your|we)\b")
+_NOBODY = {"our", "the", "some", "who", "this", "my", "your", "that", "it", "he", "she", "we", "you", "if", "each", "what", "everyone", "nobody", "someone", "client"}
 
 
 def _initials(name: str) -> str:

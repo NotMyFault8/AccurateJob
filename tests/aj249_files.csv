@@ -1,0 +1,62 @@
+id,source,sentence,target
+C01,,I wrote weekly KPI reports on 800K+ sensors.,0000
+C02,,I joined 800K+ sensor readings weekly.,0000
+C03,,I wrote SQL to join sensor reports with KPI tables.,0000
+C04,,I wrote SQL to join weather tables with KPI reports.,0000
+C05,,I joined sensor readings with weather tables and presented my findings to the product team.,0000
+C06,Presented my churn findings to the product team.,I joined sensor readings with weather tables and presented the findings to the product team.,0000
+C07,,"I joined weather tables, KPI reports and sensor readings.",0000
+C08,,"I joined sensor readings, weather tables and KPI reports.",0000
+C09,,"I wrote SQL to join sensor readings, weather tables and KPI reports.",0000
+C10,,I wrote SQL to join sensor readings to KPI reports.,0000
+C11,,I joined sensor readings using KPI reports.,0000
+C12,,I wrote weekly SQL to join sensor readings with weather tables.,0000
+C13,,I wrote SQL using KPI reports.,0000
+C14,,I wrote SQL for weather tables using weekly KPI reports.,0000
+C15,,I wrote SQL joining sensor and weather tables.,inspect
+C16,,I joined sensor readings into weather tables.,inspect
+C17,,I wrote SQL to join sensor readings into weather tables.,inspect
+C18,,I wrote SQL to join weather tables into sensor readings.,inspect
+C19,,I wrote SQL for sensor readings using KPI reports.,0000
+C20,,I wrote SQL using weekly KPI reports.,0000
+C21,,I wrote SQL to join sensor readings with weather tables for weekly KPI reports.,1111
+C22,,I joined weather tables with sensor readings for weekly KPI reports.,1111
+C23,,I joined sensor readings with weather tables and presented churn findings to the product team.,1111
+C24,,I wrote SQL to join 800K+ sensor readings to weather tables for weekly KPI reports.,1111
+C25,,I joined sensor readings with weather tables to produce weekly KPI reports.,inspect
+C26,,I wrote SQL for KPI reports every week.,inspect
+C27,,I wrote SQL to join sensor readings with weather tables for KPI reports weekly.,inspect
+C28,,"I joined weather tables, KPI reports, and sensor readings.",0000
+C29,,I wrote SQL to join sensor readings and KPI reports in Snowflake.,0000
+C30,,I wrote SQL to join sensor readings alongside KPI reports.,0000
+C31,,I wrote SQL to join sensor readings with weekly KPI reports.,0000
+C32,,I wrote SQL for weekly KPI reports using sensor readings and weather tables.,1111
+C33,,I joined sensor readings and weather tables to write weekly KPI reports.,inspect
+T01,Built a dashboard to track sales team attendance.,I built a sales dashboard.,0000
+T02,Built a report to track sales team expenses.,I built a sales report.,0000
+T03,Built a dashboard to track sales training attendance.,I built a sales dashboard.,0000
+T04,Built a dashboard to track sales.,I built a sales dashboard.,1111
+T05,Built a report to track churn.,I built a churn report.,1111
+T06,Analyzed weekly reports on customer churn.,I analyzed weekly churn reports.,1111
+T07,Built a dashboard that tracks sales.,I built a sales dashboard.,1111
+T08,Built a dashboard to track monthly sales.,I built a sales dashboard.,1111
+T09,Built a report to track customer churn.,I built a churn report.,1111
+T10,Joined sales reports with pricing tables for monthly revenue reports.,I joined revenue reports with pricing tables.,0000
+T11,Joined sales reports with pricing tables for monthly revenue reports.,I joined monthly sales reports with pricing tables.,0000
+T12,Joined sales reports with pricing tables for monthly revenue reports.,I joined sales reports with revenue reports.,0000
+T13,Joined sales reports with pricing tables for monthly revenue reports.,I joined pricing tables with sales reports for monthly revenue reports.,1111
+T14,Joined sales reports with pricing tables for monthly revenue reports.,I joined sales reports with pricing tables for revenue reports.,1111
+T15,Joined sales reports with pricing tables for monthly revenue reports.,I joined monthly revenue reports with pricing tables for sales reports.,0000
+T16,Joined sensor readings with weather tables for weekly KPI reports.,I joined weather tables with sensor readings for weekly KPI reports.,1111
+T17,Wrote SQL to join sensor readings with weather tables for KPI reports delivered weekly.,I wrote weekly SQL to join sensor readings with weather tables.,0000
+T18,Wrote SQL to join sensor readings with weather tables for KPI reports delivered weekly.,I joined sensor readings weekly.,0000
+T19,Wrote SQL to join sensor readings with weather tables for KPI reports delivered weekly.,I joined weekly sensor readings with weather tables.,0000
+T20,Wrote SQL to join sensor readings with weather tables for weekly KPI reports.,I joined sensor readings and weather tables with SQL for weekly KPI reports.,1111
+T21,Wrote SQL to join sensor readings with weather tables for weekly KPI reports.,I joined sensor readings with weather tables in SQL for weekly KPI reports.,1111
+T22,Joined sales reports with pricing tables for monthly revenue reports.,I joined sales reports with pricing tables for monthly revenue reports.,1111
+T23,Joined sales reports with pricing tables for monthly revenue reports.,I joined sales reports with pricing tables.,1111
+T24,Joined sales reports with pricing tables for monthly revenue reports.,I joined revenue reports with sales reports.,0000
+T25,Wrote SQL to join 800K+ sensor readings with weather tables for KPI reports delivered weekly.,I joined 800K+ sensor readings weekly.,0000
+T26,Wrote SQL to join sensor readings with weather tables for KPI reports delivered weekly.,I joined sensor readings with weather tables weekly.,0000
+T27,Built a dashboard to track sales team attendance.,I built a sales team attendance dashboard.,1111
+T28,Built a dashboard to track sales training attendance.,I built a sales training attendance dashboard.,1111

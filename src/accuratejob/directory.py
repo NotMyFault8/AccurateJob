@@ -15,6 +15,7 @@ import csv
 import json
 import os
 import re
+import unicodedata
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -191,9 +192,11 @@ _SAID_WHO = {("ritual（加密ai）", "greenhouse:ritual"), ("solace（医疗导
 
 
 def _bare(name: str) -> str:
-    """A name without what a list says behind it to tell which company it is, in any language and however often: "Super.com (Canada)", "Solace - Canadian software"."""
-    bare = re.split(r"\s*[(（\[【]|\s+[-–—|/:]\s*|\s*[,，:：|]\s*", " ".join(str(name).split()))[0].casefold()
-    return re.sub(r"(?:\s+(?:canada|canadian|usa?|inc|ltd|corp|llc)\.?)+$", "", bare)
+    """A name without what a list says behind it to tell which company it is, in any language, however often and with any sign between them:
+    "Super.com (Canada)", "Super.com—Canada", "Solace/Canadian software". Only for the lists below, together with the board: "Coca-Cola" may lose its half here."""
+    plain = "".join(c for c in unicodedata.normalize("NFKC", str(name)) if unicodedata.category(c) != "Cf")
+    bare = re.split(r"\s*[()\[\]【】〔〕<>《》「」{}|/\\:;,、·•~=*#_]\s*|\s*[-‐‑‒–—―−]+\s*|\s+(?:canad\w*|加拿大)|(?=加拿大)", " ".join(plain.split()).strip(), flags=re.I)[0].casefold()
+    return re.sub(r"(?:\s+(?:usa?|inc|ltd|corp|llc)\.?)+$", "", bare)
 
 
 def _namesake(name: str, key: str) -> str:

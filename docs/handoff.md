@@ -1,9 +1,10 @@
-# AccurateJob 交接摘要（2026-12-26，AJ-243）
+# AccurateJob 交接摘要（2026-12-26，AJ-255）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
-## 接手速览（AJ-243）
-- **下一步**：等 Codex 再复核。AJ-235（`codex/aj235-spec`，`66d717a`）的 P0、P1 已逐项二改，P2 只记进已知限制，见“AJ-243”。复核范围 `git diff c74e503..HEAD -- src tests`。
+## 接手速览（AJ-255）
+- **下一步**：等 Codex 再复核。AJ-249（`codex/aj249-spec`，`4ebb61f`）的 P0、P1 已逐项二改，P2 只记进已知限制，见“AJ-255”。复核范围 `git diff 00333bb..HEAD -- src tests`。
+- **上一批（AJ-243）**：AJ-235 的二改，`00333bb` 三项 CI 全绿；AJ-249 复核：原例全部关闭，扩展用例退回。
 - **CI**：最新提交的编号和结果只写在 PR 说明 “For the reviewer”。
 - **上一批（AJ-228）**：Codex 在 AJ-227（`codex/aj227-spec`，`2b85bf7`）独立复核 `9057a94`，P0、P1 已逐项二改，P2 改了文字或写进已知限制，见“AJ-228”。Codex 已在 AJ-235 复核，退回修复。
 - **上一批（AJ-220）**：按项目负责人的决定导入上游名录 `0b4c90a`，409 → **1502 家**（大 186、中 489、小 827），见“AJ-220”。
@@ -33,7 +34,8 @@
 | AJ-100：AJ-099（`codex/b1-spec`，`bfc4e04`）| 不改变评分的部分已修，公式等项目负责人决定 | 下面“AJ-099 / B1”表 |
 | AJ-211（AJ-207 增量深审的二改） | P0、P1 共 11 项修完，P2 两项记为已知限制 | 下面“AJ-211” |
 | AJ-228（AJ-227 独立复核的二改） | 已推送，`71de2e4` 三项 CI 全绿；AJ-235 复核退回，部分条目只算部分关闭 | 下面“AJ-228” |
-| AJ-243（AJ-235 独立复核的二改） | P0、P1 已修，P2 记为已知限制，等 Codex 再复核 | 下面“AJ-243” |
+| AJ-255（AJ-249 独立复核的二改） | P0、P1 已修，P2 记为已知限制，等 Codex 再复核 | 下面“AJ-255” |
+| AJ-243（AJ-235 独立复核的二改） | `00333bb` 三项 CI 全绿；AJ-249 复核：原例关闭，扩展用例退回 | 下面“AJ-243” |
 | AJ-220（导入 1000 家） | 新增 1,093 家，共 1502 家；整份读取实测 | 下面“AJ-220” |
 | AJ-215（AJ-212 复核的二改） | 10 项部分关闭和 2 项新 P0 都已修，等 Codex 再复核；名录 409 家 | 下面“AJ-215” |
 | AJ-208（AJ-200 完整复核的二改） | AJ-212 复核：P1-3、P2-1 关闭，其余转到 AJ-215 | 下面“AJ-208” |
@@ -121,7 +123,7 @@
 | 差异 | `git diff dc76946..HEAD -- src tests docs/download`；只看 AJ-211 和 AJ-215：`git diff 36ec062..HEAD -- src tests` |
 | 环境 | `python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev,ui,cloud]"`；测试全部离线 |
 | 全量 | `.venv/bin/python -m pytest -q`，`.venv/bin/ruff check .` |
-| 过滤回归 | `.venv/bin/python -m pytest -q tests/test_aj212.py tests/test_aj200_filters.py tests/test_ways_in.py tests/test_eligibility.py tests/test_hard_rules.py tests/test_negation*.py tests/test_regressions.py` |
+| 过滤回归 | `.venv/bin/python -m pytest -q tests/test_aj249.py tests/test_aj235.py tests/test_aj227.py tests/test_aj212.py tests/test_aj200_filters.py tests/test_ways_in.py tests/test_eligibility.py tests/test_hard_rules.py tests/test_negation*.py tests/test_regressions.py` |
 | 保存接口 | `.venv/bin/python -m pytest -q tests/test_settings_files.py` |
 | 名录 | `git show 0b4c90a:company-directory.csv > /tmp/dir.csv`，再 `.venv/bin/accuratejob ats merge /tmp/dir.csv docs/directory-sites.csv --approved src/accuratejob/companies.json --dry-run`：应当新增 0 家、共 1502 家、与批准清单没有差异，大 186、中 489、小 827；234 行没有收录，其中 26 行在 `docs/directory-sites.csv` 里另有一行，真正没有收录的是 208 家（逐类见“AJ-220”） |
 | 下载页 | 打开 `docs/download/index.html`；`tests/test_download_page.py` |
@@ -136,6 +138,39 @@
 **实现环境没能验证的**：真实职位的对比（以前 164 条，这次 2,346 条）用的是没有进仓库的数据，要自己抓一批才能重跑；真实 Mac 上的“仍要打开”；真实 key 的写作（G13，搁置）。
 
 **意见请放在** `codex/<编号>-spec` 分支，写明输入、实际结果、期望结果和级别（P0、P1、P2）。评分公式（B1）等项目负责人定，不在本次范围。
+
+## AJ-255：AJ-249 独立复核的二改
+规格：`codex/aj249-spec` 的 `docs/aj249-spec.md`（`4ebb61f`），142 条过滤、61 条文件用例。动手前在 `00333bb` 上用它的脚本重现：快照模式 0 条不符，target 模式 43 条不符（过滤 24、误放 16、误删 3）。改后 target 模式 0 条不符。
+
+回归测试 `tests/test_aj249.py` 共 756 项，用例表 `tests/aj249_filters.csv`（新的 48 条；另外 94 条在 `aj235_filters.csv`）和 `tests/aj249_files.csv`（61 条，每条三种检查模型）。放到 `00333bb` 上失败 311 项，其中 1 项是因为旧代码没有 `_known`；其余是对照。
+
+| 规格条目 | 改了什么 | 代码 |
+|---|---|---|
+| **P0 T25**、T17–19、T26 | “KPI reports delivered weekly” 的 weekly 只说 reports。放在后面的周期词先找它说的是哪一段：后置分词、that / which、“for reports”、and 之后的新动作；找不到才算说整句。“every week”“once a week”“on a weekly basis” 按同一种读法 | `relations._said_how_often`、`_where_said`、`_another_rhythm` |
+| P0 T10–12、T15、T24；P1 T13–14、T22 | 末尾同一个词的两样东西（sales reports、monthly revenue reports）用前面的修饰词区分，再看各自是输入还是产出。和原句只差一个 “I” 的直接算相同 | `_joins_another`、`_split_head`、`_same_words` |
+| P0 T01–03 | “to track sales team expenses” 说的是 expenses，不是 sales；rate、figures、performance 这类量词前面的词仍可用 | `_subject` |
+| P0 C13–14、C19–20 | 草稿里没有 join 时，看 using、from、with、queried 等后面是什么；产出不能变成手段。没有 join 的原句（“Cleaned survey data for board reports”）也分输入和产出 | `_done_with`、`_WORKED_ON` |
+| P0 X1–6、X12 | automatically、entirely、in full、altogether 等说的是怎么免除；“need not meet the minimum …” 要读完宾语 | `filters._HOW`、`_object_of`、`_none_with_degree` |
+| P0 X17–18；P1 X48 | 前后两个项目有共同的词（internship）就只提示；finance program 仍是另一个；“program management team” 不是项目 | `_part_of_it`、`_PART_OF_IT` |
+| P0 X14–15；P1 X35–36、X40 | “submit applications via”“apply directly online via” 是申请方式；去掉它以后剩下 “for internships” 仍是别的职位 | `_HOW_TO_APPLY`、`_WELCOME_ELSEWHERE` |
+| P0 X20、X22–23、X29 | “Analyst II will need”；“would both be a plus”；多给的带薪假是待遇 | `_LEVEL_FIRST`、`_SAID_OF_BOTH`、`_EXTRA_PAY` |
+| P1 X31、X33 | “to qualify for this role and receive a bonus” 是录用条件 | `_FOR_THE_JOB` |
+| P1 X41–43 | GPA、年龄、打字速度的最低要求不是年限 | `_means_the_years`、`_OTHER_DEMAND` |
+| P0 Greenhouse | 标签里没有地点（“Hybrid / On-site”“Hybrid (3 days per week)”）就看 offices；写明 Boston 的仍按标签 | `ats.names_a_place`、`greenhouse` |
+| P1 雇主 | 小写的 “join X as a Data Analyst”、“X is looking to hire”、“As a Data Analyst at X, you …” 会询问；“join Slack channels” 不会 | `employer._SPEAKER_TOO` |
+| P1 Eightfold | 超出范围的日期当作没有日期，职位留下 | `ats._iso_ms`、`_take` |
+| P1 等待 | 每次请求前都再看一次别的客户端或另一次运行记下的等待；超过 7 天的不再丢掉，最长记 30 天；别人的新等待不会被迟到的回答清掉 | `ats.Http._catch_up`、`_remember` |
+| P1 名录 | 名字和说明之间不论是什么符号、有没有空格都能认出同名公司 | `directory._bare` |
+
+**自己又攻击了一轮**（95 条没用过的说法，已并进测试）：查出 9 处，都已修好，例如 “I cleaned board reports”、“Degree holders may have this requirement waived”。旧代码在这 95 条上错 42 条。
+
+**真实数据**（只有实现者测过）：同一批 1,887 条真实职位，年限改前改后 0 条不同；雇主询问仍是同一条（Go RH 代 Unicorne 招聘）。名录重建仍逐字节相同，1502 家。
+
+**P2，按派单只记不修**：“1 companies”、最多列十家的上限、没有重跑整份名录、没有真实云模型。
+
+**取舍**：检查模型反对时，程序能从原文证明的句子仍放行；规格的正例要求这样（T04–09 在 “disagrees” 下也要 1111），所以拦截全靠程序自己的规则。动词换了形式的真话仍会被删（“to prepare reports” → “I prepared reports”，“every week” ↔ “weekly”），改前也是这样。“for KPI reports weekly” 有两种读法，按只说 reports 处理。
+
+**请特别攻击**：`_where_said` 在多层从句里找得对不对；`_WORKED_ON` 之外的动词；三样东西末尾同词；`_HOW` 把 -ly 结尾的词都当副词；`_part_of_it` 有共同词但其实是两个项目；`_SPEAKER_TOO` 会不会多问；两次运行同时写 `waits.json`。
 
 ## AJ-243：AJ-235 独立复核的二改
 规格：`codex/aj235-spec` 的 `docs/aj235-spec.md`（`66d717a`）和 94 条用例。动手前在 `c74e503`（程序与 `71de2e4` 相同）重现了 19 条过滤不符和文件重放第 6–12 条的泄漏；采集、雇主、等待、名录各条，由新测试在 `71de2e4` 上失败来确认。

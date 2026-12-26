@@ -182,11 +182,11 @@ class NotNow(ValueError):
 
 LONGEST_WAIT = 600      # seconds a run waits when a site asks for it; its companies are left for the next run when it asks for more
 _ASKED: dict[str, float] = {}                  # family of hosts → time of day until which it asked to be left alone. Holds for every Http of this program
-_REMEMBERED = 7 * 86400                        # a wait beyond this is a mistake, of the site or of this computer's clock
+_REMEMBERED = 30 * 86400                       # a longer wait is kept as this one: then the site is asked once more. One far beyond it in the file is a damaged file
 _VAGUE = re.compile(r"(?i)\b(?:multiple|various|several|many|different|flexible|all|\d+)\s+(?:\w+\s+)?(?:locations?|sites|cities|offices|places)\b|^\W*(?:multiple|various|several|flexible|any|tbd|n/?a|not specified|see (?:job )?description)\W*$")
 _NOTHING_SAID = re.compile(r"(?i)\b(?:multiple|various|several|many|different|flexible|all|any|other|tbd|n/?a|not specified|see (?:job )?description|hybrid|in[- ]office|on[- ]?site|distributed|worldwide|global|anywhere|"
-                           r"office|job|work|locations?|sites|cities|offices|places|and|or|in|at)\b|\d+|[^\w]|_")
-_NO_PLACE = re.compile(r"(?i)\W*(?:hybrid|in[- ]office|on[- ]?site|office|distributed|worldwide|global|anywhere|locations?)\W*")
+                           r"office|in[- ]?person|(?:full|part)[- ]time|days?|weeks?|week(?:ly|days)|per|based|setup|schedule|model|policy|arrangement|"
+                           r"job|work(?:ing|place)?|locations?|sites|cities|offices|places|and|or|in|at|the|a|to)\b|\d+|[^\w]|_")
 
 
 def names_a_place(text: str) -> bool:
@@ -217,35 +217,52 @@ class Http:
         self.held: dict[str, float] = {}              # family of hosts → nothing goes there before this time
         self.later: set[str] = set()                  # families that asked for more than a run waits: left alone until the time has come, not only while much of it is left
         self.waits = waits
-        for group, left in self._remembered().items():
-            self.held[group] = clock() + left
-            if left > LONGEST_WAIT:
-                self.later.add(group)
+        self._known: dict[str, float] = {}            # family of hosts → the time of day this one knows it has to wait for
+        self._file: tuple[Any, dict[str, float]] = (None, {})          # (how the file looked, what it said) when it was read last
         self.robots: dict[str, Robots] = {}
         self.requests = 0
         self._lock = threading.Lock()                 # several companies are read at the same time
         self._asking: dict[str, threading.Lock] = {}  # host → held while its robots.txt is read, so that it is asked for once
 
     def _remembered(self) -> dict[str, float]:
-        """Seconds that sites still asked to be left alone for, from this program and from the file of earlier runs."""
+        """Until when sites asked to be left alone (time of day), from this program and from the file, where other runs write too."""
         until = dict(_ASKED)
-        try:
-            for group, t in json.loads(self.waits.read_text(encoding="utf-8")).items() if self.waits else ():
-                until[group] = max(float(t), until.get(group, 0))
-        except (OSError, ValueError, TypeError, AttributeError):
-            pass                                              # no file yet, or a damaged one: the sites will say it again
+        for group, t in self._in_file().items():
+            until[group] = max(t, until.get(group, 0))
         now = time.time()
-        return {g: t - now for g, t in until.items() if 0 < t - now <= _REMEMBERED}
+        return {g: t for g, t in until.items() if 0 < t - now <= _REMEMBERED + 86400}
+
+    def _in_file(self) -> dict[str, float]:
+        """The file, read again only when it changed. {} when there is none yet or it is damaged: the sites will say it again."""
+        try:
+            stat = self.waits.stat() if self.waits else None
+            looks = stat and (stat.st_mtime_ns, stat.st_size, stat.st_ino)
+            if looks != self._file[0]:
+                self._file = (looks, {})
+                self._file = (looks, {str(g): float(t) for g, t in json.loads(self.waits.read_text(encoding="utf-8")).items()} if looks else {})
+        except (OSError, ValueError, TypeError, AttributeError, RecursionError):
+            return {}
+        return self._file[1]
+
+    def _catch_up(self, group: str) -> None:
+        """Takes over a wait that a site told another Http of this program, or another run, since this one started. With self._lock held."""
+        until = self._remembered().get(group, 0)
+        if until <= self._known.get(group, 0) + 1:            # its own, or known already
+            return
+        self._known[group], left = until, until - time.time()
+        self.held[group] = max(self.held.get(group, 0), self.clock() + left)
+        if left > LONGEST_WAIT:
+            self.later.add(group)
 
     def _remember(self, group: str, seconds: float) -> None:
         """Keeps a wait that a site asked for; 0 when it answers again. With self._lock held."""
-        left = self._remembered()
-        if seconds <= 0 and group not in left:
+        until, now = self._remembered(), time.time()
+        if seconds > 0:
+            until[group] = self._known[group] = max(now + min(seconds, _REMEMBERED), until.get(group, 0))
+        elif until.get(group, 0) > self._known.get(group, 0) + 1 or not until.pop(group, 0):          # another one was told to wait longer, or there is nothing to forget
             return
-        left[group] = max(seconds, left.get(group, 0)) if seconds > 0 else 0
-        now = time.time()
         _ASKED.clear()
-        _ASKED.update({g: now + s for g, s in left.items() if s > 0})
+        _ASKED.update(until)
         if self.waits:
             tmp = self.waits.with_name(f".{self.waits.name}.{os.getpid()}.tmp")
             try:
@@ -262,6 +279,7 @@ class Http:
         group = family(host)
         while True:
             with self._lock:
+                self._catch_up(group)
                 now = self.clock()
                 if (left := self.held.get(group, now) - now) > LONGEST_WAIT or left > 0 and group in self.later:
                     raise NotNow(f"{host} asks programs to wait {math.ceil(left / 60)} minutes. This company is read again on the next run after that")
@@ -270,7 +288,10 @@ class Http:
                 self.last[host] = turn
             if turn > now:
                 self.sleep(turn - now)
-            if self.held.get(group, turn) <= turn:            # else: "too many requests" came in while this one waited
+            with self._lock:
+                self._catch_up(group)
+                free = self.held.get(group, turn) <= turn
+            if free:                                          # else: "too many requests" came in while this one waited
                 return
 
     def _hold(self, url: str, seconds: float, asked: float = 0) -> None:
@@ -418,9 +439,11 @@ def _places(*parts: Any) -> str:
 
 
 def _iso_ms(ms: Any) -> str:
+    """A time in milliseconds as a day; "" for one that no posting can have, so that an odd date costs no job."""
     try:
-        return time.strftime("%Y-%m-%d", time.gmtime(int(ms) / 1000))
-    except (TypeError, ValueError):
+        t = time.gmtime(int(ms) / 1000)
+        return time.strftime("%Y-%m-%d", t) if 1990 <= t.tm_year <= 2100 else ""
+    except (TypeError, ValueError, OverflowError, OSError):
         return ""
 
 
@@ -663,7 +686,7 @@ class Fetcher:
             """One entry in a form that can't be read is left out and reported; the others stay."""
             try:
                 return read()
-            except (AttributeError, TypeError, LookupError, ValueError) as exc:
+            except (AttributeError, TypeError, LookupError, ValueError, ArithmeticError) as exc:
                 self.missed(exc if isinstance(exc, ValueError) else ValueError(f"A job in this site's list has a form that can't be read ({type(exc).__name__})"))
                 return _UNREADABLE
         picked = [x for x in items if readable(lambda: self.title_ok(title(x) or "")) is True]
@@ -688,7 +711,7 @@ class Fetcher:
             try:
                 try:
                     r = build(x)
-                except (AttributeError, TypeError, LookupError) as exc:
+                except (AttributeError, TypeError, LookupError, ArithmeticError) as exc:
                     raise ValueError(f"A job of this site has a form that can't be read ({type(exc).__name__})") from exc
             except (OSError, ValueError, http.client.HTTPException) as exc:
                 if isinstance(exc, urllib.error.HTTPError) and exc.code in (404, 410):          # taken down since the list was read
@@ -709,7 +732,7 @@ class Fetcher:
         data = self.http.json(f"https://boards-api.greenhouse.io/v1/boards/{b.board}/jobs?content=true")
         def build(j):
             loc = _map(j.get("location")).get("name", "")
-            if not loc or _NO_PLACE.fullmatch(loc) or _VAGUE.search(loc):          # "Multiple Locations", "Hybrid": the offices say where, beside what the label says itself ("Canada - Multiple Locations")
+            if not names_a_place(loc) or _VAGUE.search(loc):          # "Multiple Locations", "Hybrid / On-site": the offices say where, beside what the label says itself ("Canada - Multiple Locations")
                 offices = [o for o in j.get("offices") or [] if isinstance(o, dict)] if isinstance(j.get("offices"), list) else []
                 pairs = [(str(o.get("name") or ""), str(o.get("location") or "")) for o in offices]
                 loc = _places(loc if names_a_place(loc) else "", *(x for name, where in pairs for x in ([where] if where and name.casefold() in where.casefold() else [name, where]))) or loc
