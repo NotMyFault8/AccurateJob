@@ -2,6 +2,7 @@
 
 - 对象：`company-directory.csv`，分支 `copilot/company-directory`
 - 冻结日期：2026-12-25（UTC）
+- 统计基线：`d4f9d36`（619 家，含把 Nestlé 标为不支持的修改）；之后的扩充见 `docs/directory-expansion-report.md`，不计入本报告
 - 计数方法：用脚本从 CSV 逐行统计；直链用 `src/accuratejob/ats.py` 的 `board_from_url` 逐条识别
 
 ## 1. 总数
@@ -9,8 +10,8 @@
 | 类别 | 家数 |
 |---|---:|
 | 直链（解析器可识别 401） | 401 |
-| 待验证 | 2 |
-| 不支持 | 216 |
+| 待验证 | 1 |
+| 不支持 | 217 |
 | **合计** | **619** |
 
 ## 2. 直链按 ATS 分布
@@ -27,12 +28,6 @@
 | **合计** | **401** |
 
 ## 3. 待验证
-
-### Nestlé（未决，单列）
-
-官网招聘页对自动访问返回403，不绕过；检索到美国与加拿大官方职位页jobdetails.nestle.com，URL格式为SAP SuccessFactors，全球入口未核实；未见受支持board。
-
-按 AJ-181 派单继续单列为未决，状态不改。
 
 ### MEC
 
@@ -177,7 +172,7 @@ Eluta 的列表页要求人机验证，没有绕过。
 
 | 平台 | 家数 |
 |---|---:|
-| SAP SuccessFactors | 35 |
+| SAP SuccessFactors | 36 |
 | Oracle Cloud HCM / Recruiting Cloud | 31 |
 | 自建/自有招聘站 | 27 |
 | Phenom | 20 |
@@ -210,7 +205,7 @@ Eluta 的列表页要求人机验证，没有绕过。
 | VidCruiter | 1 |
 | Workday（自定义主机） | 1 |
 | hiringplatform.ca | 1 |
-| **合计** | **216** |
+| **合计** | **217** |
 
 “自建/自有招聘站”包括底层平台查不到的公司。“多平台并用”指备注里写了两种以上平台。归类由脚本按备注文字得出，个别公司由人工指定。
 
@@ -221,11 +216,11 @@ Eluta 的列表页要求人机验证，没有绕过。
 | 类型 | 家数 | 含义 |
 |---|---:|---|
 | 官网/官方页面 | 142 | 备注写明来自公司官网、官方招聘站或官方声明 |
-| 检索结果 | 37 | 主要依据是搜索结果 |
+| 检索结果 | 38 | 主要依据是搜索结果 |
 | 仅记平台名 | 27 | 备注只有平台名，没有写出处，是最弱的一类 |
 | 网址格式 | 10 | 由招聘站的网址格式推断 |
 
-### SAP SuccessFactors（35）
+### SAP SuccessFactors（36）
 
 | 公司 | 证据类型 | 证据摘要 | 官方链接 |
 |---|---|---|---|
@@ -234,6 +229,7 @@ Eluta 的列表页要求人机验证，没有绕过。
 | TELUS | 仅记平台名 | 平台：SAP SuccessFactors | <https://jobs.telus.com/> |
 | Deloitte Canada | 官网/官方页面 | 官方招聘站由SAP SuccessFactors提供 | <https://www.deloitte.com/ca/en/careers.html> |
 | Empire / Sobeys | 检索结果 | 检索确认官方职位位于postings.sobeyscareers.com，URL格式为SAP SuccessFactors | <https://jobs.sobeyscareers.com/> |
+| Nestlé | 检索结果 | 检索确认美国与加拿大官方职位页jobdetails.nestle.com，URL格式为SAP SuccessFactors；官网招聘页对自动访问返回403，不绕过；全球入口未核实 | <https://jobs.nestle.com/> |
 | Compass Group Canada | 官网/官方页面 | 官方招聘站由SAP SuccessFactors提供 | <https://www.compass-canada.com/careers> |
 | Celestica | 官网/官方页面 | 官网Search for jobs使用SAP SuccessFactors | <https://careers.celestica.com/content/Search/?locale=en_US> |
 | Hydro-Québec | 官网/官方页面 | 官网招聘站使用SAP SuccessFactors | <https://emploi.hydroquebec.com/> |
