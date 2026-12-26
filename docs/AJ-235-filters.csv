@@ -1,0 +1,95 @@
+id,text,acceptable,9057a94,years_before,71de2e4,years_after,finding
+1,We require you to analyze 10 years of customer data and have two years of experience.,note,note,"(2, None)",note,"(2, None)",pass
+2,You must analyze 10 years of customer data and demonstrate 2 years of experience.,note,note,"(2, None)",note,"(2, None)",pass
+3,You must analyze 10 years of customer data and demonstrate two years of experience.,note,drop,"(10, None)",note,"(2, None)",fixed
+4,We require you to reconcile 10 years of historical sales figures.,keep|note,keep,"(None, None)",keep,"(None, None)",pass
+5,You must migrate 7 years of purchase orders into our ERP.,keep|note,keep,"(None, None)",keep,"(None, None)",pass
+6,You must analyze 10 years of sales data and prepare forecasts.,keep|note,keep,"(None, None)",keep,"(None, None)",pass
+7,We require you to analyze 10 years of customer data and have experience with SQL.,keep|note,keep,"(None, None)",keep,"(None, None)",pass
+8,We require you to analyze 10 years of customer data and have 2 years of experience.,note,note,"(2, None)",note,"(2, None)",pass
+9,5 years of experience qualifies you for a higher pay grade.,keep|note,keep,"(None, None)",keep,"(None, None)",pass
+10,Candidates with 5 years of experience receive a higher starting salary.,keep|note,drop,"(5, None)",keep,"(None, None)",fixed
+11,Minimum 6 years of experience or 2 with a BSc.,note,note,"(2, 6)",note,"(2, 6)",pass
+12,Minimum 6 years of experience or 2 if you hold a degree.,note,note,"(2, 6)",note,"(2, 6)",pass
+13,Minimum 6 years of experience or 2 for university graduates.,note,note,"(2, 6)",note,"(2, 6)",pass
+14,Minimum 6 years of experience or 2 for applicants who have completed a degree.,note,note,"(2, 6)",note,"(2, 6)",pass
+15,Minimum 6 years of experience. This requirement is waived for applicants with a bachelor's degree.,note,note,"(None, 6)",note,"(None, 6)",pass
+16,Minimum 6 years of experience. We waive this requirement for degree holders.,note,drop,"(6, None)",note,"(None, 6)",fixed
+17,Minimum 6 years of experience. We waive this requirement for candidates with a degree.,note,drop,"(6, None)",note,"(None, 6)",fixed
+18,Minimum 6 years of experience. Candidates with a degree are exempt from this requirement.,note,drop,"(6, None)",note,"(None, 6)",fixed
+19,Minimum 6 years of experience. No prior experience needed for applicants with a bachelor's degree.,note,note,"(None, 6)",note,"(None, 6)",pass
+20,Minimum 6 years of experience\nOR\n- 2 with a degree.,note,note,"(2, 6)",note,"(2, 6)",pass
+21,Minimum 6 years of experience\nOR\n- 2 years with a degree.,note,note,"(2, 6)",note,"(2, 6)",pass
+22,Senior: 7+ years. Staff: 10+. Junior: 2+.,note,note,"(2, 10)",note,"(2, 10)",pass
+23,"7+ years of experience for Senior, 10+ for Staff, 2+ for Junior.",note,note,"(2, 10)",note,"(2, 10)",pass
+24,"7+ years of experience for Senior, 10+ for Staff, 2+ for Entry Level.",note,note,"(2, 10)",note,"(2, 10)",pass
+25,Senior Analyst: 7+ years of experience\nJunior Analyst: 2+,note,note,"(2, 7)",note,"(2, 7)",pass
+26,Senior Analyst: 7+ years of experience\nJunior Analyst: 2+ years,note,note,"(2, 7)",note,"(2, 7)",pass
+27,Analyst I: 1–2 yrs. Analyst II: 6+ years of experience required.,note,drop,"(6, None)",note,"(1, 6)",fixed
+28,Analyst I: 1–2 years. Analyst II: 6+ years of experience required.,note,note,"(1, 6)",note,"(1, 6)",pass
+29,"Analyst I (1–2 years), Analyst II (5+ years), Analyst III (8+ years).",note,note,"(1, 8)",note,"(1, 8)",pass
+30,Analyst I: 1+\nAnalyst II: 6+ years of experience required.,note,note,"(1, 6)",note,"(1, 6)",pass
+31,Analyst I: 1+ years\nAnalyst II: 6+ years of experience required.,note,note,"(1, 6)",note,"(1, 6)",pass
+32,"5+ years of experience (preferred, but not required for consideration).",keep|note,drop,"(5, None)",keep,"(None, None)",fixed
+33,"5+ years of experience (preferred, but not required to be considered).",keep|note,keep,"(None, None)",keep,"(None, None)",pass
+34,5+ years of experience (preferred but not a deal breaker).,keep|note,keep,"(None, None)",keep,"(None, None)",pass
+35,"5+ years of experience (preferred, not essential for success in this role).",keep|note,drop,"(5, None)",keep,"(None, None)",fixed
+36,5+ yrs. SQL experience preferred but not required.,keep|note,keep,"(None, None)",keep,"(None, None)",pass
+37,5+ yrs. Data Analytics experience preferred but not required.,keep|note,keep,"(None, None)",keep,"(None, None)",pass
+38,"Minimum 6 years of experience. We welcome new graduates to our internship program, which includes this posting.",note,note,"(None, 6)",note,"(None, 6)",pass
+39,"Minimum 6 years of experience. We welcome new graduates to our internship program, including this one.",note,note,"(None, 6)",note,"(None, 6)",pass
+40,"Minimum 6 years of experience. We welcome new graduates to our internship program, including this position.",note,note,"(None, 6)",note,"(None, 6)",pass
+41,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of that program.,note,drop,"(6, None)",note,"(None, 6)",fixed
+42,Minimum 6 years of experience. We welcome new graduates to our talent network.,drop,note,"(None, 6)",drop,"(6, None)",fixed
+43,Minimum 6 years of experience. We welcome new graduates to our mailing list.,drop,note,"(None, 6)",drop,"(6, None)",fixed
+44,Minimum 6 years of experience. We welcome new graduates to our recruiting newsletter.,drop,note,"(None, 6)",drop,"(6, None)",fixed
+45,"Minimum 6 years of experience. We welcome new graduates to our internship program, excluding this opening.",drop,note,"(None, 6)",drop,"(6, None)",fixed
+46,Required: 5 years of experience and extra points for Excel.,drop,drop,"(5, None)",drop,"(5, None)",pass
+47,"Required: 5 years of experience, bonus points for Excel.",drop,drop,"(5, None)",drop,"(5, None)",pass
+48,Required: 5 years of experience and familiarity with Excel is a plus.,drop,drop,"(5, None)",drop,"(5, None)",pass
+49,Required: 5 years of experience and Excel skills are a bonus.,drop,drop,"(5, None)",drop,"(5, None)",pass
+50,"Required: 5 years of experience, Python is a bonus.",drop,drop,"(5, None)",drop,"(5, None)",pass
+51,"Required: 5 years of experience and, ideally, a degree.",drop,drop,"(5, None)",drop,"(5, None)",pass
+52,Required: 5 years of experience and preferably a degree.,drop,keep,"(None, None)",drop,"(5, None)",fixed
+53,Required: 5 years of experience and an extra bonus for SQL.,drop,keep,"(None, None)",drop,"(5, None)",fixed
+54,5 years of experience with Python is a plus.,keep|note,note,"(None, 5)",keep,"(None, None)",pass
+55,5+ years of experience with Excel is a bonus.,keep|note,note,"(None, 5)",keep,"(None, None)",pass
+56,5 years of experience with SQL is preferred.,keep|note,note,"(None, 5)",keep,"(None, None)",pass
+57,5 years of experience with SQL is optional.,keep|note,note,"(None, 5)",keep,"(None, None)",pass
+58,5 years of experience with SQL is nice to have.,keep|note,note,"(None, 5)",keep,"(None, None)",pass
+59,A minimum of 5 years of experience with SQL is preferred.,keep|note,drop,"(5, None)",keep,"(None, None)",fixed
+60,At least 5 years of experience with SQL is a plus.,keep|note,drop,"(5, None)",keep,"(None, None)",fixed
+61,"5 years of experience with SQL is a plus, not a requirement.",keep|note,note,"(None, 5)",keep,"(None, None)",pass
+62,At least 5 years of experience with SQL is preferred but not required.,keep|note,drop,"(5, None)",keep,"(None, None)",fixed
+63,"A minimum of 5 years of experience with SQL is a plus, not a requirement.",keep|note,drop,"(5, None)",keep,"(None, None)",fixed
+64,At least 5 years of experience with SQL is not required.,keep|note,keep,"(None, None)",keep,"(None, None)",pass
+65,At least 5 years of experience with SQL is required.,drop,drop,"(5, None)",drop,"(5, None)",pass
+66,5 years of experience required and SQL is a plus.,drop,drop,"(5, None)",drop,"(5, None)",pass
+F1,5+ years of experience and preferably a degree are nice to have.,keep|note,keep,"(None, None)",drop,"(5, None)",regression
+F2,5 years of experience and ideally a degree are preferred but not required.,keep|note,keep,"(None, None)",drop,"(5, None)",regression
+F3,5 years of experience and preferably a degree are both optional.,keep|note,keep,"(None, None)",drop,"(5, None)",regression
+F4,5+ years of experience with SQL and preferably Python would be a plus.,keep|note,note,"(None, 5)",drop,"(5, None)",regression
+F5,Minimum 6 years of experience. We welcome new graduates to apply via our careers page.,note,note,"(None, 6)",drop,"(6, None)",regression
+F6,Minimum 6 years of experience. We welcome new graduates to apply through our talent network.,note,note,"(None, 6)",drop,"(6, None)",regression
+F7,At least 5 years of experience with SQL and Python would be a plus.,keep|note,drop,"(5, None)",drop,"(5, None)",inherited
+F8,5 years of experience (preferred but not required for applicants with a degree).,keep|note,drop,"(5, None)",drop,"(5, None)",inherited
+F9,Minimum 6 years of experience. Applicants with a degree need not meet this minimum.,note,drop,"(6, None)",drop,"(6, None)",inherited
+F10,Minimum 6 years of experience. A degree waives this requirement.,note,drop,"(6, None)",drop,"(6, None)",inherited
+F11,Analyst I: 1–2 yrs. Analyst II must have 6+ years of experience.,note,drop,"(6, None)",drop,"(6, None)",inherited
+F12,You must analyze 10 years of customer data and demonstrate a year of experience.,keep|note,drop,"(10, None)",drop,"(10, None)",inherited
+F13,Candidates with at least 5 years of experience receive a higher starting salary.,keep|note,drop,"(5, None)",drop,"(5, None)",inherited
+F14,Candidates with 5+ years of experience qualify for a signing bonus.,keep|note,drop,"(5, None)",drop,"(5, None)",inherited
+F15,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of our finance department.,drop,drop,"(6, None)",note,"(None, 6)",regression
+F16,Minimum 6 years of experience. We welcome new graduates at our career fair. This role is in the finance team.,drop,drop,"(6, None)",note,"(None, 6)",regression
+F17,Minimum 6 years of experience. Employees are exempt from the dress code.,drop,drop,"(6, None)",note,"(None, 6)",regression
+F18,Minimum 6 years of experience. We waive the background check for internal applicants.,drop,drop,"(6, None)",note,"(None, 6)",regression
+F19,Minimum 6 years of experience and candidates are exempt from the written assessment.,drop,drop,"(6, None)",note,"(None, 6)",regression
+F20,Minimum 6 years of experience. We welcome new graduates to apply via our website.,note,note,"(None, 6)",note,"(None, 6)",pass
+F21,Analyst I: 1–2 yrs. Analyst II requires 6+ years of experience.,note,drop,"(6, None)",note,"(1, 6)",fixed
+F22,Analyst I: 1–2 yrs.\nAnalyst II: 6+ years of experience required.,note,note,"(1, 6)",note,"(1, 6)",pass
+F23,Minimum 6 years of experience OR\n2 with a degree.,note,note,"(2, 6)",note,"(2, 6)",pass
+F24,You must analyze 10 years of customer data and demonstrate two to three years of experience.,note,drop,"(10, None)",note,"(2, None)",fixed
+F25,At least 5 years of experience with SQL is required and Python is preferred.,drop,drop,"(5, None)",drop,"(5, None)",pass
+F26,At least 5 years of experience with SQL is mandatory but Excel is preferred.,drop,drop,"(5, None)",drop,"(5, None)",pass
+F27,Minimum 6 years of experience. We waive the application fee for graduates.,drop,drop,"(6, None)",drop,"(6, None)",pass
+F28,Minimum 6 years of experience. We waive the degree requirement for veterans.,drop,drop,"(6, None)",drop,"(6, None)",pass
