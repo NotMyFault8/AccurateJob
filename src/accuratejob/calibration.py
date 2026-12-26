@@ -1,8 +1,9 @@
 """Score calibration: use real outcomes (interview / offer vs rejected) to see which scores actually led to interviews.
 
-Data: jobs in the jobs table that were applied to (applied / interview / offer / rejected).
-  Positive = interview or offer; negative = rejected;
-  applied with no reply after ghost_days counts as negative (--ghost-days 0 leaves these out).
+Data: jobs that were applied to, with every step they went through (status_history).
+  Positive = reached an interview or offer at any time, also when a rejection came later;
+  negative = rejected without one; applied with no reply ghost_days after the application date
+  counts as negative (--ghost-days 0 leaves these out).
 
 Output goes to output/calibration/<date>/
   report.md         for people: hit rate by score (Wilson 95% interval), AUC per component, suggestions
@@ -15,7 +16,6 @@ from __future__ import annotations
 
 import json
 import math
-import sqlite3
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -46,21 +46,25 @@ def auc(scores: list[float], labels: list[int]) -> float | None:
 
 
 def load_outcomes(db_path: Path, ghost_days: int = 30, today: datetime | None = None) -> list[dict[str, Any]]:
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
-    cols = {r[1] for r in conn.execute("PRAGMA table_info(jobs)")}
-    comp_col = "components" if "components" in cols else "NULL AS components"
-    rows = conn.execute(f"SELECT id, company, title, status, score, raw_score, {comp_col}, updated_at FROM jobs "
-                        "WHERE status IN ('applied','interview','offer','rejected') AND score IS NOT NULL").fetchall()
-    conn.close()
+    from .db import JobDB
+
+    with JobDB(db_path) as db:            # also adds the history table to an older database
+        rows = db.conn.execute("SELECT id, company, title, status, score, raw_score, components, updated_at FROM jobs "
+                               "WHERE status IN ('applied','interview','offer','rejected','skipped') AND score IS NOT NULL").fetchall()
+        steps: dict[str, dict[str, str]] = {}
+        for e in db.conn.execute("SELECT job_id, status, at FROM status_history WHERE undone=0 AND status IS NOT NULL ORDER BY substr(at, 1, 10), id"):
+            steps.setdefault(e["job_id"], {})[e["status"]] = e["at"]
     cutoff = (today or datetime.now()) - timedelta(days=ghost_days)
     out = []
     for r in rows:
-        if r["status"] in POSITIVE:
-            label, why = 1, r["status"]
-        elif r["status"] in NEGATIVE:
+        seen = steps.get(r["id"], {})
+        reached = [s for s in ("offer", "interview") if s in seen]       # an entry you removed no longer counts
+        applied_at = seen.get("applied")
+        if reached:
+            label, why = 1, reached[0] + (f", then {r['status']}" if r["status"] not in POSITIVE else "")
+        elif r["status"] in NEGATIVE and set(seen) & set(NEGATIVE):
             label, why = 0, "rejected"
-        elif ghost_days > 0 and r["updated_at"] and datetime.fromisoformat(r["updated_at"]) < cutoff:
+        elif r["status"] == "applied" and ghost_days > 0 and applied_at and datetime.fromisoformat(applied_at) < cutoff:
             label, why = 0, f"applied >{ghost_days}d, no reply"
         else:
             continue
@@ -130,7 +134,7 @@ def write_report(out_dir: Path, result: dict[str, Any], outcomes: list[dict[str,
             L.append(f"- Weights: current {result['current']['weights']} → suggested {s['weights']} (shrunk 50/50 towards the current weights)")
         if "min_score_to_tailor" in s:
             L.append(f"- Cutoff: current {result['current']['min_score_to_tailor']} → suggested {s['min_score_to_tailor']}")
-        L.append("- Suggestions are not applied automatically; once you agree, edit the matching section of config/settings.yaml.")
+        L.append("- Suggestions are not applied automatically. Once you agree, press “Use these values” under Reports & experiments → Score calibration, or edit matching.weights and routing.focus_min_score in config/settings.yaml.")
     (out_dir / "report.md").write_text("\n".join(L) + "\n", encoding="utf-8")
     return out_dir / "report.md"
 

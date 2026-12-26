@@ -1,6 +1,6 @@
 """Interface language (ui/static/i18n.js + i18n.zh.js): English is the source and the default, Chinese is a table.
 
-The translation logic runs in JXA, the JavaScript that ships with macOS (skipped where it is missing).
+The translation logic runs in Node, or in JXA, the JavaScript that ships with macOS (skipped where neither is installed).
 """
 import ast
 import json
@@ -32,7 +32,8 @@ def test_table_is_complete_and_consistent():
 
 def test_source_is_in_english():
     """Chinese stays only where the program has to recognize Chinese text, and in the translation table."""
-    allowed = {"src/accuratejob/resume_parse.py", "src/accuratejob/learn.py", "src/accuratejob/qa_import.py",
+    allowed = {"src/accuratejob/resume_parse.py", "src/accuratejob/learn.py", "src/accuratejob/directory.py", "src/accuratejob/qa_import.py",
+               "src/accuratejob/negation.py", "src/accuratejob/filters.py",
                "src/accuratejob/ui/static/i18n.zh.js", "src/accuratejob/ui/static/i18n.js",
                "src/accuratejob/ui/static/index.html"}
     files = [p for d in ("src", "scripts", "optimize", "config") for p in (ROOT / d).rglob("*")
@@ -45,22 +46,27 @@ def test_source_is_in_english():
 # ---------------------------------------------------------------- running i18n.js
 def _run(tmp_path, texts: list[str], lang: str | None) -> dict:
     script = tmp_path / "t.js"
-    script.write_text("""
-ObjC.import('Foundation');
-const read = (p) => $.NSString.stringWithContentsOfFileEncodingError(p, $.NSUTF8StringEncoding, null).js;
+    body = """
 var window = {}; var localStorage = { getItem: () => %s, setItem: () => {} };
 var document = { documentElement: {}, getElementById: () => null, body: null, title: "", addEventListener: () => {} };
 var NodeFilter = {}; function MutationObserver() { this.observe = () => {}; this.disconnect = () => {}; }
 window.confirm = () => true; window.alert = () => {}; window.prompt = () => "";
 eval(read('%s')); eval(read('%s'));
-JSON.stringify({ lang: document.documentElement.lang, out: %s.map(window.tr) });
-""" % (json.dumps(lang), STATIC / "i18n.zh.js", STATIC / "i18n.js", json.dumps(texts, ensure_ascii=False)), encoding="utf-8")
-    out = subprocess.run(["osascript", "-l", "JavaScript", str(script)], capture_output=True, text=True, timeout=60)
+var result = JSON.stringify({ lang: document.documentElement.lang, out: %s.map(window.tr) });
+""" % (json.dumps(lang), STATIC / "i18n.zh.js", STATIC / "i18n.js", json.dumps(texts, ensure_ascii=False))
+    if shutil.which("node"):
+        script.write_text("const read = (p) => require('fs').readFileSync(p, 'utf8');" + body + "process.stdout.write(result);", encoding="utf-8")
+        command = ["node", str(script)]
+    else:
+        script.write_text("ObjC.import('Foundation');\nconst read = (p) => $.NSString.stringWithContentsOfFileEncodingError(p, "
+                          "$.NSUTF8StringEncoding, null).js;" + body + "result;", encoding="utf-8")
+        command = ["osascript", "-l", "JavaScript", str(script)]
+    out = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert out.returncode == 0, out.stderr
     return json.loads(out.stdout)
 
 
-needs_jxa = pytest.mark.skipif(not shutil.which("osascript"), reason="needs macOS JXA to run JavaScript")
+needs_js = pytest.mark.skipif(not (shutil.which("node") or shutil.which("osascript")), reason="needs Node or macOS JXA to run JavaScript")
 
 
 def _ui_strings() -> set[str]:
@@ -74,7 +80,7 @@ def _ui_strings() -> set[str]:
     return found
 
 
-@needs_jxa
+@needs_js
 def test_every_ui_text_has_a_chinese_version(tmp_path):
     texts = sorted(_ui_strings())
     assert len(texts) > 200
@@ -87,7 +93,7 @@ def _backend_messages() -> set[str]:
     """Messages the interface shows: errors, warnings, problems, plan lines and report text."""
     out = set()
     shown = ["ui/api.py", "ui/tasks.py", "ui/server.py", "ui/catalog.py", "routing.py", "filters.py", "report.py", "resume.py",
-             "qa_import.py", "docx_read.py", "resume_parse.py", "github_import.py", "pipeline.py", "learn.py", "ats.py", "matching.py",
+             "qa_import.py", "docx_read.py", "resume_parse.py", "github_import.py", "pipeline.py", "learn.py", "ats.py", "discovery.py", "matching.py",
              "profile_rules.py", "checks/__init__.py", "checks/grounding.py", "tailoring/__init__.py", "checks/facts.py", "tailoring/rewriter.py", "tailoring/letters.py", "tailoring/voice.py"]
     for name in shown:
         tree = ast.parse((STATIC.parents[1] / name).read_text(encoding="utf-8"))
@@ -124,7 +130,7 @@ NOT_SHOWN = (
 )
 
 
-@needs_jxa
+@needs_js
 def test_backend_messages_have_a_chinese_version(tmp_path):
     texts = sorted(x for x in _backend_messages() if not x.startswith(NOT_SHOWN))
     assert len(texts) > 120
@@ -134,13 +140,13 @@ def test_backend_messages_have_a_chinese_version(tmp_path):
     assert not missing, "\n".join(missing)
 
 
-@needs_jxa
+@needs_js
 def test_english_is_the_default(tmp_path):
     assert _run(tmp_path, ["Stop"], None) == {"lang": "en", "out": ["Stop"]}
     assert _run(tmp_path, ["Stop"], "zh") == {"lang": "zh-CN", "out": ["停止"]}
 
 
-@needs_jxa
+@needs_js
 def test_chinese_rules(tmp_path):
     cases = {
         "  Stop  ": "  停止  ",                                          # surrounding spaces stay
@@ -149,8 +155,8 @@ def test_chinese_rules(tmp_path):
         "Before you apply: Application page not read; can't tell whether sign-in or a CAPTCHA is needed":
             "投递前注意：" + _table()["Application page not read; can't tell whether sign-in or a CAPTCHA is needed"],
         # two table texts that each contain "; ", joined with "; "
-        "LLM fact check unavailable; please confirm by hand; No job-specific detail beyond the base answer; please check by hand":
-            "LLM 事实核查不可用，需人工确认；未找到区别于底稿的岗位细节，请人工核对",
+        "Checking the facts took too long, so only what your own words prove was kept; No job-specific detail beyond the base answer; please check by hand":
+            "事实核查用时过长，所以只保留了你的原文能证明的内容；未找到区别于底稿的岗位细节，请人工核对",
         "Skill order: pandas, sql, machine learning, scikit-learn": "技能排序：pandas, sql, machine learning, scikit-learn",
         "Ran the old export by hand every Monday  <!-- Over the bullet limit · 0.15 -->": "Ran the old export by hand every Monday  <!-- 超出条数上限 · 0.15 -->",
         "I wrote weekly SQL reports.": "I wrote weekly SQL reports.",     # your text isn't in the table, so it stays as written
@@ -159,7 +165,7 @@ def test_chinese_rules(tmp_path):
     assert dict(zip(cases, _run(tmp_path, list(cases), "zh")["out"])) == cases
 
 
-@needs_jxa
+@needs_js
 def test_your_own_text_is_not_translated(tmp_path):
     same = ["Run monthly reports", "Score tracking for a league", "Save time on weekly audits", "Model rental demand by hour", "Posted rates to the ledger",
             "Built a dashboard for 3 teams"]
@@ -186,7 +192,7 @@ def test_joined_text_has_its_spaces():
     assert not re.findall(r"""\+ \(?[^"`\n]{0,40}["`]\([a-z][^\n]{0,40}""", app)
 
 
-@needs_jxa
+@needs_js
 def test_records_from_chinese_versions_show_in_english(tmp_path):
     cases = {
         "需人工确认": "Needs your confirmation",                           # package.json: derived_fields
@@ -198,3 +204,41 @@ def test_records_from_chinese_versions_show_in_english(tmp_path):
         "x" * 500 + "中": "x" * 500 + "中",
     }
     assert dict(zip(cases, _run(tmp_path, list(cases), None)["out"])) == cases
+
+
+@needs_js
+def test_the_descriptions_of_the_profiles_have_a_chinese_version(tmp_path):
+    from accuratejob.model_profiles import BUILTIN
+    texts = [p["description"] for p in BUILTIN.values()]
+    assert [t for t, zh in zip(texts, _run(tmp_path, texts, "zh")["out"]) if not HAN.search(zh)] == []
+
+
+@needs_js
+def test_the_progress_of_a_run_has_a_chinese_version(tmp_path):
+    lines = [f"12:00:01 INFO    accuratejob.pipeline \u00b7 {what} job 2 of 6: Data Analyst \u00b7 Maple Freight" for what in ("Scoring", "Preparing")]
+    for got in _run(tmp_path, lines, "zh")["out"]:
+        assert HAN.search(got) and "Data Analyst \u00b7 Maple Freight" in got and " of " not in got
+
+
+@needs_js
+def test_model_notices_have_a_chinese_version(tmp_path):
+    from accuratejob.model_profiles import cloud_failure_notice
+    failed = cloud_failure_notice(["AuthenticationError 401", "incomplete reply (max_tokens)"])
+    partial = ("Partly without a model: your style profile stays on this computer, so without a local model the drafts are your own text; "
+               "the anthropic package isn't installed, so Claude wrote nothing.")
+    offline = ("No model was used: scores come from rules and the materials are your own text, unchanged. The local model qwen3:8b isn't reachable "
+               "and the anthropic package isn't installed. Set up a local model under System → Local model, or run accuratejob setup-model, then run again.")
+    away = offline.replace("isn't reachable", "doesn't run on this computer, so nothing was sent to it", 1)
+    part_away = ("Partly without a model: the local model doesn't run on this computer, so nothing was sent to it, and scoring and fact checks used rules; "
+                 "the anthropic package isn't installed, so Claude wrote nothing.")
+    got = _run(tmp_path, [failed, partial + "\n" + failed, offline, away, part_away], "zh")["out"]
+    assert got[0] == "Claude 调用失败 2 次（回复不完整（max_tokens））。这些草稿改由本地模型写，或保留了你的原文。"
+    assert got[1].endswith("\n" + got[0]) and "style profile" not in got[1] and "package" not in got[1]
+    assert "package" not in got[2] and HAN.search(got[2])
+    assert all("不在这台电脑上运行" in x and "computer" not in x and "package" not in x for x in got[3:])
+
+
+@needs_js
+def test_the_progress_of_reading_companies_is_translated(tmp_path):
+    out = _run(tmp_path, ["12:00:01 INFO    accuratejob.ats \u00b7 Reading the career pages of 397 companies, about 47 minutes", "12:00:01 INFO    accuratejob.ats \u00b7 Read 20 of 397 companies"], "zh")["out"]
+    assert "正在读取 397 家公司的招聘页，大约需要 47 分钟" in out[0] and "已读取 20 家，共 397 家公司" in out[1]

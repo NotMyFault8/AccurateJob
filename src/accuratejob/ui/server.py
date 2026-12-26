@@ -14,24 +14,30 @@ import hmac
 import json
 import logging
 import mimetypes
+import os
 import re
 import secrets
 import signal
+import socketserver
 import sys
 import threading
 import webbrowser
-from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, unquote, urlsplit
 
+import yaml
+
+from ..config import Explained
+from ..privacy import redact, without_values
 from .api import ApiError, App
 
 STATIC = Path(__file__).parent / "static"
 RESUME_UPLOAD = "/api/resume/parse"
 RAW_UPLOADS = {"/api/writing/upload", "/api/answers/import"}      # request body = the file itself
 MAX_BODY = 15 * 1024 * 1024
+
 log = logging.getLogger("accuratejob.ui")
 
 Route = tuple[str, re.Pattern, Callable[..., Any]]
@@ -52,6 +58,8 @@ def routes(app: App) -> list[Route]:
     add("POST", "/api/ollama/start", lambda m, q, b: app.start_ollama())
     add("POST", "/api/ollama/stop", lambda m, q, b: app.stop_ollama())
     add("GET", "/api/local-model", lambda m, q, b: app.local_model())
+    add("GET", "/api/cloud-model", lambda m, q, b: app.cloud_model())
+    add("POST", "/api/cloud-model/use", lambda m, q, b: app.use_cloud_model(b))
     add("POST", "/api/local-model/detect", lambda m, q, b: app.local_model_detect())
     add("POST", "/api/local-model/use", lambda m, q, b: app.use_local_model(b))
     add("POST", "/api/local-model/pull", lambda m, q, b: app.pull_local_model(b))
@@ -81,24 +89,31 @@ def routes(app: App) -> list[Route]:
     add("POST", "/api/style/build", lambda m, q, b: app.build_style(bool(b.get("offline"))))
     add("GET", "/api/jobs", lambda m, q, b: app.jobs(q1(q, "status"), q1(q, "q")))
     add("GET", "/api/jobs/(?P<id>[\\w-]+)", lambda m, q, b: app.job(m["id"]))
-    add("POST", "/api/jobs/(?P<id>[\\w-]+)/status", lambda m, q, b: app.set_status(m["id"], b.get("status", "")))
+    add("POST", "/api/jobs/(?P<id>[\\w-]+)/status", lambda m, q, b: app.set_status(m["id"], b.get("status", ""), b.get("at") or "", b.get("note") or ""))
+    add("POST", "/api/jobs/(?P<id>[\\w-]+)/history", lambda m, q, b: app.edit_history(m["id"], b))
+    add("POST", "/api/jobs/(?P<id>[\\w-]+)/follow-up", lambda m, q, b: app.set_follow_up(m["id"], b.get("day")))
     add("POST", "/api/jobs/(?P<id>[\\w-]+)/file", lambda m, q, b: app.save_package_file(m["id"], b.get("name", ""), b.get("text", "")))
     add("POST", "/api/jobs/(?P<id>[\\w-]+)/learn", lambda m, q, b: app.learn(m["id"]))
     add("GET", "/api/queue", lambda m, q, b: app.queue())
+    add("POST", "/api/jobs/(?P<id>[\\w-]+)/export", lambda m, q, b: app.export_file(m["id"], b))
+    add("POST", "/api/exports/reveal", lambda m, q, b: app.reveal_export(b.get("path", "")))
+    add("POST", "/api/queue/check-open", lambda m, q, b: app.check_open())
     add("GET", "/api/bronze", lambda m, q, b: {"runs": app.bronze_runs()})
     add("GET", "/api/bronze/(?P<id>[\\w-]+)", lambda m, q, b: app.bronze_run(m["id"]))
-    add("GET", "/api/ratelimit", lambda m, q, b: app.rate_limit_state())
-    add("POST", "/api/ratelimit/clear", lambda m, q, b: app.clear_cooldown(b.get("site", "")))
     add("GET", "/api/ats", lambda m, q, b: app.ats_boards())
     add("POST", "/api/ats/test", lambda m, q, b: app.ats_test(b))
     add("POST", "/api/run", lambda m, q, b: app.run_pipeline(b))
     add("POST", "/api/discover", lambda m, q, b: app.discover())
     add("POST", "/api/experiment", lambda m, q, b: app.experiment(b))
     add("POST", "/api/calibrate", lambda m, q, b: app.calibrate(int(b.get("ghost_days", 30))))
+    add("POST", "/api/calibrate/apply", lambda m, q, b: app.apply_calibration(b))
     add("GET", "/api/samples", lambda m, q, b: {"samples": app.samples()})
     add("GET", "/api/reports", lambda m, q, b: app.reports())
     add("GET", "/api/file", lambda m, q, b: app.read_file(q1(q, "path")))
     add("GET", "/api/logs", lambda m, q, b: app.logs())
+    add("GET", "/api/settings/search", lambda m, q, b: app.search_form())
+    add("POST", "/api/settings/search", lambda m, q, b: app.save_search_form(b))
+    add("POST", "/api/cleanup", lambda m, q, b: app.cleanup(b))
     add("GET", "/api/settings/internships", lambda m, q, b: app.internships())
     add("POST", "/api/settings/internships", lambda m, q, b: app.set_internships(b))
     add("GET", "/api/config", lambda m, q, b: app.config())
@@ -192,6 +207,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, result)
             upload = method == "POST" and url.path in RAW_UPLOADS
             body = raw if upload else (json.loads(raw.decode("utf-8")) if raw else {})
+            if not upload and b"\\ud" in raw.lower():
+                try:
+                    json.dumps(body, ensure_ascii=False).encode("utf-8")
+                except UnicodeEncodeError:             # half an emoji: it couldn't be read again
+                    raise ApiError("The text has a broken character, such as half an emoji. Remove it and save again") from None
             if not upload and not isinstance(body, dict):
                 raise ApiError("Request body must be a JSON object")
             for m, pat, fn in self.table:
@@ -199,15 +219,20 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(200, fn(match.groupdict(), query, body))
             return self._json(404, {"error": f"No such endpoint: {method} {url.path}"})
         except ApiError as exc:
-            return self._json(exc.status, {"error": str(exc)})
+            return self._json(exc.status, {"error": redact(exc)})
         except RuntimeError as exc:           # e.g. mutually exclusive tasks
-            return self._json(409, {"error": str(exc)})
+            return self._json(409, {"error": redact(exc)})
+        except Explained as exc:              # written for you, and it quotes nothing
+            return self._json(400, {"error": redact(exc)})
+        except yaml.YAMLError as exc:         # its text would quote your file
+            log.error("bad request: %s", type(exc).__name__)
+            return self._json(400, {"error": "One of your files can't be read. Often a colon, a quote or the indentation is wrong"})
         except (ValueError, KeyError, TypeError) as exc:
             log.exception("bad request")
-            return self._json(400, {"error": f"{type(exc).__name__}: {exc}"})
+            return self._json(400, {"error": redact(without_values(f"{type(exc).__name__}: {exc}"))})
         except Exception as exc:
             log.exception("server error")
-            return self._json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return self._json(500, {"error": redact(without_values(f"{type(exc).__name__}: {exc}"))})
 
     def _static(self, path: str) -> None:
         if path in ("/", "/index.html"):
@@ -225,9 +250,16 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, target.read_bytes(), ctype)
 
 
+class _Server(ThreadingHTTPServer):
+    def server_bind(self) -> None:
+        """Without the standard library's lookup of this computer's network name: nothing uses it, and on a Mac it can take half a minute."""
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 def make_server(app: App, port: int = 8765) -> tuple[ThreadingHTTPServer, str]:
     token = secrets.token_urlsafe(24)
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server = _Server(("127.0.0.1", port), Handler)
     actual = server.server_address[1]
     handler = type("BoundHandler", (Handler,), {"app": app, "token": token, "port": actual, "table": routes(app)})
     server.RequestHandlerClass = handler
@@ -250,10 +282,36 @@ def _mac_app_identity(root: Path) -> None:
         pass
 
 
+def _clean_up_when_the_app_ends(clean_up) -> None:
+    """The window runs in macOS's own event loop, so Python code after it isn't reached when the app is quit (Cmd+Q, the menu, logging
+    out), and a Python signal handler never gets its turn. Without this the Ollama started here would stay behind."""
+    try:
+        from AppKit import NSApplicationWillTerminateNotification, NSNotificationCenter
+        NSNotificationCenter.defaultCenter().addObserverForName_object_queue_usingBlock_(
+            NSApplicationWillTerminateNotification, None, None, lambda _: clean_up())
+    except ImportError:                 # not macOS
+        pass
+    if threading.current_thread() is not threading.main_thread():
+        return
+    read, write = os.pipe()             # Python writes the signal number here at once, whatever the main thread is doing
+    os.set_blocking(write, False)
+    signal.signal(signal.SIGTERM, lambda *_: None)
+    signal.set_wakeup_fd(write, warn_on_full_buffer=False)
+
+    def wait() -> None:
+        while signal.SIGTERM not in os.read(read, 1):
+            pass
+        try:
+            clean_up()
+        finally:
+            os._exit(0)
+    threading.Thread(target=wait, daemon=True).start()
+
+
 def serve(port: int = 8765, workspace: str = "main", open_browser: bool = True, root: Path | None = None,
-          native: bool = False) -> None:
+          native: bool = False, config: str | None = None) -> None:
     from ..config import ROOT
-    app = App(root or ROOT, workspace)
+    app = App(root or ROOT, workspace, config=config)
     try:
         server, _ = make_server(app, port)
     except OSError as exc:
@@ -263,17 +321,26 @@ def serve(port: int = 8765, workspace: str = "main", open_browser: bool = True, 
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"AccurateJob UI: {url}  (Ctrl+C to quit)")
 
+    ending = threading.Event()
+
     def _term(*_):                      # also go through finally when killed: stops the Ollama started by the interface
-        raise KeyboardInterrupt
-    if threading.current_thread() is threading.main_thread():
+        if not ending.is_set():         # once: a second one must not cut the way there short
+            ending.set()
+            raise KeyboardInterrupt
+    main_thread = threading.current_thread() is threading.main_thread()
+    serving = None
+    before = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM)}
+    if main_thread:
         signal.signal(signal.SIGTERM, _term)
+        signal.signal(signal.SIGINT, _term)
     try:
         if native:
             try:
                 import webview  # pywebview: optional dependency
             except ImportError:
                 raise SystemExit("A separate window needs pywebview: .venv/bin/pip install pywebview; or drop --native to use the browser")
-            threading.Thread(target=server.serve_forever, daemon=True).start()
+            serving = threading.Thread(target=server.serve_forever, daemon=True)
+            serving.start()
             window = webview.create_window("AccurateJob", url, width=1380, height=900, min_size=(1000, 680))
 
             def _closing():              # closing the window while a task runs: confirm first (closing interrupts it)
@@ -284,6 +351,7 @@ def serve(port: int = 8765, workspace: str = "main", open_browser: bool = True, 
                     return False
                 return True
             window.events.closing += _closing
+            _clean_up_when_the_app_ends(app.end)
             _mac_app_identity(app.root)
             # private_mode=False: interface settings such as the language survive a restart
             webview.start(private_mode=False, storage_path=str(app.root / "output" / "webview"))
@@ -294,7 +362,14 @@ def serve(port: int = 8765, workspace: str = "main", open_browser: bool = True, 
     except KeyboardInterrupt:
         pass
     finally:
-        server.shutdown() if native else None
+        if main_thread:                 # a second Ctrl+C or signal must not cut this short; every wait in it has a limit
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        app.end()                       # first, and whatever happens to the rest
+        if serving:                     # shutdown() waits for a loop that has to have started
+            server.shutdown()
         server.server_close()
-        app.stop_ollama()
         app.tasks.close()
+        if main_thread:
+            for s, handler in before.items():
+                signal.signal(s, handler or signal.SIG_DFL)

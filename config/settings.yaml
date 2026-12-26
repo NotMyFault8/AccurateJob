@@ -1,52 +1,17 @@
 # AccurateJob settings
 # Personal data lives in data/ (excluded by .gitignore). This file only holds how to run.
 
-# ---------- 1. Job discovery ----------
-discovery:
-  # LinkedIn is off by default: its user agreement forbids automated scraping. Adding "linkedin" here is your own
-  # decision and risk. Check the terms of every other site you enable too; [] = company career pages only (ats below).
-  sites: [indeed]                    # JobSpy supports: linkedin, indeed, glassdoor, google, zip_recruiter
-  country_indeed: Canada
-  hours_old: 24                      # only jobs posted in the last 24 hours (the nightly run is daily)
-  results_per_search: 20             # used for sites not configured separately under rate_limit
-  proxies_env: JOBSPY_PROXIES        # optional: comma-separated proxies in this environment variable; unset = none
-  # Throttling and circuit breaker (src/accuratejob/throttle.py). LinkedIn's 429s mostly come from fetching each JD, so it gets fewer results and longer pauses
-  rate_limit:
-    state_file: output/state/rate_limit.json   # cooldown state: after a 429 the site is skipped for cooldown_hours
-    linkedin:                        # only used if you enable linkedin above
-      results_per_search: 8          # only 8 results per search (each needs its own JD request, the main source of 429s)
-      min_interval_s: 45             # at least 45 s + 0–30 s random between two searches on the same site
-      jitter_s: 30
-      page_delay_s: [8, 15]          # delay between result pages (JobSpy default: 3–7 s)
-      detail_delay_s: [2.5, 5.0]     # pause before each JD request
-      max_searches: 2                # at most 2 LinkedIn searches per run; terms rotate between runs, so two nights cover all 4
-      retries: 1
-      backoff_s: 180                 # after a 429, wait 3 minutes and retry once; if it fails again: trip + cooldown
-      cooldown_hours: 12
-    indeed:
-      results_per_search: 15
-      min_interval_s: 8
-      jitter_s: 6
-      max_searches: 4
-      retries: 2
-      backoff_s: 30
-      cooldown_hours: 2
-  searches:                          # each entry = one search
-    - {term: "data analyst", location: "Canada"}
-    - {term: "data engineer", location: "Canada"}
-    - {term: "machine learning engineer junior", location: "Canada"}
-    - {term: "analytics engineer", location: "Canada", remote: true}
-
-# ---------- Company career pages (src/accuratejob/ats.py) ----------
-# Supports greenhouse / lever / ashby / smartrecruiters / workable / recruitee / workday / bamboohr / personio.
-# Others (iCIMS, Taleo, SuccessFactors, Jobvite, company sites) use jsonld to read the schema.org JobPosting on the page.
+# ---------- 1. Job discovery: company career pages (src/accuratejob/ats.py) ----------
+# Only the companies below and the company directory are read. Job sites (LinkedIn, Indeed ...) are never asked.
+# Supports greenhouse / lever / ashby / smartrecruiters / workable / recruitee / workday / bamboohr / personio /
+# successfactors / phenom / avature / eightfold.
+# Others (iCIMS, Taleo, Jobvite, company sites) use jsonld to read the schema.org JobPosting on the page.
 ats:
   enabled: true
-  auto_discover: true                # when a JobSpy result's apply link points to an ATS, remember the company and read it directly from then on
-  state_file: output/state/ats_boards.json
-  max_auto_boards: 60
+  directory: true                    # also read the company directory that comes with AccurateJob (src/accuratejob/companies.json)
   min_interval_s: 1.5                # delay between requests to the same host
-  max_jobs_per_board: 40
+  companies_at_once: 12              # read at the same time; the delay above and the wait after "too many requests" still hold for each host. 1 = one after another
+  max_jobs_per_board: 40             # counted after the title and location filters
   max_pages: 3                       # Workday: max result pages per keyword
   title_keywords: [data analyst, data engineer, analytics engineer, data scientist, machine learning, business intelligence, bi analyst]
   locations_any: [canada, toronto, ontario, vancouver, montreal, ", on", ", bc", ", qc", remote]
@@ -102,6 +67,7 @@ resume:
   max_bullets_per_role: 3
   max_projects: 3
   max_bullets_per_project: 3
+  sections: [education, experience, projects, skills]      # order in exported Word / PDF resumes; leave one out to drop it
 
 routing:
   focus_min_score: 4
@@ -109,6 +75,18 @@ routing:
   quick_max_per_night: 10
   focus_letter_words: [110, 130]   # letters written from your facts; one adapted from your own letter keeps about its length
   quick_letter_words: [90, 120]
+
+queue:                               # src/accuratejob/postings.py
+  check_open: true                   # before scoring, look whether waiting jobs are still open (employer pages only, never job sites)
+  recheck_days: 3                    # ask again only this many days after a job was last seen or checked
+  max_checks: 40                     # links visited per run
+  expire_days: 30                    # drop waiting jobs not seen again for this long; 0 = never. Jobs with materials are only marked
+
+nightly:                             # accuratejob nightly, off until you schedule it (README, "Every night")
+  allow_cloud: false                 # true: the night may also write with your cloud model, which costs money while nobody watches
+
+tracking:
+  follow_up_days: 10                 # remind you to follow up this many days after applying; 0 = only dates you set yourself
 
 voice:
   letter_exemplars: false  # turn on only if you have cover letters you wrote yourself
@@ -119,33 +97,40 @@ tailoring:
   min_retention: 0.70                # minimal edits: keep at least 70% of the original sentences
   max_retries: 1                     # rewrites with feedback after a failed check
   predict_questions: 4               # open questions predicted per job
+  llm_fact_check: true               # your local model gives a verdict on every sentence; false = only sentences the program can prove are kept
+  fact_check_seconds: 600            # time limit of that check per draft; what is left then counts as not confirmed
 
 # ---------- Model profiles (src/accuratejob/model_profiles.py) ----------
-# Built in: auto | offline | local | hybrid | cloud (see accuratejob models). Setting one overrides the llm / embeddings sections below;
+# Built in: auto | local | hybrid | cloud (see accuratejob models). Setting one overrides the llm / embeddings sections below;
 # accuratejob --profile local ... switches for one command. Empty = use the two sections below.
-# auto (default): every model you have — the local model scores, checks and writes, Claude writes if ANTHROPIC_API_KEY is set.
-# offline is only a fallback: when no model answers, runs still finish with rule scores and your own text, and say so.
+# auto (default): every model you have — the local model scores, checks and writes, Claude or OpenAI writes if its API key is in .env.
+# When no model answers, runs still finish with rule scores and your own text, and say so.
 active_model_profile: auto
 model_profiles: {}                   # override or add, e.g. {local: {llm: {local: {model: "qwen3:14b"}}}}
 
 # ---------- Model tiers ----------
+# Two optional choices replace the models of every profile (System → Local model / Cloud writing write them for you):
+#   local_model: {backend: ollama, model: "qwen3:8b", host: "http://localhost:11434"}   # another model: quality is not guaranteed
+#   A program other than Ollama (backend: openai_local, for example LM Studio) reads your writing samples and style profile only with read_style: true
+#   cloud_model: {backend: openai}                    # or anthropic (default); optional: model, escalate_model
 llm:
   # Local tier: scoring, extraction, question prediction (free)
   local:
     backend: ollama                  # ollama | none
     model: qwen3:8b
-    host: http://localhost:11434
+    host: http://localhost:11434     # this computer only. While a model profile is active, set the address under local_model above instead
   # Cloud tier: writing tasks (open questions, cover letters). Falls back to the local tier without an API key
   cloud:
-    backend: anthropic               # anthropic | none
+    backend: anthropic               # anthropic | openai | none
     model: claude-haiku-5-5
     escalate_model: claude-sonnet-5-5   # used when checks keep failing
   # tier for writing tasks: cloud | local
   writing_tier: cloud
 
 embeddings:
-  backend: ollama                    # ollama | tfidf (tfidf needs no model and works offline)
+  backend: ollama                    # ollama | tfidf (tfidf needs no model)
   model: nomic-embed-text
+  # host: http://localhost:11434    # Ollama's address, if it isn't the local model's host above
 
 # ---------- Output ----------
 paths:

@@ -3,8 +3,8 @@
 A local model keeps your materials on this machine and costs nothing per call, so it is the default; rules are only the fallback.
 
   machine()         memory, disk, chip: enough to suggest a model size
-  OPTIONS           model sizes, from 8B 8-bit (best) down to 1.7B (rough, but still private and free)
-  recommend()       the largest option that fits this machine's memory and free disk
+  OPTIONS           model sizes, the recommended 8B first, then smaller ones for computers it does not fit
+  recommend()       qwen3:8b, or the largest smaller option when memory or free disk is short
   detect()          Ollama (program, server, installed models) and other local servers that speak the OpenAI API
                     (LM Studio, llama.cpp, Jan, vLLM), probed on this machine only (loopback)
   pull()            download a model through your own Ollama (/api/pull), with progress
@@ -18,34 +18,46 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import platform
 import re
 import shutil
+import signal
 import subprocess
 import tarfile
+import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import ProxyHandler, Request, build_opener
+from urllib.request import Request, build_opener
 
 import yaml
 
 from . import cancel
-from .ollama_api import OllamaAPI, OllamaError
+from .config import parse_yaml
+from .ollama_api import NotInstalled, NotLocal, OllamaAPI, OllamaError, chat_ollama_host, embedding_ollama_host, is_loopback, local_opener, not_local_reason, same_host, shown
+from .privacy import error_text
+
+logger = logging.getLogger(__name__)
 
 # Sizes are what Ollama's library lists for these tags (approximate); the real size shows while downloading.
 OPTIONS: list[dict[str, Any]] = [
-    {"model": "qwen3:8b-q8_0", "label": "8B · 8-bit", "download_gb": 8.9, "min_ram_gb": 16,
-     "quality": "Best quality. Needs about 16 GB of memory"},
     {"model": "qwen3:8b", "label": "8B · 4-bit", "download_gb": 5.2, "min_ram_gb": 10,
-     "quality": "Nearly the same quality at about half the size"},
-    {"model": "qwen3:4b", "label": "4B · 4-bit", "download_gb": 2.6, "min_ram_gb": 6,
+     "quality": "Recommended. AccurateJob is designed for this model"},
+    {"model": "qwen3:8b-q8_0", "label": "8B · 8-bit", "download_gb": 8.9, "min_ram_gb": 16,
+     "quality": "The same model, slightly more precise, at nearly twice the size"},
+    {"model": "qwen3:4b-instruct", "label": "4B · 4-bit", "download_gb": 2.5, "min_ram_gb": 6,
      "quality": "Lower quality: requirement checks miss more, writing is plainer"},
     {"model": "qwen3:1.7b", "label": "1.7B · 4-bit", "download_gb": 1.4, "min_ram_gb": 0,
      "quality": "Lowest quality, for older machines. Still private and free"},
 ]
+RECOMMENDED = {"qwen3:8b", "qwen3:8b-q8_0"}
+OTHER_MODEL_NOTICE = ("AccurateJob recommends qwen3:8b. You can use any other local model, but the quality of its scores, checks "
+                      "and writing is not guaranteed: read every draft with extra care.")
 EMBED_MODEL = {"model": "nomic-embed-text", "download_gb": 0.3}
 
 # Other programs that run models locally and answer the OpenAI chat API (/v1/models, /v1/chat/completions)
@@ -92,7 +104,7 @@ def _fits(ram: float | None, opt: dict[str, Any]) -> bool:
 
 
 def recommend(info: dict[str, Any], options: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-    """The largest option that fits: memory first, then free disk (model + embeddings + 1 GB to spare)."""
+    """The first option that fits: memory first, then free disk (model + embeddings + 1 GB to spare)."""
     options = options or OPTIONS
     ram, disk = info.get("ram_gb"), info.get("free_disk_gb")
     for opt in options:
@@ -107,16 +119,12 @@ def recommend(info: dict[str, Any], options: list[dict[str, Any]] | None = None)
 def options_for(info: dict[str, Any]) -> list[dict[str, Any]]:
     best = recommend(info)["model"]
     ram = info.get("ram_gb")
-    return [{**o, "fits": _fits(ram, o), "recommended": o["model"] == best} for o in OPTIONS]
+    return [{**o, "fits": _fits(ram, o), "recommended": o["model"] == best, "guaranteed": o["model"] in RECOMMENDED} for o in OPTIONS]
 
 
 # ---------------------------------------------------------------- what is already here
-def is_loopback(host: str) -> bool:
-    return urlsplit(host).hostname in {"localhost", "127.0.0.1", "::1"}
-
-
 def _get_json(url: str, timeout: float, opener=None) -> Any:
-    opener = opener or build_opener(ProxyHandler({}))
+    opener = opener or local_opener()
     with opener.open(Request(url, headers={"Accept": "application/json"}), timeout=timeout) as resp:
         return json.load(resp)
 
@@ -137,6 +145,20 @@ def ollama_up(host: str, timeout: float = 2) -> bool:
         return False
 
 
+# What a program needs to run, and nothing else: your keys and tokens stay out of Ollama's environment and of whatever it logs
+_ENV = re.compile(r"PATH|HOME|USER|LOGNAME|SHELL|LANG|LANGUAGE|LC_\w+|TZ|TMPDIR|TMP|TEMP|SYSTEMROOT|WINDIR|SYSTEMDRIVE|COMSPEC|PATHEXT|APPDATA|LOCALAPPDATA|PROGRAMDATA|"
+                  r"PROGRAMFILES.*|USERPROFILE|LD_LIBRARY_PATH|DYLD_\w+|XDG_\w+|SSL_CERT_(?:FILE|DIR)|(?:CUDA|NVIDIA|HSA|ROCR|HIP|GPU|GGML|OLLAMA|VK|OMP)_\w+", re.I)
+_PROXY = re.compile(r"(?:https?|all|no)_proxy", re.I)
+_SECRET = re.compile(r"key|token|secret|passw|credential|auth", re.I)
+
+
+def _child_env() -> dict[str, str]:
+    env = {k: v for k, v in os.environ.items() if _ENV.fullmatch(k) and not _SECRET.search(k)}
+    # model downloads may need the proxy; its user name and password are left out
+    env |= {k: re.sub(r"(^|//)[^/@]*@", r"\1", v) for k, v in os.environ.items() if _PROXY.fullmatch(k)}
+    return env
+
+
 def serve_ollama(root: Path, host: str = "http://localhost:11434", log: Path | None = None) -> subprocess.Popen | None:
     """Start an installed Ollama: the copy in .runtime/ (its models in .runtime/models), otherwise the one installed on
     this computer, with its usual model folder. Only on a loopback address. None when there is no program to start."""
@@ -146,33 +168,145 @@ def serve_ollama(root: Path, host: str = "http://localhost:11434", log: Path | N
     binary = str(own) if own.exists() else ollama_binary(root)
     if not binary:
         return None
-    env = {**os.environ, "OLLAMA_NO_CLOUD": "1", "OLLAMA_HOST": f"127.0.0.1:{urlsplit(host).port or 11434}"}
+    env = {**_child_env(), "OLLAMA_NO_CLOUD": "1", "OLLAMA_HOST": f"127.0.0.1:{urlsplit(host).port or 11434}"}
     if own.exists():
         env.update(HOME=str(root / ".runtime"), OLLAMA_MODELS=str(root / ".runtime" / "models"))
     log = log or root / "output" / "logs" / "ollama.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     with log.open("ab") as fh:
-        return subprocess.Popen([binary, "serve"], env=env, stdout=fh, stderr=fh, cwd=root)
+        try:
+            return subprocess.Popen([binary, "serve"], env=env, stdout=fh, stderr=fh, cwd=root)
+        except OSError as exc:
+            logger.warning("Ollama didn't start: %s", type(exc).__name__)       # the message could quote the environment
+            return None
 
 
-def ensure_ollama(settings, log: Path | None = None, wait: float = 10) -> subprocess.Popen | None:
-    """When the settings use Ollama on this computer and it isn't answering, start the installed program and wait for it.
-    Returns the process it started (the caller stops it), or None: not needed, nothing to start, or it didn't come up."""
-    host = settings.get("llm.local.host", "http://localhost:11434")
-    uses = settings.get("llm.local.backend") == "ollama" or settings.get("embeddings.backend") == "ollama"
-    if not uses or not is_loopback(host) or ollama_up(host):
-        return None
-    proc = serve_ollama(settings.root, host, log)
-    if proc is None:
-        return None
+def ollama_hosts(settings) -> list[str]:
+    """The addresses where the settings use Ollama: for the chat model, for the embeddings, or one for both."""
+    hosts = [chat_ollama_host(settings)] if settings.get("llm.local.backend") == "ollama" else []
+    if settings.get("embeddings.backend") == "ollama" and not any(same_host(h, embedding_ollama_host(settings)) for h in hosts):
+        hosts.append(embedding_ollama_host(settings))
+    return hosts
+
+
+def end_programs(procs, wait: float = 5) -> list[subprocess.Popen]:
+    """Stops programs started here and waits until they are gone, so none stays behind, not even as an entry in the process list.
+    Trouble with one doesn't keep the others running. Returns those that are still there, for another try."""
+    def attempt(what: Callable[[], Any]) -> bool:
+        try:
+            what()
+            return True
+        except subprocess.TimeoutExpired:
+            return False
+        except Exception as exc:                                  # its text may quote the environment
+            logger.warning("Trouble stopping Ollama: %s", type(exc).__name__)
+            return False
+
+    def gone(proc) -> bool:
+        status: list[int | None] = [None]
+        return attempt(lambda: status.append(proc.poll())) and status[-1] is not None
+    left = [p for p in procs if not gone(p)]
+    asked = [p for p in left if attempt(p.terminate)]
+    end = time.monotonic() + wait                                 # one limit for all of them
+    for p in asked:
+        attempt(lambda: p.wait(max(0.0, end - time.monotonic())))
+    left = [p for p in left if not gone(p)]
+    killed = [p for p in left if attempt(p.kill)]
     end = time.monotonic() + wait
-    while time.monotonic() < end and proc.poll() is None:
-        time.sleep(0.25)
-        if ollama_up(host, 1):
-            return proc
-    if proc.poll() is None:
-        proc.terminate()
-    return None
+    for p in killed:
+        attempt(lambda: p.wait(max(0.0, end - time.monotonic())))
+    left = [p for p in left if not gone(p)]
+    if left:
+        logger.warning("%d Ollama program(s) didn't end", len(left))
+    return left
+
+
+@contextmanager
+def signals_wait():
+    """Ctrl+C and SIGTERM are acted on after this block, not in it: a program that was just started is on its list first."""
+    if threading.current_thread() is not threading.main_thread():      # Python handles signals in the main thread only
+        yield
+        return
+    missed: list[int] = []
+    before = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM)}
+    before = {s: h for s, h in before.items() if h is not None}         # None: not set by Python, and it couldn't be put back
+    try:
+        for s in before:
+            signal.signal(s, lambda number, _: missed.append(number))
+        yield
+    finally:
+        for s, handler in before.items():
+            signal.signal(s, handler)
+        for number in missed[:1]:
+            signal.raise_signal(number)
+
+
+class Started(list):
+    """The Ollama programs this run started, stopped together."""
+    def terminate(self) -> None:
+        with signals_wait():
+            self[:] = end_programs(self)
+
+
+class Helpers:
+    """Programs that are waited for, such as an unpacker or the nightly tuning. Each is on the list from the moment it runs, so neither a signal
+    nor the end of the app leaves one behind; after end() no other starts."""
+    def __init__(self) -> None:
+        self._lock, self._programs, self._closed = threading.Lock(), Started(), False
+
+    def run(self, command: list[str], timeout: float, env: dict[str, str], check: bool = False, capture: bool = False, **options) -> subprocess.CompletedProcess:
+        out = subprocess.PIPE if capture else None
+        proc = None
+        try:
+            with self._lock:
+                if self._closed:
+                    raise SetupError("AccurateJob is closing")
+                with signals_wait():
+                    proc = subprocess.Popen(command, env=env, stdout=out, stderr=out, **options)
+                    self._programs.append(proc)
+            said, errors = proc.communicate(timeout=timeout)
+        finally:
+            with self._lock, signals_wait():
+                if proc is not None and not end_programs([proc]) and proc in self._programs:
+                    self._programs.remove(proc)
+        if check and proc.returncode:
+            raise subprocess.CalledProcessError(proc.returncode, command)
+        return subprocess.CompletedProcess(command, proc.returncode, said, errors)
+
+    def end(self) -> None:
+        self._closed = True
+        with self._lock:
+            self._programs.terminate()
+
+
+def ensure_ollama(settings, log: Path | None = None, wait: float = 10, started: Started | None = None) -> Started | None:
+    """When the settings use Ollama on this computer and it isn't answering, start the installed program and wait for it,
+    once for each address. Returns what it started (the caller stops it), or None: not needed, nothing to start, or it didn't come up.
+    With a list of your own in started, the programs are on it from the moment they run, also when a signal ends the wait."""
+    started = Started() if started is None else started
+    try:
+        for host in ollama_hosts(settings):
+            if not is_loopback(host) or ollama_up(host):
+                continue
+            with signals_wait():
+                proc = serve_ollama(settings.root, host, log)
+                if proc is not None:
+                    started.append(proc)
+            if proc is None:
+                continue
+            end = time.monotonic() + wait
+            while time.monotonic() < end and proc.poll() is None:
+                time.sleep(0.25)
+                if ollama_up(host, 1):
+                    break
+            else:
+                with signals_wait():
+                    started.remove(proc)
+                    started.extend(end_programs([proc]))
+    except BaseException:
+        started.terminate()
+        raise
+    return started or None
 
 
 def _is_embedding(name: str, details: dict | None = None) -> bool:
@@ -184,17 +318,21 @@ def detect(root: Path, host: str = "http://localhost:11434", opener=None, server
     """Ollama and other local model servers on this machine. Only loopback addresses are probed, each with a short timeout."""
     out: dict[str, Any] = {"ollama": {"binary": ollama_binary(root), "host": host, "running": False, "models": []}, "servers": []}
     try:
+        if reason := not_local_reason(host):
+            raise NotLocal(reason)
         data = _get_json(host.rstrip("/") + "/api/tags", 2, opener)
         out["ollama"]["running"] = True
         for m in data.get("models", []):
             name = str(m.get("name") or m.get("model"))
+            if m.get("remote_host") or m.get("remote_model") or not_local_reason(host, name):       # an Ollama cloud model
+                continue
             details = m.get("details") or {}
             out["ollama"]["models"].append({
                 "name": name, "size_gb": round(int(m.get("size") or 0) / 1e9, 1),
                 "params": details.get("parameter_size", ""), "quant": details.get("quantization_level", ""),
                 "chat": not _is_embedding(name, details)})
     except Exception as exc:                       # not running, or not Ollama
-        out["ollama"]["error"] = str(exc)[:160]
+        out["ollama"]["error"] = error_text(exc)[:160]
     for name, url in servers:
         if not is_loopback(url):
             continue
@@ -209,10 +347,29 @@ def detect(root: Path, host: str = "http://localhost:11434", opener=None, server
 
 
 # ---------------------------------------------------------------- download a model through Ollama
+def _must_be_local(host: str, model: str) -> None:
+    if not is_loopback(host):
+        raise SetupError("The local model must run on this computer (localhost)")
+    if not_local_reason(host, model):
+        raise SetupError(f"{model} is an Ollama cloud model: it doesn't run on this computer, so it can't be the local model")
+
+
+def missing(host: str, model: str) -> bool:
+    """True when Ollama answers and doesn't have this model. When it doesn't answer nobody knows."""
+    try:
+        OllamaAPI(host).require_model(model)
+    except NotInstalled:
+        return True
+    except (OllamaError, ValueError):
+        pass
+    return False
+
+
 def pull(host: str, model: str, progress: Callable[[str, int | None, int | None], None] | None = None) -> None:
     """Stream Ollama's /api/pull: progress(status, completed bytes, total bytes) for each update. Stops at cancel.check()."""
     if not re.fullmatch(r"[\w.\-/]+(?::[\w.\-]+)?", model or ""):
         raise SetupError(f"Not a model name: {model!r}")
+    _must_be_local(host, model)
     api = OllamaAPI(host)
     req = Request(api.host + "/api/pull", data=json.dumps({"model": model, "stream": True}).encode(),
                   headers={"Content-Type": "application/json"})
@@ -222,13 +379,18 @@ def pull(host: str, model: str, progress: Callable[[str, int | None, int | None]
                 cancel.check()
                 line = json.loads(raw.decode("utf-8") or "{}") if raw.strip() else {}
                 if line.get("error"):
-                    raise SetupError(f"Ollama couldn't download {model}: {line['error']}")
+                    why = str(line["error"])
+                    if "file does not exist" in why:
+                        raise SetupError(f"There is no model called {model}. The names are on ollama.com/library")
+                    if re.search(r"dial tcp|no such host|connection re|i/o timeout|proxyconnect", why):
+                        raise SetupError(f"Ollama has no connection to its library, so {model} wasn't downloaded. Check the internet connection or the proxy, then try again")
+                    raise SetupError(f"Ollama couldn't download {model}: {why}")
                 if progress and line.get("status"):
                     progress(line["status"], line.get("completed"), line.get("total"))
                 if line.get("status") == "success":
                     return
     except (OSError, ValueError) as exc:
-        raise SetupError(f"Ollama at {host} didn't answer while downloading {model}: {exc}") from exc
+        raise SetupError(f"Ollama at {shown(host)} didn't answer while downloading {model}: {error_text(exc)}") from None
     raise SetupError(f"The download of {model} stopped before it finished; try again")
 
 
@@ -259,15 +421,33 @@ def _download(url: str, dest: Path, opener, progress=None, size: int | None = No
     return h.hexdigest()
 
 
-def install_ollama(root: Path, opener=None, progress=None, system: str | None = None, arch: str | None = None) -> dict[str, Any]:
+NO_GITHUB = "No connection to GitHub. Check the internet connection or the proxy, or install Ollama from ollama.com/download"
+
+
+@contextmanager
+def _reaching_github():
+    try:
+        yield
+    except (URLError, TimeoutError, ConnectionError) as exc:
+        raise SetupError(f"GitHub refused the download (HTTP {exc.code}). Try again later, or install Ollama from ollama.com/download"
+                         if isinstance(exc, HTTPError) else NO_GITHUB) from None
+
+
+def install_ollama(root: Path, opener=None, progress=None, system: str | None = None, arch: str | None = None, helpers: Helpers | None = None) -> dict[str, Any]:
     """Download the Ollama program from github.com/ollama/ollama (latest release), check its SHA-256 against the release's
     sha256sum.txt, unpack it into .runtime/ and link .runtime/ollama to it. The interface starts it from there."""
-    system, arch = system or platform.system(), (arch or platform.machine()).lower()
+    system, arch, helpers = system or platform.system(), (arch or platform.machine()).lower(), helpers or Helpers()
     patterns = _asset_patterns(system, arch)
     if not patterns:
         raise SetupError(f"No automatic install for {system} {arch}: install Ollama from ollama.com, then detect again")
     opener = opener or build_opener()
-    release = _get_json(RELEASES, 20, opener)
+    try:
+        release = _get_json(RELEASES, 20, opener)
+    except (URLError, TimeoutError, ConnectionError) as exc:
+        if not isinstance(exc, HTTPError):
+            raise SetupError(NO_GITHUB) from None                       # 403 and 429: too many anonymous questions from this address, for example in an office
+        raise SetupError(f"GitHub refused to say which Ollama release is the latest (HTTP {exc.code}). Try again in an hour, "
+                         "or install Ollama from ollama.com/download") from None
     assets = {a["name"]: a for a in release.get("assets", []) if isinstance(a, dict) and a.get("name")}
     found = [n for p in patterns for n in assets if re.fullmatch(p, n)]
     zstd = bool(shutil.which("tar") and shutil.which("zstd"))
@@ -278,7 +458,7 @@ def install_ollama(root: Path, opener=None, progress=None, system: str | None = 
     if not name or "sha256sum.txt" not in assets:
         raise SetupError("The latest Ollama release has no download for this computer; install Ollama from ollama.com")
     sums = {}
-    with opener.open(Request(assets["sha256sum.txt"]["browser_download_url"]), timeout=30) as resp:
+    with _reaching_github(), opener.open(Request(assets["sha256sum.txt"]["browser_download_url"]), timeout=30) as resp:
         for line in resp.read().decode("utf-8", "replace").splitlines():
             parts = line.split()
             if len(parts) == 2:
@@ -289,7 +469,8 @@ def install_ollama(root: Path, opener=None, progress=None, system: str | None = 
     downloads = rt / "downloads"
     downloads.mkdir(parents=True, exist_ok=True)
     archive = downloads / name
-    digest = _download(assets[name]["browser_download_url"], archive, opener, progress, assets[name].get("size"))
+    with _reaching_github():
+        digest = _download(assets[name]["browser_download_url"], archive, opener, progress, assets[name].get("size"))
     if digest != sums[name]:
         archive.unlink(missing_ok=True)
         raise SetupError(f"{name} doesn't match its published SHA-256; deleted it, nothing installed")
@@ -300,9 +481,9 @@ def install_ollama(root: Path, opener=None, progress=None, system: str | None = 
         with tarfile.open(archive) as tar:
             tar.extractall(dist, filter="data")
     elif name.endswith(".tar.zst"):
-        subprocess.run(["tar", "--zstd", "-xf", str(archive), "-C", str(dist), "--no-same-owner"], check=True, timeout=900)
+        helpers.run(["tar", "--zstd", "-xf", str(archive), "-C", str(dist), "--no-same-owner"], check=True, timeout=900, env=_child_env())
     elif system == "Darwin" and shutil.which("ditto"):
-        subprocess.run(["ditto", "-x", "-k", str(archive), str(dist)], check=True, timeout=600)
+        helpers.run(["ditto", "-x", "-k", str(archive), str(dist)], check=True, timeout=600, env=_child_env())
     else:
         raise SetupError(f"Can't unpack {name} here; install Ollama from ollama.com")
     archive.unlink(missing_ok=True)
@@ -323,17 +504,43 @@ def set_local_model(text: str, choice: dict[str, Any]) -> str:
     value = {k: str(choice[k]) for k in ("backend", "model", "host") if choice.get(k)}
     if value.get("backend") not in {"ollama", "openai_local"} or not value.get("model"):
         raise SetupError("A local model needs a backend (ollama or openai_local) and a model name")
-    if value.get("host") and not is_loopback(value["host"]) and value["backend"] == "openai_local":
-        raise SetupError("Other model servers must run on this computer (localhost)")
+    _must_be_local(value.get("host") or "http://localhost", value["model"])
+    if value["backend"] == "openai_local" and choice.get("read_style") is True:
+        value["read_style"] = True
+    return _set_top(text, "local_model", value, "Your local model (System → Local model, or accuratejob setup-model). It replaces the local model of every profile")
+
+
+def set_cloud_model(text: str, choice: dict[str, Any]) -> str:
+    """Settings text with cloud_model set to choice ({backend, model?, escalate_model?}). The API key never goes in here."""
+    from .llm import CLOUD
+    value = {k: str(choice[k]).strip() for k in ("backend", "model", "escalate_model") if choice.get(k)}
+    if value.get("backend") not in CLOUD:
+        raise SetupError(f"Cloud writing needs one of: {', '.join(CLOUD)}")
+    if any(re.match(r"sk-", v) for v in value.values()):
+        raise SetupError("That looks like an API key, not a model name. Keys go in the .env file")
+    return _set_top(text, "cloud_model", value, "Who writes in the cloud (System → Cloud writing, or accuratejob setup-cloud). Your API key stays in .env")
+
+
+def in_braces(text: str, node: yaml.MappingNode, line: str) -> str:
+    """The settings {} or {a: 1} with one more entry: nothing may follow the closing brace."""
+    if not node.value:
+        return text[:node.start_mark.index] + line + text[node.end_mark.index:]
+    end = node.end_mark.index - 1
+    return text[:end] + (" " if text[:end].rstrip().endswith(",") else ", ") + line + text[end:]
+
+
+def _set_top(text: str, key: str, value: dict[str, Any], comment: str) -> str:
     flow = yaml.safe_dump(value, default_flow_style=True, sort_keys=False, width=10**6).strip()
-    node = yaml.compose(text) if text.strip() else None
+    node = parse_yaml(text, "settings.yaml", yaml.compose) if text.strip() else None
     if isinstance(node, yaml.MappingNode):
         for k, v in node.value:
-            if k.value == "local_model":
+            if k.value == key:
                 block = isinstance(v, yaml.MappingNode) and not v.flow_style and v.value    # ends at the next key's line
-                return text[:k.start_mark.index] + "local_model: " + flow + ("\n" if block else "") + text[v.end_mark.index:]
+                return text[:k.start_mark.index] + f"{key}: " + flow + ("\n" if block else "") + text[v.end_mark.index:]
+        if node.flow_style:
+            return in_braces(text, node, f"{key}: {flow}")
     sep = "" if text.endswith("\n") or not text else "\n"
-    return text + sep + "\n# Your local model (System → Local model, or accuratejob setup-model). It replaces the local model of every profile\nlocal_model: " + flow + "\n"
+    return text + sep + f"\n# {comment}\n{key}: {flow}\n"
 
 
 def guide_lines() -> list[str]:

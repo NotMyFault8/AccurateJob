@@ -335,7 +335,7 @@ def _paragraphs(lines: list[str], wrapped: bool = True) -> list[str]:
         return lines
     wide = 0.85 * max(len(l) for l in body) if wrapped else float("inf")
     out: list[str] = []
-    mode = ""
+    mode = last = ""
     for line in lines:
         if mode == "head" and (out[-1].endswith("|") or _dangles(out[-1])):
             out[-1] = f"{out[-1]} {line}"       # '… | Remote (Ottawa, ON) |' ↵ 'Feb 2023 – Nov 2023'
@@ -713,7 +713,7 @@ def verify(draft: dict[str, Any], text: str, snap_at: float = 0.80) -> tuple[dic
         for k in ("school", "degree", "major"):
             check_str(f"education[{i}].{k}", e.get(k))
         check_str(f"education[{i}].graduated", e.get("graduated"), "date")
-    for sect, name_key in (("experience", "title"), ("projects", "name")):
+    for sect in ("experience", "projects"):
         for i, e in enumerate(d.get(sect) or []):
             keys = ("title", "company", "location") if sect == "experience" else ("name",)
             for k in keys:

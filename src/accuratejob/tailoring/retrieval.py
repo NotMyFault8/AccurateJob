@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -20,16 +21,40 @@ def is_placeholder(text: str | None) -> bool:
     return not t or t.startswith(("(", "...", "（"))
 
 
-def original(a):
-    return (a.get("approved") is True and a.get("id") and a.get("question")
-            and not a.get("learned_job_id") and not str(a.get("source", "")).startswith("learned")
-            and not is_placeholder(a.get("answer")))
+def from_final(a) -> bool:
+    """Brought back by `learn` from an application you edited: partly the model's sentences, written for one job."""
+    return bool(a.get("learned_job_id")) or str(a.get("source", "")).startswith("learned")
+
+
+def reusable(a) -> bool:
+    """May be the base for the next application: you confirmed it, whether you wrote it here or it came from a final."""
+    return bool(a.get("approved") is True and a.get("id") and a.get("question") and not is_placeholder(a.get("answer")))
+
+
+def original(a) -> bool:
+    """Your own text. Only this counts as a sample of how you write: a final would teach the style profile the model's habits."""
+    return reusable(a) and not from_final(a)
+
+
+JOB_SPECIFIC = ("cover_letter", "why_company", "why_role")
+_LEGAL = re.compile(r"[,.]?\s+(?:inc|ltd|llc|corp|co|corporation|limited|gmbh|plc)\.?$", re.I)
+
+
+def without_job(a: dict[str, Any]) -> dict[str, Any]:
+    """A final names the employer and job it was written for: turn those back into [company] and [role] before reuse."""
+    if not from_final(a):
+        return a
+    company = str(a.get("company") or "").strip() or str(a.get("source") or "").partition(" · ")[2].strip()
+    text = str(a["answer"])
+    for name, slot in ((company, "[company]"), (_LEGAL.sub("", company), "[company]"), (str(a.get("role") or "").strip(), "[role]")):
+        if name:
+            text = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", lambda _: slot, text, flags=re.I)
+    return {**a, "answer": text, "final_for": company}
 
 
 class AnswerBank:
     def __init__(self, answers: list[dict[str, Any]], stories: list[dict[str, Any]], embedder: Embedder):
-        self.answers = [a for a in answers
-                        if original(a)]
+        self.answers = [without_job(a) for a in answers if reusable(a)]
         self.stories = stories
         self.embedder = embedder
         self.used_leads = set()
@@ -48,7 +73,8 @@ class AnswerBank:
         return ranked[:k]
 
     def by_type(self, question_type: str) -> list[dict[str, Any]]:
-        return [a for a in self.answers if a.get("question_type") == question_type]
+        """Your own texts first, then finals you confirmed."""
+        return sorted((a for a in self.answers if a.get("question_type") == question_type), key=from_final)
 
     def stories_for(self, answer: dict[str, Any] | None, job_text: str, k: int = 2) -> list[dict[str, Any]]:
         """Stories linked to the base answer + the stories most relevant to the JD."""
@@ -64,4 +90,4 @@ class AnswerBank:
         return chosen
 
     def corpus(self, extra: list[str] | None = None) -> list[str]:
-        return [a["answer"] for a in self.answers] + (extra or [])
+        return [a["answer"] for a in self.answers if original(a)] + (extra or [])

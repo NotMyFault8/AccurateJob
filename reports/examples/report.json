@@ -1,16 +1,25 @@
 {
-  "generated": "2026-12-19T19:47:44",
-  "run_id": "20261219T194744",
-  "profile": "offline",
+  "generated": "2026-12-24T11:03:48",
+  "run_id": "20261224T110347",
+  "profile": "baseline",
   "config": "samples/demo_settings.yaml",
   "jobs_file": "samples/jobs.json",
-  "seconds": 0.5,
+  "seconds": 1.3,
   "summary": {
     "scraped": 6,
     "new": 6,
     "pending": 6,
-    "bronze_run": "output/examples/20261219T194744/bronze/20261220T004744-721678ee79",
+    "bronze_run": "output/examples/20261224T110347/bronze/20261224T110347-bfaaccf35e",
     "web_fetches": 0,
+    "models": {
+      "local": null,
+      "cloud": null,
+      "embeddings": "tfidf",
+      "local_model": "",
+      "cloud_model": "",
+      "mode": "none",
+      "notice": "No model was used: scores come from rules and the materials are your own text, unchanged. No local model is set. Set up a local model under System → Local model, or run accuratejob setup-model, then run again."
+    },
     "routes": {
       "focus": 3,
       "quick": 1,
@@ -31,7 +40,7 @@
     "llm_tasks": {},
     "embedding_backend": "tfidf",
     "embedding_calls": 0,
-    "index": "output/examples/20261219T194744/queue/2026-12-19/README.md"
+    "index": "output/examples/20261224T110347/queue/2026-12-24/README.md"
   },
   "persona": "Alex Demo (fictional demo persona, not the user)",
   "jobs": [
@@ -53,7 +62,7 @@
         "experience_gap": 0
       },
       "filter_reasons": null,
-      "package_dir": "output/examples/20261219T194744/queue/2026-12-19/04_cedar-lane-health-da_analytics-engineer_471013",
+      "package_dir": "output/examples/20261224T110347/queue/2026-12-24/04_cedar-lane-health-da_analytics-engineer_471013",
       "files": [
         "answers.md",
         "cover_letter.md",
@@ -194,16 +203,16 @@
       "source": "demo",
       "status": "tailored",
       "score": 4,
-      "raw_score": 0.8,
+      "raw_score": 0.767,
       "components": {
-        "skills": 1.0,
+        "skills": 0.926,
         "semantic": 0.359,
         "semantic_raw": 0.08455,
         "title": 1.0,
         "experience_gap": 0
       },
       "filter_reasons": null,
-      "package_dir": "output/examples/20261219T194744/queue/2026-12-19/04_kingfisher-bikeshare_data-analyst-demand-forec_810db2",
+      "package_dir": "output/examples/20261224T110347/queue/2026-12-24/04_kingfisher-bikeshare_data-analyst-demand-forec_810db2",
       "files": [
         "answers.md",
         "cover_letter.md",
@@ -348,16 +357,16 @@
       "source": "demo",
       "status": "tailored",
       "score": 4,
-      "raw_score": 0.714,
+      "raw_score": 0.725,
       "components": {
-        "skills": 0.875,
+        "skills": 0.9,
         "semantic": 0.259,
         "semantic_raw": 0.06663,
         "title": 1.0,
         "experience_gap": 0
       },
       "filter_reasons": null,
-      "package_dir": "output/examples/20261219T194744/queue/2026-12-19/04_maple-freight-analyt_data-analyst_6799c4",
+      "package_dir": "output/examples/20261224T110347/queue/2026-12-24/04_maple-freight-analyt_data-analyst_6799c4",
       "files": [
         "answers.md",
         "cover_letter.md",
@@ -503,16 +512,16 @@
       "source": "demo",
       "status": "tailored",
       "score": 3,
-      "raw_score": 0.484,
+      "raw_score": 0.546,
       "components": {
-        "skills": 0.5,
+        "skills": 0.642,
         "semantic": 0.049,
         "semantic_raw": 0.02879,
         "title": 1.0,
         "experience_gap": 0
       },
       "filter_reasons": null,
-      "package_dir": "output/examples/20261219T194744/queue/2026-12-19/03_lumen-transit-labs_junior-data-engineer_e53ace",
+      "package_dir": "output/examples/20261224T110347/queue/2026-12-24/03_lumen-transit-labs_junior-data-engineer_e53ace",
       "files": [
         "package.json",
         "report.md",
@@ -523,12 +532,12 @@
         "matched_skills": [
           "python",
           "sql",
-          "docker"
+          "docker",
+          "etl"
         ],
         "missing_skills": [
           "pyspark",
-          "databricks",
-          "etl"
+          "databricks"
         ],
         "highlights": [
           "Shipment delay reports at Demo Logistics",

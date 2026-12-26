@@ -208,3 +208,50 @@ def test_generic_careers_url_does_not_merge_different_jobs(tmp_path):
     b = job("b", apply_url="https://acme.com/careers", title="Data Engineer", desc=OTHER_ROLE)
     with JobDB(tmp_path / "j.sqlite") as db:
         assert len(db.insert_new([a, b])) == 2
+
+
+def test_database_is_free_during_page_visits(tmp_path):
+    """While an apply link loads, the interface can still change a job; the fetched page then decides the merge."""
+    import sqlite3
+    path = tmp_path / "j.sqlite"
+    page = '<a href="https://acme.wd3.myworkdayjobs.com/Acme/job/Toronto/Data-Analyst_R-77001">Apply</a>'
+    visits = []
+
+    def fetch(url):
+        other = sqlite3.connect(path, timeout=0.1)
+        other.execute("UPDATE jobs SET status='applied' WHERE id='a'")         # raised "database is locked" before
+        other.commit()
+        other.close()
+        visits.append(url)
+        return url, page
+    a = job("a", desc="Data analyst. SQL.", listing_url="https://ca.indeed.com/viewjob?jk=aa11")
+    b = job("b", desc="Data analyst. SQL and Python.", site="indeed", listing_url="https://ca.indeed.com/viewjob?jk=zz99")
+    c = job("c", company="Other", desc="Data analyst. SQL.")
+    r = WebResolver(fetch=fetch)
+    with JobDB(path) as db:
+        assert [j.id for j in db.insert_new([a, b, c], resolver=r)] == ["a", "c"]
+        assert db.canonical["b"] == "a" and "apply link" in db.merges[0]["reason"]
+        assert db.get("a")["status"] == "applied" and not db.conn.in_transaction
+    assert len(visits) == len(set(visits)) == r.fetched
+
+
+def test_visit_budget_still_holds(tmp_path):
+    r = WebResolver(max_fetches=1, fetch=lambda u: (u, ""))
+    with JobDB(tmp_path / "j.sqlite") as db:
+        db.insert_new([job("a", desc="Data analyst. SQL.", listing_url="https://ca.indeed.com/viewjob?jk=aa11"),
+                       job("b", desc="Data analyst. SQL and Python.", listing_url="https://ca.indeed.com/viewjob?jk=zz99")], resolver=r)
+        assert r.fetched == 1 and len(db.possible_dups) == 1
+
+
+def test_stopping_during_a_visit_keeps_earlier_jobs(tmp_path):
+    from accuratejob.cancel import Cancelled
+
+    def stop(url):
+        raise Cancelled
+    with JobDB(tmp_path / "j.sqlite") as db:
+        with pytest.raises(Cancelled):
+            db.insert_new([job("a", desc="Data analyst. SQL.", listing_url="https://ca.indeed.com/viewjob?jk=aa11"),
+                           job("b", desc="Data analyst. SQL and Python.", listing_url="https://ca.indeed.com/viewjob?jk=zz99")],
+                          resolver=WebResolver(fetch=stop))
+    with JobDB(tmp_path / "j.sqlite") as db:
+        assert [j.id for j in db.pending()] == ["a"]

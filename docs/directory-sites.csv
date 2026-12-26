@@ -1,0 +1,27 @@
+company,ats,url,board,size,careers_url,confidence
+ABB,phenom,https://careers.abb/global/en,,large,,verified
+Amtrak,successfactors,https://careers.amtrak.com,,large,,verified
+Bechtel,phenom,https://jobs.bechtel.com/us/en,,large,https://jobs.bechtel.com/,verified
+Deloitte Canada,successfactors,https://careers.deloitte.ca,,large,https://www.deloitte.com/ca/en/careers.html,verified
+Dexcom,eightfold,https://careers.dexcom.com,dexcom.com,large,https://careers.dexcom.com/careers,verified
+DHL,phenom,https://careers.dhl.com/global/en,,large,,verified
+Dominion Energy,successfactors,https://careers.dominionenergy.com,,large,,verified
+Dynatrace,successfactors,https://apply.careers.dynatrace.com,,medium,https://apply.careers.dynatrace.com/jobs/,verified
+FortisBC,successfactors,https://careers.fortisbc.com,,medium,,verified
+Hatch,successfactors,https://jobs.hatch.com,,large,https://www.hatch.com/en/Careers,verified
+Lenovo,avature,https://jobs.lenovo.com/en_US/careers,,large,https://jobs.lenovo.com/,verified
+National Bank of Canada,avature,https://emplois.bnc.ca/en_CA/careers,,large,,verified
+NextEra Energy,successfactors,https://jobs.nexteraenergy.com,,large,https://www.nexteraenergy.com/careers.html,verified
+Novo Nordisk,successfactors,https://careers.novonordisk.com,,large,,verified
+Nutrien,successfactors,https://jobs.nutrien.com,,large,,verified
+OpenText,phenom,https://careers.opentext.com/us/en,,large,,verified
+Pembina Pipeline,successfactors,https://careers.pembina.com,,large,https://www.pembina.com/careers,verified
+Purolator,successfactors,https://careers.purolator.com,,large,,verified
+Siemens,avature,https://jobs.siemens.com/en_US/externaljobs,,large,https://jobs.siemens.com/en_US/externaljobs/redirect,verified
+Starbucks,eightfold,https://apply.starbucks.com,starbucks.com,large,https://apply.starbucks.com/careers,verified
+Swiss Re,successfactors,https://careers.swissre.com,,large,,verified
+TransAlta,successfactors,https://jobs.transalta.com,,large,https://transalta.com/careers,verified
+Vestas,successfactors,https://careers.vestas.com,,large,,verified
+Wawanesa,successfactors,https://jobs.wawanesa.com,,large,https://www.wawanesa.com/canada/careers,verified
+XPO,successfactors,https://jobs.xpo.com,,large,,verified
+Zimmer Biomet,phenom,https://careers.zimmerbiomet.com/us/en,,large,https://careers.zimmerbiomet.com/,verified

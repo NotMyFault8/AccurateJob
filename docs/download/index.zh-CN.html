@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>下载 AccurateJob</title>
+<meta name="description" content="从公司官网招聘页找职位，用你自己的话准备每份申请，全部在你自己的电脑上完成。">
+<style>
+:root { --text: #1c1c1e; --muted: #5d6270; --line: #d9dce4; --bg: #f6f7fa; --panel: #fff; --accent: #0067d1; --note: #fff3dc; color-scheme: light dark; }
+@media (prefers-color-scheme: dark) { :root { --text: #f2f2f7; --muted: #a9abb8; --line: #33363f; --bg: #111217; --panel: #1b1d24; --accent: #6cb4ff; --note: #3a2c10; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
+main, header, footer { max-width: 46rem; margin: 0 auto; padding: 0 1.25rem; }
+header { display: flex; justify-content: space-between; padding-top: 1.25rem; }
+h1 { font-size: 2.1rem; line-height: 1.2; margin: 2.5rem 0 .75rem; text-wrap: balance; }
+h2 { font-size: 1.35rem; margin: 2.75rem 0 .5rem; }
+h3 { font-size: 1.05rem; margin: 1.5rem 0 .25rem; }
+p, ul, ol { margin: .5rem 0 1rem; }
+li { margin: .3rem 0; }
+a { color: var(--accent); }
+a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.note { background: var(--note); border-radius: 10px; padding: .8rem 1rem; }
+pre { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: .8rem 1rem; overflow-x: auto; }
+code { font: .88em/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+pre code { overflow-wrap: normal; }
+img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; margin: 1.75rem 0; }
+footer { color: var(--muted); font-size: .92rem; border-top: 1px solid var(--line); margin-top: 3rem; padding-top: 1rem; padding-bottom: 2.5rem; }
+</style>
+</head>
+<body>
+<header><strong>AccurateJob</strong><a href="index.html" lang="en" hreflang="en">English</a></header>
+<main>
+<h1>下载 AccurateJob</h1>
+<p>它从公司官网招聘页找职位，对照你的经历打分，并用你自己的话准备每份申请，全部在你自己的电脑上完成。所有内容由你审阅、由你提交。程序自带 1502 家公司，也可以添加自己的。从不读取 LinkedIn、Indeed 等招聘网站。</p>
+<p class="note"><strong>0.1.0 版还没有发布。</strong>现在没有可以下载的 App。发布之前请用下面的源码版。</p>
+
+<h2 id="source">源码版：macOS 和 Linux</h2>
+<p>需要 Python 3.12 或更高版本。不支持 Windows。</p>
+<pre tabindex="0"><code>git clone https://github.com/NotMyFault8/AccurateJob.git
+cd AccurateJob
+python3.12 -m venv .venv
+.venv/bin/pip install -e ".[dev,ui,cloud]"
+.venv/bin/accuratejob ui --demo</code></pre>
+<p>浏览器会打开一个用虚构人物做的演示，不需要模型，也不需要账号。接下来怎么做见<a href="https://github.com/NotMyFault8/AccurateJob/blob/main/README.zh-CN.md#快速开始">快速开始</a>。</p>
+<img src="../images/queue.zh.jpg" width="1279" height="859" alt="待投递队列，里面是虚构的样例职位">
+
+<h2 id="app">macOS App</h2>
+<p>App 需要 macOS 14 或更高版本，不需要 Python 和终端。0.1.0 发布后，从它的 <a href="https://github.com/NotMyFault8/AccurateJob/releases">GitHub 页面</a>下载两个文件：</p>
+<ul>
+<li><code>AccurateJob-0.1.0-macos-arm64.zip</code>：Apple 芯片 Mac 用的 App</li>
+<li><code>SHA256SUMS</code>：校验值列表</li>
+</ul>
+<p>发布之前可以<a href="https://github.com/NotMyFault8/AccurateJob/blob/main/README.zh-CN.md#macos-app">自己构建 App</a>。Intel 处理器的 Mac 也用这个办法。</p>
+
+<h3 id="check">校验下载的文件</h3>
+<ol>
+<li>打开 App 之前，先打开“终端”运行：
+<pre tabindex="0"><code>cd ~/Downloads
+grep AccurateJob-0.1.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c</code></pre></li>
+<li>结果必须是 <code>AccurateJob-0.1.0-macos-arm64.zip: OK</code>。</li>
+<li>如果显示 <code>FAILED</code>，删掉文件重新下载。还是失败就不要打开，并<a href="https://github.com/NotMyFault8/AccurateJob/issues">告诉我们</a>。</li>
+</ol>
+<p>Safari 可能会自动解压并删掉 <code>.zip</code>。如果找不到它，请在 Safari 设置里关闭“下载后打开‘安全的’文件”，再下载一次。</p>
+<p>校验通过，说明文件和 GitHub 页面上的一致，下载途中没有损坏。它不能证明文件是谁做的，所以只从这里链接的页面下载。</p>
+
+<h3>第一次打开</h3>
+<p>App 没有经过 Apple 公证，macOS 第一次会拦截。上面的校验通过后，到<strong>系统设置 → 隐私与安全性</strong>点<strong>仍要打开</strong>。</p>
+
+<h2 id="models">模型</h2>
+<ul>
+<li><strong>推荐 Qwen3 8B。</strong>它通过 Ollama 在你自己的电脑上运行（<code>qwen3:8b</code>），需要 10 GB 或更多内存，程序可以帮你安装。</li>
+<li>可以选用任何其他本地模型，但不保证生成质量。</li>
+<li>云端写作是可选的，需要你自己的 Claude 或 OpenAI API key。订阅不等于 API key，用量由服务商向你收费。</li>
+</ul>
+
+<h2 id="privacy">你的数据</h2>
+<ul>
+<li>本页没有表单、cookie、脚本和访问统计，也不从其他网站加载任何内容。和所有网站一样，托管本页的服务商能看到你的网络地址，下载时 GitHub 也能看到。</li>
+<li>程序不发送使用数据，也不需要账号。你的资料留在自己的电脑上，除非你选择用自己的 key 进行云端写作。见<a href="https://github.com/NotMyFault8/AccurateJob/blob/main/docs/network.zh-CN.md">全部联网行为</a>。</li>
+</ul>
+
+<h2 id="before">使用前请知道</h2>
+<ul>
+<li>每份草稿发送前都要读一遍。程序只对照你写过的内容，不能判断你写的是否属实。</li>
+<li>还没有用真实的 Claude 和 OpenAI 服务试过写作。</li>
+</ul>
+</main>
+<footer>
+<p>非商业用途免费，包括你自己找工作，许可证是 <a href="https://github.com/NotMyFault8/AccurateJob/blob/main/LICENSE">PolyForm Noncommercial 1.0.0</a>。不允许商业使用。</p>
+<p><a href="https://github.com/NotMyFault8/AccurateJob/blob/main/docs/release-notes.zh-CN.md">发布说明</a> · <a href="https://github.com/NotMyFault8/AccurateJob/blob/main/CHANGELOG.zh-CN.md">全部变更和已知限制</a> · <a href="https://github.com/NotMyFault8/AccurateJob">源代码</a></p>
+</footer>
+</body>
+</html>

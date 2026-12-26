@@ -1,8 +1,5 @@
 # Demo settings: run the whole pipeline with the fictional "Alex Demo" profile and samples/jobs.json.
 # accuratejob --config samples/demo_settings.yaml run --sample samples/jobs.json
-# Add --offline to call no models at all.
-
-discovery: {}
 
 filters:
   max_years_required: 3

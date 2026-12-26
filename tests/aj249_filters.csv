@@ -1,0 +1,49 @@
+id,text,acceptable,required,uncertain
+X1,Minimum 6 years of experience. This requirement is automatically waived for applicants with a degree.,note,,6
+X2,Minimum 6 years of experience. This requirement is generally waived for graduates.,note,,6
+X3,Minimum 6 years of experience. We waive this requirement entirely for applicants with a degree.,note,,6
+X4,Minimum 6 years of experience. We waive this requirement automatically for applicants with a degree.,note,,6
+X5,Minimum 6 years of experience. We waive the above requirement in full for graduates.,note,,6
+X6,Minimum 6 years of experience. Applicants with a degree are exempt from this requirement altogether.,note,,6
+X7,Minimum 6 years of experience. The minimum is waived entirely for degree holders.,note,,6
+X8,Minimum 6 years of experience. This requirement does not apply to graduates.,note,,6
+X9,Minimum 6 years of experience. This requirement is waived in full for graduates.,note,,6
+X10,Minimum 6 years of experience. A degree may replace this requirement.,note,,6
+X11,Minimum 6 years of experience. Applicants with a degree need not meet this minimum to apply.,note,,6
+X12,Minimum 6 years of experience. A degree waives this requirement entirely.,note,,6
+X13,Minimum 6 years of experience. We welcome new graduates to apply via our careers page for this position.,note,,6
+X14,Minimum 6 years of experience. We welcome new graduates to apply directly online via our careers page.,note,,6
+X15,Minimum 6 years of experience. We welcome new graduates to submit applications via our careers page.,note,,6
+X16,Minimum 6 years of experience. We welcome new graduates to our analyst program. This role is part of our new analyst program.,note,,6
+X17,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of our paid internship program.,note,,6
+X18,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of that same summer internship program.,note,,6
+X19,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of that program.,note,,6
+X20,Analyst I: 1–2 yrs. Analyst II will need 6+ years of experience.,note,1,6
+X21,Analyst I: 1–2 yrs. Analyst II requires at least 6 years of experience.,note,1,6
+X22,At least 5 years of experience with SQL and advanced Python skills would be a plus.,keep|note,,5
+X23,5 years of experience and ideally a degree would both be a plus.,keep|note,,
+X24,"5 years of experience and ideally a degree are preferred, but neither is required.",keep|note,,
+X25,5 years of experience and ideally a degree are both desirable.,keep|note,,
+X26,5 years of experience (preferred but not required for degree holders).,keep|note,,5
+X27,You must analyze 10 years of customer data and demonstrate at least one year of experience.,keep|note,1,
+X28,You must analyze 10 years of customer data and have 12 months of experience.,keep|note,,
+X29,Candidates with at least 5 years of experience receive an extra week of paid vacation.,keep|note,,
+X30,Candidates with at least 5 years of experience receive a larger signing bonus.,keep|note,,
+X31,You must have at least 5 years of experience to qualify for this role and receive a signing bonus.,drop,5,
+X32,You must have 5 years of experience to be eligible for this position and a signing bonus.,drop,5,
+X33,Candidates must have at least 5 years of experience to qualify for this job with a higher starting salary.,drop,5,
+X34,"At least 5 years of experience with SQL is required, and Python is preferred.",drop,5,
+X35,Minimum 6 years of experience. We welcome new graduates to apply via our careers page for internships only.,drop,6,
+X36,Minimum 6 years of experience. We welcome new graduates to apply through our talent network for internships.,drop,6,
+X37,Minimum 6 years of experience. We welcome new graduates to apply via our careers page for other openings.,drop,6,
+X38,Minimum 6 years of experience. We welcome new graduates to apply via our careers page for summer internships.,drop,6,
+X39,Minimum 6 years of experience. We welcome new graduates to apply via our careers page for the internship program only.,drop,6,
+X40,Minimum 6 years of experience. We welcome new graduates to apply through our website for internships.,drop,6,
+X41,Minimum 6 years of experience. Applicants with a degree need not meet this minimum GPA requirement.,drop,6,
+X42,Minimum 6 years of experience. Applicants with a degree need not meet the minimum age requirement.,drop,6,
+X43,Minimum 6 years of experience. Applicants with a degree need not meet the minimum typing speed.,drop,6,
+X44,Minimum 6 years of experience. A degree waives the application fee.,drop,6,
+X45,Minimum 6 years of experience. We waive the dress code entirely for interns.,drop,6,
+X46,Minimum 6 years of experience. A degree alone does not waive this requirement.,drop,6,
+X47,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of our finance program.,drop,6,
+X48,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of our program management team.,drop,6,

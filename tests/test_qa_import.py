@@ -13,7 +13,7 @@ LONG = ("I checked the pipeline one step at a time and found that a nightly job 
 
 
 def docx(paras, styles=True, extra=""):
-    body = "".join(f'<w:p>{f"<w:pPr><w:pStyle w:val=%s/></w:pPr>" % chr(34).join(["", s, ""]) if s else ""}<w:r><w:t>{t}</w:t></w:r></w:p>'
+    body = "".join(f'<w:p>{"<w:pPr><w:pStyle w:val=%s/></w:pPr>" % chr(34).join(["", s, ""]) if s else ""}<w:r><w:t>{t}</w:t></w:r></w:p>'
                    for s, t in paras)
     ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
     buf = io.BytesIO()
@@ -94,11 +94,6 @@ def test_backend_marks_duplicates_and_writes_nothing():
             app.import_answers(b"", "bq.pdf")
     finally:
         app.tasks.close()
-
-
-def test_linkedin_is_off_by_default():
-    import yaml
-    assert "linkedin" not in yaml.safe_load((ROOT / "config/settings.yaml").read_text(encoding="utf-8"))["discovery"]["sites"]
 
 
 def test_star_labels_keep_the_whole_answer():

@@ -36,8 +36,9 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from typing import Callable
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
+from . import cancel
 from .models import Job
 
 SAME, DIFFERENT, MAYBE = "same", "different", "maybe"
@@ -71,7 +72,7 @@ EMP_WORDS = {"contract": "contract", "contractor": "contract", "temporary": "tem
              "term": "temporary", "part-time": "parttime", "part time": "parttime",
              "full-time": "fulltime", "full time": "fulltime", "permanent": "fulltime",
              "fixed-term": "temporary", "fixed term": "temporary", "seasonal": "temporary"}
-JOBSPY_EMP = {"fulltime": "fulltime", "parttime": "parttime", "contract": "contract",
+_EMPLOYMENT = {"fulltime": "fulltime", "parttime": "parttime", "contract": "contract",
               "temporary": "temporary", "internship": "intern_type"}
 
 BOILERPLATE = re.compile(
@@ -93,7 +94,7 @@ def norm_company(name: str) -> str:
 
 
 def norm_city(location: str) -> str:
-    first = _fold(location).split(",")[0]
+    first = re.split(r"[,;]", _fold(location))[0]
     first = re.sub(r"\(.*?\)", " ", first)
     first = re.sub(r"^greater\s+|\s+(metropolitan\s+)?area$|\s+region$", "", first.strip())
     first = " ".join(first.split())
@@ -184,9 +185,23 @@ AGGREGATORS = ("linkedin.com", "indeed.com", "indeed.ca", "glassdoor.com", "glas
                "google.com")
 
 
+# Sites this program never asks for anything, in every country: their terms forbid it or restrict it
+_JOB_SITE = re.compile(r"(?:^|\.)(?:(?:linkedin|indeed|glassdoor|ziprecruiter|monster)\.[a-z]{2,3}(?:\.[a-z]{2})?|lnkd\.in)$")
+
+
+def host_of(url: str) -> str:
+    """The host a link opens, however it is written: "linkedin。com" is linkedin.com, "%31%32%37.0.0.1" is this computer."""
+    host = unicodedata.normalize("NFKC", unquote(urlsplit(str(url or "").strip()).hostname or ""))
+    return re.sub("[\u3002\uff61]", ".", host).lower().rstrip(".")
+
+
+def is_job_site(url: str) -> bool:
+    return bool(_JOB_SITE.search(host_of(url)))
+
+
 def is_aggregator(host: str) -> bool:
     host = (host or "").lower()
-    return any(host == d or host.endswith("." + d) for d in AGGREGATORS)
+    return any(host == d or host.endswith("." + d) for d in AGGREGATORS) or bool(_JOB_SITE.search(host))
 
 
 def ats_ids(text: str) -> set[tuple[str, str, str]]:
@@ -306,7 +321,7 @@ def identity_of(job: Job) -> Identity:
     city = "" if job.is_remote and not job.location else norm_city(job.location)
     core, levels, emp = _title_parts(job.title, city)
     jt = _fold(str(extra.get("job_type") or ""))
-    jt_matches = {v for k, v in JOBSPY_EMP.items() if k in jt.replace("_", "").replace("-", "")}
+    jt_matches = {v for k, v in _EMPLOYMENT.items() if k in jt.replace("_", "").replace("-", "")}
     if not emp and len(jt_matches) == 1:
         emp = jt_matches.pop()
     if emp == "intern_type":
@@ -387,17 +402,25 @@ def compare(a: Identity, b: Identity) -> Decision:
 Fetcher = Callable[[str], "tuple[str, str] | None"]
 
 
-def http_fetch(url: str, timeout: float = 8.0, max_bytes: int = 600_000) -> tuple[str, str] | None:
-    from urllib.request import Request, urlopen
+class PageVisitor:
+    """Visits apply links as what it is: the same program name as for career pages, a pause between two requests to one site,
+    and no further request in this run to a site that refused one. Job sites are never visited, not through a redirect either."""
 
-    try:
-        req = Request(url, headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) "
-                                                  "AppleWebKit/605.1.15 (KHTML, like Gecko) Safari/605.1.15",
-                                    "Accept-Language": "en-CA,en;q=0.8"})
-        with urlopen(req, timeout=timeout) as r:
-            return r.geturl(), r.read(max_bytes).decode("utf-8", "ignore")
-    except Exception:
-        return None
+    def __init__(self, http=None):
+        from .ats import Http
+        self.http = http or Http(min_interval_s=2.0, timeout=8.0, retries=0)
+        self.refused: set[str] = set()
+
+    def __call__(self, url: str) -> tuple[str, str] | None:
+        host = (urlsplit(url).hostname or "").lower()
+        if urlsplit(url).scheme not in {"http", "https"} or host in self.refused or is_job_site(url):
+            return None
+        try:
+            return self.http.page(url)
+        except Exception as exc:              # a stop request is not an Exception and passes through
+            if getattr(exc, "code", None) in {401, 403, 429, 503}:
+                self.refused.add(host)
+            return None
 
 
 def page_evidence(page: str, final: str):
@@ -455,14 +478,31 @@ def page_evidence(page: str, final: str):
     return (links if len(links) == 1 else []), postings
 
 
+class NeedsVisit(Exception):
+    """A decision needs a page that hasn't been fetched yet (WebResolver.deferred)."""
+
+    def __init__(self, url: str):
+        super().__init__(url)
+        self.url = url
+
+
 class WebResolver:
-    """Visit apply links only for unsure pairs, with a cap per run and results cached by URL."""
+    """Visit apply links only for unsure pairs, with a cap per run and results cached by URL.
+    With deferred set, a page that isn't cached raises NeedsVisit, so the caller can visit it without holding the database lock."""
 
     def __init__(self, max_fetches: int = 40, fetch: Fetcher | None = None):
         self.left = max_fetches
-        self.fetch = fetch or http_fetch
+        self.fetch = fetch or PageVisitor()
         self.cache: dict[str, tuple[str, str] | None] = {}
         self.fetched = 0
+        self.deferred = False
+
+    def visit(self, url: str) -> None:
+        cancel.check()
+        page = self.cache[url] = self.fetch(url)
+        if page is not None or not is_job_site(url):          # a job site wasn't asked, so it costs nothing
+            self.left -= 1
+            self.fetched += 1
 
     def enrich(self, ident: Identity) -> bool:
         """Returns whether a new strong ID was found."""
@@ -474,9 +514,9 @@ class WebResolver:
             if url not in self.cache:
                 if self.left <= 0:
                     break
-                self.left -= 1
-                self.fetched += 1
-                self.cache[url] = self.fetch(url)
+                if self.deferred:
+                    raise NeedsVisit(url)
+                self.visit(url)
             res = self.cache[url]
             if not res:
                 continue

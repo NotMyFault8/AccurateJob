@@ -1,0 +1,35 @@
+name: CI
+
+# A branch is tested through its pull request, main after a merge. With push on every branch each commit ran twice.
+# Changes to documents run too: paths-ignore looks at the whole pull request, and some .md files go into the app.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:                          # any other branch, by hand
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]     # some tests only run on macOS (JXA, the .app launcher)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install uv
+      # the tests of the optional tuning (optimize/) need dspy; once is enough
+      - run: uv sync --locked --extra dev --extra ui --extra cloud ${{ runner.os == 'Linux' && '--extra optimize' || '' }}
+      - run: uv run --no-sync ruff check src scripts optimize tests
+      - run: uv run --no-sync python -m pytest -q -rs

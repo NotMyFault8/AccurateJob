@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .. import cancel
+from ..privacy import SafeFormatter, quiet_clients, redact, without_values
 
 class TaskFailed(RuntimeError):
     """A task stopped for a reason it explains itself; shown without a traceback. Other errors whose class sets
@@ -45,6 +46,7 @@ class Task:
     params: dict[str, Any] = field(default_factory=dict)
     workspace: str = ""
     stop: threading.Event = field(default_factory=threading.Event, repr=False)
+    over: threading.Event = field(default_factory=threading.Event)       # set last, after the history is written
 
     def view(self, since: int = 0, with_result: bool = True) -> dict[str, Any]:
         return {"id": self.id, "kind": self.kind, "title": self.title, "status": self.status,
@@ -59,7 +61,7 @@ class _ThreadLogHandler(logging.Handler):
     def __init__(self, manager: "TaskManager"):
         super().__init__(logging.INFO)
         self.manager = manager
-        self.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s %(name)s · %(message)s", "%H:%M:%S"))
+        self.setFormatter(SafeFormatter("%(asctime)s %(levelname)-7s %(name)s · %(message)s", "%H:%M:%S"))
 
     def emit(self, record: logging.LogRecord) -> None:
         task = self.manager.by_thread.get(threading.get_ident())
@@ -84,6 +86,7 @@ class TaskManager:
         if root.level > logging.INFO or root.level == logging.NOTSET:
             root.setLevel(logging.INFO)
         root.addHandler(handler)
+        quiet_clients()
         self.handler = handler
 
     def busy(self) -> Task | None:
@@ -113,17 +116,18 @@ class TaskManager:
             t.status = "cancelled"
         except BaseException as exc:          # show SystemExit in the interface too
             if isinstance(exc, EXPECTED) or getattr(exc, "for_user", False):
-                t.error = str(exc) or type(exc).__name__      # a message written for you (a bad link, a missing file)
+                t.error = redact(exc) or type(exc).__name__      # a message written for you (a bad link, a missing file)
                 t.logs.append(t.error)
             else:
-                t.error = f"{type(exc).__name__}: {exc}"
-                t.logs.append(traceback.format_exc(limit=6))
+                t.error = redact(without_values(f"{type(exc).__name__}: {exc}"))
+                t.logs.append(redact(without_values(traceback.format_exc(limit=6))))
             t.status = "failed"
         finally:
             t.finished = time.time()
             cancel.unbind()
             self.by_thread.pop(threading.get_ident(), None)
             self._persist(t)
+            t.over.set()
 
     def _persist(self, t: Task) -> None:
         if not self.history_path:
@@ -153,10 +157,9 @@ class TaskManager:
                 if workspace is None or t.workspace == workspace]
 
     def wait(self, task_id: str, timeout: float = 30) -> Task:
-        end = time.time() + timeout
+        """Until the task is over and in the history."""
         t = self.tasks[task_id]
-        while t.status in ("queued", "running") and time.time() < end:
-            time.sleep(0.05)
+        t.over.wait(timeout)
         return t
 
     def close(self) -> None:

@@ -1,4 +1,4 @@
-"""Immutable ingestion runs: exact JobSpy-returned rows + deterministic cleaned records.
+"""Immutable ingestion runs: rows exactly as fetched + deterministic cleaned records.
 
 Raw is the connector response (not the original website HTML). No credentials or
 personal profile are needed. A reference is a run ID, record ID and JSONL line.
@@ -143,6 +143,7 @@ class BronzeRun:
         self.mode = mode
         self.raw: list[dict] = []
         self.searches: list[dict] = []
+        self.notices: list[str] = []            # what the person should know about this batch, e.g. a source that couldn't run
         self.started = now()
         # Flush each batch as it is returned, not only after successful cleaning.
         (self.path / "raw/jobs.jsonl").touch(exist_ok=False)
@@ -210,7 +211,7 @@ class BronzeRun:
                                else "complete"),
                     "raw_count": len(self.raw), "clean_count": len(rows), "rejected_count": len(rejected),
                     "duplicate_count": len(self.raw) - len(rows) - len(rejected),
-                    "coverage": coverage,
+                    "coverage": coverage, "notices": self.notices,
                     "files": {name: _file_hash(self.path / name) for name in
                               ("raw/jobs.jsonl", "raw/searches.jsonl", "clean/jobs.jsonl",
                                "clean/rejected.jsonl", "clean/jobs.csv")}}

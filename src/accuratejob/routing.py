@@ -138,17 +138,6 @@ def resume_versions(settings: Settings) -> list[dict[str, Any]]:
     return out
 
 
-def _skill_terms(settings: Settings) -> list[list[str]]:
-    """Common skills + synonym groups from matching.extra_skills (the same table scoring uses)."""
-    from .matching import COMMON_SKILLS
-    groups = [[t] for t in COMMON_SKILLS]
-    for g in settings.get("matching.extra_skills", []) or []:
-        aliases = [str(a).strip().casefold() for a in ([g] if isinstance(g, str) else g) if str(a).strip()]
-        hit = [x for x in groups if set(x) & set(aliases)]
-        groups = [x for x in groups if x not in hit] + ([list(dict.fromkeys(aliases + [a for x in hit for a in x]))] if aliases else [])
-    return groups
-
-
 def _short_trace(row: dict[str, Any]) -> str:
     """'machine learning ← XGBoost 0.85'; just the term when the evidence is the term itself."""
     from .skill_evidence import canon
@@ -167,6 +156,7 @@ def pick_resume_file(job: Job, settings: Settings, pd: PersonalData, emb: Embedd
       related → only counts toward the score; never written as a claim
       gap     → not in your profile; must not be written in"""
     from .matching import _mentions, evidence_units, skill_groups
+    from .negation import asserted, kept
     from .skill_evidence import EvidenceTable, _owned, skill_rows
     versions = [v for v in resume_versions(settings) if v["exists"]]
     if not versions:
@@ -178,9 +168,10 @@ def pick_resume_file(job: Job, settings: Settings, pd: PersonalData, emb: Embedd
 
     def shows(text: str, row: dict[str, Any]) -> bool:
         names = _owned(row["term"], groups, table) + ([row["via"]] if row.get("via") and row.get("tier") != "gap" else [])
-        return any(_mentions(text, n) for n in names)
+        return any(_mentions(asserted(text, "own", names), n) for n in names)
 
-    sims = emb.similarity([f"{job.title}\n{job.description}"[:5000]], [v["text"][:5000] for v in versions])[0]
+    sims = emb.similarity([f"{job.title}\n{kept(job.description, 'job')}"[:5000]],
+                          [(kept(v["text"], "own") or v["text"])[:5000] for v in versions])[0]
     ranked = []
     for v, sim in zip(versions, sims):
         hits = [r["term"] for r in rows if shows(v["text"], r)]

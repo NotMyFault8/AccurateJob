@@ -19,15 +19,20 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from ..config import ROOT, Settings, _load_yaml, load_personal, load_settings, strip_template
+from ..config import ROOT, Explained, Settings, _load_yaml, as_mapping, bank_items, check_profile, load_personal, load_profile, load_settings, parse_yaml, read_text, strip_template
+from ..llm import CLOUD, cloud_key, cloud_missing
+from ..privacy import as_written, error_text, has_secret, hide_settings, hide_values, redact, repeated_name, secret_in_comment
+from ..local_models import Helpers
 from ..model_profiles import apply_profile, availability, profiles
+from ..tailoring.style import private_style
 from .catalog import COMMON_QUESTIONS, QUESTION_TYPES, STORY_TAGS
 from .tasks import TaskFailed, TaskManager
 
@@ -36,7 +41,7 @@ WORKSPACES = {
     "demo": {"config": "samples/demo_settings.yaml", "label": "Demo (Alex Demo)", "readonly": True},
 }
 READABLE_SUFFIX = {".md", ".json", ".jsonl", ".csv", ".txt", ".log", ".yaml", ".yml"}
-STATUSES = ["new", "filtered_out", "scored", "deferred", "tailored", "applied", "skipped", "interview", "rejected", "offer"]
+STATUSES = ["new", "filtered_out", "scored", "deferred", "tailored", "applied", "skipped", "interview", "rejected", "offer", "closed"]
 
 
 class ApiError(Exception):
@@ -59,21 +64,72 @@ def _question_key(text: Any) -> str:
     return re.sub(r"\W+", " ", str(text or "")).strip().casefold()
 
 
+def set_in_yaml(text: str, path: list[str], value: str) -> str:
+    """Change one value in a settings file; everything else, comments included, stays as it is."""
+    node = parse_yaml(text, "settings.yaml", yaml.compose) if text.strip() else None
+    if node is None:
+        node = yaml.MappingNode("tag:yaml.org,2002:map", [])
+    for depth, key in enumerate(path):
+        rest = value
+        for k in reversed(path[depth + 1:]):
+            rest = f"{{{k}: {rest}}}"
+        child = next((v for k, v in node.value if k.value == key), None)
+        if child is None:
+            if depth == 0 and node.flow_style:
+                from ..local_models import in_braces
+                return in_braces(text, node, f"{key}: {rest}")
+            if depth == 0:
+                return text.rstrip("\n") + f"\n\n{key}: {rest}\n"
+            if node.flow_style:
+                pos = node.end_mark.index - 1
+                prefix = ", " if node.value and not text[:pos].rstrip().endswith(",") else " "
+                return text[:pos] + prefix + f"{key}: {rest}" + text[pos:]
+            first = node.value[0][0].start_mark
+            return text[:first.index] + f"{key}: {rest}\n" + " " * first.column + text[first.index:]
+        start, end = child.start_mark.index, child.end_mark.index
+        if depth == len(path) - 1:
+            if not isinstance(child, yaml.ScalarNode):
+                raise ApiError(f"{'.'.join(path)} must be a single value")
+            return text[:start] + value + text[end:]
+        if isinstance(child, yaml.ScalarNode) and child.tag == "tag:yaml.org,2002:null":
+            return text[:start] + " " + rest + text[end:]
+        if not isinstance(child, yaml.MappingNode):
+            raise ApiError(f"{'.'.join(path[:depth + 1])} must be a mapping")
+        node = child
+    return text
+
+
+def _day(value: Any, *, past: bool = False) -> str:
+    try:
+        day = date.fromisoformat(str(value))
+    except ValueError:
+        raise ApiError("Use a date like 2026-12-24") from None
+    if past and day > date.today():
+        raise ApiError("This date is in the future")
+    return day.isoformat()
+
+
 class App:
     def __init__(self, root: Path = ROOT, workspace: str = "main", probe_ollama: bool = True,
-                 *, cli_settings: Settings | None = None):
+                 *, cli_settings: Settings | None = None, config: str | Path | None = None):
+        """config: the settings file of --config; the main workspace reads and saves that one instead of config/settings.yaml."""
         self._cli_settings = cli_settings
+        self._config = str(Path(config).resolve()) if config else ""
         self.root = root
         self.workspace = workspace if workspace in WORKSPACES else "main"
         self.probe_ollama = probe_ollama          # off in tests: don't connect to the local Ollama
         self.tasks = TaskManager(root / "output" / "ui_tasks.jsonl")
         self.tasks.scope = self.workspace
-        self.ollama_proc: subprocess.Popen | None = None
+        self.ollama_procs: list[subprocess.Popen] = []
+        self.helpers = Helpers()
+        self._ollama_lock = threading.Lock()      # starting one and noting it down is one step, so ending the app can't miss it
+        self._ending = False
 
     # ------------------------------------------------------------------ workspaces
     @property
     def ws(self) -> dict[str, Any]:
-        return WORKSPACES[self.workspace]
+        ws = WORKSPACES[self.workspace]
+        return {**ws, "config": self._config} if self._config and self.workspace == "main" else ws
 
     @property
     def readonly(self) -> bool:
@@ -136,6 +192,50 @@ class App:
             Path(tmp.name).unlink(missing_ok=True)
         return self._rel(backup) if backup else None
 
+    def _settings_file(self) -> Path:
+        return self.root / self.ws["config"]
+
+    def _no_secrets(self, new: str) -> None:
+        """Before anything is written: a key in the settings would be copied into every backup."""
+        path = self._settings_file()
+        if line := repeated_name(read_text(path) if path.exists() else ""):
+            raise ApiError(f"Line {line} of the settings file repeats a name that is already there, so nothing was changed. Open the file yourself, remove one of the two, then save again")
+        if line := repeated_name(new):
+            raise ApiError(f"Line {line} repeats a name that is already there. Remove one of the two")
+        for text, message in ((read_text(path) if path.exists() else "",
+                               "There is an API key or password in the settings file, so nothing was changed. Open the file yourself, remove that line, put the key in the .env file, then save again"),
+                              (new, "There is an API key or password in this file. Remove that line and put the key in the .env file")):
+            try:
+                data = yaml.safe_load(text)
+            except Exception:                    # a broken file, or a value such as "!!int abc"
+                data = None
+            if has_secret(data) or has_secret(as_written(text)) or redact(text) != text or secret_in_comment(text) or data is None and hide_settings(text) != text:
+                raise ApiError(message)
+
+    def _save_settings(self, text: str, answer=None) -> dict[str, Any]:
+        """The one way settings are saved, whichever page or command changes them. answer: what else the page shows, worked out from the new settings
+        before anything is written, so an answer that can't be given leaves the file, its backups and the models in use as they were."""
+        self._guard_write()
+        self._no_secrets(text)
+        with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False, encoding="utf-8") as tmp:       # what is saved can be read again
+            tmp.write(text)
+        try:
+            parse_yaml(text, "settings.yaml")
+            new = apply_profile(load_settings(Path(tmp.name)), None)
+        except Explained as exc:
+            raise ApiError(f"Config validation failed: {exc}") from None
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+        try:
+            more = answer(Settings(raw=new.raw, root=self.root)) if answer else {}
+        except Explained as exc:
+            raise ApiError(f"Nothing was saved: {exc}") from None
+        path = self._settings_file()
+        backup = self._backup_and_write(path, text)
+        if self._cli_settings:                       # a command read them before this change
+            self._cli_settings = load_settings(path)
+        return {"saved": self._rel(path), "backup": backup, **more}
+
     # ------------------------------------------------------------------ overview
     def _db(self, s: Settings) -> sqlite3.Connection | None:
         if not s.db_path.exists():
@@ -154,133 +254,182 @@ class App:
             conn.close()
 
     def checklist(self, s: Settings) -> list[dict[str, Any]]:
-        from ..tailoring.retrieval import is_placeholder, original
-        pd = load_personal(s)
-        basics = pd.profile.get("basics", {}) or {}
-        exp = pd.profile.get("experience", []) or []
-        bullets = [b for e in exp for b in e.get("bullets", []) or [] if not is_placeholder(b)]
-        answers = [a for a in pd.answers if original(a)]
-        types = {a.get("question_type") for a in answers}
-        stories = [x for x in pd.stories if not is_placeholder(x.get("action")) and not is_placeholder(x.get("result"))]
-        words = sum(len(p.read_text(encoding="utf-8", errors="ignore").split())
-                    for p in (s.data_dir / "writing_samples").glob("*") if p.suffix in {".txt", ".md"} and p.name != "README.md") \
-            if (s.data_dir / "writing_samples").exists() else 0
-        resume_files = ([f for f in (s.data_dir / "resume").iterdir() if f.is_file() and not f.name.startswith(".")]
-                        if (s.data_dir / "resume").exists() else [])      # leave out .parsed / .backups
-        ollama = self.ollama_status(s)
-        items = [
-            ("profile", "Basic profile", "profile" not in pd.using_examples and basics.get("first_name") not in ("", None, "YOUR_FIRST_NAME"),
-             "Fill in name and contact details", "profile"),
-            ("resume", "Upload and parse resume", bool(bullets), f"{len(bullets)} experience bullets" + (f" · {len(resume_files)} uploaded" if resume_files else ""), "profile"),
-            ("rules", "Work permit / relocation / salary", str((pd.profile.get("work_authorization") or {}).get("canada", "FILL_IN")) != "FILL_IN",
-             "Rule fields are confirmed by you; the model never guesses them", "profile"),
-            ("answers", "Own answers for ≥ 4 question types", len(types) >= 4 and "cover_letter" in types,
-             f"{len(answers)} answers · {len(types)} types covered" + ("" if "cover_letter" in types else " · no general cover letter"), "answers"),
-            ("stories", "Story bank ≥ 2", len(stories) >= 2, f"{len(stories)} complete STAR stories", "stories"),
-            ("samples", "Writing samples ≥ 1500 words", words >= 1500, f"{words} words", "style"),
-            ("style", "Style profile", bool(pd.style), "Built" if pd.style else "Not built", "style"),
-            ("model", "Local model available", ollama["running"] and not ollama.get("missing"),
-             "Running" + (f", missing {', '.join(ollama['missing'])}" if ollama.get("missing") else "") if ollama["running"] else "Not started", "system"),
-            ("first_run", "First run", s.db_path.exists(), "Job database exists" if s.db_path.exists() else "Not run yet", "pipeline"),
-        ]
-        return [{"id": i, "label": l, "done": bool(d), "detail": det, "page": page} for i, l, d, det, page in items]
+        from ..progress import checklist
+        return checklist(s, self.ollama_status(s))
 
     def overview(self) -> dict[str, Any]:
         s = self.settings()
         counts = self.status_counts(s)
         total = sum(counts.values())
         after_filter = total - counts.get("filtered_out", 0) - counts.get("new", 0)
+        interviewed = 0
+        if s.db_path.exists():
+            from ..db import JobDB
+            with JobDB(s.db_path) as db:          # reached an interview at any time, also when a rejection came later
+                interviewed = db.ever("interview", "offer")
         prepared = sum(counts.get(k, 0) for k in ("tailored", "applied", "interview", "offer", "rejected", "skipped"))
         applied = sum(counts.get(k, 0) for k in ("applied", "interview", "offer", "rejected"))
         funnel = [{"stage": "In database", "n": total}, {"stage": "Passed filters & scored", "n": after_filter},
                   {"stage": "Materials generated", "n": prepared}, {"stage": "Applied", "n": applied},
-                  {"stage": "Interview / offer", "n": counts.get("interview", 0) + counts.get("offer", 0)}]
+                  {"stage": "Interview / offer", "n": interviewed}]
         runs = self.bronze_runs(limit=1)
         return {"workspace": self.workspace_info(), "checklist": self.checklist(s), "counts": counts, "funnel": funnel,
-                "queue": len(self.queue()["rows"]), "latest_bronze": runs[0] if runs else None,
-                "rate_limit": self.rate_limit_state(s), "tasks": self.tasks.list(self.workspace)[:6],
+                "follow_ups": self.follow_ups(s), "queue": len(self.queue()["rows"]), "latest_bronze": runs[0] if runs else None,
+                "boards": len(self.ats_boards()["boards"]), "tasks": self.tasks.list(self.workspace)[:6],
                 "schedule": self.schedule_status(), "active_profile": s.get("active_model_profile") or ""}
 
     # ------------------------------------------------------------------ system
     def ollama_status(self, s: Settings | None = None) -> dict[str, Any]:
+        """The Ollama that runs the chat model and the one that makes the embeddings; usually the same. servers has one row for each address,
+        the other fields sum them up: running = all of them answer, models = what the chat one has, missing = what any of them lacks."""
         s = s or self.settings()
-        host = s.get("llm.local.host", "http://localhost:11434")
-        want = [m for m in {s.get("llm.local.model", "qwen3:8b") if s.get("llm.local.backend") == "ollama" else "",
-                            s.get("embeddings.model", "nomic-embed-text") if s.get("embeddings.backend") == "ollama" else ""} if m]
-        if not self.probe_ollama:
-            return {"running": False, "host": host, "models": [], "missing": want, "error": "Not probed", "can_start": False}
+        from ..ollama_api import chat_ollama_host, embedding_ollama_host, same_host
+        chat, embed = chat_ollama_host(s), embedding_ollama_host(s)
+        want_chat = [s.get("llm.local.model", "qwen3:8b")] if s.get("llm.local.backend") == "ollama" else []
+        want_embed = [s.get("embeddings.model", "nomic-embed-text")] if s.get("embeddings.backend") == "ollama" else []
+        if not want_embed or same_host(chat, embed):
+            servers = [self._ollama_at(chat, want_chat + want_embed)]
+        else:
+            servers = [{**self._ollama_at(chat, want_chat), "use": "chat"}, {**self._ollama_at(embed, want_embed), "use": "embeddings"}]
+        first, down = servers[0], [x for x in servers if not x["running"]]
+        out = {"running": not down, "host": first["host"], "models": first["models"], "missing": [m for x in servers for m in x["missing"]], "servers": servers}
+        if down:
+            out.update(error=down[0]["error"], can_start=any(x["can_start"] for x in down))
+        return {**out, "started_by_ui": any(p.poll() is None for p in self.ollama_procs)}
+
+    def _ollama_at(self, host: str, want: list[str]) -> dict[str, Any]:
+        from .. import local_models as lm
+        from ..ollama_api import NotLocal, OllamaAPI, has_model
         try:
-            from ..ollama_api import OllamaAPI
+            if reason := lm.not_local_reason(host):
+                raise NotLocal(reason)
+            if not self.probe_ollama:
+                return {"running": False, "host": host, "models": [], "missing": want, "error": "Not probed", "can_start": False}
             data = OllamaAPI(host).request("/api/tags", timeout=2)
             names = sorted(str(m.get("name") or m.get("model")) for m in data.get("models", []))
-            missing = [m for m in want if m not in names and f"{m}:latest" not in names]
-            return {"running": True, "host": host, "models": names, "missing": missing,
-                    "started_by_ui": self.ollama_proc is not None and self.ollama_proc.poll() is None}
+            return {"running": True, "host": host, "models": names, "missing": [m for m in want if not has_model(names, m)]}
         except Exception as exc:
-            from .. import local_models as lm
-            return {"running": False, "host": host, "models": [], "missing": want, "error": str(exc)[:200],
+            return {"running": False, "host": lm.shown(host), "models": [], "missing": want, "error": error_text(exc)[:200],
                     "can_start": lm.is_loopback(host) and bool(lm.ollama_binary(self.root))}
 
     def start_ollama(self) -> dict[str, Any]:
-        if self.ollama_status()["running"]:
-            return self.ollama_status()
+        """Starts Ollama at each address that the settings use and that doesn't answer."""
         from .. import local_models as lm
-        s = self.settings()
-        proc = lm.serve_ollama(self.root, s.get("llm.local.host", "http://localhost:11434"), self.root / "output/logs/ollama_ui.log")
-        if proc is None:
+        waiting = [x["host"] for x in self.ollama_status()["servers"] if not x["running"]]
+        if not waiting:
+            return self.ollama_status()
+        started = False
+        for host in waiting:
+            with self._ollama_lock:
+                if self._ending:
+                    raise ApiError("AccurateJob is closing", 409)
+                with lm.signals_wait():                  # a command may be told to end between the start and the note of it
+                    if proc := lm.serve_ollama(self.root, host, self.root / "output/logs/ollama_ui.log"):
+                        self.ollama_procs.append(proc)
+                        started = True
+        if not started:
+            if lm.ollama_binary(self.root):
+                raise ApiError("Ollama didn't start; see output/logs/ollama_ui.log", 500)
             raise ApiError("Ollama isn't installed on this computer: install it under System → Local model, or from ollama.com", 404)
-        self.ollama_proc = proc
         for _ in range(40):
             time.sleep(0.25)
+            if self._ending or not self.ollama_procs:        # stopped again in the meantime
+                break
             st = self.ollama_status()
             if st["running"]:
                 return st
+        if self._ending:
+            raise ApiError("AccurateJob is closing", 409)
         return self.ollama_status()
 
+    def _wake_ollama(self, s: Settings, task) -> None:
+        """For a task that uses the local model: an installed Ollama that isn't running is started. The task goes on without it."""
+        st = self.ollama_status(s) if self.probe_ollama else {"running": True}
+        if not st["running"] and st.get("can_start"):
+            task.logs.append("Starting Ollama…")
+            try:
+                task.logs.append("Ollama is running" if self.start_ollama().get("running") else
+                                 "Ollama didn't start; see output/logs/ollama_ui.log")
+            except ApiError as exc:
+                task.logs.append(str(exc))
+
     # ------------------------------------------------------------------ local model setup (System → Local model)
+    @staticmethod
+    def _local_choice(s: Settings) -> dict[str, Any]:
+        return {k: s.get(f"llm.local.{k}", "") for k in ("backend", "model", "host")}
+
     def local_model(self) -> dict[str, Any]:
         """This machine, the model sizes that fit it, what is set now. Probes nothing but the configured Ollama."""
         from .. import local_models as lm
         s = self.settings()
         info = lm.machine(self.root)
         return {"machine": info, "options": lm.options_for(info), "embed_model": lm.EMBED_MODEL,
-                "current": {k: s.get(f"llm.local.{k}", "") for k in ("backend", "model", "host")},
+                "current": self._local_choice(s),
                 "chosen": s.get("local_model") or {}, "ollama": self.ollama_status(s),
                 "binary": lm.ollama_binary(self.root), "can_install": bool(lm._asset_patterns(info["system"], info["arch"])),
-                "readonly": self.readonly}
+                "other_notice": lm.OTHER_MODEL_NOTICE, "recommended": sorted(lm.RECOMMENDED), "readonly": self.readonly}
+
+    def cloud_model(self, s: Settings | None = None) -> dict[str, Any]:
+        """System → Cloud writing: the services, whether a key is set (never the key itself), what is chosen."""
+        s = s or self.settings()
+        return {"services": [{"backend": k, **v, "missing": cloud_missing(k)} for k, v in CLOUD.items()],
+                "current": {k: v for k in ("backend", "model", "escalate_model") if isinstance(v := s.get(f"llm.cloud.{k}"), str)},
+                "key_configured": cloud_missing(s.get("llm.cloud.backend") or "anthropic") != "key", "writing_tier": s.get("llm.writing_tier"),
+                "writes_in_cloud": s.get("llm.writing_tier") == "cloud" and s.get("llm.cloud.backend", "none") != "none", "profile": s.get("active_model_profile") or "",
+                "style_private": private_style(_load_yaml(s.data_dir / "style_profile.yaml")),
+                "env_file": str(self.root / ".env"), "readonly": self.readonly}
+
+    def use_cloud_model(self, body: dict[str, Any]) -> dict[str, Any]:
+        from .. import local_models as lm
+        self._guard_write()
+        path = self._settings_file()
+        try:
+            text = lm.set_cloud_model(read_text(path) if path.exists() else "", body)
+        except lm.SetupError as exc:
+            raise ApiError(str(exc)) from exc
+        return self._save_settings(text, lambda s: {k: v for k, v in self.cloud_model(s).items() if k in ("current", "writes_in_cloud", "profile")})
 
     def local_model_detect(self) -> dict[str, Any]:
         from .. import local_models as lm
         s = self.settings()
-        host = s.get("llm.local.host", "http://localhost:11434") if s.get("llm.local.backend") == "ollama" else "http://localhost:11434"
+        host = lm.chat_ollama_host(s)
         if not self.probe_ollama:
             return {"ollama": {"binary": lm.ollama_binary(self.root), "host": host, "running": False, "models": [], "error": "Not probed"},
                     "servers": []}
-        return lm.detect(self.root, host)
+        return {**lm.detect(self.root, host), "current": self._local_state(s)}
+
+    def _local_state(self, s: Settings) -> dict[str, str]:
+        """The local model of the settings: ready, down (nothing answers), elsewhere, or unidentified (it answers, but not where the model runs)."""
+        from ..llm import LLMRouter
+        be = LLMRouter(s).local
+        if be.name == "none":
+            return {"state": "none", "why": ""}
+        ready, why = be.available(), be.not_local()
+        return {"state": "ready" if ready else "elsewhere" if why else "unidentified" if be.unsure() else "down", "why": why or be.unsure()}
 
     def use_local_model(self, body: dict[str, Any]) -> dict[str, Any]:
         """Remember the model to use: local_model in the settings file (backed up first; other lines and comments stay)."""
         from .. import local_models as lm
         self._guard_write()
-        path = self.root / self.ws["config"]
+        path = self._settings_file()
         try:
-            text = lm.set_local_model(path.read_text(encoding="utf-8") if path.exists() else "",
+            text = lm.set_local_model(read_text(path) if path.exists() else "",
                                       {"backend": body.get("backend") or "ollama", "model": str(body.get("model") or "").strip(),
-                                       "host": body.get("host") or ""})
+                                       "host": body.get("host") or "", "read_style": body.get("read_style") is True})
         except lm.SetupError as exc:
             raise ApiError(str(exc)) from exc
-        backup = self._backup_and_write(path, text)
-        return {"saved": self._rel(path), "backup": backup, "current": self.local_model()["current"]}
+        return self._save_settings(text, lambda s: {"current": self._local_choice(s)})
 
     def pull_local_model(self, body: dict[str, Any]) -> dict[str, Any]:
         """Download a model (and the embedding model) through Ollama, then use it. Starts the Ollama in .runtime/ if needed."""
         from .. import local_models as lm
+        from ..ollama_api import has_model
         self._guard_write()
         model = str(body.get("model") or "").strip()
         if not model:
             raise ApiError("Choose a model to download")
         s = self.settings()
-        host = s.get("llm.local.host", "http://localhost:11434") if s.get("llm.local.backend") == "ollama" else "http://localhost:11434"
+        chat, embed = lm.chat_ollama_host(s), lm.embedding_ollama_host(s)
 
         def job(task):
             if not self.ollama_status(s)["running"]:
@@ -288,9 +437,9 @@ class App:
                     raise TaskFailed("Ollama isn't running and isn't installed here: install it first (button above), or start your own Ollama")
                 task.logs.append("Starting Ollama…")
                 self.start_ollama()
-            have = set(self.ollama_status(s).get("models") or [])
-            for name in [model] + ([lm.EMBED_MODEL["model"]] if body.get("with_embeddings", True) else []):
-                if name in have or f"{name}:latest" in have:
+            for name, host in [(model, chat)] + ([(lm.EMBED_MODEL["model"], embed)] if body.get("with_embeddings", True) else []):
+                have = self._ollama_at(host, [])["models"]
+                if has_model(have, name):
                     task.logs.append(f"{name} is already downloaded")
                     continue
                 last = {"status": "", "pct": -10}
@@ -303,7 +452,7 @@ class App:
                 task.logs.append(f"Downloading {name} through Ollama…")
                 lm.pull(host, name, progress)
             if body.get("use", True):
-                self.use_local_model({"backend": "ollama", "model": model, "host": host})
+                self.use_local_model({"backend": "ollama", "model": model, "host": chat})
                 task.logs.append(f"Saved: the local model is now {model}")
             return {"model": model, "used": bool(body.get("use", True))}
         return {"task": self.tasks.submit("pull_model", f"Download {model}", job, {"model": model}).id}
@@ -322,7 +471,7 @@ class App:
                     task.logs.append(f"Ollama download {pct}% of {total / 1e6:.0f} MB")
                     last["pct"] = pct
             task.logs.append("Downloading Ollama from github.com/ollama/ollama (latest release)…")
-            res = lm.install_ollama(self.root, progress=progress)
+            res = lm.install_ollama(self.root, progress=progress, helpers=self.helpers)
             task.logs.append(f"Installed Ollama {res['version']} in .runtime/ (checked against sha256sum.txt); starting it…")
             st = self.start_ollama()
             task.logs.append("Ollama is running" if st.get("running") else "Installed, but it didn't start; see output/logs/ollama_ui.log")
@@ -330,34 +479,47 @@ class App:
         return {"task": self.tasks.submit("install_ollama", "Install Ollama", job, {}).id}
 
     def stop_ollama(self) -> dict[str, Any]:
-        if self.ollama_proc and self.ollama_proc.poll() is None:
-            self.ollama_proc.terminate()
-            try:
-                self.ollama_proc.wait(5)
-            except subprocess.TimeoutExpired:
-                self.ollama_proc.kill()
-        self.ollama_proc = None
+        if self._end_ollama():
+            raise ApiError("Ollama didn't stop. Try again, or close it yourself", 500)
         return self.ollama_status()
 
+    def _end_ollama(self) -> int:
+        """Stops what this app started, and only that. Returns how many are still there; they stay on the list for another try."""
+        from ..local_models import end_programs
+        with self._ollama_lock:
+            self.ollama_procs = end_programs(self.ollama_procs)
+            return len(self.ollama_procs)
+
+    def end(self) -> None:
+        """The app is closing: nothing new is started, and what it started is stopped. A second call waits for the first and
+        tries again what is still there."""
+        self._ending = True
+        if self._end_ollama():
+            self._end_ollama()
+        self.helpers.end()
+
     def schedule_status(self) -> dict[str, Any]:
+        from ..local_models import _child_env
+        from ..nightly import state_file
         label = "com.accuratejob.nightly"
+        last = _load_json(state_file(self.settings())) or None
         if sys.platform != "darwin":
-            return {"supported": False, "installed": False}
+            return {"supported": False, "installed": False, "last": last}
         try:
-            r = subprocess.run(["launchctl", "print", f"gui/{os.getuid()}/{label}"], capture_output=True, text=True, timeout=3)
+            r = subprocess.run(["launchctl", "print", f"gui/{os.getuid()}/{label}"], capture_output=True, text=True, timeout=3, env=_child_env())
             installed = r.returncode == 0
         except Exception:
             installed = False
-        return {"supported": True, "installed": installed, "label": label, "time": "02:17",
+        return {"supported": True, "last": last, "installed": installed, "label": label, "time": "02:17",
                 "install": "python scripts/schedule.py install", "remove": "python scripts/schedule.py remove"}
 
     def system(self) -> dict[str, Any]:
         s = self.settings()
         pkgs = {name: importlib.util.find_spec(mod) is not None for name, mod in
-                (("python-jobspy", "jobspy"), ("pypdf", "pypdf"), ("anthropic", "anthropic"), ("dspy", "dspy"),
+                (("pypdf", "pypdf"), ("anthropic", "anthropic"), ("dspy", "dspy"),
                  ("scikit-learn", "sklearn"), ("beautifulsoup4", "bs4"))}
         return {"python": sys.version.split()[0], "platform": platform.platform(), "root": str(self.root),
-                "packages": pkgs, "anthropic_key": bool(os.environ.get("ANTHROPIC_API_KEY")),
+                "packages": pkgs, "cloud_keys": {c["key"]: bool(cloud_key(b)) for b, c in CLOUD.items()},
                 "ollama": self.ollama_status(s), "schedule": self.schedule_status(),
                 "profiles": {k: {"description": v.get("description", ""),
                                  "writing": (v.get("llm") or {}).get("writing_tier", ""),
@@ -382,14 +544,13 @@ class App:
         def n(*keys):
             return sum(c.get(k, 0) for k in keys)
         stages = [
-            {"id": "discover", "group": "① Discover", "name": "JobSpy fetch", "module": "discovery.py · throttle.py",
-             "desc": "Searches the job sites in your settings (LinkedIn is off by default); per-site spacing, search cap, 429 backoff, circuit-breaker cooldown",
-             "config": {"sites": g("discovery.sites"), "searches": len(g("discovery.searches", []) or []), "hours_old": g("discovery.hours_old")},
-             "metric": f"Last run {last.get('raw_count', '—')} raw rows" if last else "Not running"},
-            {"id": "ats", "group": "① Discover", "name": "ATS direct", "module": "ats.py",
-             "desc": "Public APIs of 9 ATSs + JSON-LD fallback; companies auto-discovered from apply links",
-             "config": {"enabled": g("ats.enabled"), "boards": len(boards["boards"]), "auto_discover": g("ats.auto_discover")},
+            {"id": "discover", "group": "① Discover", "name": "Companies", "module": "directory.py · companies.json",
+             "desc": "Your own companies and the company directory that comes with the program; job sites such as LinkedIn and Indeed are never asked",
+             "config": {"directory": g("ats.directory", True), "own": len(g("ats.boards", []) or [])},
              "metric": f"{len(boards['boards'])} company boards"},
+            {"id": "ats", "group": "① Discover", "name": "ATS direct", "module": "ats.py",
+             "desc": "Public APIs of 9 ATSs + JSON-LD fallback", "config": {"enabled": g("ats.enabled")},
+             "metric": f"Last run {last.get('raw_count', '—')} raw rows" if last else "Not running"},
             {"id": "bronze", "group": "① Discover", "name": "Bronze raw batches", "module": "bronze.py",
              "desc": "Raw responses + cleaned rows + SHA-256; every job traces back to its raw row",
              "config": {"output": self._rel(s.output_dir / "bronze")},
@@ -426,16 +587,19 @@ class App:
              "desc": "Calibrate scoring with interview / rejection outcomes; model × min_retention comparison", "config": {},
              "metric": f"Interviews {n('interview', 'offer')} · Rejections {n('rejected')}"},
         ]
-        edges = [["discover", "bronze"], ["ats", "bronze"], ["bronze", "dedupe"], ["dedupe", "filter"], ["filter", "score"],
+        edges = [["discover", "ats"], ["ats", "bronze"], ["bronze", "dedupe"], ["dedupe", "filter"], ["filter", "score"],
                  ["score", "resume"], ["score", "tailor"], ["tailor", "checks"], ["checks", "tailor"], ["checks", "queue"],
                  ["resume", "queue"], ["queue", "learn"], ["learn", "tailor"], ["queue", "calibrate"], ["calibrate", "score"]]
         llm = s.get("llm", {}) or {}
         local_model = (llm.get("local") or {}).get("model", "—") if (llm.get("local") or {}).get("backend") != "none" else "None"
-        cloud_ok = (llm.get("cloud") or {}).get("backend") not in (None, "none") and bool(os.environ.get("ANTHROPIC_API_KEY"))
-        writing = (llm.get("cloud") or {}).get("model") if llm.get("writing_tier") == "cloud" and cloud_ok else local_model
+        service = CLOUD.get((llm.get("cloud") or {}).get("backend"), CLOUD["anthropic"])
+        missing = cloud_missing((llm.get("cloud") or {}).get("backend") or "anthropic")
+        own_style = private_style(_load_yaml(s.data_dir / "style_profile.yaml"))
+        cloud_ok = (llm.get("cloud") or {}).get("backend") not in (None, "none") and not missing
+        writing = (llm.get("cloud") or {}).get("model") if llm.get("writing_tier") == "cloud" and cloud_ok and not own_style else local_model
         loops = [{"from": "checks", "to": "tailor", "label": "Check fails → rewrite with the list of problems (up to max_retries times)"},
-                 {"from": "learn", "to": "tailor", "label": "Your edited finals → back into the answer bank as the base for next time"},
-                 {"from": "calibrate", "to": "score", "label": "Interview / rejection outcomes → suggested scoring weights and cutoff"}]
+                 {"from": "learn", "to": "tailor", "label": "Your edited finals → answer bank; once you confirm one, it can be the base for next time"},
+                 {"from": "calibrate", "to": "score", "label": "Interview / rejection outcomes → suggested scoring weights and cutoff, used once you accept them"}]
         edges = [e for e in edges if e not in (["checks", "tailor"], ["learn", "tailor"], ["calibrate", "score"])]
         ost = self.ollama_status(s)
 
@@ -443,15 +607,24 @@ class App:
             lc = p.get("llm") or {}
             loc, cl, em = lc.get("local") or {}, lc.get("cloud") or {}, p.get("embeddings") or {}
             local = loc.get("model", "") if loc.get("backend") not in (None, "none") else ""
-            cloud = cl.get("model", "") if cl.get("backend") not in (None, "none") and os.environ.get("ANTHROPIC_API_KEY") else ""
+            cloud = cl.get("model", "") if cl.get("backend") not in (None, "none") and not missing and not own_style else ""
             return {"local": local or "None", "writing": (cloud if lc.get("writing_tier") == "cloud" and cloud else local) or "Your own text",
                     "embeddings": em.get("model", "") if em.get("backend") == "ollama" else "TF-IDF", "needs_local": bool(local),
                     "local_ok": bool(local) and ost["running"] and local not in ost.get("missing", [])}
+
+        def note(p: dict[str, Any]) -> str:
+            """Why the cloud won't write under a profile that would use it."""
+            lc = p.get("llm") or {}
+            if lc.get("writing_tier") != "cloud" or (lc.get("cloud") or {}).get("backend") in (None, "none") or missing == "key":
+                return ""
+            if missing == "package":
+                return "ANTHROPIC_API_KEY is set, but the anthropic package isn't installed, so Claude can't write. Run: .venv/bin/pip install -e \".[cloud]\""
+            return f"Your style profile stays on this computer, so the local model writes the drafts, not {service['label']}." if own_style else ""
         return {"stages": stages, "edges": edges, "loops": loops, "counts": c, "writing_model": writing,
                 "profile_chips": {name: chips(p) for name, p in profiles(s).items()},
                 "active_profile": s.get("active_model_profile") or "",
                 "local_state": {k: ost.get(k) for k in ("running", "missing", "error", "host")},
-                "writing_note": "" if writing != local_model or llm.get("writing_tier") != "cloud" else "writing_tier=cloud but no ANTHROPIC_API_KEY; writing falls back to the local model",
+                "profile_notes": {name: note(p) for name, p in profiles(s).items()},
                 "models": {"local": (llm.get("local") or {}).get("model", "—") if (llm.get("local") or {}).get("backend") != "none" else "None",
                            "cloud": (llm.get("cloud") or {}).get("model", "—") if (llm.get("cloud") or {}).get("backend") != "none" else "None",
                            "writing_tier": llm.get("writing_tier"), "embeddings": s.get("embeddings.backend")}}
@@ -462,7 +635,7 @@ class App:
         from ..profile_rules import stale_fields
         real = s.data_dir / "profile.yaml"
         path = real if real.exists() else s.data_dir / "profile.example.yaml"
-        data = strip_template(_load_yaml(path))
+        data = strip_template(load_profile(path))
         resumes = sorted(p.name for p in (s.data_dir / "resume").glob("*") if p.is_file()) if (s.data_dir / "resume").exists() else []
         return {"profile": data, "path": self._rel(path), "is_example": path != real, "readonly": self.readonly,
                 "stale": stale_fields(data), "resumes": resumes}
@@ -479,6 +652,9 @@ class App:
         for key in ("education", "experience", "projects"):
             if key in data and not isinstance(data[key], list):
                 raise ApiError(f"{key} must be a list")
+        if not isinstance(data.get("skills") or [], list) or any(g and not isinstance(g, (str, list)) for g in data.get("skills") or []):
+            raise ApiError("skills must be a list")
+        check_profile(data, "profile.yaml")
         data["skills"] = [([g] if isinstance(g, str) else [str(x) for x in g]) for g in data.get("skills") or [] if g]
         for proj in data.get("projects") or []:
             if isinstance(proj, dict) and "tech" in proj:
@@ -512,14 +688,15 @@ class App:
             llm = None
             task.logs.append(f"Reading {safe} ({len(data) // 1024 + 1} KB)")
             if mode == "local":
-                from ..llm import LLMRouter, OllamaBackend
+                from ..llm import LLMRouter
                 ls = apply_profile(s, "local")
+                self._wake_ollama(ls, task)
                 llm = LLMRouter(ls)
-                if not isinstance(llm.local, OllamaBackend) or not llm.local.api.is_loopback or not llm.local.available():
-                    task.logs.append("WARNING Local model unavailable; using rule-based parsing (start Ollama on the System page and retry)")
+                if llm.goes_to("resume_parse") != "local":
+                    task.logs.append("WARNING Local model unavailable; using rule-based parsing (set one up under System → Local model, then parse the file again)")
                     llm = None
                 else:
-                    task.logs.append(f"Calling local model {ls.get('llm.local.model')} to split the structure (usually 10–40 s)…")
+                    task.logs.append(f"Calling local model {ls.get('llm.local.model')} to split the structure (10–40 s with a graphics chip, a few minutes without)…")
             res = parse_resume(data, safe, llm)
             sm = res["summary"]
             task.logs.append(f"Method: {"Local model" if res['method'] == 'local_model' else "Rules"} · checked against source: verbatim {sm['verbatim']} · swapped back {sm['snapped']} · not found {sm['missing']}")
@@ -678,17 +855,17 @@ class App:
         s = self.settings()
         real = s.data_dir / f"{name}.yaml"
         path = real if real.exists() else s.data_dir / f"{name}.example.yaml"
-        return list(_load_yaml(path).get(key, []) or []), path, path != real
+        return bank_items(path, key), path, path != real
 
     def answers(self) -> dict[str, Any]:
-        from ..tailoring.retrieval import is_placeholder, original
+        from ..tailoring.retrieval import is_placeholder, original, reusable
         items, path, example = self._bank("answer_bank", "answers")
         stories = load_personal(self.settings()).stories
         for a in items:
             a["_original"] = bool(original(a))
             a["_placeholder"] = is_placeholder(a.get("answer"))
             a["_words"] = len(str(a.get("answer") or "").split())
-        coverage = {t: sum(1 for a in items if a.get("question_type") == t and a["_original"]) for t in QUESTION_TYPES}
+        coverage = {t: sum(1 for a in items if a.get("question_type") == t and reusable(a)) for t in QUESTION_TYPES}
         return {"answers": items, "path": self._rel(path), "is_example": example, "readonly": self.readonly,
                 "types": QUESTION_TYPES, "common": COMMON_QUESTIONS, "coverage": coverage,
                 "stories": [{"id": x.get("id"), "title": x.get("title", "")} for x in stories]}
@@ -712,7 +889,7 @@ class App:
             raise ApiError("answers must be a list")
         clean, seen = [], set()
         for i, a in enumerate(items):
-            if not isinstance(a, dict):
+            if not isinstance(a, dict) or not isinstance(a.get("story_ids") or [], list):
                 raise ApiError(f"Item {i + 1} is not an object")
             aid = str(a.get("id") or "").strip()
             if not re.fullmatch(r"[\w-]{2,60}", aid):
@@ -721,15 +898,17 @@ class App:
                 raise ApiError(f"Duplicate id: {aid}")
             seen.add(aid)
             qt = a.get("question_type") or "other"
-            if qt not in QUESTION_TYPES:
+            if not isinstance(qt, str) or qt not in QUESTION_TYPES:
                 raise ApiError(f"{aid}: unknown question type {qt}")
             row = {"id": aid, "question": str(a.get("question") or "").strip(), "question_type": qt}
             if a.get("story_ids"):
                 row["story_ids"] = [str(x) for x in a["story_ids"]]
             row["approved"] = a.get("approved") is True
-            for k in ("source", "job_id", "learned_job_id", "company"):        # fields written by learn are kept as they are
+            for k in ("source", "job_id", "learned_job_id", "company", "role"):        # fields written by learn are kept as they are
                 if a.get(k):
                     row[k] = a[k]
+            if "auto_signature" in a:              # "" and null mean something too, see tailoring.signature
+                row["auto_signature"] = a["auto_signature"] if isinstance(a["auto_signature"], str) else None
             row["answer"] = str(a.get("answer") or "").strip() + "\n"
             clean.append(row)
         s = self.settings()
@@ -782,10 +961,10 @@ class App:
         """Only returns a draft to edit; nothing is written to the story bank and no model is called."""
         self._guard_write()
         from ..checks.facts import NUM_RE
-        from ..matching import COMMON_SKILLS, skill_groups
+        from ..matching import COMMON_SKILLS, find_mention, skill_groups
         from ..tailoring.retrieval import is_placeholder
         profile_path = self._inside(self.settings().data_dir / "profile.yaml", self.settings().data_dir)
-        profile = _load_yaml(profile_path)
+        profile = load_profile(profile_path)
         section, index = body.get("section"), body.get("index")
         if section not in ("experience", "projects") or type(index) is not int or not 0 <= index < len(profile.get(section) or []):
             raise ApiError("Choose a saved role or project first")
@@ -798,7 +977,8 @@ class App:
         def facts_in(b: str) -> list[str]:
             found = [m.group() for m in NUM_RE.finditer(b)]
             for term in sorted(tools):
-                found.extend(m.group() for m in re.finditer(rf"(?<![\w+]){re.escape(term)}(?![\w+])", b, re.I))
+                found.append(find_mention(b, term))
+            found = [x for x in found if x]
             return list(dict.fromkeys(found))
         # One bullet is one story: two bullets side by side would claim that one caused the other.
         pick = body.get("bullet")
@@ -824,7 +1004,9 @@ class App:
             raise ApiError("stories must be a list")
         clean, seen = [], set()
         for i, x in enumerate(items):
-            sid = str((x or {}).get("id") or "").strip()
+            if not isinstance(x, dict) or not all(isinstance(x.get(k) or [], list) for k in ("tags", "facts")):
+                raise ApiError(f"Item {i + 1} is not an object")
+            sid = str(x.get("id") or "").strip()
             if not re.fullmatch(r"[\w-]{2,60}", sid) or sid in seen:
                 raise ApiError(f"Story {i + 1}: invalid or duplicate id: {sid!r}")
             seen.add(sid)
@@ -912,6 +1094,8 @@ class App:
         def job(task):
             from ..llm import LLMRouter
             from ..tailoring.style import build_style_profile
+            if not offline:
+                self._wake_ollama(s, task)
             prof = build_style_profile(s, load_personal(s), LLMRouter(s, force_offline=offline), save=False)
             path = self._inside(s.data_dir / "style_profile.yaml", s.data_dir)
             if self.settings().data_dir != s.data_dir:
@@ -929,7 +1113,7 @@ class App:
         s = self.settings()
         conn = self._db(s)
         if not conn:
-            return {"jobs": [], "counts": {}, "statuses": STATUSES}
+            return {"jobs": [], "counts": {}, "statuses": STATUSES, "follow_ups": []}
         try:
             cols = {r[1] for r in conn.execute("PRAGMA table_info(jobs)")}
             comp = "components" if "components" in cols else "NULL AS components"
@@ -952,7 +1136,7 @@ class App:
                 except ValueError:
                     d["filter"] = None
                 rows.append(d)
-            return {"jobs": rows, "counts": self.status_counts(s), "statuses": STATUSES}
+            return {"jobs": rows, "counts": self.status_counts(s), "statuses": STATUSES, "follow_ups": self.follow_ups(s)}
         finally:
             conn.close()
 
@@ -995,24 +1179,80 @@ class App:
                         "warnings": full.get("warnings"), "resume": full.get("resume"),
                         "answers": [{k: a.get(k) for k in ("question", "question_type", "needs_review", "attempts", "model",
                                                            "base_answer_id", "hook", "source_ids", "story_ids")}
-                                    | {"metrics": (a.get("check") or {}).get("metrics"), "problems": (a.get("check") or {}).get("problems")}
+                                    | {"metrics": (a.get("check") or {}).get("metrics"), "problems": (a.get("check") or {}).get("problems"),
+                                       "delivery_status": (a.get("delivery") or {}).get("delivery_status") or ""}
                                     for a in full.get("answers", []) + ([full["cover_letter"]] if full.get("cover_letter") else [])]}
             pkg = {"dir": self._rel(pdir), "files": files, "meta": meta}
         d["readonly"] = self.readonly
         d["package"] = pkg
+        from ..db import JobDB, follow_up_day
+        with JobDB(s.db_path) as db:
+            d["history"] = db.history(job_id)
+            d["follow_up_at"] = db.get(job_id)["follow_up_at"]
+        d["applied_at"] = next((e["at"][:10] for e in reversed(d["history"]) if e["status"] == "applied"), "")
+        d["follow_up_days"] = int(s.get("tracking.follow_up_days", 10) or 0)
+        d["follow_up"] = follow_up_day(d["status"], d["applied_at"], d["follow_up_at"], d["follow_up_days"])
         return d
 
-    def set_status(self, job_id: str, status: str) -> dict[str, Any]:
+    def set_status(self, job_id: str, status: str, at: str = "", note: str = "") -> dict[str, Any]:
         self._guard_write()
         if status not in STATUSES:
             raise ApiError(f"Unknown status {status}")
+        at = _day(at, past=True) if at else ""
         from ..db import JobDB
         s = self.settings()
         with JobDB(s.db_path) as db:
             if not db.get(job_id):
                 raise ApiError("Job not found", 404)
-            db.update(job_id, status=status)
+            db.update(job_id, status=status, at=at, note=str(note or "").strip()[:4000])
         return {"id": job_id, "status": status}
+
+    def edit_history(self, job_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Your own record of an application: notes, interviews, and corrected dates. Kept in the local database only."""
+        self._guard_write()
+        from ..db import JobDB
+        note = str(body["note"]).strip()[:4000] if body.get("note") is not None else None
+        at = _day(body["at"], past=True) if body.get("at") else None
+        with JobDB(self.settings().db_path) as db:
+            row = db.get(job_id)
+            if not row:
+                raise ApiError("Job not found", 404)
+            event = body.get("event")
+            if event is not None:
+                if type(event) is not int or not db.edit_event(job_id, event, at=at, note=note, remove=body.get("remove") is True):
+                    raise ApiError("This entry no longer exists; reload the page", 404)
+            elif body.get("kind") == "interview":
+                if row["status"] in ("interview", "offer", "rejected"):       # another round, or one before the outcome
+                    db.add_event(job_id, "interview", at or "", note or "")
+                else:
+                    db.update(job_id, status="interview", at=at or "", note=note or "")
+            elif body.get("kind") == "note":
+                if not note:
+                    raise ApiError("Write a note first")
+                db.add_event(job_id, None, at or "", note)
+            else:
+                raise ApiError("kind must be note or interview")
+            return {"history": db.history(job_id), "status": db.get(job_id)["status"]}
+
+    def set_follow_up(self, job_id: str, day: str | None) -> dict[str, Any]:
+        self._guard_write()
+        from ..db import JobDB
+        day = _day(day) if day else day
+        with JobDB(self.settings().db_path) as db:
+            if not db.get(job_id):
+                raise ApiError("Job not found", 404)
+            db.set_follow_up(job_id, day)
+        return {"follow_up_at": day}
+
+    def follow_ups(self, s: Settings | None = None) -> list[dict[str, Any]]:
+        """Applications to follow up on by today."""
+        s = s or self.settings()
+        if not s.db_path.exists():
+            return []
+        from ..db import JobDB
+        today = date.today().isoformat()
+        with JobDB(s.db_path) as db:
+            return [r for r in db.follow_ups(int(s.get("tracking.follow_up_days", 10) or 0)) if r["due"] <= today]
 
     def save_package_file(self, job_id: str, name: str, text: str) -> dict[str, Any]:
         self._guard_write()
@@ -1036,6 +1276,40 @@ class App:
         self._backup_and_write(path, text)
         return {"saved": name}
 
+    def export_file(self, job_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Resume or letter as Word / PDF: saved next to the job's materials and returned for download. Changes none of your data."""
+        import base64
+
+        from ..export import ExportError, export
+        s = self.settings()
+        conn = self._db(s)
+        if not conn:
+            raise ApiError("No job database yet", 404)
+        try:
+            row = conn.execute("SELECT package_dir FROM jobs WHERE id=?", (job_id,)).fetchone()
+        finally:
+            conn.close()
+        if not row:
+            raise ApiError("Job not found", 404)
+        if not row["package_dir"]:
+            raise ApiError("This job has no materials yet", 404)
+        try:
+            out = export(self._inside(Path(row["package_dir"]), s.output_dir), load_personal(s).profile, str(body.get("kind") or ""),
+                         str(body.get("format") or ""), sections=s.get("resume.sections"))
+        except ExportError as exc:
+            raise ApiError(str(exc)) from None
+        path = out["path"]
+        return {"name": path.name, "path": self._rel(path), "notices": out["notices"], "can_reveal": sys.platform == "darwin",
+                "data": base64.b64encode(path.read_bytes()).decode()}
+
+    def reveal_export(self, rel: str) -> dict[str, Any]:
+        """Show an exported file in Finder."""
+        path = self._inside(self.root / str(rel), self.settings().output_dir)
+        if sys.platform != "darwin" or path.suffix not in (".docx", ".pdf") or path.parent.name != "export" or not path.is_file():
+            raise ApiError("Can't show this file", 400)
+        subprocess.run(["open", "-R", str(path)], check=False, timeout=10)
+        return {"shown": path.name}
+
     def learn(self, job_id: str) -> dict[str, Any]:
         self._guard_write()
         d = self.job(job_id)
@@ -1058,6 +1332,21 @@ class App:
             for r in rows:
                 r["status"] = (db.get(r["id"]) or {"status": "tailored"})["status"]
         return {"rows": sorted(rows, key=lambda r: (-(r["score"] or 0), -r.get("raw", 0), r["company"]))}
+
+    def check_open(self) -> dict[str, Any]:
+        """Look now whether the waiting jobs are still open."""
+        self._guard_write()
+        s = self.settings()
+
+        def job(task):
+            from ..db import JobDB
+            from ..postings import review_with
+            with JobDB(s.db_path) as db:
+                res = review_with(s, db, web=True, recheck_days=0)
+            for kind in ("closed", "expired", "flagged"):
+                task.logs.extend(f"{r['company']} · {r['title']}: {r['why']}" for r in res[kind])
+            return res
+        return {"task": self.tasks.submit("discover", "Check open postings", job).id}
 
     # ------------------------------------------------------------------ collection
     def bronze_runs(self, limit: int = 30) -> list[dict[str, Any]]:
@@ -1094,37 +1383,14 @@ class App:
         return {"manifest": json.loads((p / "manifest.json").read_text(encoding="utf-8")), "searches": searches,
                 "jobs": jobs, "rejected": rejected}
 
-    def rate_limit_state(self, s: Settings | None = None) -> dict[str, Any]:
-        s = s or self.settings()
-        path = self.root / (s.get("discovery.rate_limit.state_file") or "output/state/rate_limit.json")
-        state = _load_json(path)
-        now = time.time()
-        from ..throttle import DEFAULT_POLICIES, Pacer
-        pacer = Pacer({k: v for k, v in (s.get("discovery.rate_limit", {}) or {}).items() if k != "state_file"}, path)
-        sites = s.get("discovery.sites", []) or []
-        return {"state": {k: {**v, "cooling": v.get("cooldown_until", 0) > now} for k, v in state.items()},
-                "policies": {site: vars(pacer.policy(site)) for site in dict.fromkeys(list(sites) + list(DEFAULT_POLICIES))}}
-
-    def clear_cooldown(self, site: str) -> dict[str, Any]:
-        self._guard_write()
-        s = self.settings()
-        path = self.root / (s.get("discovery.rate_limit.state_file") or "output/state/rate_limit.json")
-        state = _load_json(path)
-        state.pop(site, None)
-        self._backup_and_write(path, json.dumps(state, indent=2))
-        return self.rate_limit_state(s)
-
     def ats_boards(self) -> dict[str, Any]:
         s = self.settings()
-        from ..ats import SUPPORTED, BoardRegistry
+        from ..ats import SUPPORTED, registry_for
         cfg = s.get("ats", {}) or {}
-        try:
-            reg = BoardRegistry(cfg.get("boards", []) or [], self.root / cfg.get("state_file", "output/state/ats_boards.json"))
-            boards = [{"key": b.key, "ats": b.ats, "board": b.board or b.url, "company": b.company, "source": b.source}
-                      for b in reg.boards.values()]
-        except ValueError as exc:
-            boards = [{"key": "error", "ats": "?", "board": str(exc), "company": "", "source": "config"}]
-        return {"enabled": bool(cfg.get("enabled")), "boards": boards, "supported": list(SUPPORTED),
+        reg = registry_for(s)
+        boards = [{"key": b.key, "ats": b.ats, "board": b.board or b.url, "company": b.company, "source": b.source} for b in reg.boards.values()]
+        problems = [{k: p[k] for k in ("entry", "source", "error")} for p in reg.problems]
+        return {"enabled": bool(cfg.get("enabled")), "boards": boards, "problems": problems, "supported": list(SUPPORTED),
                 "title_keywords": cfg.get("title_keywords") or [], "locations_any": cfg.get("locations_any") or []}
 
     def ats_test(self, body: dict[str, Any]) -> dict[str, Any]:
@@ -1158,8 +1424,13 @@ class App:
                                   s.output_dir / "imports")
             if not sample.exists():
                 raise ApiError("Sample file not found", 404)
+            if self._is_fictional(sample, s) and body.get("allow_sample") is not True:
+                raise ApiError("These are fictional sample jobs: running them here would mix them with your real applications. "
+                               "Use the demo workspace instead")
         elif mode == "bronze":
             bronze = self._inside(self.root / str(body.get("bronze_run") or ""), s.output_dir / "bronze")
+            if not self.readonly and body.get("allow_sample") is not True and (_load_json(bronze / "manifest.json") or {}).get("mode") == "sample":
+                raise ApiError("This batch came from a sample file. Running it here would mix sample jobs with your real applications")
         elif mode == "urls":
             raw = body.get("urls") or []
             lines = [(n, u.strip()) for n, u in enumerate(raw.splitlines() if isinstance(raw, str) else raw, 1)
@@ -1176,22 +1447,15 @@ class App:
                 raise ApiError("At most 30 links per import")
             if self.readonly:
                 raise ApiError("Demo workspace is read-only: switch to “Main” to import by link", 403)
+            self._require_own_profile(s)
         elif mode != "live":
             raise ApiError("mode must be sample / bronze / urls / live")
-        offline = bool(body.get("offline")) or profile == "offline"
         limit = body.get("limit")
         limit = int(limit) if limit not in (None, "") else None
 
         def job(task):
             from ..pipeline import run
-            st = self.ollama_status(s) if not offline and self.probe_ollama else {"running": True}
-            if not st["running"] and st.get("can_start"):
-                task.logs.append("Starting Ollama…")
-                try:
-                    task.logs.append("Ollama is running" if self.start_ollama().get("running") else
-                                     "Ollama didn't start; see output/logs/ollama_ui.log")
-                except ApiError as exc:
-                    task.logs.append(str(exc))
+            self._wake_ollama(s, task)
             src = sample
             if mode == "urls":
                 from ..ats import fetch_job_urls, save_import
@@ -1200,7 +1464,7 @@ class App:
                     raise TaskFailed("No jobs imported: " + "; ".join(e["error"] for e in errors))
                 src = save_import(s.output_dir, rows)
                 task.logs.append(f"Imported {len(rows)} jobs, saved in {self._rel(src)}; {len(errors)} failed")
-            summary = run(s, sample=src, offline=offline, tailor=not body.get("no_tailor"), limit=limit,
+            summary = run(s, sample=src, tailor=not body.get("no_tailor"), limit=limit,
                           rescore=bool(body.get("rescore")) or mode == "urls", bronze_run=bronze,
                           refresh_llm=bool(body.get("refresh_llm")))
             if mode == "urls":
@@ -1212,19 +1476,29 @@ class App:
         return {"task": self.tasks.submit("run", title + (f" · {profile}" if profile else ""), job,
                                           {k: v for k, v in body.items()}).id}
 
+    @staticmethod
+    def _require_own_profile(s: Settings) -> None:
+        from ..pipeline import require_own_profile
+        try:
+            require_own_profile(load_personal(s))
+        except ValueError as exc:
+            raise ApiError(str(exc)) from None
+
     def discover(self) -> dict[str, Any]:
         s = self.settings()
 
         def job(task):
             from ..discovery import collect
             jobs, path = collect(s)
+            manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
+            task.logs.extend("WARNING " + n for n in manifest.get("notices") or [])
             return json.loads((path / "manifest.json").read_text(encoding="utf-8")) | {"path": self._rel(path)}
-        return {"task": self.tasks.submit("discover", "Fetch only (JobSpy + ATS)", job).id}
+        return {"task": self.tasks.submit("discover", "Fetch only", job).id}
 
     def experiment(self, body: dict[str, Any]) -> dict[str, Any]:
         s = self.settings()
         jobs_file = self._inside(self.root / (body.get("jobs") or "samples/jobs.json"), self.root / "samples")
-        profiles_ = [p for p in (body.get("profiles", ["offline"])) if p]
+        profiles_ = [p for p in (body.get("profiles", ["baseline"])) if p]
         rets = [float(x) for x in (body.get("retention", [0.7]))]
 
         def job(task):
@@ -1242,6 +1516,30 @@ class App:
             path, result = run_calibration(s, ghost_days)
             return {"path": self._rel(path), **result}
         return {"task": self.tasks.submit("calibrate", "Score calibration", job).id}
+
+    def apply_calibration(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Write the suggested weights and cutoff into the settings file, after you agreed to them in the interface."""
+        self._guard_write()
+        latest = sorted((self.settings().output_dir / "calibration").glob("*/calibration.json"))
+        cal = _load_json(latest[-1]) if latest else None
+        sug = (cal or {}).get("suggestion") or {}
+        if not sug.get("enough_data") or not (sug.get("weights") or sug.get("min_score_to_tailor")):
+            raise ApiError("There is no suggestion to use yet")
+        if body.get("suggestion") != sug:
+            raise ApiError("The calibration changed since this page was opened; reload it first", 409)
+        text = read_text(self.root / self.ws["config"])
+        for name, value in (sug.get("weights") or {}).items():
+            text = set_in_yaml(text, ["matching", "weights", name], f"{float(value):.2f}")
+        if sug.get("min_score_to_tailor"):
+            cutoff = int(sug["min_score_to_tailor"])
+            text = set_in_yaml(text, ["routing", "focus_min_score"], str(cutoff))
+            if int(self.settings().get("routing.quick_min_score", 3)) > cutoff:       # quick may not start above focus
+                text = set_in_yaml(text, ["routing", "quick_min_score"], str(cutoff))
+        return self.save_config(text)
+
+    def _is_fictional(self, path: Path, s: Settings) -> bool:
+        from ..ats import is_import
+        return not self.readonly and not is_import(s.output_dir, path)
 
     def samples(self) -> list[str]:
         found = sorted(self._rel(p) for p in (self.root / "samples").rglob("*.json") if "jobs" in p.name)
@@ -1265,6 +1563,8 @@ class App:
         if cbase.exists():
             latest = sorted(cbase.glob("*/calibration.json"))
             cal = _load_json(latest[-1]) if latest else None
+            if cal and cal.get("current"):
+                cal["current"]["quick_min_score"] = int(s.get("routing.quick_min_score", 3))
         try:
             from ..evaluation import metrics
             m = metrics(s)
@@ -1280,7 +1580,7 @@ class App:
         if p.suffix not in READABLE_SUFFIX or not p.is_file():
             raise ApiError("Can't read this kind of file", 403)
         text = p.read_text(encoding="utf-8", errors="replace")
-        return {"path": self._rel(p), "text": text[-400_000:], "truncated": len(text) > 400_000}
+        return {"path": self._rel(p), "text": (hide_settings(text) if p.suffix in {".yaml", ".yml"} else redact(text) if p.suffix == ".log" else text)[-400_000:], "truncated": len(text) > 400_000}
 
     def logs(self) -> dict[str, Any]:
         s = self.settings()
@@ -1299,8 +1599,8 @@ class App:
     # ------------------------------------------------------------------ settings
     def config(self) -> dict[str, Any]:
         path = self.root / self.ws["config"]
-        return {"path": self.ws["config"], "text": path.read_text(encoding="utf-8"), "readonly": self.readonly,
-                "parsed": self.settings().raw}
+        return {"path": self.ws["config"], "text": hide_settings(read_text(path)), "readonly": self.readonly,
+                "parsed": hide_values(self.settings().raw)}
 
     def internships(self) -> dict[str, Any]:
         return {"enabled": bool(self.settings().get("filters.include_internships", False)), "readonly": self.readonly}
@@ -1309,53 +1609,59 @@ class App:
         """Tick / untick "Include internship / co-op jobs": changes only the filters.include_internships line in the settings file; other content and comments stay."""
         self._guard_write()
         on = bool(body.get("enabled"))
-        path = self.root / self.ws["config"]
-        text = path.read_text(encoding="utf-8")
-        value = "true" if on else "false"
-        node = yaml.compose(text)
-        filters = next((v for k, v in node.value if k.value == "filters"), None)
-        if isinstance(filters, yaml.MappingNode):
-            current = next((v for k, v in filters.value if k.value == "include_internships"), None)
-            if current is not None:
-                start, end = current.start_mark.index, current.end_mark.index
-                text = text[:start] + value + text[end:]
-            elif filters.flow_style:
-                pos = filters.end_mark.index - 1
-                prefix = ", " if filters.value and not text[:pos].rstrip().endswith(",") else " "
-                text = text[:pos] + prefix + f"include_internships: {value}" + text[pos:]
-            else:
-                first = filters.value[0][0].start_mark
-                text = (text[:first.index] + f"include_internships: {value}\n"
-                        + " " * first.column + text[first.index:])
-        elif filters is None:
-            text = text.rstrip("\n") + f"\n\nfilters:\n  include_internships: {value}\n"
-        elif isinstance(filters, yaml.ScalarNode) and filters.tag == "tag:yaml.org,2002:null":
-            start, end = filters.start_mark.index, filters.end_mark.index
-            text = text[:start] + f" {{include_internships: {value}}}" + text[end:]
-        else:
-            raise ApiError("Filters must be a mapping")
+        text = read_text(self.root / self.ws["config"])
+        text = set_in_yaml(text, ["filters", "include_internships"], "true" if on else "false")
         res = self.save_config(text)
         return {"enabled": on, **res}
+
+    def search_form(self) -> dict[str, Any]:
+        """Companies and filters as form fields."""
+        from .. import settings_form
+        s = self.settings()
+        values = settings_form.read(s)
+        return {"values": values, "directory": sum(b["source"] == "directory" for b in self.ats_boards()["boards"]),
+                "readonly": self.readonly, "path": self.ws["config"]}
+
+    def save_search_form(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Write the changed fields into the settings file; everything else in it, comments included, stays."""
+        self._guard_write()
+        from .. import settings_form
+        changes = body.get("changes")
+        if not isinstance(changes, dict) or not changes:
+            raise ApiError("Nothing to save")
+        try:
+            changes = settings_form.check(changes)
+            text = settings_form.apply(read_text(self.root / self.ws["config"]), changes)
+        except settings_form.FormError as exc:
+            raise ApiError(str(exc)) from None
+        return {**self.save_config(text), "values": settings_form.read(self.settings())}
+
+    def cleanup(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Old batches, cached answers, logs and backups: a list first, deleted only with apply."""
+        from ..cleanup import clean
+        apply = body.get("apply") is True
+        if apply:
+            self._guard_write()
+            if self.tasks.busy():
+                raise ApiError("A task is running. Clean up after it finishes")
+        try:
+            out = clean(self.settings(), body.get("days", 30), apply=apply)
+        except ValueError as exc:
+            raise ApiError(str(exc)) from None
+        items = [{**x, "path": self._rel(Path(x["path"]))} for x in out["items"]]
+        return {**out, "items": items[:200], "failed": [self._rel(Path(p)) for p in out["failed"]]}
 
     def save_config(self, text: str) -> dict[str, Any]:
         self._guard_write()
         try:
-            data = yaml.safe_load(text)
-        except yaml.YAMLError as exc:
-            raise ApiError(f"YAML syntax error: {exc}")
-        if not isinstance(data, dict):
-            raise ApiError("Config must be a mapping")
-        with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False, encoding="utf-8") as tmp:
-            tmp.write(text)
-        try:
-            s = load_settings(Path(tmp.name))
-            apply_profile(s, None)
-        except (ValueError, FileNotFoundError) as exc:
-            raise ApiError(f"Config validation failed: {exc}")
-        finally:
-            Path(tmp.name).unlink(missing_ok=True)
-        backup = self._backup_and_write(self.root / self.ws["config"], text)
-        return {"saved": self.ws["config"], "backup": backup}
+            data = parse_yaml(text, "settings.yaml")
+            as_mapping(data, "settings.yaml")
+        except Explained as exc:
+            raise ApiError(str(exc)) from None
+        self._no_secrets(text)
+        if data is None:
+            raise ApiError("The settings are empty. To go back to the defaults, write {} instead")
+        return self._save_settings(text)
 
     def init_personal(self) -> dict[str, Any]:
         """Copy the examples to real files (never overwrites existing ones)."""
