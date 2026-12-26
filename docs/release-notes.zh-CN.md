@@ -31,7 +31,7 @@ grep AccurateJob-0.1.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c
 
 结果必须以 `OK` 结尾。Intel Mac 请[自己构建](../README.zh-CN.md#macos-app)。
 
-**模型：** 推荐在自己电脑上运行 Qwen3 8B。可以选用任何其他本地模型，但不保证质量。云端写作需要你自己的 Claude 或 OpenAI API key；订阅不等于 API key。
+**模型：** 推荐在自己电脑上用 Ollama 运行 Qwen3 8B（`qwen3:8b`）。可以选用任何其他本地模型，但不保证质量。云端写作需要你自己的 Claude 或 OpenAI API key；订阅不等于 API key。
 
 **使用前请知道**
 

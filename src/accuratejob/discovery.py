@@ -79,9 +79,15 @@ def collect(settings: Settings, *, sample: Path | None = None, sleep=None):
     http = Http(min_interval_s=float(cfg.get("min_interval_s", 1.5)), **({"sleep": sleep} if sleep else {}))
     fetcher = Fetcher(http, title_ok=title_matcher(kw, exclude), max_jobs=int(cfg.get("max_jobs_per_board", 40)),
                       search_terms=kw, max_pages=int(cfg.get("max_pages", 3)), locations_any=cfg.get("locations_any", []) or [])
-    counts = crawl(reg, fetcher, fetcher.locations, run.capture, workers=int(cfg.get("companies_at_once", 12)))
+    partly: list[str] = []
+
+    def capture(site, search, rows, **how):
+        if how.get("status") == "partial":
+            partly.append(search["company"] or search["board"])
+        run.capture(site, search, rows, **how)
+    counts = crawl(reg, fetcher, fetcher.locations, capture, workers=int(cfg.get("companies_at_once", 12)))
     log.info("ATS direct: %d boards, %d requests, results %s", len(reg.boards), http.requests, {hide_link(k): n for k, n in counts.items()})
-    unread = _unread(reg, counts)
+    unread = _unread(reg, counts, partly)
     for notice in unread:
         log.warning(notice)
     run.notices += unread
@@ -89,8 +95,8 @@ def collect(settings: Settings, *, sample: Path | None = None, sleep=None):
     return jobs, run.path
 
 
-def _unread(reg, counts: dict[str, int]) -> list[str]:
-    """Companies that gave an error, so that a quiet day isn't mistaken for a day without jobs. One of the directory now and then is normal."""
+def _unread(reg, counts: dict[str, int], partly: list[str] = ()) -> list[str]:
+    """Companies that gave an error or only some of their jobs, so that a quiet day isn't mistaken for a day without jobs."""
     failed = [reg.boards[k] for k, n in counts.items() if n < 0]
     mine = [b.company or b.board or b.url for b in failed if b.source == "config"]
     mine += [p["name"] for p in reg.problems if p["source"] == "config"]
@@ -98,8 +104,13 @@ def _unread(reg, counts: dict[str, int]) -> list[str]:
     if mine:
         names = ", ".join(map(hide_link, mine[:10]))       # an address may have a password in it
         out.append(f"Couldn't read these companies you added: {names}{' …' if len(mine) > 10 else ''}. Check their links under Search & filters")
-    if (n := sum(b.source != "config" for b in failed)) * 10 > (total := sum(b.source != "config" for b in reg.boards.values())):
+    n, total = sum(b.source != "config" for b in failed), sum(b.source != "config" for b in reg.boards.values())
+    if n * 10 > total:
+        out.append(f"Many companies are missing: {n} of the {total} companies in the directory couldn't be read this time. They are tried again on the next run")
+    elif n:
         out.append(f"{n} of the {total} companies in the directory couldn't be read this time. They are tried again on the next run")
+    if partly:
+        out.append(f"{len(partly)} companies could be read only in part, so some of their jobs may be missing: {', '.join(map(hide_link, partly[:10]))}{' …' if len(partly) > 10 else ''}")
     return out
 
 

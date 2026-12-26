@@ -17,7 +17,7 @@ The first public release. "Changed" and "Removed" compare it with the version on
 
 ### Added
 
-- A directory of 1502 companies whose public job boards are read out of the box, and `accuratejob ats merge` to add a list.
+- A directory of 1502 companies with public job boards, on by default, and `accuratejob ats merge` to add a list.
 - Career sites on SAP SuccessFactors, Phenom, Avature and Eightfold, next to the nine systems read before.
 - Several companies are read at the same time (`ats.companies_at_once`, 12). The pause between two requests to one address stays, and after "too many requests" all companies on the same servers wait.
 - The robots.txt of a company's own career site, of Workday and of BambooHR is read first, and that of every other address such a site links or forwards to. What it shuts out isn't read, and the run says so.
@@ -32,7 +32,7 @@ The first public release. "Changed" and "Removed" compare it with the version on
 
 ### Changed
 
-- **Facts:** each sentence a model writes needs a line of your own materials that backs it. The program checks the quote itself, and only confirmed text reaches a file. Two true lines don't add up to a third: each action, with its object and for whom, has to stand in one line of yours.
+- **Facts:** each sentence a model writes needs a line of your own materials that backs it. The program checks the quote itself, and what it can't confirm is taken out or marked for you. No such check is perfect, so read each draft before you send it. Two true lines don't add up to a third: each action, with its object and for whom, has to stand in one line of yours.
 - **Filters:** a job is dropped only when the posting clearly rules you out. Unclear requirements and empty profile fields become a note. Work permits and citizenship for Canada and the US are compared with your profile. When a posting names several levels or several ways in, the lowest counts.
 - **Employers:** when a company's job board also has the jobs of its other companies (Danaher's has those of Beckman Coulter), a job gets the name of the company that hires. If the posting leaves that open, you are asked before a letter names one.
 - **Settings:** a choice that ends in an error leaves the file, its backups and the models in use as they were, and a wrong value in a model profile is refused by its name.
@@ -69,10 +69,10 @@ The first public release. "Changed" and "Removed" compare it with the version on
 - A job that a Phenom site lists in another place, though it can be done remotely, is recognized only by opening it. At most 40 such jobs of a company are opened in a run.
 - Which company hires is read from the posting. A board that never says that a job is for another company of the group can't be told apart; read the posting before you send a letter. When the posting and its data name different companies, the letter keeps the name of the board's owner and asks you to confirm it; that can also happen when the other name is only the owner's legal name.
 - Of a SmartRecruiters board only the first 2,000 jobs of its list are looked at.
-- Reading the whole directory takes about an hour. One run with the default settings took 56 minutes and read 1,418 of the 1,502 boards. Nearly half are on Greenhouse, which asked twice to go slower, and the program then waits longer between its requests. The time named at the start of a run doesn't count that, so it can be too short. The run says how far it is. `ats.directory: false` reads only the companies you added.
+- Reading the whole directory takes about an hour. One run with the default settings took 56 minutes and got an answer from 1,418 of the 1,502 boards, most of them without a job that matched. It was one run by the author, on an earlier commit of this version. Nearly half are on Greenhouse, which asked twice to go slower, and the program then waits longer between its requests. The time named at the start of a run doesn't count that, so it can be too short. The run says how far it is. `ats.directory: false` reads only the companies you added.
 - A career site whose robots.txt shuts out its first page is left alone even when it allows the pages below, so its jobs are missing. The message names the page.
-- 75 job boards of the directory (58 on Workday and 17 on BambooHR) were confirmed when the list was compiled, but this program has not read them yet: the test machine's network blocks them. A run says at its end how many boards couldn't be read. Anduril and SpaceX are in the directory, too, but their lists of jobs are larger than the 30 MB this program takes from one page, so they can't be read for now. Seven boards on Workable were not read in that run either, because Workable answered "too many requests".
-- Boards on Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee and Personio are read through the interfaces that these systems publish for job lists, without looking at robots.txt. SmartRecruiters allows its interface only to LinkedIn's bot, so the directory has none of its boards; one that you add yourself is still read.
+- 75 job boards of the directory (58 on Workday and 17 on BambooHR) were confirmed when the list was compiled, but this program has not read them yet: the test machine's network blocks them. A run says at its end how many boards couldn't be read, and which were read only in part. Anduril and SpaceX are in the directory, too, but their lists of jobs are larger than the 30 MB this program takes from one page, so they can't be read for now. Seven boards on Workable were not read in that run either, because Workable answered "too many requests".
+- Boards on Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee and Personio are read through the interfaces that these systems publish for job lists, without looking at robots.txt. When one of them asks to wait more than 10 minutes, its companies are left for the next run. SmartRecruiters allows its interface only to LinkedIn's bot, so the directory has none of its boards; one that you add yourself is still read.
 - Oracle, iCIMS, Taleo and Jobvite career sites can't be read as a whole. Import single jobs from them by their link.
 - Files must be saved as UTF-8. With a damaged database a command still ends with Python's own error text.
 - Windows is not supported.

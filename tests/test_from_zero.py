@@ -144,15 +144,15 @@ def _registry(own, directory):
                          [{"ats": "greenhouse", "board": f"b{i}"} for i in range(directory)])
 
 
-@pytest.mark.parametrize("bad,said", [(1, False), (2, False), (3, True), (20, True)])
-def test_the_summary_says_when_many_companies_could_not_be_read(bad, said):
+@pytest.mark.parametrize("bad,many", [(0, False), (1, False), (2, False), (3, True), (20, True)])
+def test_the_summary_says_when_companies_could_not_be_read(bad, many):
     from accuratejob.discovery import _unread
     reg = _registry(["mine", "other"], 20)
     counts = {b.key: 0 for b in reg.boards.values()}
     counts.update({k: -1 for k in [k for k in counts if "greenhouse" in k][:bad]})
     got = _unread(reg, counts)
     assert got[0] == "Couldn't read these companies you added: typo. Check their links under Search & filters"
-    assert [g for g in got[1:]] == ([f"{bad} of the 20 companies in the directory couldn't be read this time. They are tried again on the next run"] if said else [])
+    assert [g for g in got[1:]] == ([f"{'Many companies are missing: ' if many else ''}{bad} of the 20 companies in the directory couldn't be read this time. They are tried again on the next run"] if bad else [])
     counts["lever:mine"] = -1
     assert "added: Mine, typo." in _unread(reg, counts)[0]
     reg.problems.clear()

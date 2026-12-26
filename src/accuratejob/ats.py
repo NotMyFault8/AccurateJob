@@ -42,6 +42,7 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 from concurrent import futures
 from dataclasses import dataclass, field
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
 from urllib.parse import urljoin, urlsplit
@@ -172,6 +173,27 @@ def robots_rules(which: str) -> Iterator[None]:
         _rules.which = before
 
 
+class NotNow(ValueError):
+    """The site asks to be left alone for longer than a run should wait."""
+    for_user = True
+
+
+LONGEST_WAIT = 600      # seconds a run waits when a site asks for it; its companies are left for the next run when it asks for more
+_VAGUE = re.compile(r"(?i)\b(?:multiple|various|several|many|different|flexible|all|\d+)\s+(?:\w+\s+)?(?:locations?|sites|cities|offices|places)\b|^\W*(?:multiple|various|several|flexible|any|tbd|n/?a|not specified|see (?:job )?description)\W*$")
+_NO_PLACE = re.compile(r"(?i)\W*(?:hybrid|in[- ]office|on[- ]?site|office|distributed|worldwide|global|anywhere|locations?)\W*")
+
+
+def _seconds_asked(headers: Any) -> int:
+    """What Retry-After says, as a number or as a date; 0 when it says nothing."""
+    said = str(headers.get("Retry-After") or "").strip() if headers else ""
+    if said.isdigit():
+        return int(said)
+    try:
+        return max(0, int(parsedate_to_datetime(said).timestamp() - time.time()))
+    except (TypeError, ValueError, IndexError, OverflowError):
+        return 0
+
+
 class Http:
     def __init__(self, min_interval_s: float = 1.0, timeout: float = 20.0, retries: int = 2, backoff_s: float = 20.0,
                  sleep: Callable[[float], None] = cancel.sleep, clock: Callable[[], float] = time.monotonic):
@@ -193,6 +215,8 @@ class Http:
         while True:
             with self._lock:
                 now = self.clock()
+                if (left := self.held.get(group, now) - now) > LONGEST_WAIT:
+                    raise NotNow(f"{host} asks programs to wait {left / 60:.0f} minutes. It is read again on the next run")
                 apart = max(self.min_interval_s, self.apart.get(host, 0))
                 turn = max(now, self.last[host] + apart if host in self.last else now, self.held.get(group, now))
                 self.last[host] = turn
@@ -247,10 +271,10 @@ class Http:
 
     def request(self, url: str, *, body: dict | None = None, accept: str = "application/json",
                 retries: int | None = None) -> str:
-        return self.open(url, body=body, accept=accept, retries=retries)[1]
+        return self.open(url, body=body, accept=accept, retries=retries, whole=True)[1]
 
     def open(self, url: str, *, body: dict | None = None, accept: str = "application/json",
-             retries: int | None = None, max_bytes: int = 30_000_000) -> tuple[str, str]:
+             retries: int | None = None, max_bytes: int = 30_000_000, whole: bool = False) -> tuple[str, str]:
         """(address after redirects, text)"""
         refuse_job_site(url)
         refuse_private(url)
@@ -269,18 +293,20 @@ class Http:
                 self.requests += 1
             try:
                 with opener.open(req, timeout=self.timeout) as resp:
-                    return resp.geturl(), resp.read(max_bytes).decode(resp.headers.get_content_charset() or "utf-8", "replace")
+                    got = resp.read(max_bytes + 1)
+                    if whole and len(got) > max_bytes:
+                        raise ValueError(f"The answer of {urlsplit(url).hostname} is larger than the {max_bytes // 1_000_000} MB this program reads at once")
+                    return resp.geturl(), got[:max_bytes].decode(resp.headers.get_content_charset() or "utf-8", "replace")
             except urllib.error.HTTPError as exc:
                 if exc.code not in (429, 503):
                     raise
-                said = exc.headers.get("Retry-After", "") if exc.headers else ""
-                asked = int(said) if said.isdigit() else 0
+                asked = _seconds_asked(exc.headers)
                 if attempt == retries:                    # the next company there waits too
-                    self._hold(url, min(max(asked, self.backoff_s if exc.code == 429 and retries else 0), 300))
+                    self._hold(url, max(asked, self.backoff_s if exc.code == 429 and retries else 0))
                     raise
                 wait = max(asked, self.backoff_s * (2 ** attempt))      # Workable answers "Retry-After: 0"
                 log.warning("%s returned %s; retrying in %.0f s", urlsplit(url).hostname, exc.code, wait)
-                self._hold(url, min(wait, 300))
+                self._hold(url, wait)
                 self._pace(url)
         raise RuntimeError("unreachable")
 
@@ -500,7 +526,7 @@ class Found(list):
 
 def _refused(exc: BaseException) -> bool:
     """The site doesn't want to be read, now or at all: the reading of this company ends."""
-    return isinstance(exc, RobotsRefused) or isinstance(exc, urllib.error.HTTPError) and exc.code in (401, 403, 429)
+    return isinstance(exc, (RobotsRefused, NotNow)) or isinstance(exc, urllib.error.HTTPError) and exc.code in (401, 403, 429)
 
 
 def _map(x: Any) -> dict[str, Any]:
@@ -609,9 +635,12 @@ class Fetcher:
         data = self.http.json(f"https://boards-api.greenhouse.io/v1/boards/{b.board}/jobs?content=true")
         def build(j):
             loc = _map(j.get("location")).get("name", "")
-            offices = _places(*(o.get("name") for o in j.get("offices") or [] if isinstance(o, dict)))
+            if not loc or _NO_PLACE.fullmatch(loc) or _VAGUE.search(loc):          # "Multiple Locations", "Hybrid": the offices say where
+                offices = [o for o in j.get("offices") or [] if isinstance(o, dict)] if isinstance(j.get("offices"), list) else []
+                pairs = [(str(o.get("name") or ""), str(o.get("location") or "")) for o in offices]
+                loc = _places(*(x for name, where in pairs for x in ([where] if where and name.casefold() in where.casefold() else [name, where]))) or loc
             return row(site="greenhouse", board=b.board, company=j.get("company_name") or b.company or b.board,
-                       title=j.get("title", ""), location=loc or offices, url=j.get("absolute_url", ""),
+                       title=j.get("title", ""), location=loc, url=j.get("absolute_url", ""),
                        description=html_to_text(j.get("content")), date_posted=_date(j.get("first_published") or j.get("updated_at")),
                        ats_job_id=j.get("id", ""), requisition_id=j.get("requisition_id") or "")
 
@@ -906,10 +935,14 @@ def title_matcher(keywords: list[str], exclude: list[str]) -> Callable[[str], bo
     return ok
 
 
+# The Ontario that isn't the province. "Ontario, CA" alone can be either and stays
+_CALIFORNIA = re.compile(r"\bontario,\s*(?:[\w .]+ county,\s*ca(?:lifornia)?\b|california\b|ca\b(?=,?\s*(?:\d{5}\b|usa?\b|u\.s|united states)))")
+
+
 def location_ok(r: dict, locations_any: list[str]) -> bool:
     if not locations_any:
         return True
-    loc = (r.get("location") or "").casefold()
+    loc = _CALIFORNIA.sub("", (r.get("location") or "").casefold())
     if r.get("is_remote") and "remote" in [l.casefold() for l in locations_any]:
         return True
     return any(l.casefold() in loc for l in locations_any)

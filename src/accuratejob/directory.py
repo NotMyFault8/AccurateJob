@@ -186,6 +186,10 @@ _NAMESAKES = {
 }
 
 
+# The names above when the list says which company it means, and that is the one whose board it is. Another remark doesn't open the board
+_SAID_WHO = {("ritual（加密ai）", "greenhouse:ritual"), ("solace（医疗导航）", "ashby:solace")}
+
+
 # Companies that belong to another one and use its board: (company, board) → whose board it is. Any other shared board is a clash and stops the list
 _SHARED = {("dbt labs", "greenhouse:fivetran"): "Fivetran",
            ("beckman coulter", "workday:https://danaher.wd1.myworkdayjobs.com/danaherjobs"): "Danaher"}
@@ -199,6 +203,7 @@ _UNPROVEN = {("bolt", "ashby:bolt")}
 
 # (company, board) pairs that robots.txt shuts out although the link is right. api.smartrecruiters.com lets in LinkedIn's bot and nobody else
 # (seen on 2026-12-25), so none of its boards is listed; one that a user adds to the settings is still read
+_CLOSED_KINDS = {"smartrecruiters"}
 _CLOSED = {
     ("abbvie", "smartrecruiters:abbvie"),
     ("aecom", "smartrecruiters:aecom2"),
@@ -230,7 +235,7 @@ def merge(rows: list[dict[str, Any]], path: Path | None = None, *, approved: lis
         try:
             e = _company(r)
             key = _key(e)
-            if other := _NAMESAKES.get((str(r["company"]).casefold(), key)):            # "Solace（医疗导航）" says that it means the other one
+            if (other := _NAMESAKES.get((e["company"].casefold(), key))) and ("".join(str(r["company"]).casefold().split()), key) not in _SAID_WHO:
                 raise ValueError(f"this board belongs to another company of the same name ({other})")
             if other := _SHARED.get((e["company"].casefold(), key)):
                 raise ValueError(f"its jobs are on the board of {other}, which is read once under that name")
@@ -238,7 +243,7 @@ def merge(rows: list[dict[str, Any]], path: Path | None = None, *, approved: lis
                 raise ValueError(f"this is the board of {other}, with the jobs of its other brands, too; list it under that name")
             if (e["company"].casefold(), key) in _UNPROVEN:
                 raise ValueError("nothing on this job board shows that it belongs to this company")
-            if (e["company"].casefold(), key) in _CLOSED:
+            if e["ats"] in _CLOSED_KINDS or (e["company"].casefold(), key) in _CLOSED:
                 raise ValueError("the robots.txt of this job board shuts out programs like this one")
             e["confidence"] = _confidence(r)
             if key in have and (why := _clash(have[key], e)):

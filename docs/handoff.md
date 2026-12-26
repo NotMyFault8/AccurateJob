@@ -1,15 +1,15 @@
-# AccurateJob 交接摘要（2026-12-25，AJ-220）
+# AccurateJob 交接摘要（2026-12-26，AJ-228）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
-## 接手速览（AJ-220）
-- **最新一批（AJ-220）**：按项目负责人的决定导入上游名录 `0b4c90a`，409 → **1502 家**（大 186、中 489、小 827），见“AJ-220”。
+## 接手速览（AJ-228）
+- **最新一批（AJ-228）**：Codex 在 AJ-227（`codex/aj227-spec`，`2b85bf7`）独立复核 `9057a94`，P0、P1 已逐项二改，P2 改了文字或写进已知限制，见“AJ-228”。等 Codex 再复核。
+- **上一批（AJ-220）**：按项目负责人的决定导入上游名录 `0b4c90a`，409 → **1502 家**（大 186、中 489、小 827），见“AJ-220”。
 - **上一批（AJ-215）**：Codex 在 AJ-212（`codex/aj212-spec`，`ebd9b64`）复核 `36ec062`，AJ-200 十二项里 2 项关闭、10 项只算部分关闭，另有 2 项新的 P0。12 项都已二改，结果在“AJ-215”。同时撤下 Bolt，名录 410 → 409 家。
 - **上一批（AJ-211）**：同一份规格的 AJ-207 增量节（`c892cc9`）：P0 四项、P1 七项修完，P2 两项写进已知限制，见“AJ-211”。
 - **AJ-208**：按 Codex 的 AJ-200 完整复核（`codex/aj200-spec`，`a1f7652`）逐项二改，P0 五项、P1 五项、P2 两项都已处理，结果在下面“AJ-208”；AJ-212 的复核意见见“AJ-215”。
 - **更早（AJ-201、AJ-203）**：新增四个平台的解析器（SAP SuccessFactors、Phenom、Avature、Eightfold），导入 26 家，名录 384 → 410 家；多家公司同时读取，整份名录从约 45 分钟降到约 6 分钟；读公司网站前先查 robots.txt。Oracle 和 iCIMS 还没做，原因和要放行的主机都在下面“AJ-201”。
 - **更早（AJ-180）**：名录更新到 `3484781`，再按项目负责人的决定撤下 SmartRecruiters 的 9 家（397 → 393 → 384 家；撤下的 14 家都是 robots.txt 不许访问）；修了一批会误淘汰职位的写法（`6b21fe8`）；从新克隆用虚构人物和真实 Qwen3 8B 又走了一遍；发布步骤演练过，没有发布。结果都在下面“AJ-180”。
-- **AJ-220 收尾状态**：导入、数字同步、实测、全量测试都已完成并推送。`fd118d0` 的 Linux 和 macOS 测试通过（51864209134），macOS app 没有等到机器（51864209131，0 个步骤）；之后只改了文档。没有新批次在做。可以考虑但没有做的：放宽 30 MB 上限或让 Greenhouse 分页读，让开头的时间估计算上放慢。
 - **接着做**：
   1. 看 PR 说明 “For the reviewer” 里最新提交的三项 CI。真失败才修；Mac 因没有机器被取消（0 个步骤）时，隔一段时间重跑。
   2. `git ls-remote --heads origin 'codex/*' 'copilot/*'`。名录有新提交就先比 `company-directory.csv`：用 `directory.merge(rows, approved=现有 + 新增, dry_run=True)`；同名公司看 `_NAMESAKES`，共用招聘板看 `_SHARED`，robots.txt 不许访问的看 `_CLOSED`，证明不了属于这家公司的看 `_UNPROVEN`，混有其他品牌职位的看 `_MIXED`。合并只会新增：改过或撤下的链接要先从 `companies.json` 里拿掉。写入后同步公开数字：两份 README、CHANGELOG、`docs/release-notes`、`docs/download`、PR 说明、`tests/test_directory.py`。
@@ -30,6 +30,7 @@
 | AJ-096（AJ-091 规格） | 修完，等 Codex 复核 | 下面“AJ-091”表 |
 | AJ-100：AJ-099（`codex/b1-spec`，`bfc4e04`）| 不改变评分的部分已修，公式等项目负责人决定 | 下面“AJ-099 / B1”表 |
 | AJ-211（AJ-207 增量深审的二改） | P0、P1 共 11 项修完，P2 两项记为已知限制 | 下面“AJ-211” |
+| AJ-228（AJ-227 独立复核的二改） | P0、P1 都已修，等 Codex 再复核；`9057a94` 三项 CI 全绿（51866745106、51866745103） | 下面“AJ-228” |
 | AJ-220（导入 1000 家） | 新增 1,093 家，共 1502 家；整份读取实测 | 下面“AJ-220” |
 | AJ-215（AJ-212 复核的二改） | 10 项部分关闭和 2 项新 P0 都已修，等 Codex 再复核；名录 409 家 | 下面“AJ-215” |
 | AJ-208（AJ-200 完整复核的二改） | AJ-212 复核：P1-3、P2-1 关闭，其余转到 AJ-215 | 下面“AJ-208” |
@@ -96,7 +97,7 @@
 | D7 让不同网站同时读：**已做（AJ-201）** | 已做 | 整份名录跑过一次，353 秒（`3b36b88` 之前的工作区，332 家读通、3 家限流、75 家连不上）；`ats.companies_at_once: 1` 回到一个接一个 | 2026-12-25 |
 | D8 SmartRecruiters 的 9 家：**已决定，撤下** | 已做（当时 384 家） | 它的公开职位接口 `api.smartrecruiters.com` 的 robots.txt 只允许 LinkedIn 的机器人，其他一律 `Disallow: /`。撤下 AbbVie、AECOM、Aecon、Assent、CIMA+、Indigo、Intuitive Surgical、Northwestern Medicine、Reitmans Canada，登记在 `directory._CLOSED`，再导入也不会回来。以后名单里新的 SmartRecruiters 公司同样不收，有测试把关。用户自己添加的仍会读取 | 2026-12-25 |
 
-**不挡合并，已写进已知限制**：75 家名录公司在本环境连不上（58 Workday、17 BambooHR），本程序没有实际读过。在自己的网络上跑一次 `accuratejob run --no-tailor`（约 5–10 分钟），总结里会说有多少家没读到。
+**不挡合并，已写进已知限制**：75 家名录公司在本环境连不上（58 Workday、17 BambooHR），本程序没有实际读过。在自己的网络上跑一次 `accuratejob run --no-tailor`（整份约一小时），总结里会说有多少家没读到。
 
 **合并顺序、删除本文件的时机、回滚**：见下面“合并、回滚”。删除要在 Codex 复核和二改都结束之后：本文件是复核的入口，删早了复核的人就没有步骤可看。
 
@@ -133,6 +134,32 @@
 
 **意见请放在** `codex/<编号>-spec` 分支，写明输入、实际结果、期望结果和级别（P0、P1、P2）。评分公式（B1）等项目负责人定，不在本次范围。
 
+## AJ-228：AJ-227 独立复核的二改
+规格：`codex/aj227-spec` 的 `docs/aj227-spec.md`（`2b85bf7`），对照用例 66 条。回归测试 `tests/test_aj227.py` 共 203 项，在 `9057a94` 上有 92 项失败。
+
+| 规格编号 | 改了什么 | 代码 |
+|---|---|---|
+| P0-1 记录年数 | “ten years of … data and show three years of experience” 里写成单词的年数也算另一个数；“higher starting salary” 是薪酬说明 | `_SO_FAR`、`_PAID_MORE` |
+| P0-2 免除要求 | “We waive this requirement for …”“… are exempt from this requirement” 接回上一句；“不能免除”“exempt from overtime” 不算 | `_ABOUT_BEFORE`、`_another_way` |
+| P0-3 级别 | “1–2 yrs. Analyst II: 6+” 按两个级别读 | `one_requirement` |
+| P0-4、P1-2 回归 | “not required for consideration” 仍是愿望；“At least 5 years of experience with SQL is preferred” 整句可选；“… and preferably a degree” 不影响年数 | `_FOR_THIS`、`_wish_beside` |
+| AJ-212-A、P1-1 | “This role is part of that program” 算欢迎；人才库、邮件列表、通讯、“excluding this opening” 不算 | `_PART_OF_IT`、`_KEEP_IN_TOUCH`、`_BUT_NOT_THIS` |
+| P0-5 事实 | 数字数的是词组的中心词；“每周”属于哪样东西；拼接不同词组；join 的输入和产出；“my findings” 指的是哪项工作 | `relations._counts_another`、`_another_rhythm`、`_recombined`、`_joins_another`，`grounding._MY_OWN` |
+| AJ-207 P0-2、Greenhouse | 列表只写城市时用职位页的完整地址；地点是“Multiple Locations”“Hybrid”时看 offices | `career_sites._both`、`ats.greenhouse` |
+| AJ-207 P1-1、P1-3 | 列表里缺 ID 的条目记为“只读到一部分”；全都缺就是读不懂，不是空 | `career_sites._keep` |
+| AJ-207 P1-2 | 加州的 Ontario（邮编、County、California）不算加拿大 | `_country`、`_CALIFORNIA` |
+| AJ-207 P1-5 | Retry-After 全程遵守，也认日期；超过 10 分钟就把那个平台的公司留到下次并写明 | `ats.NotNow`、`LONGEST_WAIT` |
+| P1-5 雇主 | 正文以第三家公司的口吻说话就询问 | `employer._speaker` |
+| 名录 1 | 名字后的说明只有登记过的才放行（`_SAID_WHO`）；SmartRecruiters 一律不进名录 | `directory.merge` |
+| 名录 2 | 总结每次都写没读到的家数，超过 10% 时加重；只读到一部分的单独列名 | `discovery._unread` |
+| P2 | 超过 30 MB 会写明；更正 5–10 分钟、601/602、“开箱就能读取”和事实核查的说法；下载页和发布说明写明 Ollama 和 `qwen3:8b` | 中英文档 |
+
+**真实数据**（只有实现者测过）：3,170 条真实职位正文，过滤规则改前改后结果全部相同。3,227 条真实职位里雇主询问只有 5 条，都是别家公司的职位（例如 Match Group 板上的 Hinge）。名录用两份来源重建仍逐字节相同。
+
+**取舍**：“I wrote SQL for KPI reports every week” 这类把周期换个说法的真话，改前改后都会被当作没有依据而删掉，属于偏严。
+
+**AJ-220 那次整份读取的汇总**（12 家同时、间隔 1.5 秒，提交 `fd118d0` 之前的工作区；开跑前约有 1,300 次 Greenhouse 请求）：有符合条件的职位 133 家，读通但没有符合的 1,285 家，出错 84 家。出错按平台：Workday 58、BambooHR 17、Workable 7、Greenhouse 2。收到 429 共 28 次（Workable 23、Greenhouse 5）。没有保存每家的耗时和字节数。AJ-228 改过等待规则之后没有重跑整份。
+
 ## AJ-220：导入上游名录（1502 家）
 来源：`copilot/company-directory` 的 `0b4c90a`（AJ-202、AJ-209、AJ-214、AJ-216），1710 行，直链 1480。项目负责人已决定扩到 1000 家以上。
 
@@ -149,7 +176,7 @@
 
 **同名公司**：上游用括号注明是哪一家，例如 “Flex（租金支付）”。括号只用来核对身份，不写进公司名，否则会进申请信（`directory._WHICH`）。Fable Security、Ritual（加密 AI）、Solace（医疗导航）现在以真实身份收录；旧名单里指加拿大同名公司的行仍会被拒绝。名录里有 6 对同名但不同的公司：Flex、Disco、Extend、Nooks、Orchard、Radar。
 
-**核对过什么**（只有实现者测过）：601 家新增的 Greenhouse 板逐家读了板名，和公司名对得上，只有三处是改名或缩写：Intercom 现名 Fin，Pure Storage 现名 Everpure，Allen Institute for AI；申请信用的是招聘板返回的名字。Ashby、Lever、Workable 的新增公司没有逐家核对，依据是上游 AJ-202、AJ-209 的核验（职位接口有应答、正文或板名对得上）。
+**核对过什么**（只有实现者测过）：新增的 602 家 Greenhouse 板里，601 家逐家读了板名，和公司名对得上，只有三处是改名或缩写：Intercom 现名 Fin，Pure Storage 现名 Everpure，Allen Institute for AI；申请信用的是招聘板返回的名字。Ashby、Lever、Workable 的新增公司没有逐家核对，依据是上游 AJ-202、AJ-209 的核验（职位接口有应答、正文或板名对得上）。
 
 **整份读取实测**：默认设置（12 家同时、间隔 1.5 秒），3,358 秒（约 56 分钟）、2,616 次请求，1502 家读通 **1,418** 家。没读通的 84 家：75 家被本环境的网络挡住（58 Workday、17 BambooHR，和以前同一批）；7 家 Workable 重试后仍回 429；Anduril 和 SpaceX 的列表超过 30 MB 上限被截断（`Http.open` 的 `max_bytes`）。Greenhouse 有 711 家，间隔从 1.5 秒升到 6 秒，是耗时的主因；程序开始时报的 24 分钟没有算上放慢，偏短。测试前本机还对 Greenhouse 多发过约 1,300 次请求（核对板名、第一次试跑），可能让它更早要求放慢。以上都写进了已知限制。
 

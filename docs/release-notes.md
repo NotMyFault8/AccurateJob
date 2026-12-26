@@ -31,7 +31,7 @@ grep AccurateJob-0.1.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c
 
 The answer has to end with `OK`. For an Intel Mac, [build the app](../README.md#macos-app).
 
-**Models:** Qwen3 8B on your own computer is recommended. You can choose any other local model, without a promise about quality. Cloud writing needs your own Claude or OpenAI API key; a subscription is not an API key.
+**Models:** Qwen3 8B (`qwen3:8b`, run by Ollama) on your own computer is recommended. You can choose any other local model, without a promise about quality. Cloud writing needs your own Claude or OpenAI API key; a subscription is not an API key.
 
 **Before you rely on it**
 

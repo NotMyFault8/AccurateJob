@@ -21,7 +21,7 @@ from datetime import datetime
 from typing import Any, Callable, Iterator
 from urllib.parse import quote, unquote, urljoin, urlsplit
 
-from .ats import _COUNTRIES, Board, _iso_ms, _join, _places, _refused, _row_from_ld, html_to_text, jobposting_ld, row
+from .ats import _COUNTRIES, _VAGUE, Board, _iso_ms, _join, _places, _refused, _row_from_ld, html_to_text, jobposting_ld, row
 from .profile_rules import PROVINCES, detect_province
 
 _G = "{http://base.google.com/ns/1.0}"
@@ -51,6 +51,15 @@ def _go_on(fetcher, found: dict, exc: Exception) -> None:
     fetcher.missed(exc)
 
 
+def _keep(fetcher, found: dict, jobs: list, key: str) -> None:
+    """The jobs of one page of the list, by the ID that their own pages need. One without it can't be opened; the company is then read in part."""
+    for j in jobs:
+        if isinstance(j, dict) and isinstance(j.get(key), (str, int)) and j[key] not in ("", 0):
+            found.setdefault(j[key], j)
+        else:
+            fetcher.missed(Unreadable("A job in the list of this career site is"))
+
+
 def _country(place: str, codes: str = "CAN?|USA?") -> str:
     """These sites end a place with a code, "Regina, SK, CA, S4P 3Y2", and a search for Canada has to find it. Only where the country stands:
     CA is also California. "San Francisco, CA" can be read both ways and stays as it is."""
@@ -59,13 +68,14 @@ def _country(place: str, codes: str = "CAN?|USA?") -> str:
         return place
     if m[1] == "CA" and not re.fullmatch(r"(?i)[A-Z]\d[A-Z] ?\d[A-Z]\d", m[2] or ""):
         before = [p for p in re.split(r"\s*,\s*", place[:m.start()].strip(" ,")) if p]
+        names = {full.casefold() for full, *_ in PROVINCES.values()} | {"québec"}
+        zip_code, province = re.fullmatch(r"\d{5}(?:-\d{4})?", m[2] or ""), any(p.upper() in PROVINCES or i and p.casefold() in names for i, p in enumerate(before))
+        if not province and (zip_code and [p.casefold() for p in before] == ["ontario"] or any(re.search(r"(?i)\w\s+County$", p) for p in before)):
+            return place                                      # "Ontario, CA, 91761" and "Los Angeles, Los Angeles County, CA" are in California
         canadian = detect_province(", ".join([*before, "CA"])) or any(p.lower().replace("é", "e") == PROVINCES[c][0] for p in before for c in PROVINCES if c != "ON" or len(before) > 1)
         if not canadian and (re.fullmatch(r"\d{5}(?:-\d{4})?", m[2] or "") or len(before) == 1):
             return place
     return place[:m.start()] + _COUNTRIES[m[1]] + place[m.end():]
-
-
-_VAGUE = re.compile(r"(?i)\b(?:multiple|various|several|many|different|flexible|all|\d+)\s+(?:\w+\s+)?(?:locations?|sites|cities|offices|places)\b|^\W*(?:multiple|various|several|flexible|any|tbd|n/?a|not specified|see (?:job )?description)\W*$")
 
 
 def _listed(places: list[str], **more: Any) -> dict | None:
@@ -79,7 +89,9 @@ def _both(listed: str, detail: str) -> str:
     """The places of the list and those of the job page. One city in two spellings, "Toronto, ON" and "Toronto, Ontario, Canada", is one place."""
     def city(place: str) -> str:
         return re.split(r"\s*(?:,|\s-\s)", place.strip().casefold())[0]
-    have = [p for p in listed.split("; ") if p]
+    # "Calgary" alone is the one that the job page writes out as "Calgary, AB, Canada"
+    full = [p for p in detail.split("; ") if "," in p]
+    have = [p for p in listed.split("; ") if p and ("," in p or p.casefold() not in map(city, full))]
     return _places(*have, *(p for p in detail.split("; ") if city(p) not in map(city, have) and not _VAGUE.search(p)))
 
 
@@ -180,9 +192,7 @@ def phenom(fetcher, b: Board) -> list[dict]:
             except (OSError, ValueError) as exc:
                 _go_on(fetcher, found, exc)
                 break
-            for j in jobs:
-                if j.get("jobSeqNo"):
-                    found.setdefault(j["jobSeqNo"], j)
+            _keep(fetcher, found, jobs, "jobSeqNo")
             if not jobs or start + len(jobs) >= total:
                 break
 
@@ -311,8 +321,7 @@ def eightfold(fetcher, b: Board) -> list[dict]:
                 _go_on(fetcher, found, exc)
                 break
             jobs = data["positions"]
-            for j in jobs:
-                found.setdefault(j["id"], j)
+            _keep(fetcher, found, jobs, "id")
             if not jobs or start + len(jobs) >= int(data.get("count") or 0):
                 break
 

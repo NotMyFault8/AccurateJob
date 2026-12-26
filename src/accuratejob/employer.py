@@ -8,6 +8,7 @@ Danaher's Workday board has the jobs of Beckman Coulter, Cytiva and others; the 
   the posting says it is one company and the data names another          → the owner's name stays, and you are asked
   the data names a legal entity nobody would write to ("Themis Solutions Inc." for Clio), and the posting speaks as the owner → the owner
                                                                         ("Danaher is an equal opportunity employer" stands under all its companies' jobs and says nothing)
+  the posting speaks as a company that is neither ("At WEBTOON, you …" on Wattpad's board) → the owner's name stays, and you are asked
   anything else that points to another company                          → the owner's name stays, and you are asked
 
 Nothing is fetched for this; it reads what the board already sent.
@@ -74,6 +75,31 @@ def _speaks_as(name: str, description: str) -> bool:
     return bool(re.search(rf"\b(?:at|join(?:ing)?|about|why)\s+{who}\b|\b{who}\s+(?:is|are|has|offers|seeks|was|delivers|provides|develops|makes)\b|^\W*{who}\b", " ".join(description.split()), re.I))
 
 
+# "At WEBTOON, you …", "Join Cytiva and …": who speaks in the text
+_SPEAKER = re.compile(rf"\b(?:At|About)\s+(?P<n>{_NAME})\s*(?:\([^()]{{1,20}}\))?\s*,?\s+(?:we|you|our|you['’]ll|you['’]re|we['’]re|we['’]ve)\b")
+
+
+def _initials(name: str) -> str:
+    return "".join(w[0] for w in re.findall(r"[^\W_]+", name) if w.lower() not in {"of", "the", "and", "for", "de"}).casefold()
+
+
+def _speaker(description: str, owner: str, title: str = "") -> str:
+    """The company in whose name the text speaks when that isn't the owner of the board, or ""."""
+    text, found = " ".join(description.split()), []
+    for m in _SPEAKER.finditer(text):
+        name = m["n"].strip(" .,-'’")
+        short, long = sorted((re.sub(r"\W", "", name).casefold(), re.sub(r"\W", "", owner).casefold()), key=len)
+        if same(name, owner) or short in long or short in (_initials(name), _initials(owner)):
+            return ""                                         # it speaks as the owner, too
+        if name.lower() not in title.lower() and not _ROLE.search(name) and _words(name) and not set(name.lower().split()) <= _COMMON | {"the", "our", "this", "its", "work", "home", "us", "you", "head", "office", "headquarters", "hq", "level", "scale", "last", "least", "first", "present", "times"}:
+            found.append(name)
+    return found[0] if found and not _names(owner, _BOILERPLATE.sub(" ", re.sub(_OWNED_BY, " ", text))) else ""
+
+
+# "We are part of Danaher.": the owner is named as the owner
+_OWNED_BY = r"[^.;!?]*\b(?:part|member|division|subsidiary|brand|affiliate|company|companies|unit)\s+(?:of|within|in)\b[^.;!?]*[.;!?]?"
+
+
 # The group's own standard sentences stand under the jobs of all its companies
 _BOILERPLATE = re.compile(r"[^.!?\n]*\b(?:equal[- ](?:employment )?opportunit\w+|affirmative action|accommodations?|discriminat\w+|privacy (?:policy|notice|statement)|recruitment (?:agenc\w+|fraud|scams?)|regardless of|without regard to)\b[^.!?\n]*[.!?]?", re.I)
 
@@ -101,6 +127,8 @@ def settle(row: dict[str, Any], owner: str, named: str = "") -> dict[str, Any]:
         return {**row, "company": said, "board_owner": owner}
     if other and _speaks_as(entity, description):
         return {**row, "company": entity, "board_owner": owner}
+    if (speaker := _speaker(description, owner, str(row.get("title") or ""))) and not (entity and same(entity, owner) and not other):
+        return {**row, "board_owner": owner, "employer_unsure": " / ".join(dict.fromkeys(n for n in (speaker, entity if other else "") if n))}
     if said or other and not _names(owner, _BOILERPLATE.sub(" ", description)) or other and re.search(rf"\b{re.escape(entity)}\b", description, re.I):
         return {**row, "board_owner": owner, "employer_unsure": said or entity}
     return row

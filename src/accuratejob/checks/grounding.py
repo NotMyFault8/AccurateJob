@@ -135,6 +135,7 @@ def spoken_labels(sentence: str, owners) -> set[str]:
 
 # "presented these findings", "presented the data": which ones stands before it
 _THESE = re.compile(r"\b(?:this|these|those|such|both)\s+(?:same\s+)?([\w'’-]+)\b", re.I)
+_MY_OWN = re.compile(r"\b(?:my|our|the resulting|the)\s+(?:own\s+|main\s+|key\s+)?(findings?|results?|analys[ie]s|conclusions?|insights?|recommendations?)\b", re.I)          # "joined the tables and presented my findings": of that work
 _THE_BARE = re.compile(rf"{_VERB}\s+the\s+(?:same\s+)?([\w'’-]+)(?=\s*(?:$|[.,;!?)]|(?:to|for|in|at|with|by|on|from|and|so|every|each|weekly|monthly|daily)\b))", re.I)
 _NO_THING = {_stem(w) for w in ("time", "year", "month", "week", "day", "summer", "way", "role", "job", "position", "team", "internship", "company", "reason", "experience", "is", "was", "taught", "helped", "meant", "people")}
 
@@ -143,6 +144,8 @@ def points_at(part: str) -> str:
     """The word that speaks of something named before ("findings" in "presented these findings"), or ""."""
     m = _THESE.search(part)
     if m and _stem(m[1].lower()) not in _NO_THING and m[1].lower() not in STOP:
+        return m[1]
+    if (m := _MY_OWN.search(part)) and not m[0].lower().startswith("the ") or m and "resulting" in m[0].lower():
         return m[1]
     m = _THE_BARE.search(part)
     return m[1] if m and _stem(m[1].lower()) not in _NO_THING | _ANY_GROUP else ""
@@ -341,7 +344,11 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=(), title="",
         if not thing:
             return True
         source = _support(part)[0]
-        if source is None or re.search(rf"\b(?:the|this|these|those|such|both)\s+(?:[\w-]+\s+){{0,3}}?{re.escape(thing)}\b", source, re.I) and (not _THESE.search(part) or _THESE.search(source)):
+        mine = _MY_OWN.search(part)
+        if source is not None and mine and not mine[0].lower().startswith("the "):          # "the churn findings" in your own words doesn't make them those of this work
+            if re.search(rf"\b(?:my|our)\s+(?:[\w-]+\s+){{0,3}}?{re.escape(thing)}\b", source, re.I):
+                return True
+        elif source is None or re.search(rf"\b(?:the|this|these|those|such|both|my|our)\s+(?:[\w-]+\s+){{0,3}}?{re.escape(thing)}\b", source, re.I) and (not _THESE.search(part) or _THESE.search(source)):
             return True                                      # nothing to keep, or your own words speak of it that way
         named = in_full(part, thing, " and ".join(before))
         return bool(named and _support(named)[0]) or bool(before) and _support(before[-1].rstrip(".!? ") + " and " + part)[0] is not None

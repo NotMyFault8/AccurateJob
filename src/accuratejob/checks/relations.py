@@ -130,6 +130,95 @@ def counted(text: str) -> dict[str, set[str]]:
     return out
 
 
+def _counts_another(claim: str, source: str) -> bool:
+    """ "800K+ sensors" from "800K+ sensor readings": the number belongs to the thing the words end with, not to what only describes it."""
+    def heads(text: str) -> dict[str, tuple[str, set[str]]]:
+        text, out = words_to_digits(text), {}
+        for m in _AMOUNT.finditer(text):
+            said = []
+            for w in re.findall(r"[\w'’&/-]+|[^\w\s]", text[m.end():]):
+                if not re.match(r"\w", w) or _NP_ENDS.match(w) or w.lower() == "of" and said or _stem(w.lower()) in _HOW_OFTEN or len(said) == 6:
+                    break
+                if w.lower() != "of":
+                    said.append(_stem(w.lower()))
+            if said:
+                out[_norm_num(m[2] + (m[3] or ""))] = (said[-1], set(said[:-1]))
+        return out
+    known = heads(source)
+    return any(n in known and head != known[n][0] and head in known[n][1] for n, (head, _) in heads(claim).items())
+
+
+_BREAKS = STOP | set(_ANY_GROUP) - {"company", "client", "customer", "user", "people", "staff"} | set("with to for in on at by from and or but so that which who while when as into across per every each using via through over under within than of about then after before because".split())
+_OF = {"of", "for", "on", "about", "from", "in"}
+_VERB_FORM = re.compile(r"(?:\w{2,}(?:ed|ing)|wrote|built|ran|led|made|read|taught|won|cut|sold|set|kept|found|took|gave|got|did|grew|drove|spoke|held|brought|sent|told|met|began|chose|saw|showed|put|paid|spent)", re.I)
+
+
+def _pieces(text: str, breaks: set[str] = _BREAKS) -> list[tuple[str, list[str], list[str]]]:
+    """The word groups of a text, "sensor readings", "weather tables": (what stands before, stems, words), cut at small words and punctuation."""
+    out, between, now = [], "", []
+    for w in [*re.findall(r"[^\W_][\w'’+#&-]*|[^\w\s]", words_to_digits(text)), "."]:
+        if w.lower() in breaks or not re.match(r"\w", w):
+            if now:
+                out.append((between, [_stem(x.lower()) for x in now], now))
+                between, now = "", []
+            between += " " + w.lower()
+        else:
+            now.append(w)
+    return out
+
+
+def _recombined(claim: str, source: str, skills) -> bool:
+    """Words of the source put together into something it doesn't have: "sensor reports" from "sensor readings … for KPI reports"."""
+    known, groups = _content(source), _pieces(source, _BREAKS - _ANY_GROUP)
+    often = {s[-1] for _, s, _ in groups} & _HOW_OFTEN          # "the report that finance needs monthly": said of the whole
+    tools = {_stem(w) for s in skills for w in tokens(s)}
+
+    def together(a: str, b: str) -> bool:
+        for i, (_, stems, _) in enumerate(groups):
+            if a in stems and b in stems:
+                return True
+            if i and b in groups[i - 1][1] and a in stems:           # "reports for the pricing team": pricing reports
+                link = set(groups[i][0].split())
+                if link & _OF and a == stems[-1]:
+                    return True
+            if i and a == groups[i - 1][1][-1] and b == stems[-1] and set(groups[i][0].split()) <= {"and", "or", "&", ",", "/"}:       # "sensor and weather readings"
+                return True
+        return False
+    for link, stems, words in _pieces(claim):
+        for i, (a, b) in enumerate(zip(stems, stems[1:])):
+            if a not in known or b not in known or {a, b} & (tools | often) or a[0].isdigit() or b[0].isdigit():
+                continue
+            if _VERB_FORM.fullmatch(words[i]) or _VERB_FORM.fullmatch(words[i + 1]) or i == 0 and link.split()[-1:] in (["to"], ["i"], ["we"]):
+                continue
+            if not together(a, b):
+                return True
+    return False
+
+
+_JOINS = re.compile(r"\b(?:join|merg|combin|blend|match|link|integrat|reconcil)(?:e|es|s|ed|ing)?\b\s+(.+?)(?=\s+(?:for|to|into|so|which|that|in order|using|via|by|every|each|per|then|and\s+(?:I\s+)?\w+(?:ed|te)|and\s+(?:built|ran|made|led))\b|\s*[.;,]|$)", re.I)
+
+
+def _joins_another(claim: str, source: str) -> bool:
+    """What goes in and what comes out: "joined weather tables with KPI reports" from "joined readings with weather tables for KPI reports"."""
+    def parts(text: str) -> set[str]:
+        return {s[-1] for m in _JOINS.finditer(text) for _, s, _ in _pieces(m[1])}
+    theirs, mine = parts(source), parts(claim)
+    return bool(theirs and mine and (mine & _content(source)) - {w for m in _JOINS.finditer(source) for w in _content(m[1])})
+
+
+_PERIODS = {"day": "daily", "week": "weekly", "month": "monthly", "quarter": "quarterly", "year": "yearly"}
+
+
+def _another_rhythm(claim: str, source: str) -> bool:
+    """ "joined the readings every week" from "readings for weekly KPI reports": the week belongs to the reports."""
+    for m in re.finditer(r"\b(?:every|each|per|an?|once an?)\s+(day|week|month|quarter|year)\b", claim, re.I):
+        of = [s for _, s, words in _pieces(source) if _PERIODS[m[1].lower()] in [w.lower() for w in words]]
+        clause = _content(next((c for c in re.split(r"[,;.]|\band\b", claim) if m[0] in c), claim))
+        if of and not any(clause & (set(s) - {_stem(_PERIODS[m[1].lower()])}) for s in of) and not re.search(rf"\b{m[1]}s?\b", source, re.I):
+            return True
+    return False
+
+
 def _negative(text: str) -> bool:
     return any(w in {"never", "not", "no", "without", "neither", "nor", "nobody", "none"} or w.endswith(("n't", "n’t")) for w in tokens(text))
 
@@ -144,7 +233,7 @@ def without_turned_down(source: str, claim: str, vocabulary) -> str:
 
 
 def mismatch(claim: str, source: str, skills=()) -> str:
-    """polarity | action | actor | number | recipient, or "" when nothing speaks against the source."""
+    """polarity | action | actor | number | object | recipient, or "" when nothing speaks against the source."""
     vocabulary = sorted(set(COMMON_SKILLS).union(skills))
     named = [s for s in vocabulary if _mentions(claim, s)]
     said, shown = asserted(claim, "own", vocabulary), asserted(source, "own", vocabulary)
@@ -172,6 +261,8 @@ def mismatch(claim: str, source: str, skills=()) -> str:
     known = _amounts(source)
     if any(n in known and how != known[n] and (how, known[n]) != ("", "more") for n, how in _amounts(claim).items()):
         return "number"
+    if _counts_another(claim, source) or _another_rhythm(claim, source):
+        return "number"
     counts, everything = counted(source), _content(source)
     if any(counts.get(n) and (what & everything) - counts[n] for n, what in counted(claim).items()):
         return "number"                                  # "800K+ reports" from "800K+ sensor readings … for reports"
@@ -186,4 +277,4 @@ def mismatch(claim: str, source: str, skills=()) -> str:
     to, given = _toward(claim), _toward(source)
     if any(k in given and not v & given[k] and v <= everything for k, v in to.items()):
         return "recipient"
-    return ""
+    return "object" if _joins_another(claim, source) or _recombined(claim, source, vocabulary) else ""
