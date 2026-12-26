@@ -75,8 +75,15 @@ def _speaks_as(name: str, description: str) -> bool:
     return bool(re.search(rf"\b(?:at|join(?:ing)?|about|why)\s+{who}\b|\b{who}\s+(?:is|are|has|offers|seeks|was|delivers|provides|develops|makes)\b|^\W*{who}\b", " ".join(description.split()), re.I))
 
 
-# "At WEBTOON, you …", "Join Cytiva and …": who speaks in the text
+# "At WEBTOON, you …", "At WEBTOON, the Data Analyst will …", "Join WEBTOON as a …", "WEBTOON is hiring …": who speaks in the text
 _SPEAKER = re.compile(rf"\b(?:At|About)\s+(?P<n>{_NAME})\s*(?:\([^()]{{1,20}}\))?\s*,?\s+(?:we|you|our|you['’]ll|you['’]re|we['’]re|we['’]ve)\b")
+# The same at the start of a sentence or line, where nothing else is meant ("¶" stands for the end of a line)
+_BEGINS = r"(?:^|(?<=[.!?:•*¶-]\s))"
+_SPEAKER_TOO = re.compile(rf"{_BEGINS}At\s+(?P<n>{_NAME})\s*(?:\([^()]{{1,20}}\))?\s*,\s+(?:the|this|your|an?|as|every|everyone|people|employees)\b|"
+                          rf"\b(?:Join|Joining)\s+(?P<n2>{_NAME})\s*(?:\([^()]{{1,20}}\))?\s*(?:,?\s*(?:as|and|to|in|where|for|you|we)\b|[.!¶])|"
+                          rf"{_BEGINS}(?P<n3>{_NAME})\s*(?:\([^()]{{1,20}}\))?\s+(?:is\s+(?:currently\s+|now\s+|actively\s+)?(?:hiring|recruiting|(?:seeking|looking\s+for|searching\s+for)\s+(?:an?|our|someone|talented|experienced|motivated)\b)|"
+                          r"seeks\s+(?:an?|our|talented|experienced|motivated)\b)")
+_NOBODY = {"our", "who", "this", "my", "your", "that", "it", "he", "she", "we", "you", "if", "each", "what", "everyone", "nobody", "someone", "client"}
 
 
 def _initials(name: str) -> str:
@@ -86,12 +93,13 @@ def _initials(name: str) -> str:
 def _speaker(description: str, owner: str, title: str = "") -> str:
     """The company in whose name the text speaks when that isn't the owner of the board, or ""."""
     text, found = " ".join(description.split()), []
-    for m in _SPEAKER.finditer(text):
-        name = m["n"].strip(" .,-'’")
+    lines = " ¶ ".join(" ".join(line.split()) for line in description.splitlines() if line.strip())
+    for m in [*_SPEAKER.finditer(text), *_SPEAKER_TOO.finditer(lines)]:
+        name = next(n for n in m.groupdict().values() if n).strip(" .,-'’")
         short, long = sorted((re.sub(r"\W", "", name).casefold(), re.sub(r"\W", "", owner).casefold()), key=len)
         if same(name, owner) or short in long or short in (_initials(name), _initials(owner)):
             return ""                                         # it speaks as the owner, too
-        if name.lower() not in title.lower() and not _ROLE.search(name) and _words(name) and not set(name.lower().split()) <= _COMMON | {"the", "our", "this", "its", "work", "home", "us", "you", "head", "office", "headquarters", "hq", "level", "scale", "last", "least", "first", "present", "times"}:
+        if name.lower() not in title.lower() and name.split()[0].lower() not in _NOBODY and not _ROLE.search(name) and _words(name) and not set(name.lower().split()) <= _COMMON | {"the", "our", "this", "its", "work", "home", "us", "you", "head", "office", "headquarters", "hq", "level", "scale", "last", "least", "first", "present", "times", "today", "now", "in", "on", "as", "a", "one", "every", "each", "any", "all", "forces", "me", "them", "canada", "usa", "toronto", "vancouver", "montreal", "ottawa", "calgary", "new", "york", "london", "boston", "san", "francisco"}:
             found.append(name)
     return found[0] if found and not _names(owner, _BOILERPLATE.sub(" ", re.sub(_OWNED_BY, " ", text))) else ""
 

@@ -149,6 +149,7 @@ def _counts_another(claim: str, source: str) -> bool:
 
 
 _BREAKS = STOP | set(_ANY_GROUP) - {"company", "client", "customer", "user", "people", "staff"} | set("with to for in on at by from and or but so that which who while when as into across per every each using via through over under within than of about then after before because".split())
+_WHOLE = _BREAKS - _ANY_GROUP             # "data team standups" in one piece
 _OF = {"of", "for", "on", "about", "from", "in"}
 _VERB_FORM = re.compile(r"(?:\w{2,}(?:ed|ing)|wrote|built|ran|led|made|read|taught|won|cut|sold|set|kept|found|took|gave|got|did|grew|drove|spoke|held|brought|sent|told|met|began|chose|saw|showed|put|paid|spent)", re.I)
 
@@ -167,9 +168,13 @@ def _pieces(text: str, breaks: set[str] = _BREAKS) -> list[tuple[str, list[str],
     return out
 
 
+# "a dashboard to track sales" is a sales dashboard, "a model that predicts churn" a churn model. Not "a script to join sensor readings"
+_IS_ABOUT = re.compile(r"(?:track|monitor|report|show|display|visuali[sz]e|analy[sz]e|measure|predict|forecast|explain|compare|summari[sz]e|present|follow|detect|flag|estimate|study|evaluate|assess|examine|explore|review|describe|cover|plan)s?", re.I)
+
+
 def _recombined(claim: str, source: str, skills) -> bool:
     """Words of the source put together into something it doesn't have: "sensor reports" from "sensor readings … for KPI reports"."""
-    known, groups = _content(source), _pieces(source, _BREAKS - _ANY_GROUP)
+    known, groups = _content(source), _pieces(source, _WHOLE)
     often = {s[-1] for _, s, _ in groups} & _HOW_OFTEN          # "the report that finance needs monthly": said of the whole
     tools = {_stem(w) for s in skills for w in tokens(s)}
 
@@ -181,41 +186,113 @@ def _recombined(claim: str, source: str, skills) -> bool:
                 link = set(groups[i][0].split())
                 if link & _OF and a == stems[-1]:
                     return True
+            if i and a in stems[1:] and _IS_ABOUT.fullmatch(groups[i][2][0]) and groups[i][0].split()[-1:] in (["to"], ["that"], ["which"]) and b == groups[i - 1][1][-1]:
+                return True
             if i and a == groups[i - 1][1][-1] and b == stems[-1] and set(groups[i][0].split()) <= {"and", "or", "&", ",", "/"}:       # "sensor and weather readings"
                 return True
         return False
     for link, stems, words in _pieces(claim):
-        for i, (a, b) in enumerate(zip(stems, stems[1:])):
-            if a not in known or b not in known or {a, b} & (tools | often) or a[0].isdigit() or b[0].isdigit():
+        said = [(i, x) for i, x in enumerate(stems) if x not in tools | _PERIOD_WORDS]                       # "sensor SQL reports" are sensor reports, too
+        for (i, a), (j, b) in zip(said, said[1:]):
+            if a not in known or b not in known or {a, b} & often or a[0].isdigit() or b[0].isdigit():
                 continue
-            if _VERB_FORM.fullmatch(words[i]) or _VERB_FORM.fullmatch(words[i + 1]) or i == 0 and link.split()[-1:] in (["to"], ["i"], ["we"]):
+            if _VERB_FORM.fullmatch(words[i]) or _VERB_FORM.fullmatch(words[j]) or i == 0 and link.split()[-1:] in (["to"], ["i"], ["we"]):
                 continue
-            if not together(a, b):
+            head = said[-1][1]
+            if not together(a, b) and not (b != head and together(a, head) and together(b, head)):          # "internal churn reports": two words for one thing
                 return True
     return False
 
 
-_JOINS = re.compile(r"\b(?:join|merg|combin|blend|match|link|integrat|reconcil)(?:e|es|s|ed|ing)?\b\s+(.+?)(?=\s+(?:for|to|into|so|which|that|in order|using|via|by|every|each|per|then|and\s+(?:I\s+)?\w+(?:ed|te)|and\s+(?:built|ran|made|led))\b|\s*[.;,]|$)", re.I)
+_JOINS = re.compile(r"\b(?:join|merg|combin|blend|match|link|integrat|reconcil)(?:e|es|s|ed|ing)?\b", re.I)
+_MAKES = re.compile(r"(?:build|create|produce|generate|make|prepare|write|feed|power|support|deliver|get|give|update|inform|automate|improve|populate|answer|calculate|compute|find)s?", re.I)
+_JOIN_ENDS = {"so", "which", "that", "then", "while", "because", "when", "where", "who", "before", "after", ".", ";", ":", "?", "!"}
+_MEANS = {"using", "via", "in", "by", "through"}
 
 
-def _joins_another(claim: str, source: str) -> bool:
-    """What goes in and what comes out: "joined weather tables with KPI reports" from "joined readings with weather tables for KPI reports"."""
-    def parts(text: str) -> set[str]:
-        return {s[-1] for m in _JOINS.finditer(text) for _, s, _ in _pieces(m[1])}
-    theirs, mine = parts(source), parts(claim)
-    return bool(theirs and mine and (mine & _content(source)) - {w for m in _JOINS.finditer(source) for w in _content(m[1])})
+def _head(stems: list[str]) -> str:
+    """What a word group is about: "reports" in "weekly KPI reports" and in "KPI reports weekly"."""
+    return next((x for x in reversed(stems) if x not in _HOW_OFTEN), stems[-1])
+
+
+def _join_roles(text: str) -> tuple[list[tuple[str, str, list[str]]], bool]:
+    """What stands where around "join": (goes in | means | comes out | first, small word before it, stems) for each word group; whether there is a join at all.
+    A comma, "and" and "of" go on with what came before; "to" and "with" bring another input, "for" and "to build" what it was done for."""
+    out, found = [], False
+    text = words_to_digits(text)
+    for m in _JOINS.finditer(text):
+        found = True
+        role = "in"
+        for link, stems, words in _pieces(text[m.end():]):
+            small = link.split()
+            if _JOIN_ENDS & set(small) or small and small[-1] in {"and", "but", ",", "i", "we"} and _VERB_FORM.fullmatch(words[0]) and not words[0].lower().endswith("ing"):
+                break
+            last = next((w for w in reversed(small) if w not in {"the", "a", "an", "my", "our", "their", "its", "these", "those", "this", "both", "all", "some"}), "")
+            if last in {"for", "into"} or last == "to" and (_MAKES.fullmatch(words[0]) or _IS_ABOUT.fullmatch(words[0])) or re.fullmatch(r"(?:build|creat|produc|generat|prepar|writ|feed|mak)ing", words[0], re.I):
+                role = "out"
+            elif last in _MEANS:
+                role = "means"
+            elif last and last not in {"and", "or", "&", "/", ",", "of", "(", ")"}:
+                role = "in"
+            out.append((role, last, stems))
+        before = re.split(r"[.;:,]|\b(?:and|but)\b", text[:m.start()])[-1]
+        passive = re.search(r"\b(?:is|are|was|were|been|being|got|get)\s+(?:\w+ly\s+|then\s+|also\s+)?$", before, re.I)
+        if passive:
+            before = re.split(r"[.;:]", text[:m.start()])[-1]
+        out += [("in" if passive else "first", (link.split() or [""])[-1], stems) for link, stems, _ in _pieces(before) if passive or re.search(r"\bto\s+(?:\w+ly\s+)?$", before)]
+    return out, found
+
+
+def _joins_another(claim: str, source: str, skills=()) -> bool:
+    """What goes in and what comes out: "joined weather tables with KPI reports", "… to KPI reports", "weather tables, KPI reports and readings"
+    from "joined readings with weather tables for KPI reports"."""
+    (mine, said), (theirs, known) = _join_roles(claim), _join_roles(source)
+    if not said or not known:
+        return False
+    everything, tools = _content(source), {_stem(w) for x in skills for w in tokens(x)}
+    inside = {w for role, _, stems in theirs if role in {"in", "means"} for w in stems}
+    results = {w for role, _, stems in theirs if role == "out" for w in stems} - inside
+    first = _content(_JOINS.split(source)[0])
+    for role, link, stems in mine:
+        head = _head(stems)
+        if head not in everything or head[0].isdigit() or head in _HOW_OFTEN:
+            continue
+        if role == "in" and head not in inside and not (set(stems) <= tools | _HOW_OFTEN and head not in results):
+            return True
+        if role == "means" and head in results or role == "first" and link != "for" and head in results - first:
+            return True
+        if role == "out" and link == "for" and results and head not in results and any(head == _head(s) for r, _, s in theirs if r == "in"):
+            return True
+    return False
 
 
 _PERIODS = {"day": "daily", "week": "weekly", "month": "monthly", "quarter": "quarterly", "year": "yearly"}
+_PERIOD_WORDS = {_stem(w) for w in (*_PERIODS.values(), "annual", "annually", "hourly", "nightly")}
 
 
 def _another_rhythm(claim: str, source: str) -> bool:
-    """ "joined the readings every week" from "readings for weekly KPI reports": the week belongs to the reports."""
-    for m in re.finditer(r"\b(?:every|each|per|an?|once an?)\s+(day|week|month|quarter|year)\b", claim, re.I):
-        of = [s for _, s, words in _pieces(source) if _PERIODS[m[1].lower()] in [w.lower() for w in words]]
-        clause = _content(next((c for c in re.split(r"[,;.]|\band\b", claim) if m[0] in c), claim))
-        if of and not any(clause & (set(s) - {_stem(_PERIODS[m[1].lower()])}) for s in of) and not re.search(rf"\b{m[1]}s?\b", source, re.I):
-            return True
+    """ "joined the readings every week", "wrote weekly SQL" from "SQL to join readings for weekly KPI reports": the week belongs to the reports."""
+    # which things of the source each period is said of; at the end of its words it is said of the whole ("the report that finance needs monthly")
+    of: dict[str, set[str]] = {}
+    for _, stems, _ in _pieces(source, _WHOLE):
+        for p in _PERIOD_WORDS & set(stems):
+            of.setdefault(p, set()).update({"*"} if stems[-1] == p else set(stems) - _PERIOD_WORDS)
+    def wrong(period: str, stems: list[str]) -> bool:
+        return period in of and "*" not in of[period] and _head(stems) not in of[period]
+    for part in re.split(r"[.;]", claim):
+        groups = _pieces(part, _WHOLE)
+        for i, (_, stems, _) in enumerate(groups):
+            for p in _PERIOD_WORDS & set(stems):
+                rest = stems if set(stems) - _PERIOD_WORDS else groups[i + 1][1] if i + 1 < len(groups) else groups[i - 1][1] if i else []
+                if rest and wrong(p, rest):
+                    return True
+        for m in re.finditer(r"\b(?:every|each|per|an?|once an?)\s+(day|week|month|quarter|year)\b", part, re.I):
+            if re.search(rf"\b{m[1]}s?\b", source, re.I):
+                continue
+            before = _pieces(re.split(r"[,:]|\band\b", part[:m.start()])[-1], _WHOLE)
+            near = before[-1:] or _pieces(part[m.end():], _WHOLE)[:1]          # "Every week I wrote …": what follows
+            if near and wrong(_stem(_PERIODS[m[1].lower()]), near[0][1]):
+                return True
     return False
 
 
@@ -277,4 +354,4 @@ def mismatch(claim: str, source: str, skills=()) -> str:
     to, given = _toward(claim), _toward(source)
     if any(k in given and not v & given[k] and v <= everything for k, v in to.items()):
         return "recipient"
-    return "object" if _joins_another(claim, source) or _recombined(claim, source, vocabulary) else ""
+    return "object" if _joins_another(claim, source, vocabulary) or _recombined(claim, source, vocabulary) else ""

@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from accuratejob import config, local_models
+from accuratejob import ats, config, local_models
 from accuratejob.ollama_api import OllamaAPI, OllamaError
 
 
@@ -13,6 +13,7 @@ _INSTALLED_HERE = _binary(Path("/nowhere"))
 
 @pytest.fixture(autouse=True)
 def isolate_workspace(monkeypatch):
+    ats._ASKED.clear()                                   # what a site asked for in another test
     # nor start it: commands start an installed Ollama
     monkeypatch.setattr(local_models, "ollama_binary", lambda root: None if (found := _binary(root)) == _INSTALLED_HERE else found)
     monkeypatch.setattr(config, "_load_dotenv", lambda path: None)

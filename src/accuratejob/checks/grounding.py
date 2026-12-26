@@ -136,6 +136,7 @@ def spoken_labels(sentence: str, owners) -> set[str]:
 # "presented these findings", "presented the data": which ones stands before it
 _THESE = re.compile(r"\b(?:this|these|those|such|both)\s+(?:same\s+)?([\w'’-]+)\b", re.I)
 _MY_OWN = re.compile(r"\b(?:my|our|the resulting|the)\s+(?:own\s+|main\s+|key\s+)?(findings?|results?|analys[ie]s|conclusions?|insights?|recommendations?)\b", re.I)          # "joined the tables and presented my findings": of that work
+_RESULT = re.compile(r"\b(findings?|results?|analys[ie]s|conclusions?|insights?|recommendations?)\b", re.I)
 _THE_BARE = re.compile(rf"{_VERB}\s+the\s+(?:same\s+)?([\w'’-]+)(?=\s*(?:$|[.,;!?)]|(?:to|for|in|at|with|by|on|from|and|so|every|each|weekly|monthly|daily)\b))", re.I)
 _NO_THING = {_stem(w) for w in ("time", "year", "month", "week", "day", "summer", "way", "role", "job", "position", "team", "internship", "company", "reason", "experience", "is", "was", "taught", "helped", "meant", "people")}
 
@@ -149,6 +150,19 @@ def points_at(part: str) -> str:
         return m[1]
     m = _THE_BARE.search(part)
     return m[1] if m and _stem(m[1].lower()) not in _NO_THING | _ANY_GROUP else ""
+
+
+def _which_ones(thing: str, source: str) -> set[str]:
+    """The words by which a source tells which findings it means: "my churn findings", "the findings on churn" → churn."""
+    word = re.escape(thing)
+    said: set[str] = set()
+    for m in re.finditer(rf"((?:[\w'’+-]+\s+){{0,4}})\b{word}\b(?:\s+(?:on|about|of|from|regarding|for)\s+((?:(?!(?:to|for|with|in|at|by|and)\b)[\w'’+-]+\s*){{1,4}}))?", source, re.I):
+        for w in reversed(m[1].split()):
+            if w.lower() in STOP or re.fullmatch(_VERB, w, re.I) or any(p.fullmatch(w) for p in _ACTS.values()) or re.fullmatch(_BASE, w, re.I):
+                break
+            said.add(_stem(w.lower()))
+        said |= _content(m[2] or "")
+    return said - _HARMLESS - {_stem(w) for w in ("main", "key", "final", "initial", "own", "clear")}
 
 
 def in_full(part: str, thing: str, before: str) -> str:
@@ -331,19 +345,26 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=(), title="",
             return whole
         # "I wrote X, and I presented Y": true when each half is, about the same work
         halves = actions(sentence)
-        got = [_support(h) if not i or follows(h, halves[:i]) else (None, "", set()) for i, h in enumerate(halves)] if len(halves) > 1 else []
+        got = [_support(h) if not i or follows(h, halves[:i], True) else (None, "", set()) for i, h in enumerate(halves)] if len(halves) > 1 else []
         if not got or any(f is None for f, *_ in got):
             return whole
         shared = set.intersection(*(owners.get(f, {"your text"}) for f, *_ in got))
         return (got[0][0], "exact" if all(p == "exact" for _, p, _ in got) else "near", set().union(*(a for *_, a in got))) if shared else whole
 
-    def follows(part, before: list[str]):
+    def follows(part, before: list[str], same_sentence=False):
         """Whether what the part points back at ("these findings", "the data") is what its own evidence speaks of. Two true halves can make a false whole
         when the second names the first one's result."""
         thing = points_at(part)
-        if not thing:
+        bare = not thing and same_sentence and _RESULT.search(part)          # "joined the tables and presented findings": whose?
+        if not thing and not bare:
             return True
+        thing = thing or bare[1]
         source = _support(part)[0]
+        # Your own words say which ones they are: "my churn findings". Without "churn", they become those of what was said before
+        if source is not None and (which := _which_ones(thing, source) - _content(part)):
+            return which <= _content(" ".join(before))
+        if bare:
+            return True
         mine = _MY_OWN.search(part)
         if source is not None and mine and not mine[0].lower().startswith("the "):          # "the churn findings" in your own words doesn't make them those of this work
             if re.search(rf"\b(?:my|our)\s+(?:[\w-]+\s+){{0,3}}?{re.escape(thing)}\b", source, re.I):

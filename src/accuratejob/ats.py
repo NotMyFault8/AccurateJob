@@ -32,6 +32,8 @@ import http.client
 import ipaddress
 import json
 import logging
+import math
+import os
 import re
 import socket
 import threading
@@ -179,8 +181,17 @@ class NotNow(ValueError):
 
 
 LONGEST_WAIT = 600      # seconds a run waits when a site asks for it; its companies are left for the next run when it asks for more
+_ASKED: dict[str, float] = {}                  # family of hosts → time of day until which it asked to be left alone. Holds for every Http of this program
+_REMEMBERED = 7 * 86400                        # a wait beyond this is a mistake, of the site or of this computer's clock
 _VAGUE = re.compile(r"(?i)\b(?:multiple|various|several|many|different|flexible|all|\d+)\s+(?:\w+\s+)?(?:locations?|sites|cities|offices|places)\b|^\W*(?:multiple|various|several|flexible|any|tbd|n/?a|not specified|see (?:job )?description)\W*$")
+_NOTHING_SAID = re.compile(r"(?i)\b(?:multiple|various|several|many|different|flexible|all|any|other|tbd|n/?a|not specified|see (?:job )?description|hybrid|in[- ]office|on[- ]?site|distributed|worldwide|global|anywhere|"
+                           r"office|job|work|locations?|sites|cities|offices|places|and|or|in|at)\b|\d+|[^\w]|_")
 _NO_PLACE = re.compile(r"(?i)\W*(?:hybrid|in[- ]office|on[- ]?site|office|distributed|worldwide|global|anywhere|locations?)\W*")
+
+
+def names_a_place(text: str) -> bool:
+    """Whether there is a place, or "remote", beside the vague words: "Canada - Multiple Locations", not "3 Locations"."""
+    return bool(_NOTHING_SAID.sub("", text or ""))
 
 
 def _seconds_asked(headers: Any) -> int:
@@ -189,24 +200,61 @@ def _seconds_asked(headers: Any) -> int:
     if said.isdigit():
         return int(said)
     try:
-        return max(0, int(parsedate_to_datetime(said).timestamp() - time.time()))
+        return max(0, math.ceil(parsedate_to_datetime(said).timestamp() - time.time()))          # never a moment too early
     except (TypeError, ValueError, IndexError, OverflowError):
         return 0
 
 
 class Http:
     def __init__(self, min_interval_s: float = 1.0, timeout: float = 20.0, retries: int = 2, backoff_s: float = 20.0,
-                 sleep: Callable[[float], None] = cancel.sleep, clock: Callable[[], float] = time.monotonic):
+                 sleep: Callable[[float], None] = cancel.sleep, clock: Callable[[], float] = time.monotonic, waits: Path | None = None):
+        """waits: a file that keeps what sites asked for ("not before 15:00") when the program is started again."""
         self.min_interval_s, self.timeout = min_interval_s, timeout
         self.retries, self.backoff_s = retries, backoff_s
         self.sleep, self.clock = sleep, clock
         self.last: dict[str, float] = {}              # host → when its latest request goes out
         self.apart: dict[str, float] = dict(_SLOW)             # host → seconds between requests, when more than min_interval_s
         self.held: dict[str, float] = {}              # family of hosts → nothing goes there before this time
+        self.later: set[str] = set()                  # families that asked for more than a run waits: left alone until the time has come, not only while much of it is left
+        self.waits = waits
+        for group, left in self._remembered().items():
+            self.held[group] = clock() + left
+            if left > LONGEST_WAIT:
+                self.later.add(group)
         self.robots: dict[str, Robots] = {}
         self.requests = 0
         self._lock = threading.Lock()                 # several companies are read at the same time
         self._asking: dict[str, threading.Lock] = {}  # host → held while its robots.txt is read, so that it is asked for once
+
+    def _remembered(self) -> dict[str, float]:
+        """Seconds that sites still asked to be left alone for, from this program and from the file of earlier runs."""
+        until = dict(_ASKED)
+        try:
+            for group, t in json.loads(self.waits.read_text(encoding="utf-8")).items() if self.waits else ():
+                until[group] = max(float(t), until.get(group, 0))
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass                                              # no file yet, or a damaged one: the sites will say it again
+        now = time.time()
+        return {g: t - now for g, t in until.items() if 0 < t - now <= _REMEMBERED}
+
+    def _remember(self, group: str, seconds: float) -> None:
+        """Keeps a wait that a site asked for; 0 when it answers again. With self._lock held."""
+        left = self._remembered()
+        if seconds <= 0 and group not in left:
+            return
+        left[group] = max(seconds, left.get(group, 0)) if seconds > 0 else 0
+        now = time.time()
+        _ASKED.clear()
+        _ASKED.update({g: now + s for g, s in left.items() if s > 0})
+        if self.waits:
+            tmp = self.waits.with_name(f".{self.waits.name}.{os.getpid()}.tmp")
+            try:
+                self.waits.parent.mkdir(parents=True, exist_ok=True)
+                tmp.write_text(json.dumps(_ASKED), encoding="utf-8")
+                os.replace(tmp, self.waits)
+            except OSError as exc:
+                log.warning("Couldn't note how long a site asked to wait: %s", exc)
+                tmp.unlink(missing_ok=True)
 
     def _pace(self, url: str) -> None:
         """Waits for this host's next turn. The turn is taken before the wait, so two threads never get the same one."""
@@ -215,8 +263,8 @@ class Http:
         while True:
             with self._lock:
                 now = self.clock()
-                if (left := self.held.get(group, now) - now) > LONGEST_WAIT:
-                    raise NotNow(f"{host} asks programs to wait {left / 60:.0f} minutes. It is read again on the next run")
+                if (left := self.held.get(group, now) - now) > LONGEST_WAIT or left > 0 and group in self.later:
+                    raise NotNow(f"{host} asks programs to wait {math.ceil(left / 60)} minutes. This company is read again on the next run after that")
                 apart = max(self.min_interval_s, self.apart.get(host, 0))
                 turn = max(now, self.last[host] + apart if host in self.last else now, self.held.get(group, now))
                 self.last[host] = turn
@@ -225,7 +273,7 @@ class Http:
             if self.held.get(group, turn) <= turn:            # else: "too many requests" came in while this one waited
                 return
 
-    def _hold(self, url: str, seconds: float) -> None:
+    def _hold(self, url: str, seconds: float, asked: float = 0) -> None:
         """"Too many requests" from one address counts for all that the same servers answer for, and from then on this one is asked half as often.
         Requests that were under way together all get the answer; it is one warning, and slows down once."""
         host = urlsplit(url).hostname or ""
@@ -235,6 +283,19 @@ class Http:
                 now = max(self.min_interval_s, self.apart.get(host, 0))
                 self.apart[host] = max(now, min(2 * now, 30))     # never less than what its robots.txt asks for
             self.held[group] = max(self.held.get(group, 0), self.clock() + seconds)
+            if seconds > LONGEST_WAIT:
+                self.later.add(group)
+            if asked:
+                self._remember(group, asked)
+
+    def _answers(self, url: str) -> None:
+        """An answer after the wait: nothing is left to remember. One that was under way when another request was turned down doesn't end the wait."""
+        group = family(urlsplit(url).hostname or "")
+        with self._lock:
+            if group in self.held and self.held[group] <= self.clock():
+                del self.held[group]
+                self.later.discard(group)
+                self._remember(group, 0)
 
     def obey(self, url: str) -> None:
         """Reads the robots.txt of this host once; from then on open() asks for nothing there that it shuts out. Raises when this page is."""
@@ -296,17 +357,18 @@ class Http:
                     got = resp.read(max_bytes + 1)
                     if whole and len(got) > max_bytes:
                         raise ValueError(f"The answer of {urlsplit(url).hostname} is larger than the {max_bytes // 1_000_000} MB this program reads at once")
+                    self._answers(url)
                     return resp.geturl(), got[:max_bytes].decode(resp.headers.get_content_charset() or "utf-8", "replace")
             except urllib.error.HTTPError as exc:
                 if exc.code not in (429, 503):
                     raise
                 asked = _seconds_asked(exc.headers)
                 if attempt == retries:                    # the next company there waits too
-                    self._hold(url, max(asked, self.backoff_s if exc.code == 429 and retries else 0))
+                    self._hold(url, max(asked, self.backoff_s if exc.code == 429 and retries else 0), asked)
                     raise
                 wait = max(asked, self.backoff_s * (2 ** attempt))      # Workable answers "Retry-After: 0"
                 log.warning("%s returned %s; retrying in %.0f s", urlsplit(url).hostname, exc.code, wait)
-                self._hold(url, wait)
+                self._hold(url, wait, asked)
                 self._pace(url)
         raise RuntimeError("unreachable")
 
@@ -540,6 +602,9 @@ def _employer(x: Any) -> str:
     return " / ".join(dict.fromkeys(n for n in names if n))
 
 
+_UNREADABLE = object()
+
+
 class Fetcher:
     def __init__(self, http: Http, *, title_ok: Callable[[str], bool], max_jobs: int = 50,
                  search_terms: list[str] | None = None, max_pages: int = 3, locations_any: list[str] | None = None):
@@ -594,12 +659,21 @@ class Fetcher:
         place: for connectors that need one request per job, the location already known from the list (None = not known; "more": there are others),
         so that only jobs that can match are opened; those known to match go first. "is_remote": None says that only the job page tells whether
         it is remote: when remote jobs are wanted, up to max_jobs of those elsewhere are opened too, after all others."""
-        picked = [x for x in items if self.title_ok(title(x) or "")]
+        def readable(read: Callable[[], Any]) -> Any:
+            """One entry in a form that can't be read is left out and reported; the others stay."""
+            try:
+                return read()
+            except (AttributeError, TypeError, LookupError, ValueError) as exc:
+                self.missed(exc if isinstance(exc, ValueError) else ValueError(f"A job in this site's list has a form that can't be read ({type(exc).__name__})"))
+                return _UNREADABLE
+        picked = [x for x in items if readable(lambda: self.title_ok(title(x) or "")) is True]
         if place and self.locations:
             sure, unknown, elsewhere = [], [], []
             remote = "remote" in [l.casefold() for l in self.locations]
             for x in picked:
-                loc = place(x)
+                loc = readable(lambda: place(x))
+                if loc is _UNREADABLE:
+                    continue
                 if loc is not None and location_ok(loc, self.locations):
                     sure.append(x)
                 elif loc is None or loc.get("more"):
@@ -635,10 +709,10 @@ class Fetcher:
         data = self.http.json(f"https://boards-api.greenhouse.io/v1/boards/{b.board}/jobs?content=true")
         def build(j):
             loc = _map(j.get("location")).get("name", "")
-            if not loc or _NO_PLACE.fullmatch(loc) or _VAGUE.search(loc):          # "Multiple Locations", "Hybrid": the offices say where
+            if not loc or _NO_PLACE.fullmatch(loc) or _VAGUE.search(loc):          # "Multiple Locations", "Hybrid": the offices say where, beside what the label says itself ("Canada - Multiple Locations")
                 offices = [o for o in j.get("offices") or [] if isinstance(o, dict)] if isinstance(j.get("offices"), list) else []
                 pairs = [(str(o.get("name") or ""), str(o.get("location") or "")) for o in offices]
-                loc = _places(*(x for name, where in pairs for x in ([where] if where and name.casefold() in where.casefold() else [name, where]))) or loc
+                loc = _places(loc if names_a_place(loc) else "", *(x for name, where in pairs for x in ([where] if where and name.casefold() in where.casefold() else [name, where]))) or loc
             return row(site="greenhouse", board=b.board, company=j.get("company_name") or b.company or b.board,
                        title=j.get("title", ""), location=loc, url=j.get("absolute_url", ""),
                        description=html_to_text(j.get("content")), date_posted=_date(j.get("first_published") or j.get("updated_at")),
@@ -942,10 +1016,12 @@ _CALIFORNIA = re.compile(r"\bontario,\s*(?:[\w .]+ county,\s*ca(?:lifornia)?\b|c
 def location_ok(r: dict, locations_any: list[str]) -> bool:
     if not locations_any:
         return True
-    loc = _CALIFORNIA.sub("", (r.get("location") or "").casefold())
+    said = (r.get("location") or "").casefold()
+    loc = _CALIFORNIA.sub("", said)
     if r.get("is_remote") and "remote" in [l.casefold() for l in locations_any]:
         return True
-    return any(l.casefold() in loc for l in locations_any)
+    # Only the bare word means the province. Who asks for "Ontario, CA" or "San Bernardino County" gets the city in California
+    return any(l.casefold() in ("" if not l.strip() else loc if "ontario".startswith(re.sub(r"\W", "", l.casefold())) else f"{loc}\n{said}") for l in locations_any)
 
 
 class BoardRegistry:

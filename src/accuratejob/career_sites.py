@@ -21,7 +21,7 @@ from datetime import datetime
 from typing import Any, Callable, Iterator
 from urllib.parse import quote, unquote, urljoin, urlsplit
 
-from .ats import _COUNTRIES, _VAGUE, Board, _iso_ms, _join, _places, _refused, _row_from_ld, html_to_text, jobposting_ld, row
+from .ats import _COUNTRIES, _VAGUE, Board, _iso_ms, _join, _places, _refused, _row_from_ld, html_to_text, jobposting_ld, names_a_place, row
 from .profile_rules import PROVINCES, detect_province
 
 _G = "{http://base.google.com/ns/1.0}"
@@ -54,7 +54,7 @@ def _go_on(fetcher, found: dict, exc: Exception) -> None:
 def _keep(fetcher, found: dict, jobs: list, key: str) -> None:
     """The jobs of one page of the list, by the ID that their own pages need. One without it can't be opened; the company is then read in part."""
     for j in jobs:
-        if isinstance(j, dict) and isinstance(j.get(key), (str, int)) and j[key] not in ("", 0):
+        if isinstance(j, dict) and isinstance(j.get(key), (str, int)) and not isinstance(j[key], bool) and j[key] not in ("", 0):
             found.setdefault(j[key], j)
         else:
             fetcher.missed(Unreadable("A job in the list of this career site is"))
@@ -78,21 +78,71 @@ def _country(place: str, codes: str = "CAN?|USA?") -> str:
     return place[:m.start()] + _COUNTRIES[m[1]] + place[m.end():]
 
 
-def _listed(places: list[str], **more: Any) -> dict | None:
-    """What a list says about the place of a job, as ats._take wants it. "Multiple Locations" names none: the job page has to."""
-    named = _places(*(p for p in places if not _VAGUE.search(p)))
+def _texts(*fields: Any, first: bool = False) -> list[str]:
+    """The places in these fields of a list, or only in the first one that has any. An odd entry beside a good one says nothing;
+    when all there is is odd, the job can't be placed."""
+    out, odd = [], False
+    for v in fields:
+        for p in v if isinstance(v, list) else [v] if v else []:
+            if isinstance(p, str):
+                out += [p] if p.strip() else []
+            else:
+                odd = True
+        if out and first:
+            break
+    if odd and not out:
+        raise Unreadable("The place of a job in the list of this career site is")
+    return out
+
+
+def _listed(places: list[str], *, more: bool = False, **said: Any) -> dict | None:
+    """What a list says about the place of a job, as ats._take wants it. "Multiple Locations" names none: the job page has to.
+    more: the job page is needed for another reason."""
+    named = _places(*(p for p in places if not _VAGUE.search(p) or names_a_place(p)))
     vague = any(_VAGUE.search(p) for p in places)
-    return {"location": named, "more": vague, **more} if named or more.get("is_remote") else None
+    return {"location": named, "more": vague or more, **said} if named or said.get("is_remote") else None
+
+
+_REGIONS = {name.casefold(): code for code, (name, *_) in PROVINCES.items()} | {"québec": "QC"}
+_LANDS = {"canada": "canada", "can": "canada", "united states": "us", "united states of america": "us", "usa": "us", "us": "us", "u.s.": "us", "united kingdom": "uk", "uk": "uk", "gb": "uk"}
+
+
+def _parts(place: str) -> tuple[str, str, str]:
+    """(city, province or state, country) of an address, "" for what it doesn't say. "CA" at the end can be a state or a country and says neither."""
+    city, *rest = [p.strip().casefold() for p in re.split(r"\s*,\s*|\s-\s", place.strip()) if p.strip()] or [""]
+    region = country = ""
+    for p in rest:
+        if p in _LANDS:
+            country = _LANDS[p]
+        elif p != "ca" and not region and not re.search(r"\d", p):
+            region = _REGIONS.get(p, p.upper() if len(p) == 2 else p)
+    return city, region, country
+
+
+def _fuller(p: str, q: str) -> str:
+    """One place out of two spellings of it, "Calgary, AB" and "Calgary, Alberta, Canada", with all that either says; "" when they contradict each other."""
+    (a, r, c), (b, s, d) = _parts(p), _parts(q)
+    lands = [land or ("canada" if region in PROVINCES else "") for region, land in ((r, c), (s, d))]          # "London, ON" isn't in the UK
+    if a != b or r and s and r != s or all(lands) and len(set(lands)) > 1:
+        return ""
+    if s and (not r and (d or not c) or d and not c):
+        return q
+    return p + ", " + q.rpartition(",")[2].strip() if d and not c else p
 
 
 def _both(listed: str, detail: str) -> str:
-    """The places of the list and those of the job page. One city in two spellings, "Toronto, ON" and "Toronto, Ontario, Canada", is one place."""
-    def city(place: str) -> str:
-        return re.split(r"\s*(?:,|\s-\s)", place.strip().casefold())[0]
-    # "Calgary" alone is the one that the job page writes out as "Calgary, AB, Canada"
-    full = [p for p in detail.split("; ") if "," in p]
-    have = [p for p in listed.split("; ") if p and ("," in p or p.casefold() not in map(city, full))]
-    return _places(*have, *(p for p in detail.split("; ") if city(p) not in map(city, have) and not _VAGUE.search(p)))
+    """The places of the list and those of the job page. One city in two spellings, "Toronto, ON" and "Toronto, Ontario, Canada", is one place, by its fuller name."""
+    out = [p for p in listed.split("; ") if p]
+    for q in detail.split("; "):
+        if _VAGUE.search(q) and not names_a_place(q):
+            continue
+        same = [i for i, p in enumerate(out) if _parts(p)[0] == _parts(q)[0]]
+        one = next(((i, whole) for i in same if (whole := _fuller(out[i], q))), None)
+        if one:
+            out[one[0]] = one[1]
+        else:
+            out.append(q)
+    return _places(*out)
 
 
 # ---------------------------------------------------------------- SAP SuccessFactors
@@ -197,8 +247,9 @@ def phenom(fetcher, b: Board) -> list[dict]:
                 break
 
     def place(j):
-        places = [p for p in j.get("multi_location") or [] if p] or [j.get("cityStateCountry") or j.get("location") or ""]
-        return _listed([_country(p, "CAN|USA") for p in places], is_remote=None)         # the list doesn't say whether a job is remote
+        places = [_country(p, "CAN|USA") for p in _texts(j.get("multi_location"), j.get("cityStateCountry"), j.get("location"), first=True)]
+        # "Calgary, AB": the job page names the country. The list doesn't say whether a job is remote
+        return _listed(places, is_remote=None, more=any(not _parts(p)[2] and detect_province(p) for p in places))
 
     def build(j):
         url = f"{b.url}/job/{quote(j['jobSeqNo'])}"
@@ -326,7 +377,7 @@ def eightfold(fetcher, b: Board) -> list[dict]:
                 break
 
     def place(j):
-        return _listed([*(j.get("locations") or []), *(j.get("standardizedLocations") or [])], is_remote=j.get("workLocationOption") == "remote")
+        return _listed(_texts(j.get("locations"), j.get("standardizedLocations")), is_remote=j.get("workLocationOption") == "remote")
 
     def build(j):
         d = fetcher.http.json(f"{api}/position_details?position_id={j['id']}&domain={quote(b.board)}&hl=en").get("data") or {}

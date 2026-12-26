@@ -36,7 +36,7 @@ _SURE = {"high": "verified", "verified": "verified", "高": "verified", "确信"
 # "确信（官网招聘页链接Ashby；API当前返回0职位）": the word with a remark in one pair of brackets after it, unless the remark takes the word back
 _REMARK = re.compile(r"(?P<word>[^（()）]+?)\s*(?:（(?P<cn>(?:[^（）]|（[^（）]*）)*)）|\((?P<en>(?:[^()]|\([^()]*\))*)\))")
 # "Flex（租金支付）": which of several companies the list means. No part of the name, which goes into letters
-_WHICH = re.compile(r"\s*(?:（[^（）]*）|\([^()]*[\u4e00-\u9fff][^()]*\))\s*$")
+_WHICH = re.compile(r"(?:\s*(?:（[^（）]*）|\([^()]*[\u4e00-\u9fff][^()]*\)))+\s*$")
 _DOUBT = re.compile(r"待(?:验证|核验|核实|确认|查|定)|[未没](?:经|能|有)?(?:验证|核验|核实|确认|找到|发现)|(?:无法|不能|难以)(?:验证|核验|核实|确认|访问|打开)|不(?:确定|确信|确认|一致|匹配|对应|是官方)|尚未|存疑|疑似|可能|也许|大概|猜测|推测|估计|"
                     r"失效|已停用|已关闭|已迁移|旧(?:链接|版|站)|错误|低置信|低确信|40[134]|410|[?？]|\b(?:un(?:verified|confirmed|certain|sure|clear)|(?:not|never|yet to be|to be|isn['’]t|wasn['’]t|couldn['’]t|cannot|can['’]t) "
                     r"(?:be |been |yet |fully )*(?:verif\w+|confirm\w+|check\w+|official|reach\w*|open\w*)|maybe|perhaps|probably|likely|guess\w*|assum\w+|doubt\w*|broken|dead link|outdated|low|pending|tbd|tbc|todo)\b", re.I)
@@ -190,6 +190,20 @@ _NAMESAKES = {
 _SAID_WHO = {("ritual（加密ai）", "greenhouse:ritual"), ("solace（医疗导航）", "ashby:solace")}
 
 
+def _bare(name: str) -> str:
+    """A name without what a list says behind it to tell which company it is, in any language and however often: "Super.com (Canada)", "Solace - Canadian software"."""
+    bare = re.split(r"\s*[(（\[【]|\s+[-–—|/:]\s*|\s*[,，:：|]\s*", " ".join(str(name).split()))[0].casefold()
+    return re.sub(r"(?:\s+(?:canada|canadian|usa?|inc|ltd|corp|llc)\.?)+$", "", bare)
+
+
+def _namesake(name: str, key: str) -> str:
+    """Whose board this is, when the name is one that several companies share and nothing says that it is the right one."""
+    said = "".join(str(name).casefold().split()).replace("(", "（").replace(")", "）")
+    if (said, key) in _SAID_WHO:
+        return ""
+    return _NAMESAKES.get((_bare(name), key), "")
+
+
 # Companies that belong to another one and use its board: (company, board) → whose board it is. Any other shared board is a clash and stops the list
 _SHARED = {("dbt labs", "greenhouse:fivetran"): "Fivetran",
            ("beckman coulter", "workday:https://danaher.wd1.myworkdayjobs.com/danaherjobs"): "Danaher"}
@@ -235,15 +249,16 @@ def merge(rows: list[dict[str, Any]], path: Path | None = None, *, approved: lis
         try:
             e = _company(r)
             key = _key(e)
-            if (other := _NAMESAKES.get((e["company"].casefold(), key))) and ("".join(str(r["company"]).casefold().split()), key) not in _SAID_WHO:
+            name = _bare(e["company"])
+            if other := _namesake(r["company"], key):
                 raise ValueError(f"this board belongs to another company of the same name ({other})")
-            if other := _SHARED.get((e["company"].casefold(), key)):
+            if other := _SHARED.get((name, key)):
                 raise ValueError(f"its jobs are on the board of {other}, which is read once under that name")
-            if other := _MIXED.get((e["company"].casefold(), key)):
+            if other := _MIXED.get((name, key)):
                 raise ValueError(f"this is the board of {other}, with the jobs of its other brands, too; list it under that name")
-            if (e["company"].casefold(), key) in _UNPROVEN:
+            if (name, key) in _UNPROVEN:
                 raise ValueError("nothing on this job board shows that it belongs to this company")
-            if e["ats"] in _CLOSED_KINDS or (e["company"].casefold(), key) in _CLOSED:
+            if e["ats"] in _CLOSED_KINDS or (name, key) in _CLOSED:
                 raise ValueError("the robots.txt of this job board shuts out programs like this one")
             e["confidence"] = _confidence(r)
             if key in have and (why := _clash(have[key], e)):

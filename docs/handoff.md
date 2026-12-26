@@ -1,11 +1,11 @@
-# AccurateJob 交接摘要（2026-12-26，AJ-236）
+# AccurateJob 交接摘要（2026-12-26，AJ-243）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
-## 接手速览（AJ-236）
-- **下一步（给新会话）**：逐项二改 AJ-235。Codex 独立复核了 `71de2e4`，结论是**退回修复**：`codex/aj235-spec`（`66d717a`）的 `docs/aj235-spec.md` 和 94 条用例 `docs/AJ-235-filters.csv`。本仓库里**一条都还没改**，要点见“AJ-235 待修”。
-- **已验证的代码提交是 `71de2e4`**：三项 CI 全绿（51877382114、51877382198）。macOS 测试前 4 次都因排队 15 分钟没有机器被取消（0 个步骤），第 5 次通过，4,044 过、3 跳过。之后只改了本文件。
-- **最新一批（AJ-228）**：Codex 在 AJ-227（`codex/aj227-spec`，`2b85bf7`）独立复核 `9057a94`，P0、P1 已逐项二改，P2 改了文字或写进已知限制，见“AJ-228”。Codex 已在 AJ-235 复核，退回修复。
+## 接手速览（AJ-243）
+- **下一步**：等 Codex 再复核。AJ-235（`codex/aj235-spec`，`66d717a`）的 P0、P1 已逐项二改，P2 只记进已知限制，见“AJ-243”。复核范围 `git diff c74e503..HEAD -- src tests`。
+- **CI**：最新提交的编号和结果只写在 PR 说明 “For the reviewer”。
+- **上一批（AJ-228）**：Codex 在 AJ-227（`codex/aj227-spec`，`2b85bf7`）独立复核 `9057a94`，P0、P1 已逐项二改，P2 改了文字或写进已知限制，见“AJ-228”。Codex 已在 AJ-235 复核，退回修复。
 - **上一批（AJ-220）**：按项目负责人的决定导入上游名录 `0b4c90a`，409 → **1502 家**（大 186、中 489、小 827），见“AJ-220”。
 - **上一批（AJ-215）**：Codex 在 AJ-212（`codex/aj212-spec`，`ebd9b64`）复核 `36ec062`，AJ-200 十二项里 2 项关闭、10 项只算部分关闭，另有 2 项新的 P0。12 项都已二改，结果在“AJ-215”。同时撤下 Bolt，名录 410 → 409 家。
 - **上一批（AJ-211）**：同一份规格的 AJ-207 增量节（`c892cc9`）：P0 四项、P1 七项修完，P2 两项写进已知限制，见“AJ-211”。
@@ -33,7 +33,7 @@
 | AJ-100：AJ-099（`codex/b1-spec`，`bfc4e04`）| 不改变评分的部分已修，公式等项目负责人决定 | 下面“AJ-099 / B1”表 |
 | AJ-211（AJ-207 增量深审的二改） | P0、P1 共 11 项修完，P2 两项记为已知限制 | 下面“AJ-211” |
 | AJ-228（AJ-227 独立复核的二改） | 已推送，`71de2e4` 三项 CI 全绿；AJ-235 复核退回，部分条目只算部分关闭 | 下面“AJ-228” |
-| AJ-235（AJ-228 的独立复核） | **还没开始修**，由新会话处理 | 下面“AJ-235 待修” |
+| AJ-243（AJ-235 独立复核的二改） | P0、P1 已修，P2 记为已知限制，等 Codex 再复核 | 下面“AJ-243” |
 | AJ-220（导入 1000 家） | 新增 1,093 家，共 1502 家；整份读取实测 | 下面“AJ-220” |
 | AJ-215（AJ-212 复核的二改） | 10 项部分关闭和 2 项新 P0 都已修，等 Codex 再复核；名录 409 家 | 下面“AJ-215” |
 | AJ-208（AJ-200 完整复核的二改） | AJ-212 复核：P1-3、P2-1 关闭，其余转到 AJ-215 | 下面“AJ-208” |
@@ -137,21 +137,41 @@
 
 **意见请放在** `codex/<编号>-spec` 分支，写明输入、实际结果、期望结果和级别（P0、P1、P2）。评分公式（B1）等项目负责人定，不在本次范围。
 
-## AJ-235 待修
-以下是规格里的说法，实现者还没有逐条重现。动手前读规格全文，先在 `71de2e4` 上重现，再加回归测试。
+## AJ-243：AJ-235 独立复核的二改
+规格：`codex/aj235-spec` 的 `docs/aj235-spec.md`（`66d717a`）和 94 条用例。动手前在 `c74e503`（程序与 `71de2e4` 相同）重现了 19 条过滤不符和文件重放第 6–12 条的泄漏；采集、雇主、等待、名录各条，由新测试在 `71de2e4` 上失败来确认。
 
-**AJ-228 新带来的问题，先修**
-- 过滤：6 条误淘汰（F1–6，例如 “5 years of experience and ideally a degree are preferred but not required.”、“We welcome new graduates to apply via our careers page.”），5 条硬性要求被放宽（F15–19，例如 “This role is part of our finance department.”、“Employees are exempt from the dress code.”）。
-- 事实：来源写 “my churn findings”，草稿把它接到另一项工作上说成 “the findings”，四种文件都放行（`grounding.points_at`、`follows`）。
-- 误删真话（P1）：“Built a dashboard to track sales.” → “I built a sales dashboard.” 这类三句，改前能留下，现在被删掉。
-- 采集：Greenhouse 地点含糊、又有明确加拿大地点时会丢职位（`ats.greenhouse`）；用户自己设的 `Ontario, CA` 被 `_CALIFORNIA` 一起去掉（`ats.location_ok`）。
+回归测试 `tests/test_aj235.py` 共 466 项，用例表 `tests/aj235_filters.csv`（94 条，连同年限数对）。放到 `71de2e4` 上失败 208 项，其中 8 项是因为旧代码没有 `waits` 参数或 `_ASKED`；其余 258 项是对照。
 
-**以前就有、还没关上的**
-- P0 过滤：“demonstrate a year of experience” 前的数据年数、“A degree waives this requirement.”、“Analyst II must have 6+ years”、带学位条件的括号愿望（F7–14）。
-- P0 事实：逗号、“to”、“using” 把报告变成 join 的输入，以及 “weekly SQL”（重放用例 7–12）。
-- P0 采集：Phenom 列表写 “Calgary, AB” 时不会用职位页的完整地址。
-- P1：雇主正文的 “Join WEBTOON as …”“At WEBTOON, the Data Analyst …”；Eightfold 的 `locations: [null]` 会丢掉整家；等待时间不跨运行保留；名录同名括号的几种写法（“Super.com (Canada)” 等）。
-- P2：总结里的 “1 companies”，以及部分读取最多列 10 家却没有说明。
+| 规格条目 | 改了什么 | 代码 |
+|---|---|---|
+| F1–4、F7 误淘汰 | “… and ideally a degree are preferred” 的谓语也说到年数：复数或 both 算愿望，单数只提示；另有 required、must 时仍是硬性要求 | `filters._SAID_OF_BOTH`、`_wish_beside` |
+| F5–6 误淘汰 | “apply via our careers page” 是申请方式，不是去处；“apply … to our summer internships” 仍淘汰 | `_HOW_TO_APPLY` |
+| F8 | “(preferred but not required for applicants with a degree)” 只对一部分人成立，只提示 | `_optional_here` |
+| F9–10 | “need not meet this minimum”“A degree waives this requirement” 接回上一句；“does not waive”“waives the application fee” 不算 | `_REPLACES`、`_NEED_NOT`、`_ABOUT_BEFORE` |
+| F11 | “1–2 yrs. Analyst II must have 6+” 按两个级别读 | `one_requirement`、`_LEVEL_FIRST` |
+| F12 | “demonstrate a year of experience” 也是另一个年数 | `_SO_FAR` |
+| F13–14 | “Candidates with at least 5 years … receive a higher salary / signing bonus” 是薪酬条件；写了 must、“will be considered” 仍是要求 | `_about_pay` |
+| F15–16 误放宽 | “part of our finance department” 不是那个项目：要是代词，或者同一个项目 | `_part_of_it` |
+| F17–19 误放宽 | 豁免的必须是“这条要求”或年限，不再是“只要不在排除表里就算” | `_means_the_years`、`_another_way` |
+| P0 事实第 6 条 | 来源写 “my churn findings”，草稿只写 “the findings” 时，“churn” 必须在前一个动作里出现 | `grounding._which_ones`、`follows` |
+| P0 事实第 7–11 条 | join 的输入、手段、产出分开读：逗号、and 延续前面的角色，to、with 是输入，for、“to build” 是产出；被动句也读 | `relations._join_roles`、`_joins_another` |
+| P0 事实第 12 条 | “weekly” 属于哪样东西就只能说那样东西 | `relations._another_rhythm` |
+| P1 误删真话 | “a dashboard to track sales” = “a sales dashboard”；两个修饰词可以分别说明同一个东西 | `relations._IS_ABOUT`、`_recombined` |
+| P0 Greenhouse | “Canada - Multiple Locations” 保留标签自己的地点，再加上 offices | `ats.names_a_place`、`greenhouse` |
+| P0 Phenom | 列表和职位页的省、国家合并成更全的写法；互相矛盾就两个都留；“Calgary, AB” 一定会打开职位页 | `career_sites._fuller`、`_both` |
+| P1 雇主 | “Join X as …”“At X, the …”“X is looking for a …” | `employer._SPEAKER_TOO` |
+| P1 Eightfold | 一条读不懂只丢这一条；布尔 ID 不再和 1 相撞 | `ats._take`、`career_sites._texts`、`_keep` |
+| P1 加州 | 只有单独的 Ontario 才排除加州；自己写的 “Ontario, CA” 照用 | `ats.location_ok` |
+| P1 等待 | 等待时间写进 `output/state/waits.json`，重启也遵守；超过 10 分钟的整轮都不再请求；日期向上取整 | `ats.Http`（`_remembered`、`later`） |
+| P1 名录 | 已知同名公司：任何语言、任何重复的括号都先去掉再比，只有登记过的身份放行 | `directory._bare`、`_namesake` |
+
+**真实数据**（只有实现者测过）：90 家公司的 1,887 条真实职位正文（Greenhouse、Lever、Ashby 各 30 家），年限规则改前改后 0 条不同；雇主询问改前改后都是同一条（Go RH 代 Unicorne 招聘）。名录用两份来源重建仍逐字节相同，1502 家。
+
+**P2，按派单只记不修**：总结里的 “1 companies” 和最多列十家的上限，写进了中英文更新日志的已知限制。没有重跑整份名录，所以仍没有逐家的耗时和字节数。
+
+**取舍**：检查模型反对时，程序已能从原文证明的句子仍放行（规格第 6–12 条现在由程序自己拦下，不靠模型）；“I wrote KPI reports every week.”“I joined sensor readings to weather tables.”“… to build weekly KPI reports.” 这三种真话仍会被删，改前也是这样。
+
+**请特别攻击**：`_join_roles` 对介词的分类；`_which_ones` 会不会误删；`_means_the_years` 收紧后有没有真正的豁免被漏掉；`_HOW_TO_APPLY` 的渠道词；`_SPEAKER_TOO` 会不会多问；`waits.json` 在系统时间被改过时的表现。
 
 ## AJ-228：AJ-227 独立复核的二改
 规格：`codex/aj227-spec` 的 `docs/aj227-spec.md`（`2b85bf7`），对照用例 66 条。回归测试 `tests/test_aj227.py` 共 203 项，在 `9057a94` 上有 92 项失败。

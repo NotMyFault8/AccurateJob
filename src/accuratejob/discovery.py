@@ -76,7 +76,7 @@ def collect(settings: Settings, *, sample: Path | None = None, sleep=None):
         log.warning(notice)
     kw = cfg.get("title_keywords") or [s["term"] for s in settings.get("discovery.searches", []) or []]       # older settings have only searches
     exclude = cfg.get("title_exclude", settings.get("filters.title_exclude", [])) or []
-    http = Http(min_interval_s=float(cfg.get("min_interval_s", 1.5)), **({"sleep": sleep} if sleep else {}))
+    http = Http(min_interval_s=float(cfg.get("min_interval_s", 1.5)), waits=settings.output_dir / "state" / "waits.json", **({"sleep": sleep} if sleep else {}))
     fetcher = Fetcher(http, title_ok=title_matcher(kw, exclude), max_jobs=int(cfg.get("max_jobs_per_board", 40)),
                       search_terms=kw, max_pages=int(cfg.get("max_pages", 3)), locations_any=cfg.get("locations_any", []) or [])
     partly: list[str] = []

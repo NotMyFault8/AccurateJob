@@ -72,7 +72,8 @@
 - 读完整份名录约需一小时。用默认设置实测一次，用了 56 分钟，1,502 个招聘板里有 1,418 个给出了回应，其中多数没有符合条件的职位。这是作者在本版本较早的提交上跑的一次。近一半的招聘板在 Greenhouse 上，它两次要求放慢，程序随后会把请求隔得更久。运行开始时报的时间没有算上这一点，可能偏短。运行时会显示进度。设置 `ats.directory: false` 就只读你自己添加的公司。
 - 招聘网站的 robots.txt 不许访问首页时，即使允许下面的页面，程序也不读，因此会缺少它的职位。提示里会写明是哪个页面。
 - 名录里有 75 个招聘板（58 个 Workday、17 个 BambooHR）在整理名单时确认过，但本程序还没有实际读取过，因为测试机器的网络挡住了它们。每次运行结束时会说明有多少个招聘板没有读到，以及哪些只读到一部分。Anduril 和 SpaceX 也在名录里，但它们的职位列表超过本程序单页 30 MB 的上限，目前读不了。那次运行里还有 7 个 Workable 招聘板没有读到，因为 Workable 回复“请求太多”。
-- Greenhouse、Lever、Ashby、Workable、SmartRecruiters、Recruitee 和 Personio 的招聘板通过这些平台公开的职位接口读取，不查看 robots.txt。哪个平台要求等 10 分钟以上，它的公司就留到下次运行。SmartRecruiters 的接口只允许 LinkedIn 的机器人，所以名录里没有它的招聘板；你自己添加的仍会读取。
+- Greenhouse、Lever、Ashby、Workable、SmartRecruiters、Recruitee 和 Personio 的招聘板通过这些平台公开的职位接口读取，不查看 robots.txt。哪个平台要求等 10 分钟以上，它的公司就留到下次运行；要求等多久记在 `output/state/waits.json` 里，所以紧接着再运行一次也不会去请求它。SmartRecruiters 的接口只允许 LinkedIn 的机器人，所以名录里没有它的招聘板；你自己添加的仍会读取。
+- 只有一家公司只读到一部分时，运行总结的英文写成 “1 companies”；这类公司最多列出十家的名字，其余只用“…”表示，没有说明上限。总数是对的。
 - Oracle、iCIMS、Taleo 和 Jobvite 上的招聘网站还不能整站读取。可以用链接逐条导入上面的职位。
 - 文件要存成 UTF-8。数据库损坏时，命令仍会以 Python 自己的错误文字结束。
 - 不支持 Windows。
