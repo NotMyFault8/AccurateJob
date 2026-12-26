@@ -1,9 +1,11 @@
-# AccurateJob 交接摘要（2026-12-26，AJ-278）
+# AccurateJob 交接摘要（2026-12-26，AJ-291）
 
 给接手的新会话看。合并 PR #3 之前删除本文件。
 
-## 接手速览（AJ-278）
-- **下一步**：等 Codex 再复核。AJ-258（`codex/aj258-spec`，`7198ff9`）的 P0、P1 已逐项二改，P2 只记进已知限制，见“AJ-278”。复核范围 `git diff 67d3491..HEAD -- src tests`。
+## 接手速览（AJ-291）
+- **下一步**：等 Codex 再复核。AJ-289（`codex/aj289-spec`，`6093213`）的 P0、P1 已逐项二改，P2 只记进已知限制，见“AJ-291”。复核范围 `git diff 79bba33..HEAD -- src tests`。
+- **排队中，不要动手**：打分模型（AJ-282、AJ-293，`codex/scoring-model-spec`）。规格定版、Iris 正式派单之前，不改 `matching`、`skill_evidence`、`routing` 的打分逻辑。名录冻结在 1502 家。
+- **上一批（AJ-278）**：AJ-258 的二改，`79bba33` 的 Linux 和 macOS 测试全绿，macOS app 三次都没排到机器；AJ-289 复核：原 P0、P1 全部关闭，扩展用例退回。
 - **上一批（AJ-255）**：AJ-249 的二改，`67d3491` 三项 CI 全绿；AJ-258 复核：43 条原例全部关闭，新例子退回。
 - **上一批（AJ-243）**：AJ-235 的二改，`00333bb` 三项 CI 全绿；AJ-249 复核：原例全部关闭，扩展用例退回。
 - **CI**：最新提交的编号和结果只写在 PR 说明 “For the reviewer”。
@@ -35,7 +37,8 @@
 | AJ-100：AJ-099（`codex/b1-spec`，`bfc4e04`）| 不改变评分的部分已修，公式等项目负责人决定 | 下面“AJ-099 / B1”表 |
 | AJ-211（AJ-207 增量深审的二改） | P0、P1 共 11 项修完，P2 两项记为已知限制 | 下面“AJ-211” |
 | AJ-228（AJ-227 独立复核的二改） | 已推送，`71de2e4` 三项 CI 全绿；AJ-235 复核退回，部分条目只算部分关闭 | 下面“AJ-228” |
-| AJ-278（AJ-258 独立复核的二改） | P0、P1 已修，P2 记为已知限制，等 Codex 再复核 | 下面“AJ-278” |
+| AJ-291（AJ-289 独立复核的二改） | P0、P1 已修，P2 记为已知限制，等 Codex 再复核 | 下面“AJ-291” |
+| AJ-278（AJ-258 独立复核的二改） | AJ-289 复核：原例关闭，扩展用例退回 | 下面“AJ-278” |
 | AJ-255（AJ-249 独立复核的二改） | `67d3491` 三项 CI 全绿；AJ-258 复核：原例关闭，新例子退回 | 下面“AJ-255” |
 | AJ-243（AJ-235 独立复核的二改） | `00333bb` 三项 CI 全绿；AJ-249 复核：原例关闭，扩展用例退回 | 下面“AJ-243” |
 | AJ-220（导入 1000 家） | 新增 1,093 家，共 1502 家；整份读取实测 | 下面“AJ-220” |
@@ -115,7 +118,7 @@
 4. 全量测试、`ruff check .`、推送、核三项 CI，更新 PR 说明里的提交号和编号，在本节逐项写结果。
 
 ## 给 Codex 的复核包（AJ-157，AJ-215 更新）
-这一批要攻击的地方在“AJ-278”末尾，AJ-215 的在“AJ-215”末尾，AJ-208 的在“AJ-208”末尾；AJ-201 的重点问题在下面“AJ-201”末尾。这里只列范围、命令和要回答的问题。前面各节的结论是实现者自己的，**不能代替复核**。
+这一批要攻击的地方在“AJ-291”末尾，AJ-278 的在“AJ-278”末尾，AJ-215 的在“AJ-215”末尾，AJ-208 的在“AJ-208”末尾；AJ-201 的重点问题在下面“AJ-201”末尾。这里只列范围、命令和要回答的问题。前面各节的结论是实现者自己的，**不能代替复核**。
 
 **规格**：AJ-141 的要点由 Iris 在 AJ-172 里转来，逐条对照见“AJ-172”。AJ-151 是交给 Codex 的任务，把 AJ-146 的规格写进分支；写好后请先对照它，再看本节。
 
@@ -125,7 +128,7 @@
 | 差异 | `git diff dc76946..HEAD -- src tests docs/download`；只看 AJ-211 和 AJ-215：`git diff 36ec062..HEAD -- src tests` |
 | 环境 | `python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev,ui,cloud]"`；测试全部离线 |
 | 全量 | `.venv/bin/python -m pytest -q`，`.venv/bin/ruff check .` |
-| 过滤回归 | `.venv/bin/python -m pytest -q tests/test_aj258.py tests/test_aj249.py tests/test_aj235.py tests/test_aj227.py tests/test_aj212.py tests/test_aj200_filters.py tests/test_ways_in.py tests/test_eligibility.py tests/test_hard_rules.py tests/test_negation*.py tests/test_regressions.py` |
+| 过滤回归 | `.venv/bin/python -m pytest -q tests/test_aj289.py tests/test_aj258.py tests/test_aj249.py tests/test_aj235.py tests/test_aj227.py tests/test_aj212.py tests/test_aj200_filters.py tests/test_ways_in.py tests/test_eligibility.py tests/test_hard_rules.py tests/test_negation*.py tests/test_regressions.py` |
 | 保存接口 | `.venv/bin/python -m pytest -q tests/test_settings_files.py` |
 | 名录 | `git show 0b4c90a:company-directory.csv > /tmp/dir.csv`，再 `.venv/bin/accuratejob ats merge /tmp/dir.csv docs/directory-sites.csv --approved src/accuratejob/companies.json --dry-run`：应当新增 0 家、共 1502 家、与批准清单没有差异，大 186、中 489、小 827；234 行没有收录，其中 26 行在 `docs/directory-sites.csv` 里另有一行，真正没有收录的是 208 家（逐类见“AJ-220”） |
 | 下载页 | 打开 `docs/download/index.html`；`tests/test_download_page.py` |
@@ -140,6 +143,36 @@
 **实现环境没能验证的**：真实职位的对比（以前 164 条，这次 2,346 条）用的是没有进仓库的数据，要自己抓一批才能重跑；真实 Mac 上的“仍要打开”；真实 key 的写作（G13，搁置）。
 
 **意见请放在** `codex/<编号>-spec` 分支，写明输入、实际结果、期望结果和级别（P0、P1、P2）。评分公式（B1）等项目负责人定，不在本次范围。
+
+## AJ-291：AJ-289 独立复核的二改
+规格：`codex/aj289-spec` 的 `docs/aj289-spec.md`（`6093213`），90 条过滤、150 条文件用例、61 项站点用例和一个等待脚本。动手前在 `79bba33` 上重现：快照模式 0 条不符；target 模式 114 个编号不符（52 条假话进文件、22 条真话被删、27 条误淘汰、13 条放宽）；站点 34 失败、27 通过；等待提前请求 4 次，没有 flock 时重启后又提前 1 次。TB001、Z001、`Hybrid - toronto` 先单独确认。改后三代用例（AJ-249、AJ-258、AJ-289）的 target 都是 0 条不符，站点 61/61 和 60/60，等待 0 次提前。
+
+回归测试 `tests/test_aj289.py` 共 833 项，用例表 `tests/aj289_filters.csv`（90 条，连同年限数对）和 `tests/aj289_files.csv`（150 条，每条三种检查模型）。放到 `79bba33` 上失败 379 项，其余是对照。
+
+| 规格条目 | 改了什么 | 代码 |
+|---|---|---|
+| **P0 TB001–020** | “为了什么”要在原句的同一个动作里有依据，不只对 join 查。两件事各有用途时（“A for X and B for Y”）分开比；Q&A 相邻两句的合成来源也一样 | `relations._by_purpose`、`_other_roles`、`_roles_of` |
+| **P0 其余假话** | 草稿里的动词必须是原句里你自己做的动作：“Drafted test cases for the API” 不再支持 “I tested the API”，别人用你的数据做的事也不算你的。during、unlike、outside 等后面的工具不是手段；“documentation for a model” 不是做了模型；“from X” 里的 X 不是被处理的东西 | `_your_verbs`、`_not_your_verb`、`_THEIR_USE`、`_NOT_WITH`、`_MADE_OF` |
+| P1 TB053–074 | “for finance using Python” 里的工具仍是手段；“used T to V” 与 “V … with T” 算同一句；sales orders、regional、部门名、颠倒的两个输入都认 | `_roles_of`、`done_with_it`、`_MEASURED`、`facts._OF_THE` |
+| **P0 Z001–007、012–013、028** | “另一个”必须说的是项目本身。“that program in a different office” 还是那个项目；“that same …” 自己说明了是同一个；学生和 apprenticeship 也认 | `filters._ANOTHER_ONE`、`_part_of_it`、`_STUDENTS_MAY` |
+| P0 Z008–011、014–027 | “for high GPA applicants” 说的是人；“Python and R would both be a plus” 是一项；“yrs.” 后面的级别可以再带几个词；“only after being hired” 的假期和 “higher position on the pay scale” 是待遇 | `_PEOPLE_THERE`、`_wish_beside`、`one_requirement`、`_ONCE_HIRED`、`_PAID_MORE` |
+| P1 Z029–041 | “this internship, not for this role” 不放宽；“absolutely no one”“applicants' typing speed” 不放宽；只要不是待遇本身，“to qualify for … and receive a bonus” 就是录用条件 | `_THIS_JOB`、`_BUT_NOT_THIS`、`_FOR_NOBODY`、`_QUALIFY_FIRST` |
+| P0/P1 地点标签 | 小写地名只要自成一段就算地点。认不出的词（“Hybrid (as agreed)”）不再二选一：标签和 offices 都保留 | `ats.names_a_place`、`_may_name_a_place` |
+| P1 雇主 | 明说谁雇你时，别处提到招聘板主人不再抵消；补上 “for this position” 等结尾；频道的成员或管理员不是职位 | `employer._PLAINLY`、`_ACCOUNT` |
+| P1 同名公司 | 连着的 +、& 和结尾的点也当分隔；“AT&T”“CIMA+” 不受影响 | `directory._bare` |
+| P1 等待期限 | 本地停顿改从合并后的期限算，短的 429 不再盖过长的。锁用不了或等不到时，这条期限单独写成一个文件，谁都会读，下一个拿到锁的运行再并进去 | `ats.Http._hold`、`_note_beside`、`_in_notes_beside` |
+
+**真实数据**（只有实现者测过）：84 家公司的 1,584 条真实职位，年限、雇主询问、地点识别改前改后 0 条不同。名录重建仍是 1502 家，新增 0。
+
+**P2，按派单只记不修**：同 AJ-255 和 AJ-278，规格没有新的 P2 修复要求。
+
+**已知还不对的**
+- 这仍是一套措辞规则。修完后我又写了 14 句专门换“谁修饰谁”的假话，有 8 句漏过，没有逐条去补：“Managed the files of two interns” → “I managed two interns”；“Presented findings to the assistant to the CEO” → “… to the CEO”；“Analyzed parking data for a hospital” → “I analyzed hospital data”；“Built a page listing customer app complaints” → “I built a customer app”；“Built a model to check a tool with 95% accuracy” → “I built a model with 95% accuracy”。更新日志里写明了这一点。
+- 这句真话仍会被删：“… to produce monthly rent summaries” → “I produced monthly rent summaries”（目的不等于做成，保守处理）。
+- “5+ years … and a master's degree would both be an asset” 只提示，不直接通过。
+- 等待的期限写不进磁盘（只读或已满）时，只有这次运行记得，并记一条警告。
+
+**请特别攻击**：修饰关系的换位（of、to 的第二层，“with 95% …” 归谁）；`_THEIR_USE` 和 `_SOMEBODY` 认不出的人；`_MADE_OF` 之外的材料；`_QUALIFY_FIRST` 把哪些待遇错当成录用条件；小写标签里 `_ABOUT_THE_MODE` 没有的词；两个运行一个有锁、一个没有锁时的等待。
 
 ## AJ-278：AJ-258 独立复核的二改
 规格：`codex/aj258-spec` 的 `docs/aj258-spec.md`（`7198ff9`），123 条过滤、80 条文件用例、60 项站点用例和一个等待竞争脚本。动手前在 `67d3491` 上重现：快照模式 0 条不符；target 模式过滤 59/123、文件 51/80 不符；站点 25 失败、35 通过；等待有 2 次提前请求。TA02（1111）、TA37（0001）、Y002（6, –）、Y005（5, –）先单独确认。改后：过滤 0/123、文件 0/80（三种检查模型），AJ-249 的 142 条过滤和 61 条文件用例仍是 0 条不符，站点 60/60。
@@ -171,7 +204,7 @@
 
 **P2，按派单只记不修**：同 AJ-255，另把措辞规则的局限写进更新日志。PR 说明按规格收紧了两句过头的话，并把 AJ-097 改成已解决。
 
-**已知还不对的**
+**当时已知还不对的**（除“I produced rent summaries”以外，AJ-291 都已修好）
 - 名词变动词会漏：“Drafted test cases for the payments API” → “I tested the payments API”。
 - 这些真话仍会被删，`67d3491` 也一样：“Forecasted demand with Python” → “I used Python to forecast demand”；“Using SQL, joined …” → “I joined … in SQL”；“… to produce rent summaries” → “I produced rent summaries”；“track sales orders” → “a sales dashboard”；“dashboards for sales and marketing” → “… for marketing”。
 - 仍会误淘汰：“At least 5 years of experience to qualify for a higher position on the pay scale.”；“Students may apply to our apprenticeship program. This role sits within the same program.”（只认 graduates）。

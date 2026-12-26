@@ -42,6 +42,7 @@ import time
 import unicodedata
 import urllib.error
 import urllib.request
+import uuid
 import xml.etree.ElementTree as ET
 from collections import Counter
 from concurrent import futures
@@ -194,18 +195,40 @@ _NOTHING_SAID = re.compile(r"(?i)\b(?:multiple|various|several|many|different|fl
 _WORK_MODE = re.compile(r"(?i)\b(?:hybrid|in[- ]?office|on[- ]?site|in[- ]?person|on[- ]?campus|office[- ]based)\b")
 _ABOUT_THE_MODE = re.compile(r"(?i)\b(?:only|required|requirement|mandatory|preferred|optional|possible|available|eligible|friendly|first|environment|roles?|positions?|opportunity|teams?|wfh|rto|home|campus|hours?|months?|quarter|hq|headquarters|"
                              r"min(?:imum)?|max(?:imum)?|up|least|once|twice|times|x|\d+x|one|two|three|four|five|mon(?:day)?s?|tue(?:s(?:day)?)?s?|wed(?:nesday)?s?|thu(?:r(?:s(?:day)?)?)?s?|fri(?:day)?s?|from|with|of|on|is|as|no|not|plus|attendance|presence|"
+                             r"some|partial(?:ly)?|part|fully|mostly|mainly|primarily|occasional(?:ly)?|periodic(?:ally)?|regular(?:ly)?|frequent(?:ly)?|limited|minimal|light|little|heavy|extensive|domestic|international|travel(?:l?ing)?|trips?|visits?|meetings?|"
+                             r"wks?|mos?|hrs?|yrs?|years?|days?|every|other|alternate|alternating|rotating|rotational|flex|core|shifts?|evenings?|nights?|weekends?|mornings?|afternoons?|between|before|after|during|then|initial(?:ly)?|training|onboarding|probation|"
+                             r"must|be|may|can|will|need(?:s|ed)?|expected|expectation|necessary|encouraged|negotiable|discretion|choice|manager|leader|approval|if|when|for|by|our|your|this|that|we|you|are|its|considered|open|also|both|either|mixed|basis|percent|"
                              r"monthly|daily|options?|modes?|types?|status|permanent|temporary|contract|local|candidates?|employees?|split|mix|combination|client|customer)\b")
 _DASHES = re.compile(r"[\u2010-\u2015\u2212\u2043\ufe58\ufe63\uff0d]")
 
 
-def names_a_place(text: str) -> bool:
-    """Whether there is a place, or "remote", beside the vague words: "Canada - Multiple Locations", not "3 Locations" or "Hybrid (3 days in office required)"."""
+# "2 days remote" says how, not where
+_SOME_DAYS_REMOTE = re.compile(r"(?i)(?:\d+|one|two|three|four|some|few)\s*(?:(?:-|to)\s*\d+\s*)?(?:%|days?|x)\s*(?:(?:per|a|/|each)\s*week\s*)?(?:remote(?:ly)?|from\s+home)\b|\bremote(?:ly)?\s+(?:up\s+to\s+)?(?:\d+|one|two|three|four)\s*(?:(?:-|to)\s*\d+\s*)?(?:%|days?|x)")
+
+
+def _plain_label(text: str) -> str:
     text = _DASHES.sub("-", "".join(c for c in str(text or "") if unicodedata.category(c) != "Cf"))
+    return _SOME_DAYS_REMOTE.sub(" days ", text) if _WORK_MODE.search(text) else text
+
+
+def names_a_place(text: str) -> bool:
+    """Whether there is a place, or "remote", beside the vague words: "Canada - Multiple Locations", not "3 Locations" or "Hybrid (3 days in office required)".
+    In small letters beside a mode with a capital, only what has a part of the label to itself is one: "Hybrid - toronto", not "Hybrid (as agreed with the team)"."""
+    text = _plain_label(text)
     if not _WORK_MODE.search(text):
         return bool(_NOTHING_SAID.sub("", text))
     left = _ABOUT_THE_MODE.sub(" ", _NOTHING_SAID.sub(" ", text))
     capitals = any(w[0].isupper() for w in re.findall(r"[^\W\d_]+", text))
-    return any(w[0].isupper() or not w[0].islower() or not capitals or w == "remote" for w in left.split())
+    if any(w[0].isupper() or not w[0].islower() or not capitals or w == "remote" for w in left.split()):
+        return True
+    alone = re.split(r"\s-|-\s|(?<=mode)-|-(?=mode)|[/,;|:]", re.sub(r"[(\[][^()\[\]]*[)\]]?", " ", _WORK_MODE.sub("mode", text)))
+    return any((said := part.split()) and len(said) <= 3 and "mode" not in said and _ABOUT_THE_MODE.sub(" ", _NOTHING_SAID.sub(" ", part)).split() == re.findall(r"[^\W\d_]+", part) for part in alone)
+
+
+def _may_name_a_place(text: str) -> bool:
+    """Whether words are left that no list here knows: "Hybrid (toronto)", "Hybrid as agreed". Then what the offices say is added, not put in its place."""
+    text = _plain_label(text)
+    return names_a_place(text) or bool(_ABOUT_THE_MODE.sub(" ", _NOTHING_SAID.sub(" ", text)).split())
 
 
 def _seconds_asked(headers: Any) -> int:
@@ -233,6 +256,7 @@ class Http:
         self.waits = waits
         self._known: dict[str, float] = {}            # family of hosts → the time of day this one knows it has to wait for
         self._file: tuple[Any, dict[str, float]] = (None, {})          # (how the file looked, what it said) when it was read last
+        self._beside: dict[Path, dict[str, float]] = {}                # notes that stand beside the file: see _note_beside
         self.robots: dict[str, Robots] = {}
         self.requests = 0
         self._lock = threading.Lock()                 # several companies are read at the same time
@@ -242,8 +266,9 @@ class Http:
         """Until when sites asked to be left alone (time of day), from this program and from the file, where other runs write too."""
         with _ASKED_LOCK:
             until = dict(_ASKED)
-        for group, t in self._in_file().items():
-            until[group] = max(t, until.get(group, 0))
+        for noted in (*self._in_notes_beside().values(), self._in_file()):          # in this order: a note is taken into the file before it goes
+            for group, t in noted.items():
+                until[group] = max(t, until.get(group, 0))
         now = time.time()
         return {g: t for g, t in until.items() if 0 < t - now <= _REMEMBERED + 86400}
 
@@ -258,6 +283,38 @@ class Http:
         except (OSError, ValueError, TypeError, AttributeError, RecursionError):
             return {}
         return self._file[1]
+
+    def _in_notes_beside(self) -> dict[Path, dict[str, float]]:
+        """The notes beside the file that are there now. None of them ever changes, so each is read once."""
+        try:
+            there = sorted(self.waits.parent.glob(f".{self.waits.name}.*.note")) if self.waits else []
+        except OSError:
+            there = []
+        found = {}
+        for path in there:
+            try:
+                found[path] = self._beside[path] if path in self._beside else {str(g): float(t) for g, t in json.loads(path.read_text(encoding="utf-8")).items()}
+            except OSError:                                   # gone since, or not readable now
+                continue
+            except (ValueError, TypeError, AttributeError, RecursionError):
+                found[path] = {}
+        self._beside = found
+        return found
+
+    def _note_beside(self, group: str) -> None:
+        """Where the file can't be locked (some network folders have no locks, or a stopped run holds it), this wait gets a file of its own: nobody
+        else writes to it, so nothing of another run is lost, and every run reads both. The next run that has the lock takes it over."""
+        now, old = time.time(), self._in_notes_beside()
+        path = self.waits.with_name(f".{self.waits.name}.{uuid.uuid4().hex}.note")
+        tmp = path.with_suffix(".tmp")
+        try:
+            tmp.write_text(json.dumps({group: self._known[group]}), encoding="utf-8")
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
+        for note, said in old.items():                        # over, or no use to anybody
+            if all(t <= now for t in said.values()):
+                note.unlink(missing_ok=True)
 
     def _catch_up(self, group: str) -> None:
         """Takes over a wait that a site told another Http of this program, or another run, since this one started. With self._lock held."""
@@ -296,9 +353,16 @@ class Http:
                         os.replace(tmp, self.waits)
                     finally:
                         tmp.unlink(missing_ok=True)
+                    for note in self._beside:                 # read just now, so they are in the file
+                        note.unlink(missing_ok=True)
         except OSError as exc:
-            log.warning("Couldn't note how long a site asked to wait: %s", exc)
             self._note(group, seconds)                        # this program still knows
+            if seconds <= 0:                                  # it is over: no note is needed for that
+                return
+            try:
+                self._note_beside(group)
+            except OSError:
+                log.warning("Couldn't note how long a site asked to wait: %s", exc)
 
     def _note(self, group: str, seconds: float) -> bool:
         """The longest wait of each family that is known now, with this one. False when nothing changes."""
@@ -347,6 +411,10 @@ class Http:
                 self.later.add(group)
             if asked:
                 self._remember(group, asked)
+                left = self._known.get(group, 0) - time.time()          # another run may have been told to wait longer while this request was under way
+                self.held[group] = max(self.held[group], self.clock() + left)
+                if left > LONGEST_WAIT:
+                    self.later.add(group)
 
     def _answers(self, url: str) -> None:
         """An answer after the wait: nothing is left to remember. One that was under way when another request was turned down doesn't end the wait."""
@@ -774,7 +842,7 @@ class Fetcher:
             if not names_a_place(loc) or _VAGUE.search(loc):          # "Multiple Locations", "Hybrid / On-site": the offices say where, beside what the label says itself ("Canada - Multiple Locations")
                 offices = [o for o in j.get("offices") or [] if isinstance(o, dict)] if isinstance(j.get("offices"), list) else []
                 pairs = [(str(o.get("name") or ""), str(o.get("location") or "")) for o in offices]
-                loc = _places(loc if names_a_place(loc) else "", *(x for name, where in pairs for x in ([where] if where and name.casefold() in where.casefold() else [name, where]))) or loc
+                loc = _places(loc if _may_name_a_place(loc) else "", *(x for name, where in pairs for x in ([where] if where and name.casefold() in where.casefold() else [name, where]))) or loc
             return row(site="greenhouse", board=b.board, company=j.get("company_name") or b.company or b.board,
                        title=j.get("title", ""), location=loc, url=j.get("absolute_url", ""),
                        description=html_to_text(j.get("content")), date_posted=_date(j.get("first_published") or j.get("updated_at")),

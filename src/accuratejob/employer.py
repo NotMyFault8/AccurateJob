@@ -33,6 +33,9 @@ _NAME = r"[A-Z][\w&+.'’-]*(?:\s+(?:(?:of|and|&|de|for)\s+)?[A-Z][\w&+.'’-]*)
 _ROLE = re.compile(r"\b(?:analyst|engineer|scientist|developer|manager|director|specialist|consultant|coordinator|administrator|associate|assistant|lead|architect|officer|intern|team|department|role|position)s?\b", re.I)
 
 
+# "join Slack as an administrator of the project channel" is an account there, and "as the project channel administrator" too
+_ACCOUNT = (r"(?!(?i:(?:[\w/&-]+\s+){0,5}?(?:member|administrator|admin|moderator|owner|guest|participant)\s+(?:of|for|in|on)\s+(?:[\w&-]+\s+){0,5}?(?:channels?|workspaces?|chats?|forums?|servers?|mailing\s+lists?|groups?)\b(?!\s+(?:team|department|business|division))|"
+            r"(?:[\w/&-]+\s+){0,5}?(?:channel|workspace|chat|forum|server|mailing\s+list|group)\s+(?:member|administrator|admin|moderator|owner|guest|participant)\b))")
 _JOB = r"(?i:analyst|engineer|scientist|developer|manager|director|specialist|consultant|coordinator|administrator|associate|assistant|lead|architect|officer|intern|designer|advis[eo]r|student|member\s+of\s+(?:[\w&-]+\s+){0,4}?team)\b"          # not "a member of the project channel"
 
 
@@ -87,14 +90,17 @@ _SPEAKER_TOO = re.compile(rf"{_BEGINS}At\s+(?P<n>{_NAME})\s*(?:\([^()]{{1,20}}\)
                           rf"{_BEGINS}(?P<n3>{_NAME})\s*(?:\([^()]{{1,20}}\))?\s+(?:is\s+(?:currently\s+|now\s+|actively\s+)?(?:hiring|recruiting|(?:seeking|looking\s+for|searching\s+for|in\s+(?:search|need)\s+of)\s+(?:an?|our|someone|talented|experienced|motivated)\b|"
                           r"(?:looking|seeking|hoping|planning|excited)\s+to\s+(?:hire|recruit|add|appoint|bring|fill|welcome|expand|grow)\b)|"
                           r"(?:seeks|needs|wants|requires)\s+(?:an?|our|talented|experienced|motivated|to\s+(?:hire|recruit|add|appoint|fill))\b|has\s+an?\s+(?:[\w-]+\s+){0,3}?(?:opening|opportunity|vacancy|position|role)\b|"
-                          r"(?:will|would\s+like\s+to|plans\s+to|intends\s+to|wants\s+to|is\s+going\s+to|hopes\s+to)\s+(?:now\s+|soon\s+|directly\s+)?(?:hire|recruit|employ|appoint)\b|(?:hires|recruits|employs)\s+(?:an?|our|you)\b)|"
+                          r"(?:will|would\s+like\s+to|plans\s+to|intends\s+to|wants\s+to|is\s+going\s+to|hopes\s+to)\s+(?:now\s+|soon\s+|directly\s+)?(?:hire|recruit|employ|appoint)\b(?:\s+you\b)?|(?:hires|recruits|employs)\s+(?:an?|our|you)\b)|"
                           # inside a sentence only with the job beside the name: "join WEBTOON as a Data Analyst", not "join Slack channels", "join Orders as a source"
                           rf"\bjoin(?:ing)?\s+(?P<n4>{_NAME})\s*(?:\([^()]{{1,20}}\))?\s*,?\s+(?:in\s+[A-Z]\w+,?\s+)?(?:(?:full|part)[- ]time\s+|permanently\s+|remotely\s+|(?:on|in)\s+(?:an?\s+)?[\w-]+\s+(?:basis|contract)\s+)?"
-                          rf"(?:as|in\s+(?:the|an?)\s+(?:role|position|capacity)\s+(?:of|as))\s+(?:(?:an?|our|the|its|their)\s+)?(?:[\w/&-]+\s+){{0,5}}?{_JOB}|"
+                          rf"(?:as|in\s+(?:the|an?)\s+(?:role|position|capacity)\s+(?:of|as))\s+{_ACCOUNT}(?:(?:an?|our|the|its|their)\s+)?(?:[\w/&-]+\s+){{0,5}}?{_JOB}|"
                           # "Your employer will be WEBTOON", "you will be employed by WEBTOON"
-                          rf"\b(?i:(?:your|the)\s+(?:legal\s+|direct\s+|actual\s+|future\s+|hiring\s+)?(?:employer|hiring\s+company)(?:\s+(?:for|in)\s+this\s+\w+)?\s+(?:is|will\s+be|would\s+be)|(?:you(?:\s+will|['’]ll|\s+would)?\s+(?:be|are)|(?:role|position|job)\s+is)\s+(?:employed|hired)\s+(?:directly\s+)?by|(?:you\s+will|you['’]ll)\s+(?:work\s+for|be\s+working\s+for))\s+(?P<n7>(?-i:{_NAME}))(?=\s*(?:[.,;:!(¶–—-]|and\b|as\b|in\b|not\b|$))|"
+                          rf"\b(?i:(?:your|the)\s+(?:legal\s+|direct\s+|actual\s+|future\s+|hiring\s+)?(?:employer|hiring\s+company)(?:\s+(?:for|in)\s+(?:this|the)\s+\w+)?(?:\s+(?:is|will\s+be|would\s+be)|\s*:)|(?:you(?:\s+will|['’]ll|\s+would)?\s+(?:be|are)|(?:role|position|job)\s+is)\s+(?:employed|hired|engaged|paid|on\s+the\s+payroll)\s+(?:directly\s+)?(?:by|of|through)|(?:you\s+will|you['’]ll)\s+(?:work\s+for|be\s+working\s+for))\s+(?P<n7>(?-i:{_NAME}))"
+                          r"(?=\s*(?:[.,;:!(¶–—-]|(?:and|as|in|not|for|from|to|on|at|with|under|during|throughout|until|while|when|where|who|which|starting|based|full|part|permanently|directly|initially)\b|$))|"
                           rf"\bjoin(?:ing)?\s+(?P<n5>{_NAME})['’]s?\s+(?:[\w&-]+\s+){{0,4}}?team\b|"
                           rf"\b[Aa]s\s+(?:an?|our|the)\s+(?:[\w/&-]+\s+){{0,5}}?{_JOB}\s+(?:at|with|for)\s+(?P<n6>{_NAME})\s*,\s*(?:you|your|we)\b")
+# Who employs you is said in so many words: the board's owner named beside it, "The project supports Wattpad", takes nothing back
+_PLAINLY = re.compile(r"(?i)\bemployer\b|\b(?:employed|hired|engaged|payroll)\b|\b(?:hires?|recruits?|employs?|appoints?)\s+you\b")
 _NOBODY = {"our", "the", "some", "who", "this", "my", "your", "that", "it", "he", "she", "we", "you", "if", "each", "what", "everyone", "nobody", "someone", "client"}
 
 
@@ -115,7 +121,7 @@ def _speaker(description: str, owner: str, title: str = "") -> str:
             found.append(name)
             if m.groupdict().get("n7") or m.groupdict().get("n3") and re.search(r"\b(?:hir|recruit|employ)", m[0], re.I):
                 start = max((x.end() for x in re.finditer(r"[.!?¶]\s", lines[:m.start()])), default=0)
-                hires = hires or not _names(owner, _BOILERPLATE.sub(" ", lines[:start] + " " + re.split(r"[.!?¶]\s", lines[m.end():] + " . ", maxsplit=1)[1])) and name
+                hires = hires or (_PLAINLY.search(m[0]) or not _names(owner, _BOILERPLATE.sub(" ", lines[:start] + " " + re.split(r"[.!?¶]\s", lines[m.end():] + " . ", maxsplit=1)[1]))) and name
     if hires:                                                 # "WEBTOON is looking to hire a Data Analyst for its Wattpad integration": who hires is plain
         return hires
     return found[0] if found and not _names(owner, _BOILERPLATE.sub(" ", re.sub(_OWNED_BY, " ", text))) else ""

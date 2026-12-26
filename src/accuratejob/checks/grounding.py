@@ -6,7 +6,7 @@ import re
 from ..matching import COMMON_SKILLS, _mentions
 from ..negation import asserted
 from .facts import NUM_RE, STOP, _norm_num, _numbers, _stem, missing_claims, named_tools, same_number, tokens, words_to_digits
-from .relations import _ANY_GROUP, _ACTS, _content, _covered, _toward, acts, mismatch, without_turned_down
+from .relations import _ANY_GROUP, _ACTS, _content, _covered, _root, _toward, acts, did, done_with_it, mismatch, without_turned_down
 
 _BOUNDARY = re.compile(r"\n+|(?<=[.!?])\s+(?=\S)")
 _FIRST = re.compile(r"\b(?:i|my|me|we|our|mine)\b", re.I)
@@ -76,6 +76,8 @@ def added_words(sentence: str, source: str, labels=frozenset()) -> set[str]:
     mild = _covered(set().union(*(acts(c) for c in re.split(r"[,;]|\band\b", source))))
     allowed = {_stem(w) for k in mild for m in _ACTS[k].finditer(sentence) for w in tokens(m[0])}
     allowed |= {_stem(w) for m in _ACTS["assist"].finditer(sentence) for w in tokens(m[0])}
+    done = did(source)
+    allowed |= {_stem(m[1].lower()) for m in re.finditer(r"\bto (\w+)", sentence, re.I) if _root(m[1]) in done}          # "used Python to automate it" for "automated it in Python"
     return {w for w in _content(sentence) if not w[0].isdigit()} - _content(source) - set(labels) - _HARMLESS - allowed - _DENIAL          # mismatch() compares denials
 
 
@@ -95,6 +97,9 @@ _PRESENT = re.compile(rf"^\W*(?:(?:I|we)\s+)?{_BASE}\s", re.I)
 _NEXT_PRESENT = re.compile(rf"\s*[,;]?\s+(?:and|but|then)\s+(?=(?:(?:I|we)\s+)?(?:(?:then|also|later)\s+)?{_BASE}\s+(?!(?:and|or|with|for|in|to)\b)\w)", re.I)
 
 
+_WITH_WHAT = re.compile(r"\s*(?:I\s+)?(?:using|with|via|through)\s+[^,.;]+?,?\s*", re.I)
+
+
 def actions(text: str) -> list[str]:
     """The text cut where another action begins: "wrote the report | presented the findings to the team". What says "it" stays with what it refers to,
     and so does a verb without an object of its own ("built and deployed the API")."""
@@ -103,7 +108,9 @@ def actions(text: str) -> list[str]:
         parts = [p for q in _NEXT_ACTION.split(sentence) if q for p in (_NEXT_PRESENT.split(q) if _PRESENT.match(sentence) else [q]) if p and p.strip()]
         here: list[str] = []
         for part in parts:
-            if here and (_REFERS_BACK.search(_SIDE_CLAUSE.split(part)[0]) or len(_content(here[-1])) < 2):
+            if len(here) == 1 and _WITH_WHAT.fullmatch(here[0]):          # "Using SQL, joined the tables"
+                here[0] += ", " + part
+            elif here and (_REFERS_BACK.search(_SIDE_CLAUSE.split(part)[0]) or len(_content(here[-1])) < 2):
                 here[-1] += " and " + part
             else:
                 here.append(part)
@@ -337,6 +344,8 @@ def ground_sentences(text, facts, employer="", *, skills=(), units=(), title="",
         if words - same or reached:
             return "", words
         new_verb = {_stem(w) for p in _ACTS.values() for m in p.finditer(sentence) for w in tokens(m[0]) if w not in STOP} - _content(fact) - {"us"}
+        if done_with_it(sentence, fact, vocabulary):          # "used Python to forecast demand" for "forecasted demand with Python"
+            new_verb -= {"used"}
         return ("near" if words or wider or new_verb else "exact"), words
 
     def support(sentence):

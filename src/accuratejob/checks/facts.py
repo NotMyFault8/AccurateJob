@@ -158,8 +158,12 @@ def tokens(text):
     return re.findall(r"[a-z0-9]+(?:['’-][a-z]+)*", text.lower())
 
 
+_OF_THE = {"regional": "region", "seasonal": "season", "departmental": "department"}          # "differences between regions" are regional differences
+
+
 def _stem(w: str) -> str:
     w = w.strip(".'-")
+    w = _OF_THE.get(w, w)
     return re.sub(r"(ing|ed|es|s)$", "", w) if len(w) > 4 else w
 
 

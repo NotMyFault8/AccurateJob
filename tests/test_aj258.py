@@ -529,7 +529,7 @@ def test_many_runs_at_once_keep_every_wait(tmp_path):
     assert json.loads(file.read_text()) == {f"jobs{i}.example.org": 3600.75 + i for i in range(6)}
 
 
-def test_a_run_that_is_stuck_while_writing_stops_no_other(tmp_path, monkeypatch, caplog):
+def test_a_run_that_is_stuck_while_writing_stops_no_other(tmp_path, monkeypatch):
     c, file = Clock(), tmp_path / "waits.json"
     net = Transport(monkeypatch, lambda url, n: (429, {"Retry-After": "3600"}, ""), c)
     ats._ASKED.clear()
@@ -537,8 +537,8 @@ def test_a_run_that_is_stuck_while_writing_stops_no_other(tmp_path, monkeypatch,
     monkeypatch.setattr(ats.time, "sleep", lambda s: None)
     with (tmp_path / ".waits.json.lock").open("a") as held:
         fcntl.flock(held, fcntl.LOCK_EX)
-        for http in (a, b):                                    # this program still knows it, only the file doesn't
+        for http in (a, b):
             with pytest.raises(ats.NotNow):
                 http.json(GH)
-    assert len(net.asked) == 1 and not file.exists() and "Couldn't note" in caplog.text
+    assert len(net.asked) == 1 and not file.exists() and len([*tmp_path.glob("*.note")]) == 1          # beside the file, for the next run
     ats._ASKED.clear()

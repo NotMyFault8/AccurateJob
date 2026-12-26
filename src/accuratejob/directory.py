@@ -197,6 +197,8 @@ def _bare(name: str) -> str:
     plain = "".join(c for c in unicodedata.normalize("NFKC", re.sub("[™®©℠]", " ", str(name))) if unicodedata.category(c) != "Cf")
     plain = " ".join("".join(c if c in ".+&'’" or unicodedata.category(c)[0] in "LNM" else " " if c.isspace() else "|" for c in plain).split())          # any sign there is, not a list of some
     plain = re.sub(r"(?<!\S)[.+&'’]+(?=\w)|(?<!\S)[.+&'’]+(?!\S)|(?<=\w)['’](?:s\b)?(?!\w)", "|", plain)          # "Super.com & Canada", "Super.com's …"; "CIMA+" keeps its sign
+    plain = re.sub(r"(?<=\w)\.+(?=\s|\||$)", "", plain)                                     # "Super.com. (Canada)"
+    plain = re.sub(r"(?<=\w)[+&]+\s*(?=canad|加拿大)", "|", plain, flags=re.I)              # "Super.com+Canada"; "AT&T" stays whole
     bare = re.split(r"[\s|]*\|[\s|]*|[\s.]+(?:canad\w*|加拿大)|(?=加拿大)", plain.strip("| "), flags=re.I)[0].casefold()
     return re.sub(r"(?:\s+(?:usa?|ca|can|inc|ltd|corp|llc|in|of|the|and|for)\.?)+$", "", bare)
 
@@ -206,7 +208,7 @@ def _namesake(name: str, key: str) -> str:
     said = "".join(str(name).casefold().split()).replace("(", "（").replace(")", "）")
     if (said, key) in _SAID_WHO:
         return ""
-    return _NAMESAKES.get((_bare(name), key), "")
+    return _NAMESAKES.get((_bare(name).rstrip("+& "), key), "")
 
 
 # Companies that belong to another one and use its board: (company, board) → whose board it is. Any other shared board is a clash and stops the list

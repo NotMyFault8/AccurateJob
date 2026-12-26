@@ -60,7 +60,7 @@ The first public release. "Changed" and "Removed" compare it with the version on
 
 - Writing with the real Claude and OpenAI services has not been tried; the tests use stand-ins.
 - The macOS app is not notarized by Apple, so macOS blocks its first start until you allow it.
-- What a sentence adds to your own words is judged by rules about wording, and rules miss some wordings: "I tested the payments API" can come from "Drafted test cases for the payments API". Read each draft before you send it.
+- What a sentence adds to your own words is judged by rules about wording, and rules miss some wordings: "I managed two interns" can come from "Managed the files of two interns". Read each draft before you send it.
 - The fact check is strict: true sentences in new words are sometimes left out, such as "I wrote KPI reports every week" for "weekly KPI reports" or "I prepared reports" for "… to prepare reports". Without a graphics card one answer of the model took about two minutes on 4 processor cores, and a job with full materials needs many: let such a run work overnight.
 - A small local model sometimes adds true but unrelated sentences from your profile to a short answer. Such drafts say "Needs review"; delete what doesn't belong.
 - A question to the employer in a letter may assume something the posting doesn't say. The fact check covers what a letter says about you, not about the company; read it before you send it.
