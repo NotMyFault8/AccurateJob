@@ -30,6 +30,7 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 - The built-in model comes with the macOS app only, for Apple silicon. On Linux and from the source, use Ollama, LM Studio or another program, or build the same program with `scripts/build_llama.py`.
 - Qwen3 4B makes more mistakes than 8B when it compares a job with your experience. In one small comparison it missed the degree in the sample profile and took a line about SQL reports for Snowflake experience. The program's own rules check every sentence with either model.
 - The model files come from Hugging Face or ModelScope. Where both are blocked, only Ollama or another program helps.
+- A job whose materials were prepared before the AI model was ready keeps them, with a score from rules. Jobs that were only scored are scored again on the next run. Let the download finish before you start matching.
 - The macOS app is not notarized by Apple, so macOS blocks its first start until you allow it.
 - What is listed [for 0.1.0](#known-limits-1) still holds.
 
