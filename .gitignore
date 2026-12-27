@@ -1,14 +1,17 @@
 # Personal data: only the examples are committed
-data/*.yaml
+data/*
 !data/*.example.yaml
+!data/writing_samples/
 data/writing_samples/*
 !data/writing_samples/README.md
-data/resume/
+config/*
+!config/settings.yaml
 .backups/
 
 # Run output
 output/
 output_demo/
+reports/experiments/voice/
 .env
 
 # Python
@@ -22,8 +25,7 @@ __pycache__/
 # Example input: original public postings from third parties, kept local only
 samples/ats_examples/
 
-# Fetched GitHub READMEs, local session settings (personal data / machine config)
-data/github/
+# Local session settings (machine config)
 .claude/settings.local.json
 dist/
 

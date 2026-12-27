@@ -318,7 +318,7 @@ Your profile is never expanded. Instead, each skill a posting asks for is expand
 .venv/bin/python -m pytest -q
 ```
 
-The tests run without network access or models. GitHub Actions runs them on Linux and macOS for every pull request and every change to `main` (other branches: start it by hand), with the exact versions in `uv.lock` (`uv sync --locked --extra dev --extra ui --extra cloud` installs the same set; Linux adds `--extra optimize`). After changing dependencies in `pyproject.toml`, run `uv lock`. [AGENTS.md](AGENTS.md) has a code map and the project's conventions.
+The tests run without network access or models. GitHub Actions runs them on Linux and macOS for every pull request and every change to `main` (other branches: start it by hand), with the exact versions in `uv.lock` (`uv sync --locked --extra dev --extra ui --extra cloud` installs the same set; Linux adds `--extra optimize`). A check without a model keeps files and imports in their place: `python scripts/check_boundaries.py` ([path boundaries](docs/path-boundaries.md)). After changing dependencies in `pyproject.toml`, run `uv lock`. [AGENTS.md](AGENTS.md) has a code map and the project's conventions.
 
 ```
 config/             settings
@@ -329,6 +329,7 @@ docs/                every connection, release notes, screenshots
 scripts/            example run, building and checking the macOS app, nightly schedule
 reports/            example output from the demo data
 tests/              tests, without network or models
+boundaries.toml     which file belongs where, and what each part may import
 ```
 
 ## License

@@ -22,7 +22,7 @@ from accuratejob.models import ApplicationPackage, FilterResult, MatchReport
 from accuratejob.report import write_package
 
 # ---------------------------------------------------------------- years of experience: the 94 replays of the review, with the years that are read
-with (Path(__file__).parent / "aj235_filters.csv").open(encoding="utf-8", newline="") as f:
+with (Path(__file__).parents[1] / "frozen_benchmark/aj235_filters.csv").open(encoding="utf-8", newline="") as f:
     REPLAYS = [(r["id"], r["text"].replace("\\n", "\n"), r["acceptable"].split("|"), tuple(int(r[k]) if r[k] else None for k in ("required", "uncertain"))) for r in csv.DictReader(f)]
 
 

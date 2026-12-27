@@ -1,6 +1,8 @@
 """The frozen benchmark: every case that five independent reviews (AJ-235, 249, 258, 289, 295) sent back or used as a control, with the decision they asked for.
 
-    PYTHONPATH=src:tests python tests/benchmark.py            about a minute; add --filters for the first two parts, a few seconds
+    PYTHONPATH=src:tests:tests/reviews python tests/frozen_benchmark/benchmark.py
+
+About a minute; add --filters for the first two parts, a few seconds.
 
 It prints how many suitable jobs are dropped wrongly (at most 2 %) and how many false sentences reach a file (none). The cases stay as they are:
 test_benchmark.py knows their checksum, so a change of the program can't be made to fit by changing a case. Fictional persons, no network, no model."""

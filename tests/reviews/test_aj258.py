@@ -23,7 +23,7 @@ from accuratejob.report import write_package
 
 
 def table(name):
-    with (Path(__file__).parent / name).open(encoding="utf-8", newline="") as f:
+    with (Path(__file__).parents[1] / "frozen_benchmark" / name).open(encoding="utf-8", newline="") as f:
         return list(csv.DictReader(f))
 
 

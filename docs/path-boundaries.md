@@ -4,17 +4,17 @@ English · [简体中文](path-boundaries.zh-CN.md)
 
 AJ-344. A path should say what kind of file it is and which rules apply to it. Facts, generated files, frozen test cases and user data each have a place of their own, and a check without network or model keeps it that way. Scoring, filters and fact checks are not changed.
 
-## 1. What is there today
+## 1. What was there before
 
 | Kind | Where | Mixed with something else? |
 |---|---|---|
-| Program code | `src/accuratejob/`, 82 Python files, 54 of them side by side at the top | Yes: `companies.json`, a list of facts, lies between them |
+| Program code | `src/accuratejob/`, 75 Python files, 53 of them side by side at the top | Yes: `companies.json`, a list of facts, lies between them |
 | Facts that come with the program | `src/accuratejob/companies.json`, `docs/directory-sites.csv` | Yes: one between code, one between texts for people |
 | Generated and committed | `reports/` (5 files), `uv.lock` | Nearly not, but see the two leaks below |
 | Generated, not committed | `output/`, `output_demo/`, `.runtime/`, `dist/` | No, all ignored by Git |
 | Generated code | None is committed. The build writes its files to a temporary folder | No |
 | Frozen test cases | `tests/aj*_filters.csv`, `tests/aj*_files.csv`, `tests/benchmark_labels.csv`, `tests/benchmark.py` | Yes: 11 files between about 100 ordinary test files |
-| Tests of numbered reviews | `tests/test_aj*.py`, 10 files | Yes: the name says a number, the path doesn't say what it means |
+| Tests of numbered reviews | `tests/test_aj*.py`, 11 files | Yes: the name says a number, the path doesn't say what it means |
 | User data | `data/`, `config/settings.yaml`, `.env`, `output/` | Partly: `data/` also holds the templates; `config/settings.yaml` is in Git and is also the file the interface writes to |
 | Demo data | `samples/` | No |
 
@@ -74,8 +74,8 @@ Two exceptions are older than the rules and are listed in `boundaries.toml`: `ni
 
 | Step | Files | Risk | Kept small by |
 |---|---|---|---|
-| Frozen benchmark to `tests/frozen_benchmark/` | 12 moved, 4 tests read a new path | A case changes unnoticed | Moved without a change; the checksum in the test stays the same |
-| Review tests to `tests/reviews/` | 10 moved | Tests import from each other by name | `pythonpath` in `pyproject.toml`; no import changes. The number of tests has to stay the same |
+| Frozen benchmark to `tests/frozen_benchmark/` | 12 moved, 3 tests read a new path | A case changes unnoticed | Moved without a change; the checksum in the test stays the same |
+| Review tests to `tests/reviews/` | 11 moved | Tests import from each other by name | `pythonpath` in `pyproject.toml`; no import changes. The number of tests has to stay the same |
 | `companies.json` and `directory-sites.csv` to `reference/` | 2 moved; `directory.py`, `pyproject.toml`, `scripts/build_app.py`, a comment in `config/settings.yaml` | The macOS app is built without the directory | The self-test of the app reads it; the pull request builds the app on a real Mac |
 | `run_examples.py`, `.gitignore` | 2 changed | Somebody expects their own report in `reports/` | The program prints where it is |
 | Rules, check, tests, CI | 4 new or changed | A false alarm stops a good change | The rules hold for today's code; each is tested with a case it must find |

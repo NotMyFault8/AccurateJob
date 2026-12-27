@@ -4,17 +4,17 @@
 
 AJ-344。看路径就应该知道这是哪类文件、适用哪些规则。事实文件、生成文件、冻结的测试用例和用户数据各有自己的位置，由一个不联网、不用模型的检查来守住。打分、过滤和事实核查的逻辑不变。
 
-## 1. 现状
+## 1. 改动前的状况
 
 | 类别 | 位置 | 和别的东西混放吗 |
 |---|---|---|
-| 程序代码 | `src/accuratejob/`，82 个 Python 文件，其中 54 个平铺在最上层 | 是：事实清单 `companies.json` 夹在中间 |
+| 程序代码 | `src/accuratejob/`，75 个 Python 文件，其中 53 个平铺在最上层 | 是：事实清单 `companies.json` 夹在中间 |
 | 随程序发布的事实 | `src/accuratejob/companies.json`、`docs/directory-sites.csv` | 是：一个在代码里，一个在给人看的文档里 |
 | 生成后提交的 | `reports/`（5 个文件）、`uv.lock` | 基本没有，但有下面两个漏口 |
 | 生成但不提交的 | `output/`、`output_demo/`、`.runtime/`、`dist/` | 没有，Git 全部忽略 |
 | 生成代码 | 没有提交进来的。构建时写到临时目录 | 没有 |
 | 冻结的测试用例 | `tests/aj*_filters.csv`、`tests/aj*_files.csv`、`tests/benchmark_labels.csv`、`tests/benchmark.py` | 是：11 个文件夹在约 100 个普通测试文件里 |
-| 编号复核的测试 | `tests/test_aj*.py`，10 个文件 | 是：文件名只有编号，路径没有说明含义 |
+| 编号复核的测试 | `tests/test_aj*.py`，11 个文件 | 是：文件名只有编号，路径没有说明含义 |
 | 用户数据 | `data/`、`config/settings.yaml`、`.env`、`output/` | 部分：`data/` 里还有模板；`config/settings.yaml` 在 Git 里，同时又是界面写入的文件 |
 | 演示数据 | `samples/` | 没有 |
 
@@ -74,8 +74,8 @@ AJ-344。看路径就应该知道这是哪类文件、适用哪些规则。事�
 
 | 步骤 | 文件 | 风险 | 怎么控制 |
 |---|---|---|---|
-| 冻结基准移到 `tests/frozen_benchmark/` | 移动 12 个，4 个测试改读取路径 | 用例被悄悄改动 | 原样移动；测试里的校验和不变 |
-| 复核测试移到 `tests/reviews/` | 移动 10 个 | 测试之间按名字互相导入 | 在 `pyproject.toml` 里设 `pythonpath`，导入语句不用改。测试数量必须不变 |
+| 冻结基准移到 `tests/frozen_benchmark/` | 移动 12 个，3 个测试改读取路径 | 用例被悄悄改动 | 原样移动；测试里的校验和不变 |
+| 复核测试移到 `tests/reviews/` | 移动 11 个 | 测试之间按名字互相导入 | 在 `pyproject.toml` 里设 `pythonpath`，导入语句不用改。测试数量必须不变 |
 | `companies.json` 和 `directory-sites.csv` 移到 `reference/` | 移动 2 个；改 `directory.py`、`pyproject.toml`、`scripts/build_app.py` 和 `config/settings.yaml` 里的一行注释 | 打包出的 macOS 应用里缺公司目录 | 应用自检会读取它；这个 PR 会在真实 Mac 上构建应用 |
 | `run_examples.py`、`.gitignore` | 改 2 个 | 有人以为自己的报告还在 `reports/` | 程序会打印报告位置 |
 | 规则、检查、测试、CI | 新增或改动 4 个 | 误报挡住正常改动 | 规则对现有代码成立；每条都用一个必须查出的例子测过 |

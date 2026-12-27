@@ -37,13 +37,14 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "accuratejob.ui" = ["static/*"]
-accuratejob = ["companies.json"]
+accuratejob = ["reference/companies.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests", "tests/reviews"]     # tests import from each other by name
 
 [tool.ruff.lint]
 select = ["E9", "F"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["F401", "F811"]        # fixtures imported from another test file
+"tests/**" = ["F401", "F811"]        # fixtures imported from another test file

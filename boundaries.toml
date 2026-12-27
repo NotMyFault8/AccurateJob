@@ -1,0 +1,145 @@
+# Which file belongs where, and what each part of the project may import. scripts/check_boundaries.py reads this file, CI runs it.
+# The reasons are printed with each finding. docs/path-boundaries.md has the overview; a new rule gets a row there, in both languages.
+
+# ---------------------------------------------------------------- places: the most specific folder decides, and lists all it may hold
+[[place]]
+folder = ""
+files = ["AGENTS.md", "AGENTS.zh-CN.md", "README.md", "README.zh-CN.md", "CHANGELOG.md", "CHANGELOG.zh-CN.md", "LICENSE", "boundaries.toml",
+         "pyproject.toml", "uv.lock", ".gitignore", ".env.example", ".claude/launch.json", ".github/workflows/*.yml"]
+why = "A new folder or file at the top needs a place in boundaries.toml first. Run output and personal files stay out of Git."
+
+[[place]]
+folder = "data/"
+files = ["*.example.yaml", "writing_samples/README.md"]
+why = "User data: everything here except the templates belongs to the person who runs the program."
+
+[[place]]
+folder = "config/"
+files = ["settings.yaml"]
+why = "One settings file; backups and variants of it are somebody's own."
+
+[[place]]
+folder = "samples/"
+files = ["jobs.json", "demo_settings.yaml", "demo_data/**"]
+why = "Demo data: only the fictional Alex Demo and the fictional jobs."
+
+[[place]]
+folder = "reports/"
+files = ["examples/REPORT.md", "examples/report.json", "experiments/REPORT.md", "experiments/results.csv", "experiments/results.json"]
+why = "Generated output that is published on purpose: these summaries of demo runs, no code and nobody's own run. Other output goes to output/."
+
+[[place]]
+folder = "src/accuratejob/"
+files = ["**.py"]
+why = "Program code only. Reference data goes to src/accuratejob/reference/, pages to ui/static/."
+
+[[place]]
+folder = "src/accuratejob/reference/"
+files = ["companies.json", "directory-sites.csv"]
+why = "Facts confirmed by a person that come with the program. No code, nothing generated, nobody's own data."
+
+[[place]]
+folder = "src/accuratejob/ui/static/"
+files = ["*.js", "*.css", "*.html"]
+why = "The pages, as they are served: no build step, no data."
+
+[[place]]
+folder = "tests/"
+files = ["conftest.py", "test_*.py", "fake_*.py"]
+except = ["test_aj*.py"]
+why = "Tests and their stand-ins (fake_*.py). Frozen cases go to tests/frozen_benchmark/, tests of a numbered review to tests/reviews/."
+
+[[place]]
+folder = "tests/reviews/"
+files = ["test_aj*.py"]
+why = "Regression tests of the independent reviews, one file per review (test_aj<number>)."
+
+[[place]]
+folder = "tests/frozen_benchmark/"
+files = ["benchmark.py", "test_benchmark.py", "aj*_filters.csv", "aj*_files.csv", "benchmark_labels.csv"]
+why = "The frozen benchmark: its cases, the program that measures them and the test that knows their checksum."
+
+[[place]]
+folder = "docs/"
+files = ["*.md", "download/*.html", "images/**"]
+why = "Texts, pictures and the download page for people. Data that the program or a test reads goes elsewhere."
+
+[[place]]
+folder = "scripts/"
+files = ["*.py", "*.sh", "*.command", "app/AccurateJob.png"]
+why = "Tools for building, checking and scheduling."
+
+[[place]]
+folder = "optimize/"
+files = ["dspy_tune.py"]
+why = "Optional tuning."
+
+# ---------------------------------------------------------------- imports: forbid covers the modules below as well
+[[imports]]
+id = "network"
+files = ["src/**"]
+except = ["src/accuratejob/ats.py", "src/accuratejob/builtin_models.py", "src/accuratejob/builtin_server.py", "src/accuratejob/llm.py",
+          "src/accuratejob/local_models.py", "src/accuratejob/ollama_api.py", "src/accuratejob/updates.py"]
+forbid = ["urllib.request", "http.client", "socket", "requests", "httpx", "aiohttp", "urllib3", "websocket", "websockets", "smtplib", "ftplib", "anthropic", "openai", "ollama"]
+allow = {"src/accuratejob/desktop.py" = ["anthropic", "ollama"]}      # the self-test of the app looks whether they are inside
+why = "Only the files named in docs/network.md open connections, so that pauses, robots.txt, the ban on job sites and the user's consent can't be passed by."
+
+[[imports]]
+id = "interface-on-top"
+files = ["src/**"]
+except = ["src/accuratejob/ui/**", "src/accuratejob/cli.py", "src/accuratejob/desktop.py"]
+forbid = ["accuratejob.ui"]
+allow = {"src/accuratejob/nightly.py" = ["accuratejob.ui.tasks"], "src/accuratejob/tailoring/rewriter.py" = ["accuratejob.ui.catalog"]}      # from before this rule
+why = "The interface uses the program, not the other way round: a run at night or on the command line must not depend on it."
+
+[[imports]]
+id = "checks-alone"
+files = ["src/accuratejob/checks/**"]
+forbid = ["accuratejob.llm", "accuratejob.embeddings", "accuratejob.ats", "accuratejob.discovery", "accuratejob.career_sites", "accuratejob.github_import",
+          "accuratejob.db", "accuratejob.tailoring", "accuratejob.personal_writing", "accuratejob.report", "accuratejob.export", "accuratejob.pipeline", "accuratejob.ui", "random"]
+why = "The fact check judges what the writing side made, so it can't use that side or fetch anything itself. A model is handed in by the caller."
+
+[[imports]]
+id = "scoring-alone"
+files = ["src/accuratejob/matching.py", "src/accuratejob/skill_evidence.py", "src/accuratejob/negation.py", "src/accuratejob/filters.py",
+         "src/accuratejob/eligibility.py", "src/accuratejob/profile_rules.py", "src/accuratejob/routing.py"]
+forbid = ["accuratejob.checks", "accuratejob.tailoring", "accuratejob.personal_writing", "accuratejob.report", "accuratejob.export", "accuratejob.pipeline",
+          "accuratejob.db", "accuratejob.calibration", "accuratejob.ui", "random"]
+why = "Filters and scores come from the posting, your profile and the settings. Drafts, saved results or chance must not reach them."
+
+[[imports]]
+id = "product-without-tests"
+files = ["src/**"]
+forbid = ["pytest", "unittest", "conftest", "benchmark", "test_*", "fake_*", "dspy", "dspy_tune", "PyInstaller", "build_app", "build_llama", "check_app", "release"]
+why = "The app is built without tests and tools. A stand-in such as fake_checker, which agrees with everything, must never judge a real application."
+
+[[imports]]
+id = "tools-without-tests"
+files = ["scripts/**", "optimize/**"]
+forbid = ["pytest", "conftest", "benchmark", "test_*", "fake_*"]
+why = "Building, tuning and example runs use the real program, not the tests' stand-ins or cases."
+
+[[imports]]
+id = "release-stdlib"
+files = ["scripts/release.py", "scripts/build_app.py", "scripts/build_llama.py", "scripts/check_boundaries.py"]
+only_stdlib = true
+why = "The release job that may write to GitHub installs nothing, so what it loads needs the standard library alone (imports inside a function are fine)."
+
+[[imports]]
+id = "benchmark-offline"
+files = ["tests/frozen_benchmark/**"]
+forbid = ["accuratejob.llm", "accuratejob.ats", "accuratejob.ollama_api", "accuratejob.local_models", "urllib.request", "http.client", "socket", "requests", "httpx", "random"]
+why = "The benchmark gives the same numbers everywhere: no network, no model, no chance."
+
+# ---------------------------------------------------------------- text
+[[text]]
+id = "benchmark-unseen"
+files = ["src/**.py", "scripts/**.py", "scripts/*.sh", "scripts/*.command", "optimize/**.py"]
+forbid = 'frozen_benchmark|benchmark_labels|aj\d+_(?:files|filters)'
+why = "A program that reads the frozen cases, or is tuned on them, can pass without being better."
+
+[[text]]
+id = "reports-fictional"
+files = ["reports/examples/report.json"]
+need = '"persona": "Alex Demo \(fictional'
+why = "This is not a run of the demo person. Your own results belong in output/."
