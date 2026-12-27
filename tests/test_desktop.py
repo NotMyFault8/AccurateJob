@@ -2,8 +2,11 @@
 import importlib.util
 import stat
 
+import pytest
+
 from accuratejob.config import ROOT, load_settings
 from accuratejob.desktop import prepare_home
+from fake_llama import install_program
 
 
 def build_app():
@@ -82,9 +85,12 @@ def test_self_test_checks_everything_loaded_later(tmp_path, monkeypatch, capsys)
     sys.modules["certifi"].where = lambda: str(pem)
     monkeypatch.setattr(ssl, "create_default_context", lambda cafile: None)
     monkeypatch.setattr(sys, "argv", ["AccurateJob", "--self-test"])
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(AssertionError, match="built-in model program is missing"):
+        desktop.main()
+    install_program(tmp_path)
     desktop.main()
     assert "passed" in capsys.readouterr().out
     monkeypatch.setitem(sys.modules, "webview", None)              # a part missing from the bundle fails the build
-    import pytest
     with pytest.raises(ImportError):
         desktop.self_test()

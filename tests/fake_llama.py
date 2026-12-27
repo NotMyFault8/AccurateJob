@@ -15,6 +15,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 sys.path.insert(0, %r)
 from fake_ollama import fill, write
 args = sys.argv[1:]
+if args == ["--version"]:
+    sys.exit()
 value = lambda name: args[args.index(name) + 1]
 data = open(value("--model"), "rb").read()
 with open(os.path.join(os.getcwd(), "started.jsonl"), "a") as f:
