@@ -2,7 +2,7 @@
 
 English · [简体中文](release-checklist.zh-CN.md)
 
-What is left to do between the finished pull request and a published version, in this order. **Prepared only: no step has been carried out, and each part needs a go-ahead from the owner of the project.**
+What is left to do between the finished pull request and a published version, in this order. **Each part needs a go-ahead from the owner of the project.** The report of a release says which steps were done and how.
 
 ## Before the merge
 
@@ -32,11 +32,11 @@ What is left to do between the finished pull request and a published version, in
 ## Publish
 
 - [ ] Tag `v0.1.0` on the commit of `main` that was checked. The program compares this tag with its own version, so it has to be `v` and plain numbers
-- [ ] Build the app from that tag on a Mac with Apple silicon: `python scripts/build_app.py`, then `python scripts/check_app.py dist/AccurateJob-0.1.0-macos-arm64.zip`
-- [ ] In `dist/`: `shasum -a 256 *.zip > SHA256SUMS`
-- [ ] A release on GitHub with the notes, the zip and `SHA256SUMS`, marked as the latest one: drafts and pre-releases aren't shown to anyone
+- [ ] The tag starts `.github/workflows/release.yml`: it builds the app from the tag on a Mac of GitHub, checks it with `scripts/check_app.py` and `scripts/release.py`, and leaves a draft release with the notes, the zip and `SHA256SUMS`
+- [ ] Compare the checksum in `SHA256SUMS` with the one GitHub shows for the zip
+- [ ] Publish the draft, marked as the latest one: drafts and pre-releases aren't shown to anyone
 - [ ] Download both files again, check them as the notes say and open the app
-- [ ] Only then put the download page online; nothing deploys it by itself
+- [ ] Put the checksum on both download pages. Only then put the page online; nothing deploys it by itself
 
 ## Afterwards
 

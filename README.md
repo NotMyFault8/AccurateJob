@@ -52,14 +52,14 @@ The same run from the command line:
 
 The app needs macOS 14 or later, and no Python or terminal: Python and all dependencies are inside.
 
-**Version 0.1.0 is not published yet.** Once it is, download `AccurateJob-0.1.0-macos-arm64.zip` (for Apple silicon) and `SHA256SUMS` from the [releases page](https://github.com/NotMyFault8/AccurateJob/releases). Check the file before you open it; the answer has to end with `OK`:
+Download version 0.1.0: `AccurateJob-0.1.0-macos-arm64.zip` (for Apple silicon) and `SHA256SUMS` from the [releases page](https://github.com/NotMyFault8/AccurateJob/releases). Check the file before you open it; the answer has to end with `OK`:
 
 ```bash
 cd ~/Downloads
 grep AccurateJob-0.1.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c
 ```
 
-Until then, or for an Intel Mac, build the app yourself on a Mac:
+For an Intel Mac, or if you prefer, build the app yourself on a Mac:
 
 ```bash
 .venv/bin/pip install -e ".[app]"

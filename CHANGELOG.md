@@ -2,7 +2,7 @@
 
 English · [简体中文](CHANGELOG.zh-CN.md)
 
-## 0.1.0 (not released yet)
+## 0.1.0 (2026-12-27)
 
 The first public release. "Changed" and "Removed" compare it with the version on `main` before pull request 3, for people who used that.
 

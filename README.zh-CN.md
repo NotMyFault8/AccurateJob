@@ -52,14 +52,14 @@ python3.12 -m venv .venv
 
 App 需要 macOS 14 或更高版本，里面已经装好 Python 和所有依赖，使用时不需要终端。
 
-**0.1.0 版还没有发布。** 发布以后，从 [Releases 页面](https://github.com/NotMyFault8/AccurateJob/releases)下载 `AccurateJob-0.1.0-macos-arm64.zip`（Apple 芯片）和 `SHA256SUMS`。打开之前先校验，结果必须以 `OK` 结尾：
+下载 0.1.0 版：从 [Releases 页面](https://github.com/NotMyFault8/AccurateJob/releases)下载 `AccurateJob-0.1.0-macos-arm64.zip`（Apple 芯片）和 `SHA256SUMS`。打开之前先校验，结果必须以 `OK` 结尾：
 
 ```bash
 cd ~/Downloads
 grep AccurateJob-0.1.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c
 ```
 
-在那之前，或者用的是 Intel Mac，请在 Mac 上自己构建：
+用的是 Intel Mac，或者想自己构建时，在 Mac 上运行：
 
 ```bash
 .venv/bin/pip install -e ".[app]"

@@ -1,0 +1,50 @@
+name: Release
+
+# A tag such as v0.1.0 builds the app on a real Mac, checks it and leaves a draft release with the app, its checksum and the notes.
+# Nobody sees a draft: the owner of the project looks at it and publishes it.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: An existing tag, when its own run failed
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/app.yml
+    with:
+      ref: ${{ inputs.tag || github.ref_name }}
+
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write                         # only this job, which installs nothing
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v7
+        with:
+          name: app
+          path: files
+      - run: python scripts/release.py check "$TAG"
+      - run: python scripts/release.py contents files/*.zip
+      - run: cd files && shasum -a 256 -c SHA256SUMS && cat SHA256SUMS
+      - run: python scripts/release.py notes "$TAG" > notes.md
+      - run: gh release create "$TAG" files/*.zip files/SHA256SUMS --draft --verify-tag --title "AccurateJob ${TAG#v}" --notes-file notes.md
+      # what a visitor will get, not what was sent
+      - run: gh release download "$TAG" --dir again && cd again && shasum -a 256 -c SHA256SUMS && cmp SHA256SUMS ../files/SHA256SUMS

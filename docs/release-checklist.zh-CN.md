@@ -2,7 +2,7 @@
 
 [English](release-checklist.md) · 简体中文
 
-从 PR 完成到正式发布之间还要做的事，按顺序进行。**这里只是准备：没有执行任何一步，每一部分都要项目负责人同意后才能开始。**
+从 PR 完成到正式发布之间还要做的事，按顺序进行。**每一部分都要项目负责人同意后才能开始。**哪些步骤做了、怎么做的，写在当次的发布报告里。
 
 ## 合并之前
 
@@ -32,11 +32,11 @@
 ## 发布
 
 - [ ] 在检查过的 `main` 提交上打标签 `v0.1.0`。程序会拿这个标签和自己的版本比较，所以只能是 `v` 加数字
-- [ ] 在 Apple 芯片的 Mac 上从这个标签构建：先 `python scripts/build_app.py`，再 `python scripts/check_app.py dist/AccurateJob-0.1.0-macos-arm64.zip`
-- [ ] 在 `dist/` 里：`shasum -a 256 *.zip > SHA256SUMS`
-- [ ] 在 GitHub 上建 Release，放上发布说明、zip 和 `SHA256SUMS`，并设为最新版本：草稿和预发布不会提示给任何人
+- [ ] 标签会启动 `.github/workflows/release.yml`：在 GitHub 的 Mac 上从这个标签构建，用 `scripts/check_app.py` 和 `scripts/release.py` 检查，再留下带发布说明、zip 和 `SHA256SUMS` 的草稿发布
+- [ ] 对比 `SHA256SUMS` 里的校验值和 GitHub 为 zip 显示的校验值
+- [ ] 公开这个草稿，并设为最新版本：草稿和预发布不会提示给任何人
 - [ ] 重新下载这两个文件，按说明校验并打开应用
-- [ ] 最后才把下载页放上网；没有任何流程会自动部署它
+- [ ] 把校验值写到两个下载页上。最后才把下载页放上网；没有任何流程会自动部署它
 
 ## 之后
 

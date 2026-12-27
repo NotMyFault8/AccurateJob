@@ -1,4 +1,4 @@
-# Release notes for 0.1.0 (draft)
+# Release notes for 0.1.0
 
 English · [简体中文](release-notes.zh-CN.md)
 
@@ -42,6 +42,7 @@ The answer has to end with `OK`. For an Intel Mac, [build the app](../README.md#
 
 **Known limits of this version**
 
+- **Scores.** They count how much of the posting your materials cover. A new way of scoring, with separate limits for skills and experience, is planned and not part of this version.
 - **Facts.** What a sentence adds to your own words is judged by rules about wording. On a fixed set of 239 false rewordings none reaches a file, but the rules were corrected with that same set, so another wording can still get through. The usual kind: a detail moves to another thing in the same sentence.
 - **True sentences left out.** The check rather drops a true sentence than lets a false one pass: "I produced rent summaries" isn't accepted for "… to produce rent summaries". Your own sentence is used instead.
 - **Suitable jobs.** On a fixed set of 335 suitable postings none is dropped wrongly; the aim is at most 2%. The rules were corrected with these, too. The number says nothing about postings worded in other ways, so look through "Filtered" now and then.

@@ -60,7 +60,7 @@
 - 演示人物 Alex Demo（`samples/demo_data`）是虚构的，生成的材料不能当作真实申请。
 - 事实只来自 `data/profile.yaml`、`story_bank.yaml`、`answer_bank.yaml`；任何改动都不能让模型新增经历、技能或数字。
 - 不加任何遥测或统计（`tests/test_no_telemetry.py` 列出了可以联网的文件），下载次数只看 GitHub 自己的计数。唯一的更新检查在 `updates.py`：只由界面发起，每天最多一次，用户同意之后才询问，出错时不提示，从不下载；不要再加别的。职位只来自用户自己的公司和公司名录。
-- `docs/download/` 是中英文静态下载页：没有脚本、表单和外部内容（`tests/test_download_page.py`）。没有任何流程会部署它。发布时要附上 `SHA256SUMS`，在 `dist/` 里用 `shasum -a 256 *.zip > SHA256SUMS` 生成，然后修改页面上“还没有发布”的提示。
+- `docs/download/` 是中英文静态下载页：没有脚本、表单和外部内容（`tests/test_download_page.py`）。没有任何流程会部署它。发布时要附上 `SHA256SUMS`，在 `dist/` 里用 `shasum -a 256 *.zip > SHA256SUMS` 生成，推送标签后 `.github/workflows/release.yml` 会完成这些步骤并留下一个草稿发布，由项目负责人公开。`scripts/release.py check TAG` 会找出仍写着未发布的文字。发布之后把校验值写到页面上。
 - 定时任务（launchd）默认**关闭**；需要时 `python scripts/schedule.py install`。
 - 界面里的写操作都要经过 `App._guard_write`（演示工作区只读）和 `App._backup_and_write`（先备份再原子替换）；新增读文件的接口必须用 `App._inside` 限定目录。前端渲染外部文本只用 `textContent` / `h()`，不要拼 innerHTML（`md()` 已先转义）。
 - 代码、注释和界面文案以英文为准。新增界面文案时，在 `ui/static/i18n.zh.js` 补一条中文（`tests/test_i18n.py` 会查漏）。改文档时同步更新 `.zh-CN.md`。
