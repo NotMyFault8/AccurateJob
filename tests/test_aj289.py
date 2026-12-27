@@ -223,8 +223,9 @@ def test_a_label_about_how_you_work_leaves_the_place_to_the_offices(label):
 
 
 def test_words_that_no_list_knows_hide_no_office():
-    assert greenhouse("Hybrid (as agreed)", [TORONTO]) == ["Hybrid (as agreed); Toronto, ON, Canada"]
-    assert greenhouse("Hybrid (toronto)", [BOSTON]) == ["Hybrid (toronto); Boston, MA"]
+    assert greenhouse("Hybrid (as settled)", [TORONTO]) == ["Hybrid (as settled); Toronto, ON, Canada"]
+    assert greenhouse("Hybrid (guelph)", [TORONTO]) == ["Hybrid (guelph); Toronto, ON, Canada"]
+    assert greenhouse("Hybrid (toronto)", [BOSTON]) == ["Hybrid (toronto)"]          # a city it knows needs no office
 
 
 # ---------------------------------------------------------------- whose job it is

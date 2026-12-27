@@ -54,6 +54,7 @@ A personal job search agent: collect jobs (company career pages) → filter → 
 - CI (`.github/workflows/ci.yml`) runs `ruff check` and the tests with the versions in `uv.lock`; run `uv lock` after changing dependencies.
 - `tests/fake_ollama.py` is a stand-in server for tests that should go through the real model client.
 - Tests run fully offline: `.venv/bin/python -m pytest -q`. Inject fakes for network and models.
+- `tests/benchmark.py` is the frozen set of all reviews: at most 2% wrongly dropped jobs, no false sentence in a file. Don't change its cases; `tests/test_benchmark.py` knows their checksum.
 - `data/*.yaml`, `.env` and `output/` are personal data or run output: never commit them or use them outside prompts. Files that go into the app are listed one by one in `STARTER` (`scripts/build_app.py`).
 - The demo persona Alex Demo (`samples/demo_data`) is fictional. Never use its materials in a real application.
 - Facts come only from `data/profile.yaml`, `story_bank.yaml` and `answer_bank.yaml`. No change may let a model add experience, skills or numbers.

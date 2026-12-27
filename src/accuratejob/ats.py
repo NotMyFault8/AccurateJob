@@ -198,7 +198,12 @@ _ABOUT_THE_MODE = re.compile(r"(?i)\b(?:only|required|requirement|mandatory|pref
                              r"some|partial(?:ly)?|part|fully|mostly|mainly|primarily|occasional(?:ly)?|periodic(?:ally)?|regular(?:ly)?|frequent(?:ly)?|limited|minimal|light|little|heavy|extensive|domestic|international|travel(?:l?ing)?|trips?|visits?|meetings?|"
                              r"wks?|mos?|hrs?|yrs?|years?|days?|every|other|alternate|alternating|rotating|rotational|flex|core|shifts?|evenings?|nights?|weekends?|mornings?|afternoons?|between|before|after|during|then|initial(?:ly)?|training|onboarding|probation|"
                              r"must|be|may|can|will|need(?:s|ed)?|expected|expectation|necessary|encouraged|negotiable|discretion|choice|manager|leader|approval|if|when|for|by|our|your|this|that|we|you|are|its|considered|open|also|both|either|mixed|basis|percent|"
-                             r"monthly|daily|options?|modes?|types?|status|permanent|temporary|contract|local|candidates?|employees?|split|mix|combination|client|customer)\b")
+                             r"monthly|daily|options?|modes?|types?|status|permanent|temporary|contract|local|candidates?|employees?|split|mix|combination|client|customer|"
+                             r"ad[- ]?hoc|variable|varies|agreed|agreement|commut(?:e|ing)|quarterly|annual(?:ly)?|requests?|requested|subject|scheduling|casual|discussed|arranged)\b")
+# A city everybody knows is a place in small letters, too: "Hybrid (boston)". For other words the offices are added, so that no job is lost
+_KNOWN_CITY = re.compile(r"(?i)\b(?:toronto|montr[ée]al|vancouver|ottawa|calgary|edmonton|winnipeg|waterloo|kitchener|mississauga|halifax|qu[ée]bec|new york|nyc|boston|chicago|san francisco|seattle|austin|denver|atlanta|dallas|houston|"
+                         r"los angeles|miami|philadelphia|washington|portland|san diego|san jose|phoenix|minneapolis|detroit|london|paris|berlin|munich|dublin|amsterdam|madrid|barcelona|zurich|stockholm|warsaw|lisbon|tel aviv|"
+                         r"bangalore|bengaluru|hyderabad|mumbai|delhi|pune|singapore|tokyo|sydney|melbourne|hong kong|shanghai|beijing|mexico city|s[ãa]o paulo)\b")
 _DASHES = re.compile(r"[\u2010-\u2015\u2212\u2043\ufe58\ufe63\uff0d]")
 
 
@@ -217,6 +222,8 @@ def names_a_place(text: str) -> bool:
     text = _plain_label(text)
     if not _WORK_MODE.search(text):
         return bool(_NOTHING_SAID.sub("", text))
+    if _KNOWN_CITY.search(text):
+        return True
     left = _ABOUT_THE_MODE.sub(" ", _NOTHING_SAID.sub(" ", text))
     capitals = any(w[0].isupper() for w in re.findall(r"[^\W\d_]+", text))
     if any(w[0].isupper() or not w[0].islower() or not capitals or w == "remote" for w in left.split()):
@@ -256,6 +263,7 @@ class Http:
         self.waits = waits
         self._known: dict[str, float] = {}            # family of hosts → the time of day this one knows it has to wait for
         self._file: tuple[Any, dict[str, float]] = (None, {})          # (how the file looked, what it said) when it was read last
+        self._unread = False                          # the file is there, but the last try to read it failed
         self._beside: dict[Path, dict[str, float]] = {}                # notes that stand beside the file: see _note_beside
         self.robots: dict[str, Robots] = {}
         self.requests = 0
@@ -273,15 +281,23 @@ class Http:
         return {g: t for g, t in until.items() if 0 < t - now <= _REMEMBERED + 86400}
 
     def _in_file(self) -> dict[str, float]:
-        """The file, read again only when it changed. {} when there is none yet or it is damaged: the sites will say it again."""
-        try:
-            stat = self.waits.stat() if self.waits else None
-            looks = stat and (stat.st_mtime_ns, stat.st_size, stat.st_ino)
-            if looks != self._file[0]:
+        """The file, read again only when it changed. {} when there is none yet or it is damaged: the sites will say it again.
+        When it is there and can't be read, what was read before still counts, and self._unread keeps anybody from replacing it."""
+        self._unread = False
+        for left in (2, 1, 0):                                # a disk may fail once
+            try:
+                stat = self.waits.stat() if self.waits else None
+                looks = stat and (stat.st_mtime_ns, stat.st_size, stat.st_ino)
+                if looks != self._file[0]:
+                    self._file = (looks, {str(g): float(t) for g, t in json.loads(self.waits.read_text(encoding="utf-8")).items()} if looks else {})
+            except FileNotFoundError:
+                return {}
+            except OSError:
+                self._unread = not left
+                continue
+            except (ValueError, TypeError, AttributeError, RecursionError):
                 self._file = (looks, {})
-                self._file = (looks, {str(g): float(t) for g, t in json.loads(self.waits.read_text(encoding="utf-8")).items()} if looks else {})
-        except (OSError, ValueError, TypeError, AttributeError, RecursionError):
-            return {}
+            break
         return self._file[1]
 
     def _in_notes_beside(self) -> dict[Path, dict[str, float]]:
@@ -319,7 +335,7 @@ class Http:
     def _catch_up(self, group: str) -> None:
         """Takes over a wait that a site told another Http of this program, or another run, since this one started. With self._lock held."""
         until = self._remembered().get(group, 0)
-        if until <= self._known.get(group, 0) + 1:            # its own, or known already
+        if until <= self._known.get(group, 0):                # its own, or known already. Half a second more is more
             return
         self._known[group], left = until, until - time.time()
         self.held[group] = max(self.held.get(group, 0), self.clock() + left)
@@ -346,7 +362,10 @@ class Http:
         """Keeps a wait that a site asked for; 0 when it answers again. With self._lock held."""
         try:
             with self._writing() if self.waits else contextlib.nullcontext():
-                if self._note(group, seconds) and self.waits:
+                changed = self._note(group, seconds)
+                if self._unread:                              # what it says of other sites would be lost
+                    raise OSError("the file can't be read now")
+                if changed and self.waits:
                     tmp = self.waits.with_name(f".{self.waits.name}.{os.getpid()}.tmp")
                     try:
                         tmp.write_text(json.dumps(dict(_ASKED)), encoding="utf-8")
@@ -370,7 +389,7 @@ class Http:
             until, now = self._remembered(), time.time()
             if seconds > 0:
                 until[group] = self._known[group] = max(now + min(seconds, _REMEMBERED), until.get(group, 0))
-            elif until.get(group, 0) > self._known.get(group, 0) + 1 or not until.pop(group, 0):          # another one was told to wait longer, or there is nothing to forget
+            elif until.get(group, 0) > self._known.get(group, 0) or not until.pop(group, 0):          # another one was told to wait longer, or there is nothing to forget
                 return False
             _ASKED.clear()
             _ASKED.update(until)

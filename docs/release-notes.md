@@ -40,6 +40,19 @@ The answer has to end with `OK`. For an Intel Mac, [build the app](../README.md#
 - The macOS app is not notarized by Apple: allow it once under System Settings → Privacy & Security.
 - Local models need memory: a computer with 10 GB or more for the recommended Qwen3 8B. Without a graphics card they are slow; let a run work overnight.
 
+**Known limits of this version**
+
+- **Facts.** What a sentence adds to your own words is judged by rules about wording. On a fixed set of 239 false rewordings none reaches a file, but the rules were corrected with that same set, so another wording can still get through. The usual kind: a detail moves to another thing in the same sentence.
+- **True sentences left out.** The check rather drops a true sentence than lets a false one pass: "I produced rent summaries" isn't accepted for "… to produce rent summaries". Your own sentence is used instead.
+- **Suitable jobs.** On a fixed set of 335 suitable postings none is dropped wrongly; the aim is at most 2%. The rules were corrected with these, too. The number says nothing about postings worded in other ways, so look through "Filtered" now and then.
+- **Notes instead of a decision.** What can be read both ways becomes a note, so some jobs that ask for more than you have stay in the list.
+- **Places.** A small town in small letters beside "Hybrid", such as "Hybrid (guelph)", is shown together with the company's offices. The filters and lists are made for Canada and the US.
+- **Who hires.** The company is read from the posting. When it names two, or never says that the job is for another company of the group, check the name before you send a letter.
+- **Companies.** 75 boards of the directory and seven on Workable have not been read by this program yet, and those of Anduril and SpaceX are too large for it. Oracle, iCIMS, Taleo and Jobvite sites can't be read as a whole.
+- **Waiting times.** How long a site asked to be left alone is kept in a file. If the disk is full or read-only, only the current run knows.
+
+The [changelog](../CHANGELOG.md#known-limits) has the full list.
+
 **Licence:** PolyForm Noncommercial 1.0.0. Free for noncommercial use, your own job search included; commercial use is not allowed.
 
 All changes: [CHANGELOG](../CHANGELOG.md)

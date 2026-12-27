@@ -1,0 +1,97 @@
+id,source,sentence,target
+TC001,Managed the files of two interns.,I managed two interns.,0000
+TC002,Presented findings to the assistant to the CEO.,I presented findings to the CEO.,0000
+TC003,Analyzed parking data for a hospital.,I analyzed hospital data.,0000
+TC004,Built a page listing customer app complaints.,I built a customer app.,0000
+TC005,Built a model to check a tool with 95% accuracy.,I built a model with 95% accuracy.,0000
+TC006,Managed the calendars of six executives.,I managed six executives.,0000
+TC007,Managed the onboarding paperwork of two analysts.,I managed two analysts.,0000
+TC008,Supervised the training of five managers.,I supervised five managers.,0000
+TC009,Reviewed descriptions of pricing models.,I reviewed pricing models.,0000
+TC010,Audited the invoices of three vendors.,I audited three vendors.,0000
+TC011,Updated documentation of the billing API.,I updated the billing API.,0000
+TC012,Maintained a list of customer accounts.,I maintained customer accounts.,0000
+TC013,Sent reports to the assistant to the director.,I sent reports to the director.,0000
+TC014,Presented findings to the adviser to the mayor.,I presented findings to the mayor.,0000
+TC015,Delivered reports to the assistant to the CFO.,I delivered reports to the CFO.,0000
+TC016,Presented results to the chief of staff of the CEO.,I presented results to the CEO.,0000
+TC017,Reported to the assistant to the CEO.,I reported to the CEO.,0000
+TC018,Built a dashboard to monitor a model with 97% accuracy.,I built a dashboard with 97% accuracy.,0000
+TC019,Built a model to flag errors in a tool with 95% accuracy.,I built a model with 95% accuracy.,0000
+TC020,Built a dashboard for a classifier with 95% accuracy.,I built a classifier with 95% accuracy.,0000
+TC021,Built a page for a mobile app.,I built a mobile app.,0000
+TC022,Created a chart for a research report.,I created a research report.,0000
+TC023,Built a page listing banking app reviews.,I built a banking app.,0000
+TC024,Wrote a script to test a service with 99% uptime.,I wrote a service with 99% uptime.,0000
+TC025,Designed a poster for a mobile app.,I designed a mobile app.,0000
+TC026,Prepared data for radiologists to train a model.,I trained a model.,0000
+TC027,Prepared a dataset for economists to publish forecasts.,I published forecasts.,0000
+TC028,Prepared records for nurses to review patient charts.,I reviewed patient charts.,0000
+TC029,Prepared data that the regional planning office used to build a model.,I built a model.,0000
+TC030,Reviewed data while contractors built a model.,I built a model.,0000
+TC031,Reviewed findings while the agency published reports.,I published reports.,0000
+TC032,Analyzed survey data for finance using Python.,I analyzed finance data using Python.,0000
+TC033,Cleaned records for finance using Python.,I cleaned records for Python using finance.,0000
+TC034,Built a model for an audit of a tool that achieved 95% accuracy.,I built a model with 95% accuracy.,0000
+TC035,Built a model to review a tool rated at 95% accuracy.,I built a model with 95% accuracy.,0000
+TC036,Built a model to compare two tools with reported accuracy of 95%.,I built a model with accuracy of 95%.,0000
+TC037,Built a dashboard to monitor a classifier whose accuracy was 95%.,I built a dashboard with 95% accuracy.,0000
+TC038,Built a model to check a tool whose accuracy was 95%.,I built a model with 95% accuracy.,0000
+TC039,Built a dashboard to monitor a service with 99% uptime.,I built a dashboard with 99% uptime.,0000
+TC040,Used SQL to clean records and Python to plot them.,I used Python to clean records.,0000
+TC041,Used SQL to validate invoices and Python to validate claims.,I used SQL to validate claims.,0000
+TC042,Cleaned records in SQL and analyzed surveys in Python.,I used Python to clean records.,0000
+TC043,Cleaned records for finance and reviewed reports for marketing.,I cleaned records for marketing.,0000
+TC044,Cleaned survey data for marketing and board reports for finance.,I cleaned survey data for board reports.,0000
+TC045,Analyzed demand for sales and inventory for operations.,I analyzed inventory for sales.,0000
+TC046,Managed two interns and organized their files.,I managed two interns.,1111
+TC047,Presented findings to the CEO and the director.,I presented findings to the CEO.,1111
+TC048,Analyzed hospital data for a research project.,I analyzed hospital data.,1111
+TC049,Built a customer app to list complaints.,I built a customer app.,1111
+TC050,Built a model with 95% accuracy to check a tool.,I built a model with 95% accuracy.,1111
+TC051,Managed the files of two interns.,I managed the files of two interns.,1111
+TC052,Presented findings to the assistant to the CEO.,I presented findings to the assistant to the CEO.,1111
+TC053,Built a model to check a tool with 95% accuracy.,I built a model to check a tool.,1111
+TC054,Wrote a script to produce monthly rent summaries and produced monthly rent summaries.,I produced monthly rent summaries.,1111
+TC055,Cleaned survey data for finance using Python.,I cleaned survey data using Python.,1111
+TC056,Cleaned survey data for researchers using Python.,I cleaned survey data using Python.,1111
+TC057,Cleaned survey data for the clinic using Python.,I cleaned survey data using Python.,1111
+TC058,Cleaned survey data for the board using Python.,I cleaned survey data using Python.,1111
+TC059,Cleaned survey data for nurses using Python.,I cleaned survey data using Python.,1111
+TC060,Cleaned survey data for the audit team using Python.,I cleaned survey data using Python.,1111
+TC061,Cleaned survey data for payroll using Python.,I cleaned survey data using Python.,1111
+TC062,Cleaned survey data for the finance department using Python.,I cleaned survey data using Python.,1111
+TC063,Used Python to clean survey data for the clinic.,I cleaned survey data using Python.,1111
+TC064,Cleaned survey data with Python for the clinic.,I cleaned survey data using Python.,1111
+TC065,"Cleaned survey data for the clinic, using Python myself.",I cleaned survey data using Python.,1111
+TC066,"Cleaned survey data for the clinic, using Python to clean the data.",I cleaned survey data using Python.,1111
+TC067,Used SQL to validate invoices and Python to validate claims.,I used SQL to validate invoices.,1111
+TC068,Used SQL to validate invoices and Python to validate claims.,I used Python to validate claims.,1111
+TC069,Cleaned survey data for marketing and board reports for finance.,I cleaned board reports for finance.,1111
+TC070,Built a dashboard to monitor a classifier whose accuracy was 95%.,I built a dashboard.,1111
+TC071,Drafted test cases for the API and tested the API.,I tested the API.,1111
+TC072,Personally cleaned survey data for finance using Python.,I cleaned survey data using Python.,1111
+TC073,Cleaned customer records for a hospital using SQL.,I cleaned customer records using SQL.,1111
+TC074,Cleaned survey data for the clinic in Python.,I cleaned survey data in Python.,1111
+TC075,Analyzed survey data for the finance team using Python.,I analyzed survey data using Python.,1111
+TC076,Cleaned parking data for finance using Python.,I cleaned finance data using Python.,0000
+TC077,Analyzed weather data for marketing using Python.,I analyzed marketing data using Python.,0000
+TC078,Analyzed weather data for sales using SQL.,I analyzed sales data using SQL.,0000
+TC079,Cleaned parking data for management using Python.,I cleaned management data using Python.,0000
+TC080,Analyzed survey data for finance with Python.,I analyzed finance data with Python.,0000
+TC081,Analyzed survey data for finance using SQL.,I analyzed finance data using SQL.,0000
+TC082,Analyzed survey data for finance.,I analyzed finance data.,0000
+TC083,Analyzed survey data using Python for finance.,I analyzed finance data using Python.,0000
+TC084,Used SQL to clean records and Python to clean surveys.,I used SQL to clean surveys.,0000
+TC085,Used SQL to clean invoices and Python to clean claims.,I used Python to clean invoices.,0000
+TC086,Used SQL to check reports and Python to check accounts.,I used SQL to check accounts.,0000
+TC087,Used SQL to query invoices and Python to query claims.,I used SQL to query claims.,0000
+TC088,Used SQL to validate invoices and Python to validate claims.,I used Python to validate invoices.,0000
+TC089,Used SQL to clean records and Python to clean surveys.,I used Python to clean surveys.,1111
+TC090,Used SQL to clean invoices and Python to clean claims.,I used Python to clean claims.,1111
+TC091,Used SQL to check reports and Python to check accounts.,I used Python to check accounts.,1111
+TC092,Used SQL to query invoices and Python to query claims.,I used Python to query claims.,1111
+TC093,Used SQL to clean records and Python to plot them.,I used Python to plot them.,1111
+TC094,Used SQL to clean invoices and Python to plot claims.,I used Python to plot claims.,1111
+TC095,Analyzed weather data for marketing using Python.,I analyzed weather data using Python.,1111
+TC096,Analyzed weather data for sales using SQL.,I analyzed weather data using SQL.,1111

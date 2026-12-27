@@ -64,7 +64,7 @@ def test_every_command_in_the_table_exists():
         assert re.search(rf'add_parser\("{name}"', source), name
 
 
-@pytest.mark.parametrize("name", ["CHANGELOG", "docs/network", "docs/release-notes"])
+@pytest.mark.parametrize("name", ["CHANGELOG", "docs/network", "docs/release-notes", "docs/release-checklist"])
 def test_release_documents_match_in_both_languages(name):
     a, b = parts(f"{name}.md")[1], parts(f"{name}.zh-CN.md")[1]
     for what in a:
