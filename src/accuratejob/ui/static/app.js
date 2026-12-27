@@ -327,7 +327,7 @@ $("#ws-select").addEventListener("change", async e => {
     return;
   }
   await act(() => api("/api/workspace", { body: { name: e.target.value } }), "Workspace switched");
-  await refreshTopbar(); route();
+  await refreshTopbar(); route(); lookForUpdate();
 });
 window.addEventListener("hashchange", route);
 window.addEventListener("beforeunload", e => { if (state.dirty) { e.preventDefault(); e.returnValue = ""; } });
@@ -1386,9 +1386,9 @@ async function localModelPane() {
     h("div", { class: "callout", style: { marginBottom: "14px" } }, "A local model keeps your materials on this computer and costs nothing per use. Without one, runs fall back to rule scores and your own text."),
     h("div", { class: "hint-row warn", style: { marginBottom: "14px" } }, d.other_notice),
     h("div", { class: "grid g2" },
-      card("This computer", null, kv({ "Memory": gb(m.ram_gb), "Free disk": gb(m.free_disk_gb), "Chip": m.apple_silicon ? "Apple silicon (uses its GPU)" : `${m.system} ${m.arch}`, "CPU cores": m.cpus ?? "—", "Local model now": raw(cur) })),
+      card("This computer", null, kv({ "Memory": gb(m.ram_gb), "Free now": gb(m.free_ram_gb), "Free disk": gb(m.free_disk_gb), "Chip": m.apple_silicon ? "Apple silicon (uses its GPU)" : `${m.system} ${m.arch}`, "CPU cores": m.cpus ?? "—", "Local model now": raw(cur) })),
       ollamaCard),
-    card("Choose a model size", null, h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["", "Size", "Ollama tag", "Download", "Memory", "Quality"].map(x => h("th", {}, x)))), h("tbody", {}, rows))),
+    card("Choose a model size", null, d.tight ? h("div", { class: "hint-row warn", style: { marginBottom: "10px" } }, d.tight) : null, h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["", "Size", "Ollama tag", "Download", "Memory", "Quality"].map(x => h("th", {}, x)))), h("tbody", {}, rows))),
       h("div", { class: "btns", style: { marginTop: "10px" } },
         h("button", { class: "primary", disabled: ro, onclick: () => startTask(api("/api/local-model/pull", { body: { model: pick } }), out, { title: "Download model", onDone: t => { if (t.status === "done") { toast(`Ready: ${t.result.model}`, "good"); setTimeout(route, 1500); } } }) }, "Download and use"),
         h("span", { class: "hint" }, `Also downloads the embedding model ${d.embed_model.model} (${fmt.n(d.embed_model.download_gb, 1)} GB). Smaller sizes run on more computers but check requirements less reliably.`)), out),
@@ -1439,7 +1439,7 @@ PAGES.system = async (sub) => {
   const tabs = h("div", { class: "tabs" }), pane = h("div", {});
   const T = [
     ["Status", "status", async () => {
-      const s = await api("/api/system"), o = s.ollama;
+      const [s, u] = await Promise.all([api("/api/system"), api("/api/updates")]), o = s.ollama;
       const out = h("div", {});
       return h("div", {}, h("div", { class: "grid g2" },
         card("Local model (Ollama)", badge(o.running ? "Running" : "Not running", o.running ? "good" : "bad"),
@@ -1453,7 +1453,7 @@ PAGES.system = async (sub) => {
           h("tbody", {}, Object.entries(s.profiles).map(([k, v]) => h("tr", {}, h("td", {}, h("b", {}, k)), h("td", { class: "mono small" }, v.chat), h("td", {}, v.writing || "—"), h("td", {}, v.embeddings || "—"), h("td", { class: "small" }, v.description)))))),
         card("Nightly schedule", badge(s.schedule.installed ? "Enabled" : "Disabled", s.schedule.installed ? "warn" : ""),
           h("p", { class: "small" }, "The schedule runs the pipeline daily at 02:17. The UI doesn't toggle it (it's a system setting); when needed, run in a terminal:"),
-          h("pre", { class: "console" }, s.schedule.installed ? s.schedule.remove : s.schedule.install || "python scripts/schedule.py install"), nightResult(s.schedule.last)), cleanCard()));
+          h("pre", { class: "console" }, s.schedule.installed ? s.schedule.remove : s.schedule.install || "python scripts/schedule.py install"), nightResult(s.schedule.last)), updateCard(u), cleanCard()));
     }],
     ["Local model", "local", localModelPane],
     ["Cloud writing", "cloud", cloudModelPane],
@@ -1484,6 +1484,39 @@ PAGES.system = async (sub) => {
   return h("div", {}, pageHead("System & settings", "Models, dependencies, config files and background tasks."), tabs, pane);
 };
 
+// ------------------------------------------------------------------ newer versions
+const ASKS_GITHUB = "Once a day AccurateJob asks GitHub (api.github.com) whether there is a newer version. GitHub sees your IP address and the version you use, nothing about you or your materials. Nothing is downloaded or installed by itself.";
+function updateNote(u) {
+  const box = $("#update-note"), set = body => act(() => api("/api/updates", { body }));
+  box.innerHTML = "";
+  const note = (text, ...buttons) => box.append(h("div", { class: "callout" }, h("div", {}, text), h("div", { class: "btns" }, buttons)));
+  if (!u.on) return;
+  if (!u.told) return note(ASKS_GITHUB,
+    h("button", { class: "primary", onclick: async () => { await set({ on: true }); lookForUpdate(); } }, "OK, go ahead"),
+    h("button", { onclick: async () => { await set({ on: false }); box.innerHTML = ""; toast("Off: AccurateJob won't look for new versions. You can turn it on under System & settings", "good"); } }, "Turn off"));
+  if (u.newer) note(`Version ${u.newer.version} is available; you have ${u.current}. Install it yourself when it suits you.`,
+    h("a", { class: "btn primary", href: u.newer.url, target: "_blank", rel: "noopener noreferrer" }, "Open the download page"),
+    h("button", { onclick: async () => { await set({ hide: u.newer.tag }); box.innerHTML = ""; } }, "Hide this version"));
+}
+// Quiet when it fails: being offline is nothing to report
+async function lookForUpdate() {
+  try {
+    const u = await api("/api/updates");
+    updateNote(u);
+    if (u.on && u.told) updateNote(await api("/api/updates/check", { body: {} }));
+  } catch { }
+}
+function updateCard(u) {
+  const box = h("input", { type: "checkbox", checked: u.on, disabled: u.readonly, onchange: async e => {
+    const on = e.target.checked;
+    try { await act(() => api("/api/updates", { body: { on } }), on ? "On: AccurateJob looks for a new version once a day" : "Off: AccurateJob won't look for new versions"); await lookForUpdate(); route(); }
+    catch { e.target.checked = !on; }
+  } });
+  return card("New versions", u.newer ? badge(`${u.newer.version} is available`, "info") : null, kv({ "This version": u.current }),
+    h("label", { class: "inline", style: { marginTop: "8px" } }, box, "Look for a new version once a day"), h("p", { class: "small" }, ASKS_GITHUB),
+    u.readonly ? h("p", { class: "small muted" }, "The demo never looks for new versions.") : null);
+}
+
 // ------------------------------------------------------------------ start
-refreshTopbar(); refreshOllama(); route();
+refreshTopbar(); refreshOllama(); route(); lookForUpdate();
 setInterval(refreshTopbar, 4000); setInterval(refreshOllama, 20000);

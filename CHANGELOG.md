@@ -28,6 +28,7 @@ The first public release. "Changed" and "Removed" compare it with the version on
 - Waiting jobs are checked and closed ones leave the queue.
 - `accuratejob nightly`, off until you schedule it.
 - A form for search terms, places, filters and companies, and a clean-up that lists files before it deletes them.
+- A note when there is a newer version. Once a day the interface asks GitHub; it tells you so first and waits for your OK. It never downloads or installs anything, and one click turns it off.
 - The PolyForm Noncommercial 1.0.0 licence. Free for noncommercial use; this is source-available, not open source.
 
 ### Changed

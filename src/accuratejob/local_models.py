@@ -4,7 +4,8 @@ A local model keeps your materials on this machine and costs nothing per call, s
 
   machine()         memory, disk, chip: enough to suggest a model size
   OPTIONS           model sizes, the recommended 8B first, then smaller ones for computers it does not fit
-  recommend()       qwen3:8b, or the largest smaller option when memory or free disk is short
+  recommend()       qwen3:8b, or the largest smaller option when this computer's memory or free disk is short
+  tight_now()       what to say when the chosen size fits the computer, but other programs hold the memory at the moment
   detect()          Ollama (program, server, installed models) and other local servers that speak the OpenAI API
                     (LM Studio, llama.cpp, Jan, vLLM), probed on this machine only (loopback)
   pull()            download a model through your own Ollama (/api/pull), with progress
@@ -12,7 +13,7 @@ A local model keeps your materials on this machine and costs nothing per call, s
                     the release's sha256sum.txt; no administrator rights, nothing outside this app's folder
   set_local_model() write your choice into the settings file as local_model (comments and other lines stay)
 
-Nothing here runs by itself: every probe, download and install starts from a button or a command. No update checks.
+Nothing here runs by itself: every probe, download and install starts from a button or a command.
 """
 from __future__ import annotations
 
@@ -46,13 +47,13 @@ logger = logging.getLogger(__name__)
 
 # Sizes are what Ollama's library lists for these tags (approximate); the real size shows while downloading.
 OPTIONS: list[dict[str, Any]] = [
-    {"model": "qwen3:8b", "label": "8B · 4-bit", "download_gb": 5.2, "min_ram_gb": 10,
+    {"model": "qwen3:8b", "label": "8B · 4-bit", "download_gb": 5.2, "min_ram_gb": 10, "loaded_gb": 6.5,
      "quality": "Recommended. AccurateJob is designed for this model"},
-    {"model": "qwen3:8b-q8_0", "label": "8B · 8-bit", "download_gb": 8.9, "min_ram_gb": 16,
+    {"model": "qwen3:8b-q8_0", "label": "8B · 8-bit", "download_gb": 8.9, "min_ram_gb": 16, "loaded_gb": 10,
      "quality": "The same model, slightly more precise, at nearly twice the size"},
-    {"model": "qwen3:4b-instruct", "label": "4B · 4-bit", "download_gb": 2.5, "min_ram_gb": 6,
+    {"model": "qwen3:4b-instruct", "label": "4B · 4-bit · speed first", "download_gb": 2.5, "min_ram_gb": 6, "loaded_gb": 4,
      "quality": "Lower quality: requirement checks miss more, writing is plainer"},
-    {"model": "qwen3:1.7b", "label": "1.7B · 4-bit", "download_gb": 1.4, "min_ram_gb": 0,
+    {"model": "qwen3:1.7b", "label": "1.7B · 4-bit", "download_gb": 1.4, "min_ram_gb": 0, "loaded_gb": 2.5,
      "quality": "Lowest quality, for older machines. Still private and free"},
 ]
 RECOMMENDED = {"qwen3:8b", "qwen3:8b-q8_0"}
@@ -85,8 +86,26 @@ def _ram_bytes() -> int | None:
     return None
 
 
+def _free_from_vm_stat(text: str) -> int | None:
+    """macOS: pages that programs can have at once, cached files included, as Activity Monitor counts them."""
+    size = re.search(r"page size of (\d+) bytes", text)
+    pages = dict(re.findall(r"^Pages (free|inactive|speculative|purgeable):\s+(\d+)\.", text, re.M))
+    return int(size[1]) * sum(map(int, pages.values())) if size and "free" in pages else None
+
+
+def _free_ram_bytes() -> int | None:
+    """Memory that a program started now could get. None when the system doesn't say."""
+    try:
+        if platform.system() == "Darwin":
+            return _free_from_vm_stat(subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=5, env=_child_env()).stdout)
+        found = re.search(r"^MemAvailable:\s+(\d+) kB", Path("/proc/meminfo").read_text(), re.M)
+        return int(found[1]) * 1024 if found else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
 def machine(home: Path | None = None) -> dict[str, Any]:
-    ram = _ram_bytes()
+    ram, unused = _ram_bytes(), _free_ram_bytes()
     system, arch = platform.system(), platform.machine().lower()
     try:
         free = shutil.disk_usage(home or Path.home()).free
@@ -94,6 +113,7 @@ def machine(home: Path | None = None) -> dict[str, Any]:
         free = None
     return {"system": system, "arch": arch, "cpus": os.cpu_count(),
             "ram_gb": round(ram / 2**30, 1) if ram else None,
+            "free_ram_gb": round(unused / 2**30, 1) if unused is not None else None,
             "free_disk_gb": round(free / 2**30, 1) if free is not None else None,
             "apple_silicon": system == "Darwin" and arch in {"arm64", "aarch64"}}
 
@@ -114,6 +134,15 @@ def recommend(info: dict[str, Any], options: list[dict[str, Any]] | None = None)
             continue
         return opt
     return options[-1]
+
+
+def tight_now(info: dict[str, Any], model: str) -> str:
+    """The size is chosen by the memory this computer has, not by what happens to be free: that changes by the minute. But say so when it is short."""
+    opt, free = next((o for o in OPTIONS if o["model"] == model), None), info.get("free_ram_gb")
+    if opt is None or free is None or free >= opt["loaded_gb"]:
+        return ""
+    return (f"{model} takes about {opt['loaded_gb']} GB of memory while it works, and {free} GB is free now. Close other programs before a run, or choose a smaller size. "
+            "If the model is loaded already, ignore this.")
 
 
 def options_for(info: dict[str, Any]) -> list[dict[str, Any]]:

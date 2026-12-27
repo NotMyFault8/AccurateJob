@@ -20,6 +20,7 @@ A personal job search agent: collect jobs (company career pages) → filter → 
 | Learning writing habits from one sample | `src/accuratejob/tailoring/voice.py`, tests `tests/test_voice_habits.py` |
 | Projects from public GitHub READMEs | `src/accuratejob/github_import.py`, tests `tests/test_github_import.py` |
 | Importing prepared Q&A files | `src/accuratejob/qa_import.py`, tests `tests/test_qa_import.py` |
+| The note about a newer version | `src/accuratejob/updates.py`, tests `tests/test_updates.py` |
 | The standalone macOS app | `scripts/build_app.py`, `scripts/check_app.py`, `src/accuratejob/desktop.py`, tests `tests/test_desktop.py`, `tests/test_app_ends.py` |
 
 ## Code map (src/accuratejob/)
@@ -58,7 +59,7 @@ A personal job search agent: collect jobs (company career pages) → filter → 
 - `data/*.yaml`, `.env` and `output/` are personal data or run output: never commit them or use them outside prompts. Files that go into the app are listed one by one in `STARTER` (`scripts/build_app.py`).
 - The demo persona Alex Demo (`samples/demo_data`) is fictional. Never use its materials in a real application.
 - Facts come only from `data/profile.yaml`, `story_bank.yaml` and `answer_bank.yaml`. No change may let a model add experience, skills or numbers.
-- No telemetry, analytics or update checks of any kind. Jobs come only from the user's own companies and the company directory.
+- No telemetry or analytics of any kind (`tests/test_no_telemetry.py` lists the files that may open a connection); downloads are counted by GitHub only. The one update check is `updates.py`: from the interface, at most once a day, after the user said OK, silent on trouble, never downloading; don't add another. Jobs come only from the user's own companies and the company directory.
 - `docs/download/` is a static download page in both languages: no scripts, forms or outside content (`tests/test_download_page.py`). Nothing deploys it. A release has to carry `SHA256SUMS`, made in `dist/` with `shasum -a 256 *.zip > SHA256SUMS`; then change the page's note that nothing is published yet.
 - The nightly schedule (launchd) is **off** by default; `python scripts/schedule.py install` turns it on.
 - Interface writes go through `App._guard_write` (the demo is read-only) and `App._backup_and_write` (backup, then atomic replace); endpoints that read files use `App._inside`. Render outside text only with `textContent` / `h()`, never by joining innerHTML (`md()` escapes first).

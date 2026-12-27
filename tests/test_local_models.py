@@ -61,9 +61,43 @@ def test_options_mark_what_fits():
     assert opts["qwen3:4b-instruct"]["fits"] and opts["qwen3:4b-instruct"]["recommended"] and opts["qwen3:1.7b"]["fits"]
 
 
+def test_4b_is_for_speed_and_small_memory_and_8b_stays_the_choice_where_it_fits():
+    opts = {o["model"]: o for o in lm.options_for({"ram_gb": 32, "free_disk_gb": 200})}
+    assert [m for m, o in opts.items() if o["recommended"]] == ["qwen3:8b"] and lm.OPTIONS[0]["model"] == "qwen3:8b"
+    small = opts["qwen3:4b-instruct"]
+    assert small["label"].endswith("speed first") and small["fits"] and not small["guaranteed"]
+    assert "qwen3:4b-instruct" not in lm.RECOMMENDED                      # its lower quality is said wherever it is chosen
+
+
+def test_memory_that_is_taken_right_now_is_said_but_changes_no_recommendation():
+    info = {"ram_gb": 16, "free_ram_gb": 3.0, "free_disk_gb": 200}
+    assert lm.recommend(info)["model"] == "qwen3:8b"
+    note = lm.tight_now(info, "qwen3:8b")
+    assert "3.0 GB is free now" in note and "smaller size" in note
+    for enough in ({**info, "free_ram_gb": 12.0}, {**info, "free_ram_gb": None}, {"ram_gb": 16}):
+        assert lm.tight_now(enough, "qwen3:8b") == ""
+    assert lm.tight_now(info, "somebody/else") == ""
+
+
+def test_free_memory_on_a_mac_is_read_from_vm_stat():
+    text = ("Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:                               65536.\nPages active:                            400000.\n"
+            "Pages inactive:                          131072.\nPages speculative:                        32768.\nPages throttled:                              0.\n"
+            "Pages wired down:                        150000.\nPages purgeable:                          32768.\n\"Translation faults\":                 123456789.\n")
+    assert lm._free_from_vm_stat(text) == 4 * 2**30
+    assert lm._free_from_vm_stat("") is None and lm._free_from_vm_stat("vm_stat: not found") is None
+
+
+def test_a_system_that_does_not_say_what_is_free_gives_none(monkeypatch):
+    monkeypatch.setattr(lm.platform, "system", lambda: "Darwin")
+    def gone(*a, **k):
+        raise FileNotFoundError("vm_stat")
+    monkeypatch.setattr(lm.subprocess, "run", gone)
+    assert lm._free_ram_bytes() is None
+
+
 def test_machine_reports_memory_and_disk(tmp_path):
     m = lm.machine(tmp_path)
-    assert {"system", "arch", "ram_gb", "free_disk_gb", "cpus", "apple_silicon"} <= set(m)
+    assert {"system", "arch", "ram_gb", "free_ram_gb", "free_disk_gb", "cpus", "apple_silicon"} <= set(m)
     assert m["free_disk_gb"] is None or m["free_disk_gb"] >= 0
 
 

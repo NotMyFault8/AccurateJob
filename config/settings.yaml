@@ -132,6 +132,10 @@ embeddings:
   model: nomic-embed-text
   # host: http://localhost:11434    # Ollama's address, if it isn't the local model's host above
 
+# ---------- New versions (src/accuratejob/updates.py) ----------
+updates:
+  check: true                        # the interface asks GitHub once a day whether there is a newer version and tells you; it never installs anything. false = never ask
+
 # ---------- Output ----------
 paths:
   data_dir: data

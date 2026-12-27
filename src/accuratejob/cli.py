@@ -477,13 +477,15 @@ def cmd_setup_model(args, settings) -> None:
         if args.install_ollama or args.pull or args.use:
             return
         info = lm.machine(settings.root)
-        print(f"This computer: {info['ram_gb'] or '?'} GB memory, {info['free_disk_gb'] or '?'} GB free disk, "
+        print(f"This computer: {info['ram_gb'] or '?'} GB memory ({info['free_ram_gb'] if info['free_ram_gb'] is not None else '?'} GB free now), {info['free_disk_gb'] or '?'} GB free disk, "
               + ("Apple silicon" if info["apple_silicon"] else f"{info['system']} {info['arch']}"))
         print(f"Local model now: {settings.get('llm.local.model', '—')} ({settings.get('llm.local.backend', 'none')})\n")
         for o in lm.options_for(info):
             flag = "→" if o["recommended"] else (" " if o["fits"] else "×")
             need = f"{o['min_ram_gb']} GB+ memory" if o["min_ram_gb"] else "any memory"
-            print(f" {flag} {o['label']:13s} {o['model']:15s} {o['download_gb']:4.1f} GB  {need:15s} {o['quality']}")
+            print(f" {flag} {o['label']:25s} {o['model']:18s} {o['download_gb']:4.1f} GB  {need:15s} {o['quality']}")
+        if tight := lm.tight_now(info, lm.recommend(info)["model"]):
+            print(f"\n⚠️  {tight}")
         found = lm.detect(settings.root, lm.chat_ollama_host(settings))
         ol = found["ollama"]
         print(f"\nOllama: {'running at ' + ol['host'] if ol['running'] else 'not running'}"

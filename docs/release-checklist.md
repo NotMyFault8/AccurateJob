@@ -31,14 +31,16 @@ What is left to do between the finished pull request and a published version, in
 
 ## Publish
 
-- [ ] Tag `v0.1.0` on the commit of `main` that was checked
+- [ ] Tag `v0.1.0` on the commit of `main` that was checked. The program compares this tag with its own version, so it has to be `v` and plain numbers
 - [ ] Build the app from that tag on a Mac with Apple silicon: `python scripts/build_app.py`, then `python scripts/check_app.py dist/AccurateJob-0.1.0-macos-arm64.zip`
 - [ ] In `dist/`: `shasum -a 256 *.zip > SHA256SUMS`
-- [ ] A release on GitHub with the notes, the zip and `SHA256SUMS`
+- [ ] A release on GitHub with the notes, the zip and `SHA256SUMS`, marked as the latest one: drafts and pre-releases aren't shown to anyone
 - [ ] Download both files again, check them as the notes say and open the app
 - [ ] Only then put the download page online; nothing deploys it by itself
 
 ## Afterwards
 
+- [ ] Downloads: GitHub counts each file of the release. `gh api repos/NotMyFault8/AccurateJob/releases --jq '.[].assets[] | [.name, .download_count] | @tsv'` shows the numbers; there is no other count, and people who clone the source aren't in it
+- [ ] With the next version: open 0.1.0 and see that it names the new one and that its link works
 - [ ] A fault in the published version: mark the release as not recommended and publish 0.1.1. Never move a tag
 - [ ] Not part of 0.1.0: the new scoring, more companies in the directory, Oracle and iCIMS sites, Windows

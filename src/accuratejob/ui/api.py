@@ -33,6 +33,7 @@ from ..privacy import as_written, error_text, has_secret, hide_settings, hide_va
 from ..local_models import Helpers
 from ..model_profiles import apply_profile, availability, profiles
 from ..tailoring.style import private_style
+from ..updates import Updates
 from .catalog import COMMON_QUESTIONS, QUESTION_TYPES, STORY_TAGS
 from .tasks import TaskFailed, TaskManager
 
@@ -122,6 +123,7 @@ class App:
         self.tasks.scope = self.workspace
         self.ollama_procs: list[subprocess.Popen] = []
         self.helpers = Helpers()
+        self.updates = Updates(root / "output" / "state" / "updates.json")
         self._ollama_lock = threading.Lock()      # starting one and noting it down is one step, so ending the app can't miss it
         self._ending = False
 
@@ -363,7 +365,7 @@ class App:
         from .. import local_models as lm
         s = self.settings()
         info = lm.machine(self.root)
-        return {"machine": info, "options": lm.options_for(info), "embed_model": lm.EMBED_MODEL,
+        return {"machine": info, "options": lm.options_for(info), "tight": lm.tight_now(info, lm.recommend(info)["model"]), "embed_model": lm.EMBED_MODEL,
                 "current": self._local_choice(s),
                 "chosen": s.get("local_model") or {}, "ollama": self.ollama_status(s),
                 "binary": lm.ollama_binary(self.root), "can_install": bool(lm._asset_patterns(info["system"], info["arch"])),
@@ -1613,6 +1615,34 @@ class App:
         text = set_in_yaml(text, ["filters", "include_internships"], "true" if on else "false")
         res = self.save_config(text)
         return {"enabled": on, **res}
+
+    # ------------------------------------------------------------------ newer versions
+    def update_state(self) -> dict[str, Any]:
+        """on: the setting. told: whether you have read that this asks GitHub; before that nothing is asked. The demo never asks."""
+        on = not self.readonly and self.settings().get("updates.check", True) is True
+        return {"on": on, "told": self.updates.told(), "current": self.updates.current, "readonly": self.readonly,
+                "newer": self.updates.newer() if on else None}
+
+    def check_updates(self) -> dict[str, Any]:
+        """The interface calls this when it opens. At most one request a day, and none while the setting is off."""
+        if self.update_state()["on"]:
+            self.updates.check()
+        return self.update_state()
+
+    def set_updates(self, body: dict[str, Any]) -> dict[str, Any]:
+        """{"on": true | false} from the note or the switch, both of which say what is asked; {"hide": version} for one version."""
+        self._guard_write()
+        if "hide" in body:
+            self.updates.hide(str(body["hide"]))
+            return self.update_state()
+        on, saved = body.get("on"), {}
+        if type(on) is not bool:
+            raise ApiError("on must be on or off")
+        if on != self.update_state()["on"]:
+            text = read_text(self._settings_file())
+            saved = self.save_config(set_in_yaml(text, ["updates", "check"], "true" if on else "false"))
+        self.updates.accept()
+        return {**self.update_state(), **saved}
 
     def search_form(self) -> dict[str, Any]:
         """Companies and filters as form fields."""

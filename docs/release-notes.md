@@ -7,7 +7,7 @@ English · [简体中文](release-notes.zh-CN.md)
 - **Company pages only.** 1502 companies come with the program, and you can add your own. LinkedIn, Indeed and other job sites are never read.
 - **Your own facts.** Each sentence a model writes needs a line of your materials that backs it. What isn't confirmed doesn't reach your resume or letter.
 - **Clear reasons.** A job is dropped only when the posting clearly rules you out, and every score says what it is based on.
-- **Private by default.** A local model on your computer does the work, with no usage data and no account. Cloud writing is optional. [Every connection it makes](network.md).
+- **Private by default.** A local model on your computer does the work, with no usage data and no account. Cloud writing is optional. Once a day the interface asks GitHub whether there is a newer version, after your OK; you can turn that off. [Every connection it makes](network.md).
 - **English and Chinese interface.** Exports to Word and PDF.
 
 **Install** on macOS or Linux (not Windows) with Python 3.12 or later:
