@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -137,11 +138,19 @@ def built_in_model(page: Page, model: str) -> None:
     assert done["status"] == "done" and any("going on at" in line for line in done["logs"]) and had > 300e6, done["error"]
     assert "backend: builtin" in (HOME / "config/settings.yaml").read_text(encoding="utf-8")
     page.api("api/workspace", {"name": "demo"})
-    run = page.api("api/run", {"mode": "sample", "rescore": True})["task"]
-    done = wait("the sample jobs are scored with it", lambda: (t := task(run))["status"] not in {"running", "queued"} and t, 1500)
-    models = (done["result"] or {}).get("models") or {}
-    print("models of the run:", json.dumps(models), "· calls:", json.dumps((done["result"] or {}).get("llm_usage")))
-    assert done["status"] == "done" and models.get("local") and models.get("embeddings") == "builtin", "\n".join([done["error"], *done["logs"][-40:]])
+    earlier = HOME / "output_demo.earlier"                   # the first sample run is finished with those jobs: start anew, or the model has nothing to do
+    (HOME / "output_demo").rename(earlier)
+    run = page.api("api/run", {"mode": "sample", "no_tailor": True})["task"]
+    done = wait("the sample jobs are scored", lambda: (t := task(run))["status"] not in {"running", "queued"} and t, 2400)
+    result = done["result"] or {}
+    models, calls = result.get("models") or {}, result.get("llm_usage") or {}
+    print("models of the run:", json.dumps(models), "\ncalls:", json.dumps(calls))
+    speed = re.findall(r"(?:prompt eval|  eval|total) time = .*", (HOME / "output/logs/builtin_model.log").read_text(encoding="utf-8", errors="replace"))
+    print("last answers of the model:", *speed[-9:], sep="\n  ")
+    assert done["status"] == "done" and calls.get(f"builtin:{model}", 0) >= 4 and models.get("embeddings") == "builtin", "\n".join([done["error"] or "", *done["logs"][-40:]])
+    print(f"ok: the model answered {calls[f'builtin:{model}']} times")
+    shutil.rmtree(HOME / "output_demo")
+    earlier.rename(HOME / "output_demo")
 
 
 def end_while_it_opens(app: Path, delay: float) -> None:
