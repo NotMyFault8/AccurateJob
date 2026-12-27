@@ -11,8 +11,9 @@ def checklist(s: Settings, ollama: dict[str, Any]) -> list[dict[str, Any]]:
     """What is set up and what is still missing, for the overview page and `accuratejob doctor`. ollama: {"running", "missing"}."""
     pd = load_personal(s)
     basics = pd.profile.get("basics", {}) or {}
-    exp = pd.profile.get("experience", []) or []
-    bullets = [b for e in exp for b in e.get("bullets", []) or [] if not is_placeholder(b)]
+    bullets = [b for part in ("experience", "projects") for e in pd.profile.get(part) or [] for b in e.get("bullets") or [] if not is_placeholder(b)]
+    # somebody without work experience has a resume, too
+    resume = bullets or pd.profile.get("skills") or [e for e in pd.profile.get("education") or [] if e.get("school") not in (None, "", "SCHOOL")]
     answers = [a for a in pd.answers if reusable(a)]
     types = {a.get("question_type") for a in answers}
     stories = [x for x in pd.stories if not is_placeholder(x.get("action")) and not is_placeholder(x.get("result"))]
@@ -24,7 +25,7 @@ def checklist(s: Settings, ollama: dict[str, Any]) -> list[dict[str, Any]]:
     items = [
         ("profile", "Basic profile", "profile" not in pd.using_examples and basics.get("first_name") not in ("", None, "YOUR_FIRST_NAME"),
          "Fill in name and contact details", "profile"),
-        ("resume", "Upload and parse resume", bool(bullets), f"{len(bullets)} experience bullets" + (f" · {len(resume_files)} uploaded" if resume_files else ""), "profile"),
+        ("resume", "Upload and parse resume", bool(resume) and "profile" not in pd.using_examples, f"{len(bullets)} resume bullets" + (f" · {len(resume_files)} uploaded" if resume_files else ""), "profile"),
         ("rules", "Work permit / relocation / salary", str((pd.profile.get("work_authorization") or {}).get("canada", "FILL_IN")) != "FILL_IN",
          "Rule fields are confirmed by you; the model never guesses them", "profile"),
         ("answers", "Own answers for ≥ 4 question types", len(types) >= 4 and "cover_letter" in types,

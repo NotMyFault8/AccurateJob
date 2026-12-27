@@ -436,3 +436,22 @@ def test_internship_toggle_preserves_existing_filters(app, filters_text, other):
         for line in filters_text.splitlines():
             if '#' in line:
                 assert line[line.index('#'):] in path.read_text()
+
+
+@pytest.mark.parametrize("part", [
+    {"projects": [{"name": "Trip times", "tech": ["Python"], "bullets": ["Built a model that predicts taxi trip times"]}]},
+    {"skills": [["Python"], ["SQL"]]},
+    {"education": [{"school": "University of Toronto", "degree": "BSc"}]},
+    {"experience": [{"title": "Analyst", "company": "Pinebrook", "bullets": ["Built a weekly report"]}]},
+])
+def test_a_resume_without_work_experience_gets_through_the_first_steps(app: App, part):
+    def done():
+        return next(c for c in app.overview()["checklist"] if c["id"] == "resume")["done"]
+    shutil.copy(ROOT / "data/profile.example.yaml", app.root / "data/profile.example.yaml")
+    (app.root / "data/profile.yaml").unlink(missing_ok=True)
+    assert not done()                                        # the example isn't somebody's resume
+    basics = {"first_name": "Riley", "last_name": "Sample"}
+    app.save_profile({"profile": {"basics": basics}})
+    assert not done()
+    app.save_profile({"profile": {"basics": basics, **part}})
+    assert done()
