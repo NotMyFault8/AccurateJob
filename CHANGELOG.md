@@ -29,6 +29,7 @@ The first public release. "Changed" and "Removed" compare it with the version on
 - `accuratejob nightly`, off until you schedule it.
 - A form for search terms, places, filters and companies, and a clean-up that lists files before it deletes them.
 - A note when there is a newer version. Once a day the interface asks GitHub; it tells you so first and waits for your OK. It never downloads or installs anything, and one click turns it off.
+- Qwen3 4B as the choice for speed and for computers with less memory. Qwen3 8B stays the recommended model. The setup page suggests a size by memory and says when other programs hold too much of it.
 - The PolyForm Noncommercial 1.0.0 licence. Free for noncommercial use; this is source-available, not open source.
 
 ### Changed

@@ -286,7 +286,7 @@ window.I18N_ZH = {
   "Only programs on this computer (localhost) are used. Embeddings still come from Ollama's nomic-embed-text when it is there, otherwise TF-IDF.": "只会使用这台电脑上（localhost）的程序。向量仍然优先用 Ollama 的 nomic-embed-text，没有时用 TF-IDF。",
   "In a terminal:": "在终端里：",
   "shows the same information and can download, install and switch.": "显示同样的信息，也可以下载、安装和切换。",
-  "Lower quality: requirement checks miss more, writing is plainer": "质量较低：核对要求时漏得更多，写作更平淡",
+  "Faster, for computers with less memory. More mistakes when it compares a job with your experience": "速度更快，适合内存较小的电脑。把职位和你的经历对照时，出错更多",
   "Lowest quality, for older machines. Still private and free": "质量最低，适合较旧的电脑，同样私密、免费",
   "Choose a model to download": "请选择要下载的模型",
   "Starting Ollama…": "正在启动 Ollama…",

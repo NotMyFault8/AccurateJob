@@ -52,7 +52,7 @@ OPTIONS: list[dict[str, Any]] = [
     {"model": "qwen3:8b-q8_0", "label": "8B · 8-bit", "download_gb": 8.9, "min_ram_gb": 16, "loaded_gb": 10,
      "quality": "The same model, slightly more precise, at nearly twice the size"},
     {"model": "qwen3:4b-instruct", "label": "4B · 4-bit · speed first", "download_gb": 2.5, "min_ram_gb": 6, "loaded_gb": 4,
-     "quality": "Lower quality: requirement checks miss more, writing is plainer"},
+     "quality": "Faster, for computers with less memory. More mistakes when it compares a job with your experience"},
     {"model": "qwen3:1.7b", "label": "1.7B · 4-bit", "download_gb": 1.4, "min_ram_gb": 0, "loaded_gb": 2.5,
      "quality": "Lowest quality, for older machines. Still private and free"},
 ]

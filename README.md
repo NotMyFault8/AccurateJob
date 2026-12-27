@@ -136,8 +136,12 @@ Open **System → Local model** in the interface, or run `accuratejob setup-mode
    |---|---|---|---|---|
    | 8B · 4-bit | `qwen3:8b` | 5.2 GB | 10 GB+ | **Recommended** |
    | 8B · 8-bit | `qwen3:8b-q8_0` | 8.9 GB | 16 GB+ | The same model, slightly more precise |
-   | 4B · 4-bit | `qwen3:4b-instruct` | 2.5 GB | 6 GB+ | Misses more in requirement checks; plainer writing |
+   | 4B · 4-bit | `qwen3:4b-instruct` | 2.5 GB | 6 GB+ | Speed first; more mistakes when it compares a job with your experience |
    | 1.7B · 4-bit | `qwen3:1.7b` | 1.4 GB | any | For older computers; still private and free |
+
+   The program suggests a size by the memory this computer has, and says so when other programs hold too much of it at the moment.
+
+   What 4B gains and costs, from one small comparison on 4 processor cores without a graphics card: it scored three sample jobs in 9 minutes, 8B in 13. But it missed the degree in the sample profile and took a line about SQL reports for Snowflake experience; 8B found the degree. In 40 true and 40 false sentences that the fact check looks at, 4B alone believed 9 of the false ones and 8B 18, so it isn't worse everywhere. The program's own rules check every sentence as well, with either model.
 
    **Download and use** (or `accuratejob setup-model --pull recommended`) downloads it and the embedding model `nomic-embed-text` (0.3 GB) through Ollama, then saves it as `local_model` in your settings. Every profile that uses a local model then uses it.
 3. **Check it:** `accuratejob models --check`.
