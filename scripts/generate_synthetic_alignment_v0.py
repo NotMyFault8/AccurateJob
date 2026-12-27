@@ -24,17 +24,26 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "data" / "synthetic-alignment-v0.jsonl"
 
+# Explicit depth criteria referenced by the rules and docs.
+# depth 3 requires explicit production launch/deployment, live traffic,
+# on-call rotation, SLA/SLO ownership, or leading failure drills; periodic
+# batch runs or routine dashboard maintenance alone stay at depth 2.
+DEPTH_RULES = (
+    "depth 1=探索/课程/自用小脚本，depth 2=负责模块并验证（仅周期运行或日常维护算 depth 2），"
+    "depth 3=必须有明确上线、线上流量、值班、SLA/SLO 或主导故障演练"
+)
+
 # Construction rules. A sample uses exactly one rule, so tier and depth are a
 # deterministic function of that rule plus the structured slot values below.
 RULES: dict[str, str] = {
-    "EQ": "等价技能满足给 1：证据在具体项目中体现要求技能的规范名或登记别名，depth 由行为证据确定（1=练习/教程/小脚本，2=独立负责模块并验证，3=上线运行/值班/SLA/主导）",
-    "REL": "相关但不等价给 0.5：证据在具体项目中使用与要求同任务但不同工具的相关技能，depth 由行为证据确定",
+    "EQ": f"等价技能满足给 1：证据在具体项目中体现要求技能的规范名或登记别名（{DEPTH_RULES}）",
+    "REL": f"相关但不等价给 0.5：证据在具体项目中使用与要求同任务但不同工具的相关技能（{DEPTH_RULES}）",
     "NEG": "未接触或由其他团队承担给 0：证据表明候选人未使用该技能或该职能由他人负责，depth 记为 null",
-    "OR": "OR 替代满足其一给 1、仅命中同任务相关工具给 0.5：要求写成 A 或 B，证据未命中另一侧",
-    "DEPTH": "同一要求下比较不同深度证据：技能等价给 1、相关技能给 0.5，depth 按具体行为区分（1/2/3）",
+    "OR": f"OR 替代满足其一给 1、仅命中同任务相关工具给 0.5：要求写成 A 或 B，证据未命中另一侧（{DEPTH_RULES}）",
+    "DEPTH": f"同一要求下比较不同深度证据：技能等价给 1、相关技能给 0.5（{DEPTH_RULES}）",
     "LIST": "仅在技能清单罗列且无项目证据时降一档：等价清单由 1 降为 0.5，相关清单由 0.5 降为 0，depth 记为 null",
-    "YEARS": "年限门槛按证据年限与要求年限比较：等价且证据年限≥要求年限给 1，0<证据年限<要求年限给 0.5，完全无该技能年限证据给 0 且 depth 为 null",
-    "BI": "中英混合（要求纯中文、证据中英混合）：命中登记译对给 1，命中同任务跨语言相关工具给 0.5，depth 由行为证据确定",
+    "YEARS": "年限类样本的档位只看技能：等价给 1，完全无该技能证据给 0 且 depth 为 null；年限差距由本地规则单独计算、不进档位",
+    "BI": f"中英混合（要求纯中文、证据中英混合）：命中登记译对给 1，命中同任务跨语言相关工具给 0.5（{DEPTH_RULES}）",
 }
 
 CATEGORIES = (
@@ -184,7 +193,7 @@ REQUIREMENT_TEMPLATES: dict[str, str] = {
     "REQ-OR-01": "Strong software engineering experience in either {skill_a} or {skill_b}.",
     "REQ-OR-02": "Build self-serve business reporting using {skill_a} or {skill_b}.",
     "REQ-DEP-01": "Develop and train deep learning models in {skill} for ranking or classification tasks.",
-    "REQ-DEP-02": "Build responsive customer-facing product workflows in {skill}.",
+    "REQ-DEP-02": "Build responsive web interfaces and user workflows in {skill}.",
     "REQ-DEP-03": "Design schemas, optimize indexing, and operate transactional databases in {skill}.",
     "REQ-LIST-01": "Package and run application services using {skill} containers.",
     "REQ-LIST-02": "Build distributed ETL transformations with {skill}.",
@@ -192,7 +201,7 @@ REQUIREMENT_TEMPLATES: dict[str, str] = {
     "REQ-YRS-02": "Minimum of {years} years of backend development experience using {skill}.",
     "REQ-YRS-03": "At least {years} years of experience managing cloud infrastructure with {skill}.",
     "REQ-BI-01": "需要能够使用{skill_zh}编写复杂分析查询，保障核心业务报表稳定产出。",
-    "REQ-BI-02": "需要具备{skill_zh}与自动扩缩容经验，支撑微服务稳定运行。",
+    "REQ-BI-02": "需要具备{skill_zh}经验，支撑微服务稳定运行。",
 }
 
 # Fixed sample order. Slots hold concrete resume bullets and derived metadata.
@@ -277,12 +286,12 @@ SPECS: list[dict[str, object]] = [
         "evidence": [
             {
                 "via": "related",
-                "surface": "pandas",
+                "surface": "Hadoop MapReduce",
                 "depth": 1,
-                "depth_basis": "跟教程编写自用小脚本",
+                "depth_basis": "在本地测试数据集上编写 Hadoop MapReduce 小练习作业",
                 "text": (
-                    "Built a small personal script using pandas to clean CSV sales exports and "
-                    "group monthly totals while following an online data analysis tutorial."
+                    "Built a small sandbox Hadoop MapReduce job to summarize local test logs "
+                    "while first exploring distributed batch processing."
                 ),
             },
         ],
@@ -328,12 +337,12 @@ SPECS: list[dict[str, object]] = [
         "skill": "terraform",
         "evidence": [
             {
-                "via": "negation",
+                "via": "other_function",
                 "depth": None,
-                "depth_basis": "仅提单，基础设施组手工配置，未接触该工具",
+                "depth_basis": "仅提单，云资源与网络规则由基础设施组手工配置",
                 "text": (
                     "Filed change tickets for new staging servers and VPC rules, which the "
-                    "infrastructure group configured manually in the cloud console; no exposure to Terraform."
+                    "infrastructure group configured manually in the cloud console."
                 ),
             },
         ],
@@ -350,10 +359,11 @@ SPECS: list[dict[str, object]] = [
                 "via": "canonical",
                 "skill": "go",
                 "depth": 3,
-                "depth_basis": "主导线上 webhook 服务、支撑流量、制定 SLO 并值班",
+                "depth_basis": "主导线上 webhook 服务、支撑大促流量并主持故障注入演练",
                 "text": (
-                    "Primary owner of a Go webhook delivery service processing 15,000 events per "
-                    "minute in production, defining retry SLOs and resolving on-call incidents."
+                    "Primary owner of a Go webhook delivery service processing 15,000 live events "
+                    "per minute during peak campaigns, leading production rollouts and quarterly "
+                    "failure-injection drills."
                 ),
             },
         ],
@@ -371,7 +381,7 @@ SPECS: list[dict[str, object]] = [
                 "skill": "tableau",
                 "surface": "Power BI",
                 "depth": 2,
-                "depth_basis": "独立维护报表模块并调优筛选查询、复核 KPI 指标",
+                "depth_basis": "维护报表模块并调优筛选查询、复核 KPI 指标（仅日常维护，未达 depth 3）",
                 "text": (
                     "Maintained the regional operations dashboard in Power BI, tuning filter queries "
                     "and cross-checking KPI numbers against raw exports prior to stakeholder sign-off."
@@ -388,19 +398,20 @@ SPECS: list[dict[str, object]] = [
             {
                 "via": "canonical",
                 "depth": 1,
-                "depth_basis": "课程作业 notebook 复现小型分类实验",
+                "depth_basis": "自用小脚本在本机样本目录体验张量操作与基础分类",
                 "text": (
-                    "Followed a university coursework notebook in PyTorch to train a toy image "
-                    "classifier on a public benchmark dataset for a final class assignment."
+                    "Wrote a standalone PyTorch prototype script to classify a small folder of "
+                    "personal sample photos on a laptop to get familiar with tensor operations."
                 ),
             },
             {
                 "via": "canonical",
                 "depth": 3,
-                "depth_basis": "主导模型上线、支撑实时流量、管延迟预算与值班告警",
+                "depth_basis": "训练并上线 PyTorch 模型、支撑大促实时流量并主导故障恢复演练",
                 "text": (
-                    "Led production deployment of a PyTorch churn-scoring model serving live API "
-                    "traffic, owning latency budgets, GPU autoscaling, and on-call rollback alerts."
+                    "Trained and deployed a PyTorch churn-scoring model into production to serve "
+                    "live API traffic during peak sales campaigns, owning latency budgets and "
+                    "leading failure-recovery drills."
                 ),
             },
         ],
@@ -414,10 +425,10 @@ SPECS: list[dict[str, object]] = [
             {
                 "via": "canonical",
                 "depth": 1,
-                "depth_basis": "跟官方快速入门教程做个人小页面",
+                "depth_basis": "自用书签整理小页面，练习组件与本地状态",
                 "text": (
-                    "Built a personal to-do web page in React while working through the official "
-                    "quickstart tutorial to practice basic components and state hooks."
+                    "Built a personal bookmark organizer page in React for everyday use, wiring "
+                    "up basic components and local state."
                 ),
             },
             {
@@ -452,10 +463,11 @@ SPECS: list[dict[str, object]] = [
                 "via": "related",
                 "surface": "MySQL",
                 "depth": 3,
-                "depth_basis": "主导主从集群生产运维、维持 99.98% SLA 并处理高峰值班切换",
+                "depth_basis": "主导主从集群生产运维、支撑大促结账流量并主持切主演练与零停机升级",
                 "text": (
                     "Directed production operations for the order-fulfillment MySQL primary-replica "
-                    "cluster, sustaining a 99.98% availability SLA and handling peak-season on-call failovers."
+                    "cluster serving holiday checkout traffic, running live failover rehearsals and "
+                    "zero-downtime upgrades."
                 ),
             },
         ],
@@ -500,10 +512,11 @@ SPECS: list[dict[str, object]] = [
                 "via": "canonical",
                 "years": 6,
                 "depth": 3,
-                "depth_basis": "主导线上支付后端、设定 SLA 并带领值班应对高峰流量",
+                "depth_basis": "主导线上支付后端、支撑高峰流量并带领重大发布与故障复盘",
                 "text": (
-                    "Spent 6 years leading backend Python payment services in production, setting "
-                    "incident response SLAs and guiding on-call engineers through peak traffic launches."
+                    "Spent 6 years leading production Python payment services handling peak seasonal "
+                    "traffic, directing major release rollouts and mentoring engineers through live "
+                    "outage postmortems."
                 ),
             },
         ],
@@ -537,10 +550,11 @@ SPECS: list[dict[str, object]] = [
             {
                 "via": "missing_years",
                 "depth": None,
-                "depth_basis": "无该技能年限与项目证据",
+                "depth_basis": "四年经验均为监控告警与 JVM 排障，云资源由其他团队配置，无该技能证据",
                 "text": (
                     "Four years of experience configuring application monitoring alerts and triaging "
-                    "JVM garbage-collection incidents; no hands-on Terraform history listed."
+                    "JVM garbage-collection incidents; cloud resources were provisioned by a separate "
+                    "infrastructure team."
                 ),
             },
         ],
@@ -689,9 +703,8 @@ def derive_tier(spec: dict[str, object], evidence: dict[str, object]) -> int | f
         need = int(spec["min_years"])  # type: ignore[arg-type]
         if have <= 0 or need <= 0:
             fail(f"{spec['id']} years must be positive (use missing_years when absent)")
-        if have >= need:
-            return 1
-        return 0.5
+        # Tier reflects skill match only; the years gap is computed separately by local rules.
+        return 1
     if rule == "BI":
         if via == "translation":
             return 1
@@ -784,13 +797,14 @@ def why(
         if via == "missing_years":
             return f"{slot} 完全缺乏 {skill['en']} 的年限与实践证据，档位 {tier_str}；{basis}，depth {d_str}"
         return (
-            f"{slot} 证据年限 {evidence['years']} 年与要求 {spec['min_years']} 年比较，"
-            f"档位 {tier_str}；{basis}，depth {d_str}"
+            f"{slot} 命中技能 {skill['en']}，档位 {tier_str}；"
+            f"证据年限 {evidence['years']} 年与要求 {spec['min_years']} 年的年限差距由本地规则单独计算、不进档位；"
+            f"{basis}，depth {d_str}"
         )
     if rule == "BI" and via == "translation":
         return f"{slot} 证据中的 {surface} 与要求里的 {skill['zh']} 为登记译对，档位 {tier_str}；{basis}，depth {d_str}"
     if rule == "BI":
-        return f"{slot} 证据中的 {surface} 与要求里的 {skill['zh']} 为跨语言同任务相关工具，档位 {tier_str}；{basis}，depth {d_str}"
+        return f"{slot} 证据中的 {surface} 属于单机多容器编排，只部分对应要求里的{skill['zh']}，档位 {tier_str}；{basis}，depth {d_str}"
     fail(f"no rationale clause for {rule}")
     return ""
 
@@ -960,8 +974,8 @@ def validate(samples: list[dict[str, object]]) -> None:
         fail(f"category balance out of range: {counts}")
     if set(counts) != set(CATEGORIES):
         fail(f"missing category: {counts}")
-    if tier_counts[1] > 10:
-        fail(f"tier=1 triples skewed above 10: {tier_counts}")
+    if tier_counts[1] > 11:
+        fail(f"tier=1 triples skewed above 11: {tier_counts}")
 
 
 def check_text(spec: dict[str, object], sample: dict[str, object]) -> None:
@@ -1019,7 +1033,7 @@ def check_text(spec: dict[str, object], sample: dict[str, object]) -> None:
         text = str(rendered["text"])  # type: ignore[index]
         skill_id = str(evidence.get("skill") or spec.get("skill"))
         via = str(evidence["via"])
-        if via != "other_function":
+        if via not in {"other_function", "missing_years"}:
             surface = surface_for(skill_id, evidence)
             if not phrase(text, surface):
                 fail(f"{sample['id']} E{index} missing expected skill surface {surface!r}")

@@ -31,9 +31,9 @@ Each line is one JSON object:
 
 Evidence text expresses depth through concrete actions rather than explicit markers:
 
-- `1`: coursework, following a tutorial, or a small personal script.
-- `2`: owning a module independently and verifying results (benchmarks, snapshot checks, Lighthouse/integration tests, load tests, cross-checks, or model validation).
-- `3`: production deployment, serving live traffic, on-call rotation, SLA/SLO ownership, or leading operations.
+- `1`: coursework, following a tutorial, a local sandbox exercise, or a small personal script.
+- `2`: owning a module independently and verifying results (benchmarks, snapshot checks, Lighthouse/integration tests, load tests, cross-checks, or model validation). Periodic/nightly runs or routine dashboard maintenance alone stay at `depth 2`.
+- `3`: must show explicit production launch/deployment, live traffic, on-call rotation, SLA/SLO ownership, or leading failure/failover drills.
 - `null`: tier `0` (not exposed / other team owns it / no years history) or bare skills inventory (`LIST`) with no project context.
 
 ## Anti-leakage and realism checks
@@ -42,7 +42,7 @@ Evidence text expresses depth through concrete actions rather than explicit mark
 
 - `LIST` requirements are written like ordinary JD bullets; evidence is a bare skills line (`Skills: ...` / `Technical Skills: ...`).
 - `BI` requirements contain Chinese text only (no Latin letters), while `BI` evidence mixes Chinese and English.
-- Related pairs use low-controversy same-task tools (`Tableau` ↔ `Power BI`, `Looker` ↔ `Power BI`, `Apache Spark` ↔ `pandas`, `PostgreSQL` ↔ `MySQL`, `Kubernetes` ↔ `Docker Compose`).
+- Related pairs use low-controversy same-task tools (`Tableau` ↔ `Power BI`, `Looker` ↔ `Power BI`, `Apache Spark` ↔ `Hadoop MapReduce` / `pandas`, `PostgreSQL` ↔ `MySQL`, `Kubernetes` ↔ `Docker Compose`).
 
 ## Construction rules
 
@@ -56,10 +56,10 @@ A sample is labeled by exactly one rule:
 | `OR` | OR | 2 | `1` when matching one side canonically, `0.5` when matching only a same-task related tool |
 | `DEPTH` | 深度区分 | 3 | Two evidences for one requirement at distinct depths (`1`/`2`/`3`); canonical gives `1`, related gives `0.5` |
 | `LIST` | 技能表降档 | 2 | One step down for bare skills lists with no project proof: `1 → 0.5`, `0.5 → 0`; `depth: null` |
-| `YEARS` | 年限 | 3 | Evidence ≥ bar → `1`; `0 < evidence < bar` → `0.5`; no history for the skill → `0` (`depth: null`) |
+| `YEARS` | 年限 | 3 | Tier reflects skill only: matching skill → `1` (years gap is computed separately by local rules, not in tier); no evidence for the skill → `0` (`depth: null`) |
 | `BI` | 中英混合 | 2 | Chinese-only requirement + mixed zh/en evidence: registered pair → `1`; cross-language related tool → `0.5` |
 
-Across all 20 samples (23 triples): `tier=0`: 5, `tier=0.5`: 8, `tier=1`: 10 (`tier=1` capped at ≤ 10); `depth=null`: 6, `depth=1`: 4, `depth=2`: 7, `depth=3`: 6.
+Across all 20 samples (23 triples): `tier=0`: 5, `tier=0.5`: 7, `tier=1`: 11 (`tier=1` capped at ≤ 11); `depth=null`: 6, `depth=1`: 4, `depth=2`: 7, `depth=3`: 6.
 
 ## Rerun
 
