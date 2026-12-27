@@ -68,6 +68,12 @@ def test_derive_fields_flags_unknowns():
     ("0-2 years of experience", 0),
     ("5-7 years of experience", 5),
     ("Experience with SQL is a plus", None),
+    ("You must be at least 18 years of age", None),
+    ("Must be at least 18 years old. 2+ years of experience required", 2),
+    ("Minimum 19 years or older", None),
+    ("You will join our 25 years old firm", None),
+    ("At least 5 years of experience is an asset", None),
+    ("At least 5 years of experience in asset management", 5),
 ])
 def test_required_years(text, yrs):
     assert required_years(text) == yrs
@@ -78,6 +84,19 @@ def test_filters(demo):
     assert not apply_filters(_job(title="Senior Data Engineer"), demo, prof).passed
     assert not apply_filters(_job(description="Must be a US citizen."), demo, prof).passed
     assert apply_filters(_job(location="Vancouver, BC"), demo, prof).passed
+
+
+@pytest.mark.parametrize("text,blocked", [
+    ("PhD required", True), ("A Ph.D. is required", True), ("Master's degree and PhD required", True),
+    ("Master's or PhD required", False), ("MS/PhD required", False), ("Master's or a Ph.D. required", False), ("PhD is not required", False),
+    ("Security clearance required", True), ("Must be able to obtain a security clearance.", False), ("Top secret clearance", True),
+    ("Security clearance is required, and French is an asset", True), ("Nice to have:\n- dbt\nSecurity clearance is mandatory", True),
+    ("Security clearance is an asset", False), ("Secret clearance preferred", False), ("Nice to have:\n- Security clearance", False),
+    ("Security clearance is not required but is an asset", False), ("No security clearance required", False),
+])
+def test_blockers_only_for_real_requirements(demo, text, blocked):
+    r = apply_filters(_job(description="Data analyst. SQL.\n" + text), demo, load_personal(demo).profile)
+    assert bool([x for x in r.reasons if "clearance" in x or "PhD" in x]) is blocked, r.reasons
 
 
 # ---------- style metrics ----------

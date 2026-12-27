@@ -10,7 +10,7 @@ import pytest
 from accuratejob.config import PersonalData, Settings
 from accuratejob.matching import evidence_units, job_skill_rows, score_job, skill_groups
 from accuratejob.models import Job, MatchReport
-from accuratejob.skill_evidence import (EvidenceTable, claim_lines, cover, coverage_score, priority, skill_rows, tier,
+from accuratejob.skill_evidence import (EvidenceTable, cover, coverage_score, priority, skill_rows, tier,
                                         trace)
 
 
@@ -187,18 +187,11 @@ def test_report_shows_traceable_rows(tmp_path):
 
 
 # ---------------------------------------------------------------- related never reaches writing
-def test_claims_include_have_but_never_related():
-    pd = person()
-    lines = claim_lines(evidence_units(pd), skill_groups(pd.profile), EvidenceTable())
-    assert any(x.startswith("machine learning (shown by XGBoost") for x in lines)
-    assert not any(x.startswith("forecasting") for x in lines)             # XGBoost is only related to forecasting
-
-
-def test_fact_check_allows_have_and_flags_related():
+def test_matching_never_lets_a_text_name_a_skill():
     from accuratejob.checks.facts import allowed_text, rule_check
-    pd = person()
+    pd = person()                                               # XGBoost in a project: machine learning 0.85, forecasting related
     allowed = allowed_text(pd.profile, [])
-    assert not rule_check("I have applied machine learning to fare prediction.", allowed)
+    assert rule_check("I have applied machine learning to fare prediction.", allowed) == ["Skill without a source: machine learning"]
     assert rule_check("I built forecasting models.", allowed) == ["Skill without a source: forecasting"]
 
 

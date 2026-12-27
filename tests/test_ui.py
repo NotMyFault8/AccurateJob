@@ -278,7 +278,7 @@ def test_file_reader_and_package_paths_are_guarded(app: App, root: Path):
 
 
 def test_pipeline_task_feeds_every_page(app: App, root: Path):
-    r = app.run_pipeline({"mode": "sample", "sample": "samples/jobs.json", "offline": True})
+    r = app.run_pipeline({"mode": "sample", "sample": "samples/jobs.json", "allow_sample": True})
     t = app.tasks.wait(r["task"], 120)
     assert t.status == "done", t.error + "\n".join(t.logs[-5:])
     assert t.result["tailored"] >= 1 and any("Model" in l for l in t.logs)
@@ -365,17 +365,16 @@ def test_unverified_resume_fields_and_blank_bullets():
     assert clean["experience"] == [{"company": "Acme", "bullets": ["Presented reports"]}]
 
 
-def test_demo_rejects_status_material_and_cooldown_changes(app):
+def test_demo_rejects_status_and_material_changes(app):
     app.set_workspace("demo")
-    for fn in (lambda: app.set_status("x", "applied"), lambda: app.save_package_file("x", "answers.md", ""),
-               lambda: app.clear_cooldown("linkedin")):
+    for fn in (lambda: app.set_status("x", "applied"), lambda: app.save_package_file("x", "answers.md", "")):
         with pytest.raises(ApiError) as err:
             fn()
         assert err.value.status == 403
 
 
 def test_revision_after_bank_save_and_header_integrity(app):
-    task = app.tasks.wait(app.run_pipeline({"offline": True})["task"])
+    task = app.tasks.wait(app.run_pipeline({"allow_sample": True})["task"])
     assert task.status == "done"
     jid = app.queue()["rows"][0]["id"]
     files = app.job(jid)["package"]["files"]

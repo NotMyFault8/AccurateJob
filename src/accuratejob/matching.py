@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import re
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,7 @@ from .config import PersonalData, Settings
 from .embeddings import Embedder
 from .llm import LLMRouter
 from .models import Job, MatchReport
+from .negation import PLUS_CN
 
 # Used to find skills the JD asks for and you lack. Extend it for your target roles.
 COMMON_SKILLS = [
@@ -26,7 +28,31 @@ COMMON_SKILLS = [
     "forecasting", "time series", "demand planning", "regression", "data visualization",
     "stakeholder management", "predictive modeling", "hypothesis testing", "econometrics",
     "machine learning", "deep learning", "nlp", "llm", "mlops", "fastapi", "etl",
+    # languages
+    "go", "rust", "c#", "ruby", "php", "kotlin", "swift", "perl", "matlab", "sas", "spss", "stata", "vba", "dax", "html", "css",
+    # data engineering
+    "hive", "presto", "trino", "delta lake", "apache iceberg", "dagster", "prefect", "airbyte", "fivetran", "talend", "informatica",
+    "ssis", "kinesis", "pub/sub", "rabbitmq", "aws glue", "athena", "synapse", "microsoft fabric", "clickhouse", "duckdb",
+    "oracle", "sql server", "sqlite", "dynamodb", "cassandra", "redis", "elasticsearch", "neo4j", "great expectations", "data modeling",
+    # machine learning
+    "keras", "catboost", "statsmodels", "spacy", "nltk", "opencv", "hugging face", "langchain", "langgraph", "llamaindex",
+    "rag", "vector database", "pinecone", "openai", "mlflow", "kubeflow", "sagemaker", "vertex ai", "bedrock", "weights & biases",
+    "dask", "polars", "scipy", "matplotlib", "plotly", "streamlit", "computer vision", "reinforcement learning",
+    "recommender systems", "causal inference", "feature engineering", "generative ai",
+    # software and infrastructure
+    "react", "angular", "vue", "node.js", "next.js", "django", "flask", "spring boot", ".net", "graphql", "rest api", "microservices",
+    "linux", "powershell", "ansible", "helm", "jenkins", "github actions", "gitlab ci", "circleci", "cloudformation",
+    "prometheus", "grafana", "datadog", "splunk",
+    # analysis and business tools
+    "qlik", "metabase", "google analytics", "mixpanel", "salesforce", "sap", "jira", "alteryx",
 ]
+# Names that are also everyday words count as written ("in Go and Rust", not "go to market" or "react quickly"),
+# or in lower case between list separators ("python, go, sql").
+WRITTEN_AS = {
+    "go": r"Go(?!-)(?!\s+(?:to|through|live|beyond|ahead|back|above|over|into|for|out|the|with|from|on|by|further|deeper)\b)",
+    "rust": r"Rust(?!\s+[Bb]elt)", "swift": r"Swift", "react": r"React(?!\s+(?:to|quickly|fast)\b)",
+    "rag": r"RAG", "sap": r"SAP", "prefect": r"Prefect", "helm": r"Helm", "hive": r"Hive", "bedrock": r"Bedrock", "presto": r"Presto",
+}
 
 MIN_EVIDENCE = 3
 MIN_EVIDENCE_RULES = 5          # without a model the skill words carry most of the score, so a few hits must not look like a full match
@@ -58,22 +84,35 @@ SCORE_SYSTEM = (
     "quote from a single line of CANDIDATE, without the label before the colon; for degree requirements quote "
     "the Education line. Never cite the job as candidate evidence. Use an empty string for unmet. Do not score."
 )
-YEARS_REQ = re.compile(r"\b\d+(?:\.\d+)?\s*(?:\+|(?:-|–|to)\s*\d+)?\s*\+?\s*(?:years?|yrs?)\b", re.I)
+YEARS_REQ = re.compile(r"\b\d+(?:\.\d+)?\s*\)?\s*(?:\+|(?:-|–|to)\s*\d+)?\s*\+?\s*(?:years?|yrs?)\b", re.I)
 DEGREE_REQ = re.compile(r"\b(?:degree|bachelor\w*|master\w*|ph\.?d|diploma|post-secondary|undergraduate)\b", re.I)
 SOFT_REQ = re.compile(
     r"\b(?:communicat\w*|interpersonal|problem[- ]solving|attention to detail|detail[- ]oriented|team ?player|"
     r"collaborat\w*|self[- ]starter|curio\w*|organi[sz]ed|organi[sz]ational|time management|multi-?task\w*|"
     r"adaptab\w*|fast[- ]paced|independently|proactive|motivated|learn\w* quickly|quickly learn\w*|"
     r"relationships?|influenc\w*|work ethic|ownership|growth mindset)\b", re.I)
-PREFERRED = re.compile(r"\b(?:preferred|an asset|considered an asset|nice[- ]to[- ]have|a plus|bonus|desirable|ideally)\b", re.I)
+PREFERRED = re.compile(r"\b(?:preferred|an asset|considered an asset|nice[- ]to[- ]have|a plus|bonus|desirable|ideally)\b|" + PLUS_CN, re.I)
 # These kinds don't count toward fit or the required-item cap: years are capped separately from the profile; soft skills can't be verified from a resume
 UNSCORED_KINDS = {"years", "soft"}
 
 
-def _mentions(text: str, term: str) -> bool:
-    term = term.casefold()
+@lru_cache(maxsize=4096)
+def _pattern(term: str) -> re.Pattern:
+    if term in WRITTEN_AS:
+        listed = rf"(?:^[\s-]*|(?<=[,:;/(|•])\s*){re.escape(term)}(?=\s*(?:[,;/)|]|$))"
+        return re.compile(rf"(?<![\w+])(?:{WRITTEN_AS[term]})(?![\w+])|{listed}", re.M)
     suffix = {"r": r"(?!\s*(?:&|and)\s*d\b)", "excel": r"(?!\s+(?:at|as)\b)"}.get(term, "")
-    return re.search(rf"(?<![\w+]){re.escape(term)}(?![\w+]){suffix}", text, re.I) is not None
+    return re.compile(rf"(?<![\w+]){re.escape(term)}(?![\w+]){suffix}", re.I)
+
+
+def find_mention(text: str, term: str) -> str:
+    """The term as the text writes it, or an empty string. Pass the text with its capital letters."""
+    m = _pattern(term.casefold()).search(text)
+    return m.group().strip(" -\t") if m else ""
+
+
+def _mentions(text: str, term: str) -> bool:
+    return bool(find_mention(text, term))
 
 
 def project_tech(profile: dict[str, Any]) -> list[str]:
@@ -127,11 +166,23 @@ def job_skill_rows(job: Job, pd: PersonalData, table) -> list[dict[str, Any]]:
     return skill_rows(job.description, evidence_units(pd), skill_groups(pd.profile), table)
 
 
+_SHORT = {"ml": "machine learning", "ai": "artificial intelligence", "bi": "business intelligence", "swe": "software engineer", "sde": "software engineer",
+          "qa": "quality assurance", "dba": "database administrator", "nlp": "natural language processing"}
+
+
+def _title_words(text: str) -> set[str]:
+    words = re.findall(r"[^\W_]+", str(text or "").casefold())
+    words = " ".join(_SHORT.get(w, w) for w in words).split()
+    return {w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith(("ss", "us", "is")) else w for w in words}
+
+
 def title_match(title: str, roles: list[str]) -> float | None:
     """How well the job title fits your target roles: 1 when it contains every word of one, otherwise the squared share,
     because half a role ("analyst" in "Policy Analyst") says little. None without target roles."""
-    words = set(re.findall(r"[^\W_]+", (title or "").casefold()))
-    wanted = [set(re.findall(r"[^\W_]+", str(r).casefold())) for r in roles or []]
+    if any(re.search(r"[\u4e00-\u9fff]", str(r)) and str(r).strip().casefold() in str(title or "").casefold() for r in roles or []):
+        return 1.0                          # Chinese has no spaces between words
+    words = _title_words(title)
+    wanted = [_title_words(r) for r in roles or []]
     shares = [len(w & words) / len(w) for w in wanted if w]
     return max(shares) ** 2 if shares else None
 
@@ -308,8 +359,8 @@ def is_preferred(requirement: str, jd: str) -> bool:
     for line in jd.splitlines():
         flat = " ".join(line.split())
         low = flat.casefold().strip(" -•*#")
-        if low.endswith(":") and len(low) < 60:
-            section_nice = bool(re.search(r"prefer|nice|bonus|asset|plus|desir", low))
+        if low.endswith((":", "：")) and len(low) < 60:
+            section_nice = bool(re.search(r"prefer|nice|bonus|asset|plus|desir|" + PLUS_CN, low))
             continue
         i = flat.casefold().find(req)
         if i >= 0:
@@ -320,15 +371,101 @@ def is_preferred(requirement: str, jd: str) -> bool:
 
 RANK = {"unmet": 0, "partial": 1, "met": 2}
 
+# ---------------------------------------------------------------- is a quote about the requirement?
+# Words nearly every posting and resume share say nothing about that
+_EMPTY = set("""a an the and or of to in on at for with by from as is are be into across within via per our your their its this that you we they
+team work working experience experienced strong ability able knowledge skill skills understanding excellent proven solid using use used various other new good great
+role job years year including etc related relevant must have has demonstrated hands-on high level daily multiple ensure provide perform responsible responsibilities
+who which what how all any both more most than well also will can not no one two three five""".split())
+_COMMON = set("data project process system tool solution support environment company area task need opportunity".split())      # shared, but weak: partly related at most
+_SAME_FIELD = [set(x.split()) for x in (
+    "manag lead led super mentor coord overs head train coach direc", "prese commu repor insig findi stake expla share execu recom",
+    "analy exami inves evalu asses resea explo insig findi inter", "build built devel creat desig imple engin deliv write wrote", "autom scrip pipel sched workf",
+    "dashb visua chart repor", "model predi forec regre class", "clean valid quali check recon test accur", "finan accou budge invoi bank billi reven",
+    "custo clien user consu", "exper test hypot", "improv optim reduc incre effic", "statis hypot proba regre quant math")]
+
+
+def _stem(word: str) -> str:
+    word = re.sub(r"(?:ings?|ed|es|s|e)$", "", word) if len(word) > 5 else word.removesuffix("s") if len(word) > 3 else word
+    return word[:5]
+
+
+def _content(text: str) -> set[str]:
+    return {_stem(w) for w in re.findall(r"[a-z][a-z0-9+#-]*", (text or "").casefold()) if w not in _EMPTY}
+
+
+def _related(requirement: str, line: str) -> str:
+    """How far a line of your profile can prove a requirement by its words: "met" with a shared subject, "partial" within the same field, "unmet" otherwise."""
+    if re.search(r"[\u4e00-\u9fff]", requirement + line):
+        return "met"                        # no words to compare: the model's reading stands
+    a, b = _content(requirement), _content(line)
+    weak = {_stem(w) for w in _COMMON}
+    verbs = {w for field in _SAME_FIELD[:1] + _SAME_FIELD[3:4] for w in field}          # "manage", "build": what is managed or built matters
+    if (a & b) - weak - verbs or a and a <= b:
+        return "met"
+    if a & b or any(a & field and b & field for field in _SAME_FIELD):
+        return "partial"
+    return "unmet"
+
+
+def _once(rows: list[dict[str, Any]], skills_of, words_of) -> list[dict[str, Any]]:
+    """Several wordings of the same skill count as one requirement: "SQL", "Strong SQL skills", "Experience with SQL".
+    A row without a named skill goes only when another has the same words. A row stays when it names a skill no other row of its kind has: shown and missing ones are compared apart, and a nice one never replaces a required one."""
+    kept: list[tuple[dict[str, Any], frozenset]] = []
+    for row in rows:
+        skilled = frozenset(skills_of(row)) if row["kind"] in {"tool", "domain"} else frozenset()
+        names = skilled or (frozenset(words_of(row)) if row["kind"] in {"tool", "domain"} else frozenset())
+        if names:
+            missing = row["status"] == "unmet"
+            same = next((i for i, (other, n) in enumerate(kept) if n == names and (other["status"] == "unmet") is missing), None)
+            if same is not None:
+                other = kept[same][0]
+                if (row["priority"] == "must", RANK[row["status"]]) > (other["priority"] == "must", RANK[other["status"]]):
+                    kept[same] = (row, names)
+                continue
+            covered = {n for other, ns in kept for n in ns if (other["status"] == "unmet") is missing and (row["priority"] == "nice" or other["priority"] == "must")}
+            if skilled and skilled <= covered:
+                continue
+        kept.append((row, names))
+    return [row for row, _ in kept]
+
+
+# "Bachelor's degree or equivalent experience": your work can stand in for the degree
+EQUIVALENT = re.compile(r"\bor\s+(?:an?\s+)?(?:equivalent|comparable|\d+\s*\+?\s*(?:years?|yrs?))\b[^.;\n]{0,60}\bexperience\b|"
+                        r"\bor\s+(?:relevant|related|similar|practical|work)\s+(?:\w+\s+)?experience\b|\bexperience\s+in\s+lieu\b", re.I)
+
+
+def _equivalent_accepted(requirement: str, jd: str) -> bool:
+    req = " ".join(requirement.split())
+    for line in jd.splitlines():
+        flat = " ".join(line.split())
+        i = flat.casefold().find(req.casefold())
+        if i >= 0 and EQUIVALENT.search(req + re.split(r"[.;](?:\s|$)", flat[i + len(req):])[0][:160]):
+            return True
+    return False
+
+
+def _asked_part(req: str, jd: str, clean: str) -> str:
+    """What the posting asks for in this phrase: the phrase itself, only a part of it, or nothing when it stands in a denied clause.
+    clean is negation.affirmed(jd). A phrase that is asked for anywhere counts."""
+    pattern = r"\s+".join(re.escape(w) for w in req.split())
+    parts = [(jd[m.start():m.end()], clean[m.start():m.end()]) for m in re.finditer(pattern, jd, re.I)]
+    if not parts or any(raw == left for raw, left in parts):
+        return req
+    left = max((left for _, left in parts), key=lambda x: len(x.split()))
+    return left if re.search(r"\w", re.sub(r"\b(?:and|or|nor|a|an|the|any|is|are)\b", " ", left, flags=re.I)) else ""
+
 
 def _skill_backstop(req: str, units, groups: list[list[str]], table=None):
     """Tools named in the requirement that your profile mentions: met if a bullet or project tech uses them, partial if only listed under skills.
     8B models often miss this evidence (marking Snowflake unmet although it is in the skills line) or treat the skills line as direct proof.
     With an evidence table, skills the requirement names are also expanded (machine learning ← XGBoost): a "have" weight from a bullet
     or project counts as met; a related one only as partial, marked tier=related so writing never uses it."""
+    from .negation import asserted
     named = [a for g in groups for a in g if len(a) > 1 or a.isalpha()]
-    named = [a for a in dict.fromkeys(named) if _mentions(req, a)]
-    hits = [(sum(_mentions(u[2], a) for a in named), -i, u) for i, u in enumerate(units)
+    wanted = asserted(req, "job", named)
+    named = [a for a in dict.fromkeys(named) if _mentions(wanted, a)]
+    hits = [(sum(_mentions(asserted(u[2], "own", named), a) for a in named), -i, u) for i, u in enumerate(units)
             if u[0] in {"experience", "project", "story"}]
     best = max(hits, default=(0, 0, None))
     if best[0]:
@@ -358,27 +495,42 @@ def check_requirements(response, jd: str, source, *, profile: dict[str, Any] | N
     with years, year requirements are judged from the profile."""
     units = [("text", "", source)] if isinstance(source, str) else list(source)
     groups = [[a.casefold() for a in g] for g in skill_groups(profile)] if profile else []
+    from .negation import affirmed, asserted
     checked, seen = [], set()
+    skills = list(dict.fromkeys([*COMMON_SKILLS, *(a for g in groups for a in g)]))
+    wanted, clean = asserted(jd, "job", skills), affirmed(jd, "job", skills)
     jd_text, jd = jd, _normalized(jd)
     for row in (response or {}).get("requirements", [])[:8]:
         req = _normalized(row["requirement"])
         if not req or req in seen or req not in jd:
             continue
         seen.add(req)
-        kind = requirement_kind(row["requirement"], row.get("kind"))
+        named = [t for t in skills if _mentions(row["requirement"], t)]
+        asked = _asked_part(row["requirement"], jd_text, clean)
+        if not asked or named and not any(_mentions(wanted, t) for t in named):
+            continue                    # the posting says it does not need this
+        kind = requirement_kind(asked, row.get("kind"))
         priority = "nice" if is_preferred(row["requirement"], jd_text) else row["priority"]
         quote, unit = _quote_in(row["evidence"], units)
         status = row["status"] if quote else "unmet"
         via = None
         if kind == "degree" and unit and unit[0] not in {"education", "text"}:
             status = "unmet"
+        shown = [t for t in named if unit and _mentions(unit[2], t)]
+        if shown and not any(_mentions(asserted(unit[2], "own", skills), t) for t in shown):
+            status = "unmet"            # the quoted line says you don't have it
+        if status != "unmet" and unit and kind in {"tool", "domain"} and not shown:
+            line = quote if unit[0] == "text" else f"{unit[2]} {unit[1]}"
+            status = min(status, _related(row["requirement"], line), "partial" if named else "met", key=RANK.get)
         if status == "unmet":
             quote, unit = None, None
         if status == "met" and unit and unit[0] in {"skills", "role"}:
             status = "partial"          # only in the skills line, or only a job title was quoted: related, but not direct proof
         if kind == "years" and years is not None:
-            from .filters import required_years
+            from .filters import only_upper_limit, required_years
             need = required_years(row["requirement"])
+            if need is None and only_upper_limit(row["requirement"]):
+                need = 0                    # "up to 5 years" asks for no minimum
             if need is None:
                 m = YEARS_REQ.search(row["requirement"])
                 need = float(re.match(r"\d+(?:\.\d+)?", m.group()).group()) if m else None
@@ -398,17 +550,29 @@ def check_requirements(response, jd: str, source, *, profile: dict[str, Any] | N
             from .skill_evidence import trace
             out.update(tier=via["tier"], via=trace(via))
         checked.append(out)
-    return checked
+    main = {a: g[0] for g in reversed(groups) for a in g}
+
+    def skills_of(row):
+        return {main.get(t, t) for t in skills if _mentions(row["requirement"], t)}
+    return _once(checked, skills_of, lambda row: {f"word:{w}" for w in _content(row["requirement"])})
 
 
 def semantic_match(job, pd, embedder, settings):
-    """Take one best piece of evidence per sentence and normalize with quantiles of past jobs scored by the same model."""
+    """Take one best piece of evidence per sentence and normalize with quantiles of past jobs scored by the same model.
+    Clauses that only deny something, in the posting or in your materials, are left out: they read like the real thing."""
+    from .negation import affirmed, kept, tidy
     bullets = [b for key in ("experience", "projects") for e in pd.profile.get(key) or []
                for b in e.get("bullets") or [] if b.strip() not in {"", "...", "…"}]
     bullets += [s[k] for s in pd.stories for k in ("action", "result") if s.get(k)]
     if not bullets:
         bullets = [profile_text(pd)] if skill_groups(pd.profile) else []
-    clauses = [c.strip(" •*-") for c in re.split(r"[\n;]+|(?<=[.!?])\s+", job.description)]
+    elif not (bullets := [b for b in (kept(b, "own") for b in bullets) if b]) and skill_groups(pd.profile):
+        bullets = [skills_line(pd.profile)]
+
+    def split(text):
+        return [c.strip(" •*-") for c in re.split(r"[\n;]+|(?<=[.!?])\s+", text)]
+    whole = set(split(job.description))
+    clauses = [c if c in whole else tidy(c) for c in split(affirmed(job.description, "job"))]
     clauses = list(dict.fromkeys(c for c in clauses if c and not c.endswith(":")))
     relevant = [c for c in clauses if re.search(r"\b(require\w*|must|experience|ability|proficien\w*|knowledge|skills?|years?|you)\b", c, re.I)
                 or any(_mentions(c, t) for t in COMMON_SKILLS)]
@@ -465,12 +629,14 @@ def _requirements(settings, llm, prompt, refresh):
 
 def score_job(job: Job, pd: PersonalData, settings: Settings, llm: LLMRouter,
               embedder: Embedder, *, refresh_llm: bool = False) -> MatchReport:
+    from .config import skill_priority_weights
     from .filters import required_years
+    from .negation import kept
     from .skill_evidence import EvidenceTable, coverage_score
     w = settings.get("matching.weights", {"skills": 0.35, "semantic": 0.25, "llm": 0.40})
     table = EvidenceTable(settings, llm)
     skill_rows = job_skill_rows(job, pd, table)
-    priority_w = settings.get("matching.skill_priority_weights", {}) or {}
+    priority_w = skill_priority_weights(settings)
     skills = coverage_score(skill_rows, MIN_EVIDENCE, priority_w)
     matched = [r["term"] for r in skill_rows if r["tier"] == "have"]
     related = [r["term"] for r in skill_rows if r["tier"] == "related"]
@@ -483,9 +649,14 @@ def score_job(job: Job, pd: PersonalData, settings: Settings, llm: LLMRouter,
     target = (pd.profile.get("target") or {}).get("years_of_experience")
     known_years = float(target) if type(target) in (int, float) and target >= 0 else None
     rows = check_requirements(response, job.description, evidence_units(pd), profile=pd.profile, years=known_years, table=table)
-    counted = [r for r in rows if r["kind"] not in UNSCORED_KINDS]
+    has_work = any(str(e.get("company") or "").strip() not in {"", "COMPANY"} for e in pd.profile.get("experience") or [] if isinstance(e, dict))
+    waived = [r for r in rows if r["kind"] == "degree" and r["status"] == "unmet" and has_work and _equivalent_accepted(r["requirement"], job.description)]
+    counted = [r for r in rows if r["kind"] not in UNSCORED_KINDS and r not in waived]
     years = required_years(job.description)
     cap, reasons = 5, []
+    failed = response is None
+    if failed:
+        reasons.append("No usable answer from a model; scored by rules for now and scored again on the next run")
     if counted:
         # After JobFit Agent ("the model only extracts, code computes the score"): required 70%, nice to have 20%, years 10%, linear in coverage.
         # A single required item without evidence no longer caps the score: 8B models often miss evidence, and a cap would turn that into a whole point.
@@ -524,7 +695,18 @@ def score_job(job: Job, pd: PersonalData, settings: Settings, llm: LLMRouter,
                        else "No verifiable model checklist; scored on skills and semantics")
         if coverage < 0.4:
             cap = 2
-            reasons.append("Your profile covers under 40% of the skills in the posting; max 2")
+            reasons.append("Skill coverage is below 0.40; max 2")
+    # coverage_score fills up a short list: say so, or the number next to a full match looks wrong
+    least = MIN_EVIDENCE if counted else MIN_EVIDENCE_RULES
+    if not skill_rows:
+        reasons.append("No known skill found in the posting, so skill coverage is a neutral 0.50")
+    elif len(skill_rows) < least:
+        reasons.append(f"Only {len(skill_rows)} known skill(s) found in the posting, filled up to {least} with required ones that count as half covered")
+    if waived:
+        reasons.append("The posting accepts equivalent experience instead of the degree; please confirm yours counts")
+    if not matched and not related and all(r["status"] == "unmet" for r in counted):
+        cap = min(cap, 2)
+        reasons.append("Nothing in your profile backs this job up; max 2")
     if years is not None and known_years is not None:
         gap = comps["experience_gap"] = max(0, years - target)
         limits = settings.get("matching.experience_cap", {1: 4, 3: 3})
@@ -544,8 +726,8 @@ def score_job(job: Job, pd: PersonalData, settings: Settings, llm: LLMRouter,
     highlights = list(dict.fromkeys(r["section"] for r in proof))[:4]
     if not highlights and pd.stories:
         sims = embedder.similarity([job.description[:4000]],
-                                   [f"{s.get('title')} {s.get('action', '')}" for s in pd.stories])[0]
+                                   [f"{s.get('title')} {kept(str(s.get('action') or ''), 'own')}" for s in pd.stories])[0]
         highlights = [pd.stories[i].get("title", "") for i in sorted(range(len(sims)), key=lambda i: -sims[i])[:2]]
     return MatchReport(score=score, raw=round(raw, 3), components=comps, matched_skills=matched,
                        missing_skills=missing, rationale="; ".join(reasons), highlights=highlights, requirements=rows,
-                       related_skills=related, skill_rows=skill_rows)
+                       related_skills=related, skill_rows=skill_rows, model_failed=failed)

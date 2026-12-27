@@ -7,8 +7,8 @@ A weight says how far having that one skill shows the requirement is met (1.0 = 
 The coverage of a requirement is the highest weight among the skills you have; weights are never added up.
 Tiers: ≥ 0.8 have, 0.3–0.8 related, < 0.3 gap. Required and nice-to-have skills are weighted separately in the score.
 
-Your profile is never changed: the expansion only reads it. "Related" counts toward the score and nothing else;
-only "have" lets a letter or answer name the skill (see claim_lines and checks.facts).
+Your profile is never changed: the expansion only reads it. All of this counts toward the score and nothing else:
+what a letter or answer may say you did is decided by checks.facts.skill_permission, from your own words.
 
 Weights come from the local model, once per requirement term, cached by term in output/cache/evidence/.
 Without a model the built-in table below is used; matching.evidence_weights in settings.yaml overrides both.
@@ -23,6 +23,8 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
+
+from .privacy import error_text
 
 log = logging.getLogger(__name__)
 
@@ -99,6 +101,20 @@ ALIASES: dict[str, list[str]] = {
     "scikit-learn": ["scikit-learn", "sklearn"],
     "power bi": ["power bi", "powerbi"],
     "hugging face": ["hugging face", "huggingface"],
+    "go": ["go", "golang"],
+    "kubernetes": ["kubernetes", "k8s"],
+    "node.js": ["node.js", "nodejs", "node js"],
+    "react": ["react", "react.js", "reactjs"],
+    "vue": ["vue", "vue.js", "vuejs"],
+    "c#": ["c#", "csharp"],
+    "apache iceberg": ["apache iceberg", "iceberg"],
+    "sql server": ["sql server", "mssql"],
+    "data modeling": ["data modeling", "data modelling"],
+    "rag": ["rag", "retrieval-augmented generation", "retrieval augmented generation"],
+    "vector database": ["vector database", "vector databases", "vector db"],
+    "recommender systems": ["recommender systems", "recommender system", "recommendation systems", "recommendation system"],
+    "rest api": ["rest api", "rest apis", "restful apis", "restful api"],
+    "microservices": ["microservices", "microservice"],
 }
 
 EVIDENCE_SCHEMA = {
@@ -222,7 +238,7 @@ class EvidenceTable:
         except Exception as exc:      # strict local mode raises; the caller decides, the table just has no model answer
             if getattr(self.llm, "require_local", False) is True:
                 raise
-            log.warning("Skill evidence for %r unavailable: %s", term, exc)
+            log.warning("Skill evidence for %r unavailable: %s", term, error_text(exc))
             _NO_ANSWER.add(miss)
             return None
         weights = _clean_weights(res["evidence"]) if isinstance(res, dict) and isinstance(res.get("evidence"), list) else {}
@@ -272,22 +288,21 @@ def _owned(term: str, groups: list[list[str]], table: EvidenceTable) -> list[str
 
 
 def _span(text: str, name: str) -> str | None:
-    from .matching import _mentions
-    if not _mentions(text, name):
-        return None
-    m = re.search(rf"(?<![\w+]){re.escape(name)}(?![\w+])", text, re.I)
-    return m.group() if m else name
+    from .matching import find_mention
+    return find_mention(text, name) or None
 
 
 def find(skill: str, units, groups, table: EvidenceTable):
-    """The most concrete place where you show this skill: a project, then a role, a story, and only then the skills line."""
+    """The most concrete place where you show this skill: a project, then a role, a story, and only then the skills line.
+    A line that says you don't have it ("no experience with Spark") shows nothing."""
+    from .negation import asserted
     names = _owned(skill, groups, table)
     for kind in SOURCE_ORDER:
         for unit in units:
             if unit[0] != kind:
                 continue
             for name in names:
-                hit = _span(unit[2], name)
+                hit = _span(asserted(unit[2], "own", names), name)
                 if hit:
                     return hit, unit
     return None
@@ -323,14 +338,15 @@ NICE_HEAD = re.compile(r"prefer|nice|bonus|asset|plus|desir", re.I)
 
 
 def priority(names: list[str], jd: str) -> str:
-    """must unless every mention sits in a nice-to-have sentence or under a nice-to-have heading."""
+    """must unless every mention sits in a nice-to-have sentence or under a nice-to-have heading. Negated mentions don't count."""
     from .matching import PREFERRED, _mentions
+    from .negation import PLUS_CN, asserted
     must = nice = False
     section_nice = False
-    for line in (jd or "").splitlines():
+    for line in asserted(jd, "job", names).splitlines():
         low = line.strip(" -•*#\t").casefold()
-        if low.endswith(":") and len(low) < 60:
-            section_nice = bool(NICE_HEAD.search(low))
+        if low.endswith((":", "：")) and len(low) < 60:
+            section_nice = bool(NICE_HEAD.search(low) or re.search(PLUS_CN, low))
             continue
         for sentence in re.split(r"(?<=[.;!?])\s+", line):
             if any(_mentions(sentence, n) for n in names):
@@ -342,12 +358,14 @@ def priority(names: list[str], jd: str) -> str:
 
 
 def jd_terms(jd: str, table: EvidenceTable) -> list[str]:
-    """Requirement terms the posting names (canonical names, in table order)."""
+    """Requirement terms the posting asks for (canonical names, in table order); "Java is not required" asks for nothing."""
     from .matching import _mentions
+    from .negation import asserted
+    jd = asserted(jd, "job", [n for t in table.terms() for n in table.names(canon(t))])
     out = []
     for term in table.terms():
         t = canon(term)
-        if t not in out and any(_mentions(jd or "", n) for n in table.names(t)):
+        if t not in out and any(_mentions(jd, n) for n in table.names(t)):
             out.append(t)
     return out
 
@@ -375,7 +393,10 @@ def coverage_score(rows, min_evidence: int = 3, weights: dict[str, float] | None
         parts.append((w["must"], (sum(must) + 0.5 * pad) / (len(must) + pad)))
     if nice:
         parts.append((w["nice"], sum(nice) / len(nice)))
-    return sum(a * b for a, b in parts) / sum(a for a, _ in parts)
+    total = sum(a for a, _ in parts)
+    if not total:                      # the posting has only skills of the kind that you gave no weight: they are all there is to go by
+        return sum(b for _, b in parts) / len(parts)
+    return sum(a * b for a, b in parts) / total
 
 
 def trace(row: dict[str, Any]) -> str:
@@ -385,17 +406,3 @@ def trace(row: dict[str, Any]) -> str:
         return head + " no evidence in your profile"
     return f"{head} ← {row['via']} {row['weight']:.2f} (from {source_label(row['source'], row['section'])})"
 
-
-def claim_lines(units, groups, table: EvidenceTable, present: str = "") -> list[str]:
-    """Skills a letter may name because you show them at the "have" level, although you never wrote the word itself.
-    Related skills are left out on purpose: they count toward the score only."""
-    from .matching import _mentions
-    out = []
-    for term in table.terms():
-        t = canon(term)
-        if any(_mentions(present, n) for n in table.names(t)):
-            continue
-        row = cover(t, units, groups, table)
-        if row["tier"] == "have" and row["via"]:
-            out.append(f"{t} (shown by {row['via']} in {source_label(row['source'], row['section'])})")
-    return list(dict.fromkeys(out))

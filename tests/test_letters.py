@@ -6,6 +6,7 @@ Uses only the fictional Sam Example and fake models; no network.
 from unittest.mock import Mock
 
 import pytest
+from fake_checker import json_task, says
 
 from accuratejob.config import PersonalData, Settings
 from accuratejob.models import Job
@@ -38,7 +39,7 @@ def writer(reply):
     llm = Mock()
     llm.writing_tier = "local"
     llm.complete.return_value = (reply, "fake")
-    llm.complete_json.side_effect = lambda task, *a, **k: {"unsupported": []} if task == "fact_check" else None
+    llm.complete_json.side_effect = json_task()
     return llm
 
 
@@ -186,10 +187,10 @@ def test_advisory_model_and_draft_metrics(tmp_path):
     from accuratejob.tailoring import AnswerBank, cover_letter_from_facts
     from accuratejob.report import _check_line
     llm = writer(GROUNDED)
-    llm.complete_json.side_effect = lambda *args: {"unsupported": ["I wrote Snowflake SQL to join 800K+ sensor readings"]}
+    llm.complete_json.side_effect = json_task(says("unsupported"))
     letter = cover_letter_from_facts(posting(), cfg(tmp_path), sam(), llm, AnswerBank([], [], Emb()), [], hook="KPI")
     assert letter.text == GROUNDED and letter.attempts == 1          # short letters are no longer retried or expanded to reach a word count
-    assert any("Model said unsupported, but a source was found" in p and BULLETS[0] in p for p in letter.check.problems)
+    assert any("The local model doubted this" in p and "I wrote Snowflake SQL" in p for p in letter.check.problems)
     assert any("110–130" in p for p in letter.check.problems)
     assert "Retention" not in _check_line(letter) and "Source in profile" in _check_line(letter)
     assert "retention" not in letter.check.metrics

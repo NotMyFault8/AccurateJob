@@ -7,6 +7,8 @@ from unittest.mock import Mock
 
 import pytest
 
+from fake_checker import agree, json_task, says
+
 from accuratejob.config import PersonalData, Settings
 from accuratejob.models import Job
 
@@ -120,8 +122,8 @@ GOOD_BUT_ONE_INVENTION = (DRAFT + " However, a report is only useful when people
 def llm_returning(*texts):
     llm = Mock()
     llm.writing_tier = "local"
-    llm.complete.side_effect = [(t, "fake") for t in texts]
-    llm.complete_json.return_value = None
+    llm.complete.side_effect = [t if isinstance(t, Exception) else (t, "fake") for t in texts]
+    llm.complete_json.side_effect = json_task()
     return llm
 
 
@@ -191,7 +193,7 @@ def test_facts_letter_uses_habits_and_users_own_opening(tmp_path):
     llm = Mock()
     llm.writing_tier = "local"
     llm.complete.return_value = (body, "fake")
-    llm.complete_json.side_effect = lambda task, *a, **k: {"unsupported": []} if task == "fact_check" else None
+    llm.complete_json.side_effect = json_task()
 
     class Emb:
         backend = "mock"
@@ -231,7 +233,7 @@ def test_overused_habits_are_penalized_and_reported():
 
 def test_local_only_and_truncated_output_is_rejected(tmp_path):
     from accuratejob.llm import LLMRouter
-    from accuratejob.ollama_api import OllamaError
+    from accuratejob.ollama_api import UnusableReply
     settings = Settings({"llm": {"local": {"backend": "ollama", "host": "http://example.org"}}}, root=tmp_path)
     router = LLMRouter(settings)
     router.cloud = Mock()
@@ -243,10 +245,10 @@ def test_local_only_and_truncated_output_is_rejected(tmp_path):
     settings.raw["llm"]["local"]["host"] = "http://127.0.0.1:11434"
     router = LLMRouter(settings)
     router.local._ok = True
-    router.local.api.request = Mock(return_value={"done": True, "done_reason": "length",
+    router.local.api.request = Mock(return_value={"models": [{"name": "qwen3:8b"}], "done": True, "done_reason": "length",
                                                   "message": {"content": "Partial text"}})
     router.require_local = True
-    with pytest.raises(OllamaError, match="incomplete"):
+    with pytest.raises(UnusableReply, match="cut off at its limit"):
         router.complete("voice_letter", "style", "text")
     assert router.local.api.request.call_args.args[1]["options"]["num_predict"] == 768
 
@@ -286,7 +288,7 @@ def test_experiment_aggregates_only(tmp_path, monkeypatch):
     (data / "sample.md").write_text(SAMPLE)
     pd = PersonalData(profile={"experience": [{"title": "Analyst", "company": "Northwind", "bullets": BULLETS}]})
     monkeypatch.setattr(exp, "load_personal", lambda settings: pd)
-    model = llm_returning(*([DRAFT] * 3))
+    model = llm_returning(exp.UnusableReply("cut off"), *([DRAFT] * 3))   # an unusable reply is asked for once more
     monkeypatch.setattr(exp, "LLMRouter", lambda settings, require_local: model)
     for day in ("1", "2"):
         p = tmp_path / "output/queue" / day / "job"
@@ -297,7 +299,7 @@ def test_experiment_aggregates_only(tmp_path, monkeypatch):
     dest = exp.run_voice(Settings({}, root=tmp_path))
     results = json.loads((dest / "results.json").read_text())
     assert results["jobs"] == 1 and set(results["groups"]) == {"A", "B", "C"}
-    assert model.complete.call_count == 3
+    assert model.complete.call_count == 4
     for file in dest.iterdir():
         assert "Northwind" not in file.read_text() and "libraries" not in file.read_text()
 
@@ -426,15 +428,14 @@ def structured_letter(tmp_path, commentary, fact_check):
     emb = Mock()
     emb.similarity.side_effect = lambda queries, docs: [[0.4] * len(docs)]
     llm = llm_returning(commentary, commentary)
-    llm.complete_json.side_effect = lambda task, *a, **k: fact_check if task == "fact_check" else None
+    llm.complete_json.side_effect = json_task(fact_check)
     job = Job("j", "Analyst", "Acme Inc.", "", "", "Weekly KPI reports and churn findings for product teams.")
     settings = Settings({"routing": {"focus_letter_words": [20, 200]}}, root=tmp_path)
     return cover_letter_from_facts(job, settings, pd, llm, AnswerBank([], [], emb), [], hook="weekly KPI reports")
 
 
 def test_assembled_letter_reads_like_a_letter(tmp_path):
-    anchor = "I wrote Snowflake SQL to join 800K+ sensor readings with weather tables for weekly KPI reports."
-    out = structured_letter(tmp_path, COMMENTARY, {"unsupported": [anchor]})
+    out = structured_letter(tmp_path, COMMENTARY, says("unsupported"))
     t = out.text
     assert t.count("Snowflake SQL") == 1 and t.count("hurn findings to the product team") == 1   # W2 no restating
     assert "Review the data sources" not in t and "Check that every chart" not in t              # W3 no instructions
@@ -493,7 +494,7 @@ COMMENTARY4 = ("I would first look at how weekly KPI reports are defined, becaus
 
 
 def test_letter_keeps_job_talk_and_drops_projection_filler_and_this_openers(tmp_path):
-    out = structured_letter(tmp_path, COMMENTARY4, {"unsupported": []})
+    out = structured_letter(tmp_path, COMMENTARY4, agree)
     t, problems = out.text, out.check.problems
     for kept in ("I would first look at how weekly KPI reports are defined",
                  "I’m curious how the product team uses churn findings today.",
@@ -524,7 +525,7 @@ COMMENTARY4B = ("I would first look at how weekly KPI reports are defined. The j
 
 
 def test_letter_drops_prompt_labels_posting_echo_and_questions_about_own_past(tmp_path):
-    out = structured_letter(tmp_path, COMMENTARY4B, {"unsupported": []})
+    out = structured_letter(tmp_path, COMMENTARY4B, agree)
     t, problems = out.text, out.check.problems
     assert "job line" not in t.lower() and any("prompt labels" in p for p in problems)
     assert "The role requires" not in t and any("restating the posting" in p for p in problems)

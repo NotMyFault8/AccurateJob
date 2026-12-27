@@ -6,6 +6,7 @@ import re
 
 from ..config import PersonalData, Settings
 from ..llm import LLMRouter
+from ..checks import finalize
 from ..models import Job, TailoredAnswer
 from .questions import predict_questions
 from .retrieval import AnswerBank
@@ -82,7 +83,7 @@ def cover_letter_from_facts(job, settings, pd, llm, bank, highlights, short=Fals
         opening = openings[max(range(len(openings)), key=sims.__getitem__)]
     lines = bullets + education_lines(pd.profile)
     if not bullets:
-        return TailoredAnswer("Cover letter", "cover_letter", "", "facts", model="none", needs_review=True,
+        return TailoredAnswer("Cover letter", "cover_letter", "", "facts", model="none", needs_review=True, delivery=finalize.record("", finalize.NEEDS_INPUT),
                               check=CheckResult(False, {}, problems=["No usable facts in your materials; write this cover letter by hand"]))
     base = dict(id="facts", question="facts", question_type="facts", answer="\n".join(lines), bullets=bullets, story_ids=[])
     base["opening"] = opening

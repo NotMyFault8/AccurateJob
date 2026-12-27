@@ -12,32 +12,38 @@ from __future__ import annotations
 import threading
 import time
 
-_events: dict[int, threading.Event] = {}
+_events: dict[int, tuple[threading.Event, ...]] = {}
 
 
 class Cancelled(BaseException):
     pass
 
 
-def bind(event: threading.Event) -> None:
-    _events[threading.get_ident()] = event
+def bind(*events: threading.Event) -> None:
+    """This thread stops when any of these is set."""
+    _events[threading.get_ident()] = events
+
+
+def bound() -> tuple[threading.Event, ...]:
+    """What stops this thread, for threads that work for it."""
+    return _events.get(threading.get_ident(), ())
 
 
 def unbind() -> None:
     _events.pop(threading.get_ident(), None)
 
 
-def _requested() -> bool:
-    ev = _events.get(threading.get_ident())
-    if ev is not None:
-        return ev.is_set()
-    # Worker threads started by third-party libraries (JobSpy uses a pool) aren't bound: they stop if any task asked to stop.
+def requested() -> bool:
+    mine = _events.get(threading.get_ident())
+    if mine is not None:
+        return any(e.is_set() for e in mine)
+    # Worker threads started by third-party libraries aren't bound: they stop if any task asked to stop.
     # The interface runs one fetch / pipeline task at a time, so no other long task is stopped by mistake.
-    return any(e.is_set() for e in list(_events.values()))
+    return any(e.is_set() for events in list(_events.values()) for e in events)
 
 
 def check() -> None:
-    if _requested():
+    if requested():
         raise Cancelled("Stopped as requested")
 
 
@@ -49,9 +55,8 @@ def sleep(seconds: float) -> None:
         left = end - time.monotonic()
         if left <= 0:
             return
-        ev = _events.get(threading.get_ident())
-        if ev is not None:
-            if ev.wait(min(left, 1.0)):
-                raise Cancelled("Stopped as requested")
+        mine = _events.get(threading.get_ident())
+        if mine:
+            mine[0].wait(min(left, 1.0 if len(mine) == 1 else 0.2))
         else:
             time.sleep(min(left, 0.5))

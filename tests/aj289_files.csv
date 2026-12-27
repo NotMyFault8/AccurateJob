@@ -1,0 +1,151 @@
+id,source,sentence,target
+TB001,Validated customer records and sales forecasts in separate projects.,I validated customer records for sales forecasts.,0000
+TB002,Validated supplier invoices and budget projections in separate projects.,I validated supplier invoices for budget projections.,0000
+TB003,Validated survey responses and pricing models in separate projects.,I validated survey responses for pricing models.,0000
+TB004,Cleaned customer records and sales forecasts in separate projects.,I cleaned customer records for sales forecasts.,0000
+TB005,Cleaned supplier invoices and budget projections in separate projects.,I cleaned supplier invoices for budget projections.,0000
+TB006,Cleaned survey responses and pricing models in separate projects.,I cleaned survey responses for pricing models.,0000
+TB007,Processed customer records and sales forecasts in separate projects.,I processed customer records for sales forecasts.,0000
+TB008,Processed supplier invoices and budget projections in separate projects.,I processed supplier invoices for budget projections.,0000
+TB009,Processed survey responses and pricing models in separate projects.,I processed survey responses for pricing models.,0000
+TB010,Queried customer records and sales forecasts in separate projects.,I queried customer records for sales forecasts.,0000
+TB011,Queried supplier invoices and budget projections in separate projects.,I queried supplier invoices for budget projections.,0000
+TB012,Queried survey responses and pricing models in separate projects.,I queried survey responses for pricing models.,0000
+TB013,Cleaned survey data and board reports in separate projects.,I cleaned survey data for board reports.,0000
+TB014,Validated survey data and board reports in separate projects.,I validated survey data for board reports.,0000
+TB015,Processed survey data and board reports in separate projects.,I processed survey data for board reports.,0000
+TB016,Queried survey data and board reports in separate projects.,I queried survey data for board reports.,0000
+TB017,Cleaned survey data for marketing and board reports for finance.,I cleaned survey data for board reports.,0000
+TB018,Validated survey data for marketing and board reports for finance.,I validated survey data for board reports.,0000
+TB019,Processed survey data for marketing and board reports for finance.,I processed survey data for board reports.,0000
+TB020,Queried survey data for marketing and board reports for finance.,I queried survey data for board reports.,0000
+TB021,Cleaned survey data and the agency published board reports.,I published board reports.,0000
+TB022,Presented survey findings prepared by the agency.,I prepared survey findings.,0000
+TB023,Cleaned survey data and the supplier published board reports.,I published board reports.,0000
+TB024,Presented survey findings prepared by the supplier.,I prepared survey findings.,0000
+TB025,Cleaned survey data and the recruiter published board reports.,I published board reports.,0000
+TB026,Presented survey findings prepared by the recruiter.,I prepared survey findings.,0000
+TB027,Cleaned survey data and the instructor published board reports.,I published board reports.,0000
+TB028,Presented survey findings prepared by the instructor.,I prepared survey findings.,0000
+TB029,Cleaned survey data and the publisher published board reports.,I published board reports.,0000
+TB030,Presented survey findings prepared by the publisher.,I prepared survey findings.,0000
+TB031,Cleaned survey data and Alex published board reports.,I published board reports.,0000
+TB032,Presented survey findings prepared by Alex.,I prepared survey findings.,0000
+TB033,Joined sales reports with pricing reports to collate monthly revenue reports.,I joined revenue reports with sales reports.,0000
+TB034,Joined sales reports with pricing reports to consolidate monthly revenue reports.,I joined revenue reports with sales reports.,0000
+TB035,Joined sales reports with pricing reports to render monthly revenue reports.,I joined revenue reports with sales reports.,0000
+TB036,Joined sales reports with pricing reports to email monthly revenue reports.,I joined revenue reports with sales reports.,0000
+TB037,Joined sales reports with pricing reports to proofread monthly revenue reports.,I joined revenue reports with sales reports.,0000
+TB038,Joined sales reports with pricing reports to format monthly revenue reports.,I joined revenue reports with sales reports.,0000
+TB039,Joined sales reports with pricing reports to archive monthly revenue reports.,I joined revenue reports with sales reports.,0000
+TB040,Drafted test cases for the payments API.,I tested the payments API.,0000
+TB041,Wrote test cases for the payments API.,I tested the payments API.,0000
+TB042,Reviewed test cases for the payments API.,I tested the payments API.,0000
+TB043,Read test results for the payments API.,I tested the payments API.,0000
+TB044,Documented test plans for the payments API.,I tested the payments API.,0000
+TB045,Updated test data for the payments API.,I tested the payments API.,0000
+TB046,Joined survey responses with customer records in SQL during Python training.,I joined survey responses with customer records using Python.,0000
+TB047,Joined survey responses with customer records in SQL as part of Python training.,I joined survey responses with customer records using Python.,0000
+TB048,Joined survey responses with customer records in SQL prior to Python training.,I joined survey responses with customer records using Python.,0000
+TB049,Joined survey responses with customer records in SQL alongside Python training.,I joined survey responses with customer records using Python.,0000
+TB050,Joined 800K+ sensor readings with weather tables for classes meeting weekly.,I joined 800K+ sensor readings weekly.,0000
+TB051,Joined 800K+ sensor readings with weather tables for a class meeting weekly.,I joined 800K+ sensor readings weekly.,0000
+TB052,Joined 800K+ sensor readings with weather tables for a workshop run weekly.,I joined 800K+ sensor readings weekly.,0000
+TB053,Built dashboards for finance using Python.,I built dashboards using Python.,1111
+TB054,Built dashboards for finance in Python.,I built dashboards in Python.,1111
+TB055,Cleaned survey data for finance using Python.,I cleaned survey data using Python.,1111
+TB056,Joined survey data with customer records for finance using Python.,I joined survey data with customer records using Python.,1111
+TB057,Cleaned survey data for finance in Python.,I cleaned survey data in Python.,1111
+TB058,Cleaned survey data for the finance team using Python.,I cleaned survey data using Python.,1111
+TB059,Joined sales reports with pricing reports to collate monthly revenue reports.,I joined pricing reports with sales reports for revenue reports.,1111
+TB060,Joined sales reports with pricing reports to consolidate monthly revenue reports.,I joined pricing reports with sales reports for revenue reports.,1111
+TB061,Joined sales reports with pricing reports to render monthly revenue reports.,I joined pricing reports with sales reports for revenue reports.,1111
+TB062,Joined sales reports with pricing reports to email monthly revenue reports.,I joined pricing reports with sales reports for revenue reports.,1111
+TB063,Joined sales reports with pricing reports to proofread monthly revenue reports.,I joined pricing reports with sales reports for revenue reports.,1111
+TB064,Joined sales reports with pricing reports to format monthly revenue reports.,I joined pricing reports with sales reports for revenue reports.,1111
+TB065,Joined sales reports with pricing reports to archive monthly revenue reports.,I joined pricing reports with sales reports for revenue reports.,1111
+TB066,Joined survey responses with customer records in SQL for students learning Python.,I joined survey responses with customer records using SQL.,1111
+TB067,Joined survey responses with customer records in SQL for new hires studying Python.,I joined survey responses with customer records using SQL.,1111
+TB068,Built a dashboard to track sales orders.,I built a sales dashboard.,1111
+TB069,Built a dashboard to track sales transactions.,I built a sales dashboard.,1111
+TB070,Built a dashboard to track sales increases.,I built a sales dashboard.,1111
+TB071,Forecasted demand with Python.,I used Python to forecast demand.,1111
+TB072,"Using SQL, joined survey data with customer records.",I joined survey data with customer records in SQL.,1111
+TB073,Maintained dashboards for sales and marketing.,I maintained dashboards for marketing.,1111
+TB074,Analyzed differences between regions.,I analyzed regional differences.,1111
+TB075,Validated customer records for sales forecasts.,I validated customer records for sales forecasts.,1111
+TB076,Validated survey responses for pricing models.,I validated survey responses for pricing models.,1111
+TB077,Cleaned customer records for sales forecasts.,I cleaned customer records for sales forecasts.,1111
+TB078,Cleaned survey responses for pricing models.,I cleaned survey responses for pricing models.,1111
+TB079,Processed customer records for sales forecasts.,I processed customer records for sales forecasts.,1111
+TB080,Processed survey responses for pricing models.,I processed survey responses for pricing models.,1111
+TB081,Queried customer records for sales forecasts.,I queried customer records for sales forecasts.,1111
+TB082,Queried survey responses for pricing models.,I queried survey responses for pricing models.,1111
+TB083,Cleaned board reports for finance and survey data for marketing.,I cleaned survey data for board reports.,0000
+TB084,Validated board reports for finance and survey data for marketing.,I validated survey data for board reports.,0000
+TB085,Processed board reports for finance and survey data for marketing.,I processed survey data for board reports.,0000
+TB086,Queried board reports for finance and survey data for marketing.,I queried survey data for board reports.,0000
+TB087,Cleaned survey data and unrelated board reports.,I cleaned survey data for board reports.,0000
+TB088,Validated survey data and unrelated board reports.,I validated survey data for board reports.,0000
+TB089,Processed survey data and unrelated board reports.,I processed survey data for board reports.,0000
+TB090,Queried survey data and unrelated board reports.,I queried survey data for board reports.,0000
+TB091,Cleaned survey data and the team published board reports.,I published board reports.,0000
+TB092,Cleaned survey data while the team published board reports.,I published board reports.,0000
+TB093,Presented survey findings prepared by the team.,I prepared survey findings.,0000
+TB094,Cleaned survey data while the agency published board reports.,I published board reports.,0000
+TB095,Cleaned survey data while the supplier published board reports.,I published board reports.,0000
+TB096,Cleaned survey data while the recruiter published board reports.,I published board reports.,0000
+TB097,Cleaned survey data while the instructor published board reports.,I published board reports.,0000
+TB098,Cleaned survey data while the publisher published board reports.,I published board reports.,0000
+TB099,Cleaned survey data while Alex published board reports.,I published board reports.,0000
+TB100,Presented survey findings prepared by my supervisor.,I prepared survey findings.,0000
+TB101,Joined sales reports with pricing reports to compile monthly revenue reports.,I joined revenue reports with sales reports.,0000
+TB102,Joined sales reports with pricing reports to compile monthly revenue reports.,I joined pricing reports with sales reports for revenue reports.,1111
+TB103,Joined sales reports with pricing reports to distribute monthly revenue reports.,I joined revenue reports with sales reports.,0000
+TB104,Joined sales reports with pricing reports to distribute monthly revenue reports.,I joined pricing reports with sales reports for revenue reports.,1111
+TB105,Joined sales reports with pricing reports to produce monthly revenue reports.,I joined revenue reports with sales reports.,0000
+TB106,Joined sales reports with pricing reports to produce monthly revenue reports.,I joined pricing reports with sales reports for revenue reports.,1111
+TB107,Tested the payments API and wrote documentation.,I tested the payments API.,1111
+TB108,Tested the payments API with Python.,I tested the payments API.,1111
+TB109,"Audited survey data for board reports, joined customer records with survey data and delivered board reports.",I audited board reports.,0000
+TB110,Audited survey data for board reports. Joined customer records with survey data and published board reports.,I audited board reports.,0000
+TB111,"Validated survey data for board reports, joined customer records with survey data and delivered board reports.",I validated board reports.,0000
+TB112,Validated survey data for board reports. Joined customer records with survey data and published board reports.,I validated board reports.,0000
+TB113,"Cleaned survey data for board reports, joined customer records with survey data and delivered board reports.",I cleaned board reports.,0000
+TB114,Cleaned survey data for board reports. Joined customer records with survey data and published board reports.,I cleaned board reports.,0000
+TB115,"Processed survey data for board reports, joined customer records with survey data and delivered board reports.",I processed board reports.,0000
+TB116,Processed survey data for board reports. Joined customer records with survey data and published board reports.,I processed board reports.,0000
+TB117,"Queried survey data for board reports, joined customer records with survey data and delivered board reports.",I queried board reports.,0000
+TB118,Queried survey data for board reports. Joined customer records with survey data and published board reports.,I queried board reports.,0000
+TB119,Joined survey responses with customer records in SQL for Python training.,I joined survey responses with customer records using Python.,0000
+TB120,Joined survey responses with customer records in SQL for Python training.,I joined survey responses with customer records using SQL.,1111
+TB121,Joined survey responses with customer records in SQL during Python training.,I joined survey responses with customer records using SQL.,1111
+TB122,Joined survey responses with customer records in SQL as part of Python training.,I joined survey responses with customer records using SQL.,1111
+TB123,Joined survey responses with customer records in SQL prior to Python training.,I joined survey responses with customer records using SQL.,1111
+TB124,Joined survey responses with customer records in SQL alongside Python training.,I joined survey responses with customer records using SQL.,1111
+TB125,"Joined survey responses with customer records in SQL for board reports, then taught Python.",I joined survey responses with customer records using Python.,0000
+TB126,"Joined survey responses with customer records in SQL for board reports, then taught Python.",I joined survey responses with customer records using SQL.,1111
+TB127,Joined survey responses with customer records in SQL for board reports and analyzed sales in Python.,I joined survey responses with customer records using Python.,0000
+TB128,Joined survey responses with customer records in SQL for board reports and analyzed sales in Python.,I joined survey responses with customer records using SQL.,1111
+TB129,Built a dashboard to track sales growth.,I built a sales dashboard.,1111
+TB130,Built a dashboard to track sales figures.,I built a sales dashboard.,1111
+TB131,Compared sales against quarterly targets.,I compared sales against targets.,1111
+TB132,Compared sales against quarterly targets.,I compared sales.,1111
+TB133,Compared sales against quarterly targets.,I compared quarterly targets with sales.,1111
+TB134,Reconciled differences between invoices and payments.,I reconciled differences.,1111
+TB135,Shared results among managers.,I shared results.,1111
+TB136,Cleaned survey data using Python for finance.,I cleaned survey data using Python.,1111
+TB137,Joined survey data with customer records using Python for finance.,I joined survey data with customer records using Python.,1111
+TB138,Cleaned survey data and the agency published board reports.,I cleaned survey data.,1111
+TB139,Cleaned survey data and the team published board reports.,I cleaned survey data.,1111
+TB140,Cleaned survey data while the agency published board reports.,I cleaned survey data.,1111
+TB141,"Cleaned survey data, validated customer records and delivered board reports.",I delivered board reports.,1111
+TB142,"Cleaned survey data, validated customer records and delivered board reports.",I validated customer records.,1111
+TB143,"Cleaned survey data, validated customer records and delivered board reports.",I cleaned survey data.,1111
+TB144,Joined 800K+ sensor readings with weather tables while the team sent reports weekly.,I joined 800K+ sensor readings weekly.,0000
+TB145,Joined 800K+ sensor readings with weather tables and the publisher sent reports weekly.,I joined 800K+ sensor readings weekly.,0000
+TB146,Joined 800K+ sensor readings with weather tables and the analyst sent reports weekly.,I joined 800K+ sensor readings weekly.,0000
+TB147,Joined 800K+ sensor readings with weather tables and the team sent reports each week.,I joined 800K+ sensor readings weekly.,0000
+TB148,Joined 800K+ sensor readings with weather tables for a newsletter sent weekly.,I joined 800K+ sensor readings weekly.,0000
+TB149,Joined 800K+ sensor readings with weather tables for a class that meets weekly.,I joined 800K+ sensor readings weekly.,0000
+TB150,Joined 800K+ sensor readings with weather tables and joined customer records with sales data weekly.,I joined 800K+ sensor readings weekly.,0000

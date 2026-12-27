@@ -4,11 +4,16 @@ import os
 from pathlib import Path
 import plistlib
 import subprocess
+import sys
 
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument("action", choices=["prepare","session","install","remove"])
 args = parser.parse_args()
+if sys.platform != "darwin":
+    script = root / "scripts/run_nightly.sh"
+    raise SystemExit(f"This installs a macOS launch agent. On Linux, add this line with crontab -e (and delete it to stop):\n"
+                     f"17 2 * * * /bin/bash '{script}'")
 label = "com.accuratejob.nightly"
 domain = f"gui/{os.getuid()}"
 target = f"{domain}/{label}"

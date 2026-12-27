@@ -61,7 +61,7 @@ def test_dspy_search(tmp_path):
     def editor(policy, *args):
         ok = policy["k"] == 2
         return TailoredAnswer("Why?", "why_role", "I use SQL", "x", model="ollama:fixture",
-                              check=CheckResult(ok, dict(style_similarity=1, retention=1)))
+                              check=CheckResult(ok, dict(style_similarity=1, retention=1), [] if ok else ["Style similarity 0.40 is low"]))
     result = optimize(train, test, editor, dict(k=3, voice="full", edit="direct"))
     assert result["promoted"] and result["policy"]["k"] == 2 and len(result["search"]) == 8
 

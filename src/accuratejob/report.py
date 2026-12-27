@@ -22,6 +22,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from .checks.finalize import gate
 from .models import ApplicationPackage, TailoredAnswer
 
 
@@ -35,6 +36,10 @@ def queue_dir(output_dir: Path, day: date | None = None) -> Path:
     return d
 
 
+FACTS = {"VERIFIED_DRAFT": "every sentence confirmed from your materials", "ORIGINAL": "your own text", "EXTRACTIVE": "only what your own words prove",
+         "NEEDS_INPUT": "nothing to hand over yet"}
+
+
 def _check_line(a: TailoredAnswer) -> str:
     if not a.check:
         return "⚠️ Needs review" if a.needs_review else ""
@@ -43,6 +48,8 @@ def _check_line(a: TailoredAnswer) -> str:
     metric = (f"Claims sourced {m['grounded_claims']:.0%}" if "grounded_claims" in m else
               f"Retention {m['retention']:.0%}" if "retention" in m else "To check")
     line = (f"{status} · {metric} · Style similarity {m.get('style_similarity', 0):.2f} · {int(m.get('words', 0))} words · Model {a.model} · Attempts {a.attempts}")
+    if a.delivery:
+        line += f" · Facts: {FACTS[a.delivery['delivery_status']]}"
     if "voice_score" in m:
         line += f" · Close to your writing {m['voice_score']:.2f}"
     if m.get("habit_gaps"):
@@ -161,6 +168,8 @@ def write_package(pkg: ApplicationPackage, qdir: Path) -> Path:
     notes = pkg.filter.notes + pkg.warnings
     if notes:
         rep += ["", "## Notes", *[f"- {n}" for n in notes]]
+    for a in pkg.answers + ([pkg.cover_letter] if pkg.cover_letter else []):
+        gate(a)
     rep += ["", "## Checks on tailored materials"]
     for a in pkg.answers + ([pkg.cover_letter] if pkg.cover_letter else []):
         rep += [f"**{a.question}** (based on `{a.base_answer_id}`)", _check_line(a) or "—",
@@ -223,6 +232,7 @@ def pending_rows(db, qdir: Path, *, inside=None) -> list[dict]:
                          edited_versions=plan.get("edited_versions", []), raw=row["raw_score"] or 0, id=row["id"], score=row["score"] or 0, company=row["company"],
                          title=row["title"], location=row["location"], url=row["url"],
                          dir=os.path.relpath(directory, qdir) if directory else "",
+                         closed=(row["closed_why"] or "") if row["closed_at"] else "",
                          needs_review=sum(bool(a.get("needs_review")) for a in old.get("answers", []))
                          + int(bool((old.get("cover_letter") or {}).get("needs_review"))) if old else 1))
     return rows
@@ -240,10 +250,17 @@ def render_index(qdir: Path, rows: list[dict[str, Any]], summary: dict[str, Any]
         f"Dedupe: merged {len(summary.get('merged') or [])} duplicate sources · {len(summary.get('possible_duplicates') or [])} possible duplicates · visited {summary.get('web_fetches', 0)} apply links",
         "",
     ]
+    gone = summary.get("postings") or {}
+    if gone.get("closed") or gone.get("expired"):
+        lines[-1:] = [f"Left the queue: {len(gone['closed'])} closed postings · {len(gone['expired'])} not seen for a long time (Jobs → Closed)", ""]
     if not summary:
         lines = [lines[0], ""]
+    if summary.get("unscored"):
+        lines.insert(2, f"> ⚠️ {unscored_notice(summary['unscored'])}\n")
     if summary.get("discovery_error"):
         lines.insert(2, "⚠️ This fetch returned no usable records; only the backlog was processed.")
+    if summary.get("discovery_notice"):
+        lines.insert(2, f"> ⚠️ {summary['discovery_notice']}\n")
     if (summary.get("models") or {}).get("notice"):
         lines.insert(2, f"> ⚠️ {summary['models']['notice']}\n")
     for tier, title in (("focus", "Focus (review each one)"), ("quick", "Quick (confirm, then submit)"), (None, "Untiered or older materials")):
@@ -254,6 +271,8 @@ def render_index(qdir: Path, rows: list[dict[str, Any]], summary: dict[str, Any]
                   "|---|---|---|---|---|---|---|---|---|"]
         for r in group:
             material = f"[{r['dir']}]({r['dir']}/report.md)" if r["dir"] else "No materials yet"
+            if r.get("closed"):
+                material = "⚠️ Looks closed: " + cell(r["closed"]) + " · " + material
             if r.get("legacy_versions"):
                 material += " · old version without checksums, kept at " + cell(", ".join(r["legacy_versions"]))
             if r.get("edited_versions"):
@@ -282,6 +301,10 @@ def render_index(qdir: Path, rows: list[dict[str, Any]], summary: dict[str, Any]
         lines.append("⚠️ Cover letter similarity is above 0.90; check the job details and motivation in each letter.")
     lines += ["", "How to apply · " + submission_channel()["how"]]
     return "\n".join(lines)
+
+
+def unscored_notice(n: int) -> str:
+    return f"{n} job(s) were scored by rules for now, without a usable answer from a model. They are scored again on the next run with a model."
 
 
 def write_index(qdir: Path, rows: list[dict[str, Any]], summary: dict[str, Any]) -> Path:

@@ -1,0 +1,91 @@
+id,text,acceptable,required,uncertain
+Z001,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of that program in a different office.,note,,6
+Z002,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of that program at another location.,note,,6
+Z003,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of that program with a separate start date.,note,,6
+Z004,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of that program in a separate building.,note,,6
+Z005,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of our internship program in a different city.,note,,6
+Z006,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of that very program in a different office.,note,,6
+Z007,Minimum 6 years of experience. We welcome new graduates to our summer internship program. This role is part of that same summer placement program.,note,,6
+Z008,Minimum 6 years of experience. We waive this requirement for high GPA applicants.,note,,6
+Z009,Minimum 6 years of experience. We waive this requirement for top graduates with a high GPA.,note,,6
+Z010,Minimum 6 years of experience. This requirement is waived for experienced candidates with a high GPA.,note,,6
+Z011,Minimum 6 years of experience. We welcome new graduates to apply for this student position.,note,,6
+Z012,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of that program alongside other roles.,note,,6
+Z013,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of that same training program.,note,,6
+Z014,At least 5 years of experience with SQL and knowledge of Python and R would both be a plus.,keep|note,,5
+Z015,At least 5 years of experience with SQL and a degree in statistics and mathematics would both be a plus.,keep|note,,5
+Z016,At least 5 years of experience with SQL and a good understanding of data structures and algorithms would both be a plus.,keep|note,,5
+Z017,At least 5 years of experience with SQL and a background in research and development would both be a plus.,keep|note,,5
+Z018,Analyst I: 1–2 yrs. Analyst II new hires need 6+ years of experience.,note,1,6
+Z019,Analyst I: 1–2 yrs. Analyst II team members need 6+ years of experience.,note,1,6
+Z020,Analyst I: 1–2 yrs. Analyst II in Toronto requires 6+ years of experience.,note,1,6
+Z021,Analyst I: 1–2 yrs. Analyst II candidates in Toronto need 6+ years of experience.,note,1,6
+Z022,Analyst I: 1–2 yrs. Analyst II recruits need 6+ years of experience.,note,1,6
+Z023,Candidates with at least 5 years of experience receive extra vacation if eventually hired.,keep|note,,
+Z024,Candidates with at least 5 years of experience receive extra vacation only after being hired.,keep|note,,
+Z025,Candidates with at least 5 years of experience receive extra vacation only if hired.,keep|note,,
+Z026,Candidates with at least 5 years of experience receive extra vacation once formally hired.,keep|note,,
+Z027,At least 5 years of experience to qualify for a higher position on the pay scale.,keep|note,,
+Z028,Minimum 6 years of experience. Students may apply to our apprenticeship program. This role sits within the same program.,keep|note,,6
+Z029,Minimum 6 years of experience. We welcome new graduates to apply for this separate internship only.,drop,6,
+Z030,Minimum 6 years of experience. We welcome new graduates to apply for this other internship.,drop,6,
+Z031,Minimum 6 years of experience. We welcome new graduates to apply for this internship program only. This role is outside it.,drop,6,
+Z032,"Minimum 6 years of experience. We welcome new graduates to apply for this internship, not for this role.",drop,6,
+Z033,Minimum 6 years of experience. This requirement is waived for absolutely no one.,drop,6,
+Z034,Minimum 6 years of experience. We waive this requirement for precisely nobody.,drop,6,
+Z035,Minimum 6 years of experience. We waive this requirement for no employees.,drop,6,
+Z036,Minimum 6 years of experience. We waive this requirement for applicants’ typing speed.,drop,6,
+Z037,You must have at least 5 years of experience to qualify for full time employment and receive a signing bonus.,drop,5,
+Z038,You must have at least 5 years of experience to qualify for permanent full time employment and receive a signing bonus.,drop,5,
+Z039,You must have at least 5 years of experience to qualify for one of two openings and receive a signing bonus.,drop,5,
+Z040,You must have at least 5 years of experience to qualify for a place on our team and receive a signing bonus.,drop,5,
+Z041,You must have at least 5 years of experience to qualify for this appointment and receive a signing bonus.,drop,5,
+Z042,Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of that same internship program.,note,,6
+Z043,"Minimum 6 years of experience. We welcome new graduates to our internship program. This role is part of the same internship program, now known as the Toronto fellowship.",note,,6
+Z044,Minimum 6 years of experience. We welcome new graduates to our summer internship program. This role is part of that same internship scheme.,note,,6
+Z045,Minimum 6 years of experience. We welcome new graduates to our graduate program. This role is part of that same graduate program.,note,,6
+Z046,Minimum 6 years of experience. We waive this requirement for people with a high GPA.,note,,6
+Z047,Minimum 6 years of experience. This requirement is waived for anyone with a high GPA.,note,,6
+Z048,Minimum 6 years of experience. This requirement is waived for no one except recent graduates.,note,,6
+Z049,Minimum 6 years of experience. We welcome new graduates to apply for this apprenticeship.,note,,6
+Z050,Minimum 6 years of experience. We welcome new graduates to submit their CV and a cover letter via our careers page.,note,,6
+Z051,Minimum 6 years of experience. We welcome new graduates to submit a resume and cover letter via our careers page.,note,,6
+Z052,Minimum 6 years of experience. We welcome new graduates to submit a CV with a cover letter via our careers page.,note,,6
+Z053,Minimum 6 years of experience. We welcome new graduates to apply for this summer job.,note,,6
+Z054,Minimum 6 years of experience. We welcome new graduates to apply for this internship.,note,,6
+Z055,At least 5 years of experience with SQL and familiarity with cloud data platforms would both be a plus.,keep|note,,5
+Z056,At least 5 years of experience with SQL and knowledge of Python would both be a plus.,keep|note,,5
+Z057,Analyst I: 1–2 yrs. Analyst II also requires 6+ years of experience.,note,1,6
+Z058,Analyst I: 1–2 yrs. Analyst II will normally need 6+ years of experience.,note,1,6
+Z059,Analyst I: 1–2 yrs. Analyst II generally calls for 6+ years of experience.,note,1,6
+Z060,Analyst I: 1–2 yrs. Analyst II applicants must have 6+ years of experience.,note,1,6
+Z061,Candidates with at least 5 years of experience receive extra vacation if hired.,keep|note,,
+Z062,Candidates with at least 5 years of experience receive extra vacation if hired by our team.,keep|note,,
+Z063,Candidates with at least 5 years of experience receive extra vacation if they are hired.,keep|note,,
+Z064,Candidates with at least 5 years of experience receive extra vacation if hired for this position.,keep|note,,
+Z065,At least 5 years of experience to qualify for the top pay band.,keep|note,,
+Z066,"Minimum 6 years of experience. We welcome new graduates to our internship program only. This role is part of our leadership internship program, not that internship program.",drop,6,
+Z067,Minimum 6 years of experience. We welcome new graduates to apply exclusively for internships.,drop,6,
+Z068,Minimum 6 years of experience. New graduates can apply for other roles only.,drop,6,
+Z069,Minimum 6 years of experience. New graduates can apply for internships only.,drop,6,
+Z070,Minimum 6 years of experience. New graduates may apply for our newsletter.,drop,6,
+Z071,Minimum 6 years of experience. New graduates are eligible to apply for our scholarship.,drop,6,
+Z072,Minimum 6 years of experience. We waive this requirement for no candidate.,drop,6,
+Z073,Minimum 6 years of experience. We waive this requirement for no one.,drop,6,
+Z074,Minimum 6 years of experience. We waive this requirement in no circumstances.,drop,6,
+Z075,Minimum 6 years of experience. Graduates need not meet this minimum for typing speed.,drop,6,
+Z076,Minimum 6 years of experience. We waive this requirement for the entrance exam.,drop,6,
+Z077,Minimum 6 years of experience. We waive this requirement for mandatory travel.,drop,6,
+Z078,You must have at least 5 years of experience to qualify for full-time employment and receive a signing bonus.,drop,5,
+Z079,You must have at least 5 years of experience to qualify for employment here and receive a signing bonus.,drop,5,
+Z080,You must have at least 5 years of experience to qualify for either job and receive a signing bonus.,drop,5,
+Z081,You must have at least 5 years of experience to qualify for any of these jobs and receive a signing bonus.,drop,5,
+Z082,You must have at least 5 years of experience to qualify for one of our open positions and receive a signing bonus.,drop,5,
+Z083,You must have at least 5 years of experience to qualify for this data analyst position and receive a signing bonus.,drop,5,
+Z084,You must have at least 5 years of experience to qualify for the position advertised and receive a signing bonus.,drop,5,
+Z085,You must have at least 5 years of experience to qualify for an employment contract and receive a signing bonus.,drop,5,
+Z086,You must have at least 5 years of experience to qualify for the advertised full-time analyst position and receive a signing bonus.,drop,5,
+Z087,You must have at least 5 years of experience to qualify for a full-time job offer and receive a signing bonus.,drop,5,
+Z088,You must have at least 5 years of experience to qualify for this vacancy and receive a signing bonus.,drop,5,
+Z089,You must have at least 5 years of experience to qualify for a permanent post and receive a signing bonus.,drop,5,
+Z090,You must have at least 5 years of experience to qualify for any one of these roles and receive a signing bonus.,drop,5,

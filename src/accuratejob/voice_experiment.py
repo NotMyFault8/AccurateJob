@@ -9,7 +9,8 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from .checks import style_metrics as sm
 from .checks.grounding import ground_sentences
 from .config import load_personal
-from .llm import LLMRouter, OllamaError
+from .llm import LLMRouter
+from .ollama_api import UnusableReply
 from .matching import evidence_units
 from .tailoring.letters import assemble_body, commentary_prompt, select_bullets
 from .tailoring.retrieval import original
@@ -87,9 +88,7 @@ def run_voice(settings, limit=None, *, include_unwritten=False, sample_file=None
             system, prompt, anchors = commentary_prompt(jd, hook, selected, style, opening, habits=h if key != "A" else None)
             try:
                 body, _ = llm.complete("voice_letter", system, prompt, temperature=.2)
-            except OllamaError as exc:
-                if "incomplete/empty" not in str(exc) and "overflowed" not in str(exc):
-                    raise
+            except UnusableReply:
                 body, _ = llm.complete("voice_letter", system, prompt + "\nStop after the final question.",
                                        temperature=.35)
             if not body or not body.strip():
@@ -98,7 +97,7 @@ def run_voice(settings, limit=None, *, include_unwritten=False, sample_file=None
             text = (opening + "\n" + body).strip()
             (raw / f"{i+1}-{key}.txt").write_text(text)
             drafts[key].append(text)
-            claims = [r for r in ground_sentences(body, facts, job["company"], units=units) if r["kind"] == "claim"]
+            claims = [r for r in ground_sentences(body, facts, job["company"], units=units, title=job["title"], posting=job["description"]) if r["kind"] == "claim"]
             distance = voice_distance(text, h)
             m = _measure(text)
             count = len(sm.words(text))

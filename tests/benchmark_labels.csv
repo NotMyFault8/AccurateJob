@@ -1,0 +1,82 @@
+id,review,label,offices,want
+L01,258,Canada - Multiple Locations,H,found
+L02,258,"Toronto, ON (Multiple Locations)",B,found
+L03,258,Remote - Multiple Locations,H,found
+L04,258,Multiple Locations,BT,found
+L05,258,Multiple Locations,TB,found
+L06,258,Multiple Locations,B,not
+L07,258,Hybrid / On-site,B,not
+L08,258,"Boston, MA",T,not
+L09,258,"Boston, MA (Hybrid / On-site)",T,not
+L10,258,Hybrid / On-site,T,found
+L11,258,Hybrid or On-site,T,found
+L12,258,Hybrid,T,found
+L13,258,Hybrid (3 days per week),T,found
+L14,258,Hybrid / On-site only,T,found
+L15,258,On-site only,T,found
+L16,258,Hybrid / On‑site,T,found
+L17,258,Hybrid or In‑person,T,found
+L18,258,Hybrid (3 days in office required),T,found
+L19,258,Hybrid (3x/week),T,found
+L20,258,Hybrid work environment,T,found
+L21,258,Hybrid / On-site (preferred),T,found
+L22,258,"Hybrid (2 days onsite, 3 WFH)",T,found
+L23,258,"Hybrid (3 days per week in office, 2 from home)",T,found
+L24,258,Hybrid (3 days per week on campus),T,found
+L25,258,In office only,T,found
+L26,289,Hybrid - toronto,B,found
+L27,289,"Hybrid – toronto, on",B,found
+L28,289,"Hybrid - toronto, canada",B,found
+L29,289,Hybrid - canada,B,found
+L30,289,On-site - vancouver,B,found
+L31,289,Hybrid / canada,B,found
+L32,289,Hybrid – Toronto,B,found
+L33,289,hybrid - toronto,B,found
+L34,289,Hybrid - remote,B,found
+L35,289,Hybrid - boston,T,not
+L36,289,Hybrid – new york,T,not
+L37,289,"Onsite - boston, ma",T,not
+L38,289,Hybrid – Boston,T,not
+L39,289,hybrid - boston,T,not
+L40,289,Hybrid (Some Travel),T,found
+L41,289,Hybrid (some travel),T,found
+L42,289,Hybrid (3 Days Per Wk),T,found
+L43,289,Hybrid (Partially Onsite),T,found
+L44,289,Hybrid (Occasional Travel),T,found
+L45,289,Hybrid (No Travel),T,found
+L46,289,Hybrid (3 Days Per Week),T,found
+L47,289,Hybrid (Mon–Fri),T,found
+L48,289,Hybrid (Some Travel),B,not
+L49,295,Hybrid - ad hoc,T,found
+L50,295,Hybrid - variable,T,found
+L51,295,Hybrid (as agreed),T,found
+L52,295,hybrid (as agreed),T,found
+L53,295,Hybrid (As Agreed),T,found
+L54,295,Hybrid (No Commute),T,found
+L55,295,Hybrid (no commute),T,found
+L56,295,Hybrid (quarterly travel),T,found
+L57,295,Hybrid (Quarterly Travel),T,found
+L58,295,Hybrid - by arrangement,T,found
+L59,295,Hybrid - twice weekly,T,found
+L60,295,On-site - as needed,T,found
+L61,295,Hybrid - flexible scheduling,T,found
+L62,295,Hybrid - on request,T,found
+L63,295,Hybrid - subject to approval,T,found
+L64,295,On-site - by agreement,T,found
+L65,295,Hybrid (boston),T,not
+L66,295,Hybrid (Boston),T,not
+L67,295,hybrid (boston),T,not
+L68,295,Hybrid in boston,T,not
+L69,295,Hybrid in Boston,T,not
+L70,295,Hybrid - boston office,T,not
+L71,295,Hybrid - boston only,T,not
+L72,295,Hybrid – boston based,T,not
+L73,295,Hybrid - boston (ma),T,not
+L74,295,"Hybrid - boston, ma",T,not
+L75,295,Hybrid - boston,T,not
+L76,295,"Hybrid (boston, ma)",T,not
+L77,295,Hybrid - based in boston,T,not
+L78,295,On-site (new york),T,not
+L79,295,On-site (New York),T,not
+L80,295,Hybrid: boston,T,not
+L81,295,Hybrid - bOSTON,T,not

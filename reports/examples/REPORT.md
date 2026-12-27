@@ -1,19 +1,19 @@
-# Example run report · 20261219T194744
+# Example run report · 20261224T110347
 
 <!-- Machine-readable version: report.json (same folder). Field notes are at the end. -->
 
-- Model profile: **offline** · Calls {} · embedding tfidf
+- Model profile: **baseline** · Calls {} · embedding tfidf
 - Input: `samples/jobs.json` (6 jobs)
 - Persona: Alex Demo (fictional demo persona, not the user)
 - Funnel: 6 → passed filters 4 → above cutoff 4 → tailored 4
-- Total time 0.5 s
+- Total time 1.3 s
 
 | # | Company · Job | Location | Status | Score | skills / semantic / llm | Needs review |
 |---|---|---|---|---|---|---|
 | 1 | Cedar Lane Health Data · Analytics Engineer | Vancouver, BC | tailored | 4 | 0.80 / 0.09 / — | 4 |
-| 2 | Kingfisher Bikeshare · Data Analyst, Demand Forecasting | Toronto, ON | tailored | 4 | 1.00 / 0.36 / — | 4 |
-| 3 | Maple Freight Analytics · Data Analyst | Toronto, ON | tailored | 4 | 0.88 / 0.26 / — | 4 |
-| 4 | Lumen Transit Labs · Junior Data Engineer | Montreal, QC | tailored | 3 | 0.50 / 0.05 / — | — |
+| 2 | Kingfisher Bikeshare · Data Analyst, Demand Forecasting | Toronto, ON | tailored | 4 | 0.93 / 0.36 / — | 4 |
+| 3 | Maple Freight Analytics · Data Analyst | Toronto, ON | tailored | 4 | 0.90 / 0.26 / — | 4 |
+| 4 | Lumen Transit Labs · Junior Data Engineer | Montreal, QC | tailored | 3 | 0.64 / 0.05 / — | — |
 | 5 | Harbor Defense Systems · Machine Learning Engineer | Seattle, WA | filtered_out | — | — | — |
 | 6 | Northwind Ledger · Senior Data Engineer | Toronto, ON | filtered_out | — | — | — |
 
@@ -24,7 +24,7 @@
 - Scoring reasons: No verifiable model checklist; scored on skills, semantics and job title
 - Matched skills: python, sql, airflow, snowflake; Missing: dbt
 - Resume: reordered roles None; Project order ['Bike rental model (course project)']; Top skills snowflake, sql, airflow, python, pandas, scikit-learn
-- Materials: `output/examples/20261219T194744/queue/2026-12-19/04_cedar-lane-health-da_analytics-engineer_471013` (answers.md, cover_letter.md, package.json, report.md, resume.md)
+- Materials: `output/examples/20261224T110347/queue/2026-12-24/04_cedar-lane-health-da_analytics-engineer_471013` (answers.md, cover_letter.md, package.json, report.md, resume.md)
 
 ### Why are you interested in this role at Cedar Lane Health Data?  ⚠️ Needs review
 Retention 100% · Style similarity 0.87 · 101 words · Model none · Attempts 1 · Based on `why_role_analyst`
@@ -68,7 +68,7 @@ Retention 100% · Style similarity 0.86 · 125 words · Model none · Attempts 1
 - Scoring reasons: No verifiable model checklist; scored on skills, semantics and job title
 - Matched skills: python, sql, pandas, scikit-learn, xgboost, airflow, docker, machine learning; Missing: —
 - Resume: reordered roles ['Demo Logistics Co.']; Project order ['Bike rental model (course project)']; Top skills pandas, sql, xgboost, python, machine learning, scikit-learn
-- Materials: `output/examples/20261219T194744/queue/2026-12-19/04_kingfisher-bikeshare_data-analyst-demand-forec_810db2` (answers.md, cover_letter.md, package.json, report.md, resume.md)
+- Materials: `output/examples/20261224T110347/queue/2026-12-24/04_kingfisher-bikeshare_data-analyst-demand-forec_810db2` (answers.md, cover_letter.md, package.json, report.md, resume.md)
 
 ### Why are you interested in this role at Kingfisher Bikeshare?  ⚠️ Needs review
 Retention 100% · Style similarity 0.87 · 101 words · Model none · Attempts 1 · Based on `why_role_analyst`
@@ -112,7 +112,7 @@ Retention 100% · Style similarity 0.86 · 125 words · Model none · Attempts 1
 - Scoring reasons: No verifiable model checklist; scored on skills, semantics and job title
 - Matched skills: python, sql, pandas, scikit-learn, xgboost, airflow, snowflake; Missing: tableau
 - Resume: reordered roles ['Demo Logistics Co.']; Project order ['Bike rental model (course project)']; Top skills sql, snowflake, python, pandas, scikit-learn, xgboost
-- Materials: `output/examples/20261219T194744/queue/2026-12-19/04_maple-freight-analyt_data-analyst_6799c4` (answers.md, cover_letter.md, package.json, report.md, resume.md)
+- Materials: `output/examples/20261224T110347/queue/2026-12-24/04_maple-freight-analyt_data-analyst_6799c4` (answers.md, cover_letter.md, package.json, report.md, resume.md)
 
 ### Why are you interested in this role at Maple Freight Analytics?  ⚠️ Needs review
 Retention 100% · Style similarity 0.87 · 101 words · Model none · Attempts 1 · Based on `why_role_analyst`
@@ -154,9 +154,9 @@ Retention 100% · Style similarity 0.86 · 124 words · Model none · Attempts 1
 - Link: https://example.com/jobs/lumen-junior-de
 - Status: `tailored`
 - Scoring reasons: No verifiable model checklist; scored on skills, semantics and job title
-- Matched skills: python, sql, docker; Missing: pyspark, databricks, etl
+- Matched skills: python, sql, docker, etl; Missing: pyspark, databricks
 - Resume: reordered roles None; Project order ['Bike rental model (course project)']; Top skills python, sql, docker, pandas, scikit-learn, xgboost
-- Materials: `output/examples/20261219T194744/queue/2026-12-19/03_lumen-transit-labs_junior-data-engineer_e53ace` (package.json, report.md, resume.md)
+- Materials: `output/examples/20261224T110347/queue/2026-12-24/03_lumen-transit-labs_junior-data-engineer_e53ace` (package.json, report.md, resume.md)
 
 ## 5. Harbor Defense Systems · Machine Learning Engineer
 

@@ -29,17 +29,18 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--jobs", default="samples/jobs.json")
     ap.add_argument("--config", default="samples/demo_settings.yaml")
-    ap.add_argument("--profile", default="offline")
+    ap.add_argument("--profile", default="baseline", help="model profile, or baseline (no model)")
     ap.add_argument("--report-dir", default="reports/examples")
     args = ap.parse_args()
 
     stamp = datetime.now().strftime("%Y%m%dT%H%M%S")
     run_dir = Path("output/examples") / stamp
     base = load_settings(ROOT / args.config)
-    ready = availability(base, args.profile)
+    baseline = args.profile == "baseline"
+    ready = {"ready": True} if baseline else availability(base, args.profile)
     if not ready["ready"]:
         sys.exit(f"profile {args.profile} unavailable: {ready}")
-    settings = with_overrides(apply_profile(base, args.profile), {
+    settings = with_overrides(base if baseline else apply_profile(base, args.profile), {
         "paths.output_dir": str(run_dir), "paths.db_path": str(run_dir / "jobs.sqlite"),
         "tailoring.max_jobs_per_night": 5})
     pd = load_personal(settings)
@@ -53,7 +54,7 @@ def main() -> None:
         from accuratejob.tailoring.style import build_style_profile
         build_style_profile(settings, pd, LLMRouter(settings))
     t0 = time.time()
-    summary = run(settings, sample=ROOT / args.jobs, offline=args.profile == "offline")
+    summary = run(settings, sample=ROOT / args.jobs, offline=baseline)
     seconds = round(time.time() - t0, 1)
     report = collect(settings, summary, args, seconds, stamp)
     out = ROOT / args.report_dir
@@ -107,7 +108,7 @@ def collect(settings, summary, args, seconds, stamp) -> dict:
 def render(r: dict) -> str:
     s = r["summary"]
     L = [f"# Example run report · {r['run_id']}", "",
-         f"<!-- Machine-readable version: report.json (same folder). Field notes are at the end. -->", "",
+         "<!-- Machine-readable version: report.json (same folder). Field notes are at the end. -->", "",
          f"- Model profile: **{r['profile']}** · Calls {s.get('llm_usage')} · embedding {s.get('embedding_backend')}",
          f"- Input: `{r['jobs_file']}` ({s.get('scraped')} jobs)",
          f"- Persona: {r['persona']}",

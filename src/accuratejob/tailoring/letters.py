@@ -3,12 +3,18 @@ from __future__ import annotations
 
 import re
 
-from ..checks import facts, run_checks
-from ..checks.grounding import ground_sentences, remove_unsupported
+from ..checks import facts, finalize, run_checks
+from ..checks.evidence import collect
+from ..checks.grounding import ground_sentences, remove_unsupported, split_sentences
+from ..checks.sentence_verifier import verify
+from .retrieval import original
 from ..checks.style_metrics import words
 from ..matching import _mentions, evidence_units, skill_groups
 from ..models import TailoredAnswer
 from .rewriter import letter_problems
+from .scope import Writing
+from .signature import SIGN_HERE, added, full_name
+from .style import private_style
 from .voice import (FIRST, GENERIC_WORDS, IMPERATIVE, LIMITS, THIS_OWN, _content, habit_card,
                     habit_gaps, restates, style_problems, tone_problem, topic_leaks, voice_distance)
 
@@ -130,18 +136,19 @@ def assemble_body(anchors, commentary):
 
 
 def _extract(job, bullets, profile):
-    basics = profile.get("basics") or {}
-    name = " ".join(basics.get(k) or "" for k in ("first_name", "last_name")).strip()
+    name = full_name(profile.get("basics"))
     body = " ".join(first_person(line) for line in bullets[:2])
     return (f"Dear Hiring Team,\n\nI’m applying for the {job.title} role at {_period(job.company)}\n\n"
             f"{body}\n\nBest regards,\n{name}").strip()
 
 
-def write_facts_letter(rw, job, base, hook, system, prompt, low, high, sign, trace):
+def write_facts_letter(rw, job, base, hook, system, prompt, low, high, trace):
     profile = rw.pd.profile
     skills = [term for group in skill_groups(profile) for term in group]
     units = [u for u in evidence_units(rw.pd) if u[0] in {"experience", "project", "story"}]
     sources = [u[2] for u in units]
+    about = dict(title=job.title, posting="\n".join([job.description, hook or ""]))
+    background = facts.allowed_text(profile, rw.pd.stories)
     habits = rw.pd.style.get("habits")
     opening = (base.get("opening") or {}).get("answer", "").strip()
     allowed = "\n".join([job.company, job.title, job.description, opening, *sources])
@@ -152,31 +159,30 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, sign, tra
     if habits:
         style = ""
         if rw.settings.get("voice.letter_exemplars", False):
-            examples = [a["answer"] for a in rw.bank.by_type("cover_letter")][:2]
+            examples = [a["answer"] for a in rw.bank.by_type("cover_letter") if original(a)][:2]
             if examples:
                 style += "\nStyle only, never facts:\n" + "\n\n".join(examples)
         system, prompt, anchors = commentary_prompt(f"{job.title} at {job.company}\n{job.description}",
                                                     hook, base["bullets"], style, opening, (low+high)//2 - 16, habits)
     elif opening:
         prompt += "\nContinue after this opening. Do not repeat it:\n" + opening
-    basics = profile.get("basics") or {}
-    signer = " ".join(basics.get(k) or "" for k in ("first_name", "last_name")).strip()
+    signer = full_name(profile.get("basics"))
     # word limit for the body = total limit − greeting, intent sentence, your own opening and sign-off.
     fixed = len(words(f"Dear Hiring Team, I’m applying for the {job.title} role at {_period(job.company)} "
                       f"{opening} Best regards, {signer}"))
     current = prompt
+    scope = Writing(rw.llm, "voice_letter" if private_style(rw.pd.style) or opening else "cover_letter")
     best = None
     for attempt in range(1, 3 if habits or rw.max_retries > 0 else 2):
-        text, model = rw.llm.complete("voice_letter" if habits or opening else "cover_letter",
-                                      system, current, temperature=.3 if habits else .2)
+        text, model = scope.complete(system, current, temperature=.3 if habits else .2)
         if not text or not text.strip():
             break
-        text = sign(text).strip()
+        text = SIGN_HERE.sub("", text).strip()      # your name is added at the end, after the last request
         if opening:
             text = text.replace(opening, "")
         if habits and not re.match(r"(?i)^(dear|hello|hi)\b", text):
             text = assemble_body(anchors, text)
-        rows = ground_sentences(text, sources, job.company, skills=skills, units=units)
+        rows = ground_sentences(text, sources, job.company, skills=skills, units=units, background=background, **about)
         claims = [r for r in rows if r["kind"] == "claim"]
         issues = []
         # an inserted anchor sentence only counts the first time; if the model writes it again, that is repetition.
@@ -210,7 +216,7 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, sign, tra
             issues.extend(trim(rows, {r["sentence"] for a in anchors for r in ground_sentences(a, [])}, high - fixed))
         kept = [r for r in claims if r["supported"]]
         clean = remove_unsupported(text, rows)
-        n = len(words(clean))
+        n = len(words(clean)) + (0 if signer and signer in clean else len(words(signer)))
         distance = max(low - n, n - high, 0)
         score = voice_distance(clean, habits)["score"] if habits else 0
         # compare style only between drafts with equally reliable facts, so a high-scoring draft full of invented experience isn't preferred.
@@ -232,10 +238,9 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, sign, tra
         text = _extract(job, base["bullets"], profile)
         model = "extractive"
         notes.append("No verifiable model statements; built an excerpt letter from resume text.")
-    basics = profile.get("basics") or {}
-    name = " ".join(basics.get(k) or "" for k in ("first_name", "last_name")).strip()
+    name = signer
     ending = ("Best regards,\n" + name).strip()
-    rows = ground_sentences(text, [], job.company)
+    rows = ground_sentences(text, [], job.company, **about)
     body = remove_unsupported(text, [dict(r, supported=r["kind"] != "closing" and r["sentence"] != name)
                                      for r in rows])
     if habits or opening:
@@ -243,10 +248,36 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, sign, tra
         if opening:
             prefix += " " + opening
         body = remove_unsupported(body, [dict(r, supported=r["kind"] not in {"greeting", "intent"})
-                                         for r in ground_sentences(body, [], job.company)])
+                                         for r in ground_sentences(body, [], job.company, **about)])
         body = prefix + "\n\n" + body
-    text = body.strip() + "\n\n" + ending
-    personal = "\n".join(r["sentence"] for r in ground_sentences(text, []) if r["kind"] == "claim")
+    # The program's own sentences and yours need no check; everything the model wrote gets a verdict, and only confirmed sentences stay.
+    placed = [s for x in [*(anchors or []), *(map(first_person, base["bullets"][:2]) if model == "extractive" else ()), opening] for s in split_sentences(x)]
+
+    def confirm(text, use_llm):
+        rows = ground_sentences(text, [*sources, *split_sentences(opening)], job.company, skills=skills, units=units, background=f"{background}\n{opening}", **about)
+        found = verify(rows, collect(rw.pd, opening), rw.llm if use_llm else None, company=job.company, skills=skills, verbatim=[*placed, name], seconds=rw.fact_seconds, **about)
+        return rows, found
+    rows, summary = confirm(body.strip() + "\n\n" + ending, rw.fact_check and model != "extractive")
+    text = remove_unsupported(body.strip() + "\n\n" + ending, rows)
+    # What was removed may have held what the next sentence speaks of, so the text that is left is read again
+    while lost := [r for r in ground_sentences(text, [*sources, *split_sentences(opening)], job.company, skills=skills, units=units, background=f"{background}\n{opening}", **about)
+                   if not r["supported"] and r["sentence"] not in {*placed, name}]:
+        text = remove_unsupported(text, [dict(r, supported=r["sentence"] not in {x["sentence"] for x in lost}) for r in ground_sentences(text, [], job.company, **about)])
+        for r in rows:
+            if r["sentence"] in {x["sentence"] for x in lost}:
+                r.update(supported=False, problem=r["problem"] or "Sentence without a source: " + r["sentence"])
+    delivery = finalize.EXTRACTIVE if model == "extractive" or summary["fallback_reason"] else finalize.VERIFIED
+    if model != "extractive":
+        notes += [r["problem"] for r in rows if not r["supported"]]
+        notes += ["The local model doubted this, but your own words say it: " + s for s in summary["disagreed"]]
+        notes += finalize.check_note(summary)
+        confirmed = {r["sentence"] for r in rows if r["supported"]}
+        kept = [r for r in rows if r["kind"] == "claim" and r["supported"]]
+        claims = [r for r in claims if r["sentence"] not in confirmed and not r["supported"]] + [r for r in rows if r["kind"] == "claim"]
+        if not kept:
+            text, model, delivery = _extract(job, base["bullets"], profile), "extractive", finalize.EXTRACTIVE
+            notes.append("No verifiable model statements; built an excerpt letter from resume text.")
+    personal = "\n".join(r["sentence"] for r in ground_sentences(text, [], job.company, **about) if r["kind"] == "claim")
     check = run_checks(text, base="", extra_allowed=opening, corpus=rw.corpus, profile=profile, stories=rw.pd.stories, jd=job.description,
                        banned=rw.banned, min_retention=0, number_text=personal)
     if habits:
@@ -266,22 +297,9 @@ def write_facts_letter(rw, job, base, hook, system, prompt, low, high, sign, tra
         check.problems.append(f"Cover letter should be {low}–{high} words; now {count}")
     if job.company.casefold() not in text.casefold():
         check.problems.append("Cover letter is missing the company name")
-    # W6: source sentences inserted by code and your own opening aren't sent to the model for checking, only the model's sentences.
-    copied = anchors + [opening] * bool(opening)
-    written = "\n".join(r["sentence"] for r in ground_sentences(text, [])
-                        if r["kind"] in {"claim", "plan"} and not any(r["sentence"] in c for c in copied))
-    if kept and written and rw.settings.get("tailoring.llm_fact_check", True):
-        warnings = facts.llm_check(written, facts.allowed_text(profile, rw.pd.stories, opening), rw.llm,
-                                   f"{job.title} at {job.company}\n{hook}", include_literal=True)
-        warnings = [w for w in warnings if not any(w.partition(": ")[2] in c for c in copied)]
-        for warning in warnings:
-            if warning.startswith("LLM judged unsupported: "):
-                claim = warning.partition(": ")[2]
-                source = next((r["source"] for r in kept if claim.casefold() in r["sentence"].casefold()
-                               or facts.literally_supported(claim, r["source"])), None)
-                if source:
-                    warning = f"Model said unsupported, but a source was found: {source}; please check"
-            check.problems.append(warning)
+    check.facts = {**summary, "fact_status": finalize.PASS}               # of the text that is left
+    check.problems = list(dict.fromkeys(check.problems))
     check.passed = False
-    return TailoredAnswer("Cover letter", "cover_letter", text, base["id"], hook=hook, check=check,
-                          attempts=attempt, model=model, needs_review=True, **trace)
+    return TailoredAnswer("Cover letter", "cover_letter", text, base["id"], hook=hook, check=check, auto_signature=added(text, {"answer": opening}, name),
+                          attempts=attempt, model=model, needs_review=True,
+                          delivery=finalize.record(text, delivery, check.facts), **trace)

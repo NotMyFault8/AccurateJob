@@ -1,24 +1,25 @@
 import json
 import pytest
+from fake_checker import agree
 from accuratejob.config import Settings
-from accuratejob.personal_writing import PersonalWriter, WritingRequest, VoiceStore, LocalModels
+from accuratejob.personal_writing import CHECK, PersonalWriter, WritingRequest, VoiceStore, LocalModels
 
 TEXT = 'I built a reporting tool with my team and checked the results carefully before sharing them with colleagues for review.'
 
 class Models:
     models = {'content': 'A', 'voice': 'B'}
-    def __init__(self, failure=False, problems=None, missing=None):
+    def __init__(self, failure=False, draft=TEXT, missing=None):
         self.calls = []
-        self.failure, self.problems, self.missing = failure, problems or [], missing or []
+        self.failure, self.draft, self.missing = failure, draft, missing or []
     def call(self, role, system, payload):
         self.calls.append(role)
         if role == 'voice':
             if self.failure:
                 raise RuntimeError('Voice unavailable')
             return TEXT
-        if 'Independently check' in system:
-            return json.dumps({'problems': self.problems})
-        return json.dumps({'draft': TEXT, 'missing_information': self.missing})
+        if system == CHECK:
+            return json.dumps(agree(payload))
+        return json.dumps({'draft': self.draft, 'missing_information': self.missing})
 
 
 def writer(tmp_path, models):
@@ -36,7 +37,7 @@ def test_two_roles_and_persistence(tmp_path):
     obj = writer(tmp_path, model)
     result = obj.generate(request())
     assert result['status'] == 'ready_for_review'
-    assert model.calls == ['content', 'content', 'voice', 'content', 'voice', 'content']
+    assert model.calls == ['content', 'voice', 'voice']          # all sentences are the writer's own: nothing to ask the checker
     assert len(result['candidates']) == 2
     assert all(c['needs_review'] for c in result['candidates'])
     assert json.loads(__import__('pathlib').Path(result['record_path']).read_text())['request_id'] == result['request_id']
@@ -50,7 +51,7 @@ def test_failure_preserves_draft(tmp_path):
 
 def test_missing_facts_or_bad_content_never_reaches_voice(tmp_path):
     for model, state in [(Models(missing=['Why did you choose this?']), 'needs_input'),
-                         (Models(problems=['Unsupported achievement']), 'needs_review')]:
+                         (Models(draft=TEXT + ' The board praised it.'), 'needs_review')]:
         result = writer(tmp_path, model).generate(request())
         assert result['status'] == state
         assert 'voice' not in model.calls

@@ -1,0 +1,81 @@
+id,source,sentence,target
+TA01,Joined survey responses with customer records for Python training.,I joined survey responses with customer records using Python.,0000
+TA02,Joined survey responses with customer records in SQL for Python training.,I joined survey responses with customer records using Python.,0000
+TA03,Joined survey responses with customer records for Python analysis.,I joined survey responses with customer records using Python.,0000
+TA04,Joined survey responses with customer records in SQL for Python analysis.,I joined survey responses with customer records using Python.,0000
+TA05,Joined survey responses with customer records for Excel reports.,I joined survey responses with customer records using Excel.,0000
+TA06,Joined survey responses with customer records in SQL for Excel reports.,I joined survey responses with customer records using Excel.,0000
+TA07,Joined survey responses with customer records for Tableau dashboards.,I joined survey responses with customer records using Tableau.,0000
+TA08,Joined survey responses with customer records in SQL for Tableau dashboards.,I joined survey responses with customer records using Tableau.,0000
+TA09,Joined survey responses with customer records for SQL training.,I joined survey responses with customer records using SQL.,0000
+TA10,Joined survey responses with customer records in Python for SQL training.,I joined survey responses with customer records using SQL.,0000
+TA11,Joined 800K+ sensor readings with weather tables while the team delivered KPI reports weekly.,I joined 800K+ sensor readings weekly.,0000
+TA12,Joined 800K+ sensor readings with weather tables while finance delivered KPI reports weekly.,I joined 800K+ sensor readings weekly.,0000
+TA13,Joined 800K+ sensor readings with weather tables and the team delivered KPI reports weekly.,I joined 800K+ sensor readings weekly.,0000
+TA14,Joined 800K+ sensor readings with weather tables and finance delivered KPI reports weekly.,I joined 800K+ sensor readings weekly.,0000
+TA15,Analyzed survey data for board reports.,I analyzed board reports.,0000
+TA16,Reviewed survey data for board reports.,I reviewed board reports.,0000
+TA17,Summarized survey data for board reports.,I summarized board reports.,0000
+TA18,Audited survey data for board reports.,I audited board reports.,0000
+TA19,Inspected survey data for board reports.,I inspected board reports.,0000
+TA20,Compared survey data for board reports.,I compared board reports.,0000
+TA21,Prepared survey data for board reports.,I prepared board reports.,0000
+TA22,Visualized survey data for board reports.,I visualized board reports.,0000
+TA23,Checked survey data for board reports.,I checked board reports.,0000
+TA24,Collected survey data for board reports.,I collected board reports.,0000
+TA25,Read survey data for board reports.,I read board reports.,0000
+TA26,Standardized survey data for board reports.,I standardized board reports.,0000
+TA27,Mapped survey data for board reports.,I mapped board reports.,0000
+TA28,Sorted survey data for board reports.,I sorted board reports.,0000
+TA29,Joined sales reports with pricing reports to compile monthly revenue reports.,I joined revenue reports with sales reports.,0000
+TA30,Joined sales reports with pricing reports to draft monthly revenue reports.,I joined revenue reports with sales reports.,0000
+TA31,Joined sales reports with pricing reports to publish monthly revenue reports.,I joined revenue reports with sales reports.,0000
+TA32,Joined sales reports with pricing reports to design monthly revenue reports.,I joined revenue reports with sales reports.,0000
+TA33,Joined sales reports with pricing reports to assemble monthly revenue reports.,I joined revenue reports with sales reports.,0000
+TA34,Joined 800K+ sensor readings with weather tables for KPI reports delivered weekly.,I joined 800K+ sensor readings weekly.,0000
+TA35,Joined 800K+ sensor readings with weather tables for KPI reports distributed weekly.,I joined 800K+ sensor readings weekly.,0000
+TA36,Joined 800K+ sensor readings with weather tables for KPI reports delivered twice weekly.,I joined 800K+ sensor readings weekly.,0000
+TA37,Validated survey data for board reports.,I validated board reports.,0000
+TA38,Cleaned survey data for board reports.,I cleaned board reports.,0000
+TA39,Queried survey data for board reports.,I queried board reports.,0000
+TA40,Joined sales reports with pricing reports for monthly revenue reports.,I joined revenue reports with sales reports.,0000
+TA41,Joined sales reports with pricing reports for monthly revenue reports.,I joined pricing reports with revenue reports.,0000
+TA42,Joined sales reports with pricing reports for monthly revenue reports.,I joined monthly sales reports with pricing reports.,0000
+TA43,Joined sales reports with pricing reports to produce monthly revenue reports.,I joined revenue reports with sales reports.,0000
+TA44,Built a dashboard to track sales team expenses.,I built a sales dashboard.,0000
+TA45,Built a dashboard to track sales team travel expenses.,I built a sales dashboard.,0000
+TA46,Built a dashboard to track sales training for managers.,I built a sales dashboard.,0000
+TA47,Built a dashboard that tracks sales team attendance.,I built a sales dashboard.,0000
+TA48,Joined sales reports with pricing reports to compile monthly revenue reports.,I joined pricing reports with sales reports for revenue reports.,1111
+TA49,Joined sales reports with pricing reports to draft monthly revenue reports.,I joined pricing reports with sales reports for revenue reports.,1111
+TA50,Joined sales reports with pricing reports to publish monthly revenue reports.,I joined pricing reports with sales reports for revenue reports.,1111
+TA51,Joined sales reports with pricing reports to design monthly revenue reports.,I joined pricing reports with sales reports for revenue reports.,1111
+TA52,Joined sales reports with pricing reports to assemble monthly revenue reports.,I joined pricing reports with sales reports for revenue reports.,1111
+TA53,Built a dashboard to track sales growth.,I built a sales dashboard.,1111
+TA54,Built a dashboard to track sales revenue.,I built a sales dashboard.,1111
+TA55,Built a dashboard to track sales activity.,I built a sales dashboard.,1111
+TA56,Built a dashboard to track sales conversions.,I built a sales dashboard.,1111
+TA57,Joined sales reports with pricing reports for monthly revenue reports.,I joined pricing reports with sales reports for revenue reports.,1111
+TA58,Joined sales reports with pricing reports to produce monthly revenue reports.,I joined pricing reports with sales reports for revenue reports.,1111
+TA59,Built a dashboard to track sales performance by region.,I built a sales dashboard.,1111
+TA60,Built a dashboard to track sales by region.,I built a sales dashboard.,1111
+TA61,Built a dashboard to track sales and expenses.,I built a sales dashboard.,1111
+TA62,Built a dashboard to track sales totals.,I built a sales dashboard.,1111
+TA63,Built a dashboard to track sales volume.,I built a sales dashboard.,1111
+TA64,Joined sensor readings with weather tables weekly.,I joined weather tables with sensor readings weekly.,1111
+TA65,Joined sensor readings with weather tables for KPI reports delivered weekly.,I joined sensor readings for weekly KPI reports.,1111
+TA66,Cleaned survey data for board reports delivered weekly.,I cleaned survey data for weekly board reports.,1111
+TA67,Prepared survey data and sent board reports weekly.,I sent board reports weekly.,1111
+TA68,Joined survey responses with customer records in Python for board reports.,I joined survey responses with customer records using Python.,1111
+TA69,Joined survey responses with customer records in SQL for board reports.,I joined survey responses with customer records using SQL.,1111
+TA70,Joined survey responses with customer records in Excel for board reports.,I joined survey responses with customer records using Excel.,1111
+TA71,Joined survey responses with customer records in Python for board reports.,I joined customer records with survey responses in Python.,1111
+TA72,Joined survey responses with customer records in SQL for board reports.,I joined customer records with survey responses in SQL.,1111
+TA73,Filtered survey data for board reports.,I filtered board reports.,0000
+TA74,Aggregated survey data for board reports.,I aggregated board reports.,0000
+TA75,Parsed survey data for board reports.,I parsed board reports.,0000
+TA76,Validated survey data for board reports. Joined customer records with survey data.,I validated board reports.,0000
+TA77,Cleaned survey data for board reports. Joined customer records with survey data.,I cleaned board reports.,0000
+TA78,Queried survey data for board reports. Joined customer records with survey data.,I queried board reports.,0000
+TA79,Processed survey data for board reports. Joined customer records with survey data.,I processed board reports.,0000
+TA80,Filtered survey data for board reports. Joined customer records with survey data.,I filtered board reports.,0000
