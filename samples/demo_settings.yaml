@@ -28,7 +28,7 @@ tailoring:
   predict_questions: 3
 
 llm:
-  local: {backend: ollama, model: "qwen3:8b", host: "http://localhost:11434"}
+  local: {backend: ollama, model: "qwen3:4b-instruct", host: "http://localhost:11434"}
   cloud: {backend: anthropic, model: claude-haiku-5-5, escalate_model: claude-sonnet-5-5}
   writing_tier: cloud
 

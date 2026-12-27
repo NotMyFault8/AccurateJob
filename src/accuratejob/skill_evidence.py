@@ -194,7 +194,7 @@ class EvidenceTable:
         model = getattr(backend, "model", None)
         if isinstance(model, str) and model:
             return model
-        if settings is not None and settings.get("llm.local.backend") == "ollama":
+        if settings is not None and settings.get("llm.local.backend") in ("builtin", "ollama"):
             return str(settings.get("llm.local.model") or "")
         return ""
 

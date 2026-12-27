@@ -72,12 +72,12 @@ def build_style_profile(settings: Settings, pd: PersonalData, llm: LLMRouter,
         raise SystemExit("No usable writing samples: add your own text to data/writing_samples/ or answer_bank.yaml first.")
     joined = "\n\n".join(corpus)
     fingerprint = hashlib.sha256(joined.encode()).hexdigest()
-    name = settings.get("llm.local.model", "qwen3:8b")
+    name = f"{settings.get('llm.local.backend', 'ollama')}:{settings.get('llm.local.model', '')}"        # as complete() names it
     # statistics are recomputed every time (cheap, and they follow code updates); only the model's description is reused while the samples are unchanged.
     habits = learn_habits(joined, background=job_texts(settings))
     stats = style_metrics.features(joined.replace("[quote]", ""))
     if (pd.style.get("corpus_sha256") == fingerprint and pd.style.get("description")
-            and pd.style.get("description_model") == "ollama:" + name):
+            and pd.style.get("description_model") == name):
         description, model = pd.style["description"], pd.style["description_model"]
     else:
         description, model = llm.complete(

@@ -111,13 +111,14 @@ model_profiles: {}                   # override or add, e.g. {local: {llm: {loca
 # ---------- Model tiers ----------
 # Two optional choices replace the models of every profile (System → Local model / Cloud writing write them for you):
 #   local_model: {backend: ollama, model: "qwen3:8b", host: "http://localhost:11434"}   # another model: quality is not guaranteed
-#   A program other than Ollama (backend: openai_local, for example LM Studio) reads your writing samples and style profile only with read_style: true
+#   With the macOS app: local_model: {backend: builtin, model: qwen3-4b}   # or qwen3-8b; downloaded by the interface, needs no Ollama
+#   A program other than these two (backend: openai_local, for example LM Studio) reads your writing samples and style profile only with read_style: true
 #   cloud_model: {backend: openai}                    # or anthropic (default); optional: model, escalate_model
 llm:
   # Local tier: scoring, extraction, question prediction (free)
   local:
-    backend: ollama                  # ollama | none
-    model: qwen3:8b
+    backend: ollama                  # builtin | ollama | openai_local | none
+    model: qwen3:4b-instruct
     host: http://localhost:11434     # this computer only. While a model profile is active, set the address under local_model above instead
   # Cloud tier: writing tasks (open questions, cover letters). Falls back to the local tier without an API key
   cloud:
@@ -128,7 +129,7 @@ llm:
   writing_tier: cloud
 
 embeddings:
-  backend: ollama                    # ollama | tfidf (tfidf needs no model)
+  backend: ollama                    # builtin | ollama | tfidf (tfidf needs no model)
   model: nomic-embed-text
   # host: http://localhost:11434    # Ollama's address, if it isn't the local model's host above
 

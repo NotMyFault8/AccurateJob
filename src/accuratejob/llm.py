@@ -1,6 +1,6 @@
 """Tiered LLM calls.
 
-- local : a local Ollama model (scoring, extraction, question prediction); free
+- local : a model on this computer, built in or through Ollama (scoring, extraction, question prediction); free
 - cloud : the Claude or OpenAI API with your own key (writing: open questions, cover letters); you pay the provider per use.
           Falls back to local without a key or when a call fails
 - none  : no model. Every call returns None and the caller uses rules / templates (for offline tests)
@@ -15,8 +15,10 @@ import json
 import logging
 import os
 import re
+from pathlib import Path
 from typing import Any
 
+from .builtin_server import BuiltinAPI
 from .config import Settings
 from .ollama_api import NotInstalled, NotLocal, OllamaAPI, OllamaError, Unidentified, UnusableReply, local_opener, not_local_reason, shown
 from .privacy import failure, error_text
@@ -78,7 +80,7 @@ class OllamaBackend(Backend):
                 if isinstance(exc, NotLocal):
                     self._why = str(exc)
                 self._absent = isinstance(exc, NotInstalled)
-                log.warning("Ollama unavailable: %s", error_text(exc))
+                log.warning("Local model unavailable: %s", error_text(exc))
                 self._ok = False
         return self._ok
 
@@ -86,6 +88,17 @@ class OllamaBackend(Backend):
         if self._why:
             raise NotLocal(self._why)
         return self.api.chat(model or self.model, system, prompt, json_schema, temperature, max_tokens=max_tokens)
+
+
+class BuiltinBackend(OllamaBackend):
+    """A model that came with AccurateJob (builtin_models), run by its own program on this computer: nothing to install, and as strict about
+    the form of an answer as Ollama."""
+    name = "builtin"
+
+    def __init__(self, model: str, root: Path):
+        self.model, self.api = model, BuiltinAPI(root)
+        self._ok: bool | None = None
+        self._why = ""
 
 
 class OpenAILocalBackend(Backend):
@@ -291,17 +304,19 @@ class OpenAIBackend(Backend):
 
 
 # Which programs may stand where. A cloud service under llm.local would get what only a model on this computer may read.
-BACKENDS = {"local": ("ollama", "openai_local", "none"), "cloud": (*CLOUD, "none")}
+BACKENDS = {"local": ("builtin", "ollama", "openai_local", "none"), "cloud": (*CLOUD, "none")}
 
 
-def _make(cfg: dict[str, Any], kind: str) -> Backend:
+def _make(cfg: dict[str, Any], kind: str, root: Path) -> Backend:
     cfg = cfg or {}
     backend = cfg.get("backend") or "none"
     if backend not in BACKENDS[kind]:
         log.warning("llm.%s.backend can't be %r (allowed: %s); no %s model is used", kind, backend, ", ".join(BACKENDS[kind]), kind)
         return Backend()
+    if backend == "builtin":
+        return BuiltinBackend(cfg.get("model") or "", root)
     if backend == "ollama":
-        return OllamaBackend(cfg.get("model", "qwen3:8b"), cfg.get("host", "http://localhost:11434"))
+        return OllamaBackend(cfg.get("model", "qwen3:4b-instruct"), cfg.get("host", "http://localhost:11434"))
     if backend == "anthropic":
         return AnthropicBackend(cfg.get("model", "claude-haiku-5-5"))
     if backend == "openai":
@@ -351,8 +366,8 @@ class LLMRouter:
         if force_offline:
             self.local, self.cloud = Backend(), Backend()
         else:
-            self.local = _make(settings.get("llm.local", {}), "local")
-            self.cloud = _make(settings.get("llm.cloud", {}), "cloud")
+            self.local = _make(settings.get("llm.local", {}), "local", settings.root)
+            self.cloud = _make(settings.get("llm.cloud", {}), "cloud", settings.root)
         self.writing_tier = settings.get("llm.writing_tier", "cloud")
         self.escalate_model = settings.get("llm.cloud.escalate_model")
         self.usage: dict[str, int] = {}
@@ -363,7 +378,7 @@ class LLMRouter:
             self.cloud = Backend()
             self.writing_tier = "local"
             if not isinstance(self.local, OllamaBackend) or self.local.not_local():
-                raise OllamaError("Strict local inference requires an Ollama backend on loopback. " + self.local.not_local())
+                raise OllamaError("Strict local inference requires the built-in model or an Ollama backend on loopback. " + self.local.not_local())
             self.local.api.require_model(self.local.model)
             self.local._ok = True
 
@@ -372,7 +387,7 @@ class LLMRouter:
         self.task_usage[task] = self.task_usage.get(task, 0) + 1
 
     def may_read_style(self) -> bool:
-        """A program other than Ollama gets your writing samples and style profile only when your settings say so."""
+        """A program other than the built-in one and Ollama gets your writing samples and style profile only when your settings say so."""
         return not isinstance(self.local, OpenAILocalBackend) or self.local.read_style
 
     def goes_to(self, task: str) -> str:

@@ -44,6 +44,7 @@ class Task:
     result: Any = None
     error: str = ""
     params: dict[str, Any] = field(default_factory=dict)
+    progress: dict[str, Any] = field(default_factory=dict)      # numbers for a bar, for tasks that know them
     workspace: str = ""
     stop: threading.Event = field(default_factory=threading.Event, repr=False)
     over: threading.Event = field(default_factory=threading.Event)       # set last, after the history is written
@@ -53,7 +54,7 @@ class Task:
                 "created": self.created, "started": self.started, "finished": self.finished,
                 "seconds": round((self.finished or time.time()) - (self.started or self.created), 1),
                 "log_count": len(self.logs), "logs": self.logs[since:], "error": self.error,
-                "params": self.params, "result": self.result if with_result else None, "workspace": self.workspace,
+                "params": self.params, "progress": self.progress, "result": self.result if with_result else None, "workspace": self.workspace,
                 "stopping": self.stop.is_set() and self.status in ("queued", "running")}
 
 

@@ -4,7 +4,7 @@ name: macOS app
 # something that goes into the app's build changed. The pull request as a whole counts, not the last commit.
 on:
   pull_request:
-    paths: ["scripts/build_app.py", "scripts/check_app.py", "scripts/release.py", "src/accuratejob/desktop.py", "src/accuratejob/ui/server.py", "pyproject.toml", "uv.lock", ".github/workflows/app.yml", ".github/workflows/release.yml"]
+    paths: ["scripts/build_app.py", "scripts/build_llama.py", "src/accuratejob/builtin_server.py", "src/accuratejob/builtin_models.py", "scripts/check_app.py", "scripts/release.py", "src/accuratejob/desktop.py", "src/accuratejob/ui/server.py", "pyproject.toml", "uv.lock", ".github/workflows/app.yml", ".github/workflows/release.yml"]
   workflow_dispatch:
   workflow_call:                              # release.yml: the same build and checks, from a tag
     inputs:
@@ -20,7 +20,7 @@ concurrency:
 jobs:
   build:
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
@@ -32,7 +32,7 @@ jobs:
       - run: .venv/bin/pip install -e ".[app]"
       - run: .venv/bin/python scripts/build_app.py
       - run: .venv/bin/python scripts/release.py contents dist/AccurateJob-*-macos-*.zip
-      - run: .venv/bin/python scripts/check_app.py dist/AccurateJob-*-macos-*.zip --screenshot window.png
+      - run: .venv/bin/python scripts/check_app.py dist/AccurateJob-*-macos-*.zip --screenshot window.png --model qwen3-4b
       - run: cd dist && shasum -a 256 *.zip > SHA256SUMS && cat SHA256SUMS
       - uses: actions/upload-artifact@v7
         with:

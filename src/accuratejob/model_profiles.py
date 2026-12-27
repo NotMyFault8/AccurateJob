@@ -2,13 +2,14 @@
 
 A profile only overrides the llm and embeddings sections of settings; everything else stays:
 
-  auto      the default: every model you have. Local Ollama scores, checks and writes; Claude or OpenAI writes if its API key is set
+  auto      the default: every model you have. A model on this computer scores, checks and writes; Claude or OpenAI writes if its API key is set
             and there is no style profile (that never leaves this computer, so with one the local model writes).
             Whatever is missing falls back (no local model → rules + TF-IDF), and every run says so (model_mode)
-  local     local Ollama: qwen3:8b for scoring / writing / fact checks, nomic-embed-text for embeddings. No cloud requests
+  local     a model on this computer: qwen3:4b-instruct for scoring / writing / fact checks, nomic-embed-text for embeddings. No cloud requests
   hybrid    scoring, extraction and checks are local; writing (open questions, cover letters) uses the smaller cloud model, then the stronger one on failure
   cloud     like hybrid, but writing always uses the stronger cloud model
 
+The models named here are Ollama's. With the built-in model (local_model: {backend: builtin}) it takes their place, embeddings included.
 model_profiles in settings.yaml can override or add profiles; active_model_profile sets the default;
 cloud_model in the settings picks Claude (default) or OpenAI for every profile that writes in the cloud.
 `accuratejob --profile local run ...` switches for one command. `accuratejob models` lists them all with availability.
@@ -22,12 +23,13 @@ import copy
 import logging
 from typing import Any
 
+from .builtin_models import EMBED_NAME
 from .config import Explained, Settings
 from .llm import CLOUD
 
 log = logging.getLogger(__name__)
 
-_LOCAL = {"backend": "ollama", "model": "qwen3:8b", "host": "http://localhost:11434"}
+_LOCAL = {"backend": "ollama", "model": "qwen3:4b-instruct", "host": "http://localhost:11434"}
 _EMB_LOCAL = {"backend": "ollama", "model": "nomic-embed-text"}
 
 BUILTIN: dict[str, dict[str, Any]] = {
@@ -36,7 +38,7 @@ BUILTIN: dict[str, dict[str, Any]] = {
              "llm": {"local": _LOCAL, "cloud": {"backend": "anthropic", "model": "claude-haiku-5-5",
                                                 "escalate_model": "claude-sonnet-5-5"}, "writing_tier": "cloud"},
              "embeddings": _EMB_LOCAL},
-    "local": {"description": "Local Ollama: qwen3:8b + nomic-embed-text (no cloud requests)",
+    "local": {"description": "A model on this computer: Qwen3 + nomic-embed-text (no cloud requests)",
               "llm": {"local": _LOCAL, "cloud": {"backend": "none"}, "writing_tier": "local"},
               "embeddings": _EMB_LOCAL},
     "hybrid": {"description": "Local scoring/checks + cloud writing, with the stronger cloud model when checks fail",
@@ -108,6 +110,10 @@ def _with_your_models(raw: dict) -> dict:
         llm["local"] = {**local, **{k: mine[k] for k in ("backend", "model", "host", "read_style") if mine.get(k)}}
         if mine.get("backend") == "openai_local" and not mine.get("host"):
             llm["local"]["host"] = "http://127.0.0.1:1234"
+        if mine.get("backend") == "builtin":                    # one download for both, and no Ollama anywhere
+            llm["local"].pop("host", None)
+            if (raw.get("embeddings") or {}).get("backend") == "ollama":
+                raw["embeddings"] = {"backend": "builtin", "model": EMBED_NAME}
     mine, cloud = raw.get("cloud_model") or {}, llm.get("cloud") or {}
     if isinstance(mine, dict) and mine and cloud.get("backend") not in (None, "none"):
         backend = mine.get("backend") or cloud["backend"]
