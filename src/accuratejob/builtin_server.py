@@ -54,6 +54,13 @@ class _Running:
     def alive(self) -> bool:
         return self.proc.poll() is None
 
+    def ended(self, wait: float) -> bool:
+        try:
+            self.proc.wait(wait)
+        except subprocess.TimeoutExpired:
+            return False
+        return True
+
 
 class Servers:
     """The programs this process started: at most one that writes and one that makes embeddings."""
@@ -83,7 +90,7 @@ class Servers:
             except OSError as exc:
                 if self._closed:
                     raise BuiltinError("AccurateJob is closing") from None
-                if not now.alive():
+                if now.ended(1):                             # the connection breaks a moment before the program is gone
                     raise BuiltinError("The built-in model stopped while it worked; this computer may be short of memory. "
                                        "Close other programs, or use the smaller model") from None
                 raise BuiltinError(f"The built-in model didn't answer: {error_text(exc)}") from None

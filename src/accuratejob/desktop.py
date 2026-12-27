@@ -30,13 +30,14 @@ def self_test() -> None:
     """Import everything the app loads only when needed (run by the build script)."""
     import anthropic, bs4, certifi, ollama, pypdf, reportlab.platypus, sklearn.feature_extraction.text, webview  # noqa: E401, F401
     from . import ats, builtin_server, cli, discovery, pipeline, qa_import, resume_parse  # noqa: F401
+    from .local_models import _child_env
     from .ui import server
     import ssl
     ssl.create_default_context(cafile=certifi.where())
     assert (server.STATIC / "index.html").is_file() and Path(certifi.where()).is_file()
     llama = builtin_server.program(Path("."))
     assert llama, "the built-in model program is missing"
-    subprocess.run([str(llama), "--version"], check=True, timeout=60)
+    subprocess.run([str(llama), "--version"], check=True, timeout=60, env=_child_env())
     print("self-test passed")
 
 

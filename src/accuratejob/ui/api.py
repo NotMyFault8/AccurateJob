@@ -8,6 +8,7 @@ Workspaces:
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import importlib.util
 import json
@@ -159,7 +160,7 @@ class App:
     def set_workspace(self, name: str) -> dict:
         if name not in WORKSPACES:
             raise ApiError(f"Unknown workspace {name}")
-        if any(t["status"] in ("queued", "running") for t in self.tasks.list()):
+        if any(t["status"] in ("queued", "running") and t["kind"] != "builtin_model" for t in self.tasks.list()):     # a download may take a while
             raise ApiError("A task is running; switch workspace after it finishes", 409)
         self.workspace = self.tasks.scope = name
         return self.workspace_info()
@@ -338,8 +339,8 @@ class App:
         from .. import builtin_models as bm, builtin_server
         want = [str(s.get("llm.local.model") or ""), *([bm.EMBED_NAME] if s.get("embeddings.backend") == "builtin" else [])]
         there = builtin_server.program(self.root) is not None
-        return {"running": there, "builtin": True, "host": "", "models": [bm.label(m) for m in want if bm.find(self.root, m)],
-                "missing": [bm.label(m) for m in want if not bm.find(self.root, m)], "servers": [], "started_by_ui": False,
+        return {"running": there, "builtin": True, "host": "", "models": [m for m in want if bm.find(self.root, m)],
+                "missing": [m for m in want if not bm.find(self.root, m)], "servers": [], "started_by_ui": False,
                 "loaded": bool(builtin_server.servers().running()), "name": bm.label(want[0]),
                 **({} if there else {"error": "The built-in model program isn't part of this installation", "can_start": False})}
 
@@ -424,6 +425,9 @@ class App:
         if running := self.builtin_model()["task"]:
             return {"task": running}
 
+        main = copy.copy(self)
+        main.workspace = "main"                      # also when the demo is open by the time the download ends
+
         def job(task):
             seen: list[tuple[float, int]] = []
 
@@ -439,7 +443,7 @@ class App:
             task.logs.append("Self-check: starting the model and asking it something with a known answer…")
             seconds = bm.self_check(self.root, model)
             cancel.check()
-            self.use_local_model({"backend": "builtin", "model": model})
+            main.use_local_model({"backend": "builtin", "model": model})
             task.logs.append(f"{bm.label(model)} works ({seconds:.0f} s, loading included). From now on it needs no internet connection")
             return {"model": model, "seconds": round(seconds, 1)}
         return {"task": self.tasks.submit("builtin_model", f"Set up {bm.label(model)}", job, {"model": model}).id}
@@ -722,7 +726,7 @@ class App:
                 return "ANTHROPIC_API_KEY is set, but the anthropic package isn't installed, so Claude can't write. Run: .venv/bin/pip install -e \".[cloud]\""
             return f"Your style profile stays on this computer, so the local model writes the drafts, not {service['label']}." if own_style else ""
         return {"stages": stages, "edges": edges, "loops": loops, "counts": c, "writing_model": writing,
-                "profile_chips": {name: chips(p) for name, p in profiles(s).items()},
+                "profile_chips": {name: chips(apply_profile(s, name).raw) for name in profiles(s)},
                 "active_profile": s.get("active_model_profile") or "",
                 "local_state": {k: ost.get(k) for k in ("running", "missing", "error", "host")},
                 "profile_notes": {name: note(p) for name, p in profiles(s).items()},

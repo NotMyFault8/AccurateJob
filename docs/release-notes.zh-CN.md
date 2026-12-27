@@ -31,14 +31,15 @@ grep AccurateJob-0.1.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c
 
 结果必须以 `OK` 结尾。Intel Mac 请[自己构建](../README.zh-CN.md#macos-app)。
 
-**模型：** 推荐在自己电脑上用 Ollama 运行 Qwen3 8B（`qwen3:8b`）。可以选用任何其他本地模型，但不保证质量。云端写作需要你自己的 Claude 或 OpenAI API key；订阅不等于 API key。
+**模型：** 推荐 Qwen3 4B；Qwen3 8B 更精准，也更大。在 macOS 应用里点一下就能下载（2.8 GB 或 5.3 GB），不需要 Ollama 和终端。在 Linux 上或用源码运行时，由 Ollama 运行它们。可以选用任何其他本地模型，但不保证质量。云端写作需要你自己的 Claude 或 OpenAI API key；订阅不等于 API key。
 
 **使用前请知道**
 
 - 每份草稿发送前都要读一遍。事实核查只对照你写过的内容，不能判断你写的是否属实。
 - 还没有用真实的 Claude 和 OpenAI 服务试过写作。
 - macOS 应用没有经过 Apple 公证：需要在“系统设置 → 隐私与安全性”里允许一次。
-- 本地模型需要内存：推荐的 Qwen3 8B 需要 10 GB 或更多内存的电脑。没有显卡时会很慢，适合放到夜里运行。
+- 本地模型需要内存：Qwen3 4B 建议 8 GB，8B 建议 16 GB。没有显卡时会很慢，适合放到夜里运行。
+- 在一次小规模对比里，Qwen3 4B 漏掉了样例资料里的学位，还把一条 SQL 报表的经历当成 Snowflake 经验；8B 认出了学位。内存够的话可以选 8B。
 
 **这个版本的已知限制**
 

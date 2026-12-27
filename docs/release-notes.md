@@ -31,14 +31,15 @@ grep AccurateJob-0.1.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c
 
 The answer has to end with `OK`. For an Intel Mac, [build the app](../README.md#macos-app).
 
-**Models:** Qwen3 8B (`qwen3:8b`, run by Ollama) on your own computer is recommended. You can choose any other local model, without a promise about quality. Cloud writing needs your own Claude or OpenAI API key; a subscription is not an API key.
+**Models:** The recommended model is Qwen3 4B; Qwen3 8B is more accurate and larger. In the macOS app one click downloads either (2.8 or 5.3 GB), and you need neither Ollama nor a terminal. On Linux and from the source, Ollama runs them. You can choose any other local model, without a promise about quality. Cloud writing needs your own Claude or OpenAI API key; a subscription is not an API key.
 
 **Before you rely on it**
 
 - Read every draft before you send it. The fact check compares a draft with what you wrote; it can't know whether that is true.
 - Writing with the real Claude and OpenAI services has not been tried yet.
 - The macOS app is not notarized by Apple: allow it once under System Settings → Privacy & Security.
-- Local models need memory: a computer with 10 GB or more for the recommended Qwen3 8B. Without a graphics card they are slow; let a run work overnight.
+- Local models need memory: 8 GB is suggested for Qwen3 4B, 16 GB for 8B. Without a graphics card they are slow; let a run work overnight.
+- In one small comparison Qwen3 4B missed the degree in the sample profile and took a line about SQL reports for Snowflake experience; 8B found the degree. Choose 8B if your computer has the memory.
 
 **Known limits of this version**
 

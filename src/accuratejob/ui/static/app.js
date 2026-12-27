@@ -221,7 +221,7 @@ function runSummary(r) {
   return h("div", { class: "card tight", style: { marginTop: "10px" } }, runNotices(r), h("div", {}, runLine(r)),
     h("div", { class: "btns", style: { marginTop: "6px" } }, h("a", { href: "#/queue" }, "Open review queue →")));
 }
-function taskConsole(taskId, { onDone, onLine, title, bare } = {}) {
+function taskConsole(taskId, { onDone, onLine, onTick, title, bare } = {}) {
   const logEl = h("div", { class: "console" }, "");
   const stopBtn = h("button", { class: "ghost danger", onclick: async () => {
     stopBtn.disabled = true; stopBtn.textContent = "Stopping…";
@@ -236,6 +236,7 @@ function taskConsole(taskId, { onDone, onLine, title, bare } = {}) {
       const t = await api(`/api/tasks/${taskId}?since=${since}`);
       for (const line of t.logs) logEl.append(h("div", { class: /WARNING/.test(line) ? "w" : /ERROR|Traceback|Error/.test(line) ? "e" : "" }, line));
       if (onLine) t.logs.forEach(onLine);
+      if (onTick) onTick(t);
       since += t.logs.length; logEl.scrollTop = logEl.scrollHeight;
       if (t.stopping) { stopBtn.disabled = true; stopBtn.textContent = "Stopping…"; }
       if (t.status === "done" || t.status === "failed" || t.status === "cancelled") {
@@ -391,15 +392,79 @@ function followUps(rows) {
 // ================================================================== Dashboard: one main action, then the best matches; everything else a click away
 const isRun = t => t.kind === "run" && ["queued", "running"].includes(t.status);
 // The first visit in three steps. Which one shows depends on what is saved, so closing the page loses nothing.
-function stepper(now) {
-  return h("ol", { class: "steps" }, ["Upload resume", "Check", "Start matching"].map((x, i) =>
-    h("li", { class: i < now ? "done" : i === now ? "now" : "", "aria-current": i === now ? "step" : null }, h("i", {}, i < now ? "✓" : i + 1), h("span", {}, x))));
+// Where the program brings its own model, that is the first step. model: what /api/builtin-model says, ready: whether a model answers
+function stepper(now, model, ready) {
+  const own = model?.supported ? 1 : 0, at = now + own;
+  return h("ol", { class: "steps" }, [...(own ? ["AI model"] : []), "Upload resume", "Check", "Start matching"].map((x, i) => {
+    const done = i < at && (i || !own || ready);
+    return h("li", { class: done ? "done" : i === at ? "now" : "", "aria-current": i === at ? "step" : null }, h("i", {}, done ? "✓" : i + 1), h("span", {}, x));
+  }));
+}
+// ---------- the two models that come with the app: pick one, and one click downloads, checks and uses it
+const gb = n => `${(n / 1e9).toFixed(1)} GB`;
+function downloadWords(p) {
+  if (p.stage === "check") return ["Checking the file…"];
+  if (p.stage === "self_check") return ["Testing the model…"];
+  if (!p.total) return ["Getting ready…"];
+  const left = p.per_second ? (p.total - p.done) / p.per_second / 60 : null;
+  return [`${gb(p.done)} of ${gb(p.total)}`, p.per_second ? `${(p.per_second / 1e6).toFixed(p.per_second < 1e7 ? 1 : 0)} MB/s` : null, left === null ? null : left < 1 ? "less than a minute left" : `about ${Math.round(left)} min left`].filter(Boolean);
+}
+// end: called with the finished task. The bar and its words follow the task for as long as they are on the page
+function modelProgress(id, end) {
+  const bar = progress(0), words = h("div", { class: "model-words" }), log = taskConsole(id, { bare: true, onTick: t => {
+    const p = t.progress || {}; if (p.total) bar.firstChild.style.width = `${Math.floor(100 * p.done / p.total)}%`;
+    words.replaceChildren(...downloadWords(p).map(x => h("span", {}, x)));
+  }, onDone: end });
+  return { bar, words, log };
+}
+function modelPicker(b, { onReady, later, laterText = "Set up later" }) {
+  const box = h("div", { class: "models" }), ro = b.readonly;
+  const choose = (error) => {
+    let pick = (b.models.find(m => m.model === b.current) || b.models.find(m => m.got && !m.ready) || b.models.find(m => m.recommended)).model;
+    const go = h("button", { class: "primary big", disabled: ro, onclick: async () => { go.disabled = true; try { watch((await act(() => api("/api/builtin-model/install", { body: { model: pick } }))).task); } catch { go.disabled = false; } } });
+    const label = () => { const m = b.models.find(x => x.model === pick); go.textContent = m.ready ? "Use this model" : m.got ? "Continue the download" : "Download and use"; go.classList.toggle("hidden", m.ready && m.model === b.current); };
+    label();
+    box.replaceChildren(); add(box, [h("div", { class: "model-options", role: "radiogroup", "aria-label": "AI model" }, b.models.map(m => h("label", { class: "model-option" },
+      h("input", { type: "radio", name: "builtin-model", value: m.model, checked: m.model === pick, disabled: ro, onchange: () => { pick = m.model; label(); } }),
+      h("span", {}, h("b", {}, m.text), h("span", { class: "model-facts" }, h("span", {}, `Download ${gb(m.size)}`), h("span", {}, `${m.memory_gb} GB of memory suggested`),
+        m.ready ? badge(m.model === b.current ? "In use" : "Downloaded", "good") : m.got ? badge(`${Math.floor(100 * m.got / m.size)}% downloaded`, "info") : null,
+        m.tight ? badge("Tight on this computer", "warn") : null),
+        m.ready && m.model !== b.current && !ro ? h("button", { class: "ghost", type: "button", onclick: async e => { e.preventDefault(); if (!confirm("Delete this model from this computer? You can download it again.")) return; await act(() => api("/api/builtin-model/remove", { body: { model: m.model } }), "Deleted"); route(); } }, "Delete") : null)))),
+      error ? h("div", { class: "hint-row error" }, error) : null,
+      h("div", { class: "btns center" }, go), later ? h("div", { class: "btns center" }, h("button", { class: "ghost", onclick: later }, laterText)) : null]);
+  };
+  const watch = id => {
+    const stop = h("button", { class: "ghost danger", onclick: async () => { stop.disabled = true; stop.textContent = "Stopping…"; await act(() => api(`/api/tasks/${id}/cancel`, { body: {} })); } }, "Stop");
+    const p = modelProgress(id, async t => {
+      if (t.status === "done") { toast("The AI model is ready", "good"); refreshOllama(); return onReady(); }
+      b = await api("/api/builtin-model"); choose(t.status === "failed" ? t.error : null);
+    });
+    box.replaceChildren(); add(box, [h("div", { class: "model-now" }, p.bar, p.words), h("div", { class: "hero-note" }, "Leave AccurateJob open. If the download stops, it goes on from there next time."),
+      later ? h("div", { class: "btns center" }, h("button", { onclick: later }, "Continue meanwhile")) : null, h("div", { class: "btns center" }, stop),
+      h("details", { class: "log" }, h("summary", {}, "Log"), p.log)]);
+  };
+  b.task ? watch(b.task) : choose();
+  return box;
+}
+// One line about the download on the pages after it
+function modelStrip(b) {
+  if (!b?.task) return null;
+  const p = modelProgress(b.task, t => { toast(...(t.status === "done" ? ["The AI model is ready", "good"] : t.status === "failed" ? ["The model wasn't set up; see System → Local model", "bad"] : ["Stopped", "warn"])); refreshOllama(); refreshTopbar(); box.remove(); });
+  p.log.classList.add("hidden");
+  const box = h("a", { class: "model-strip", href: "#/system/local" }, h("b", {}, "AI model"), p.bar, p.words, p.log);
+  return box;
+}
+function firstModel(b) {
+  return h("div", { class: "home" }, h("div", { class: "hero" }, stepper(-1, b), h("h1", {}, "Set up your AI model"),
+    h("div", { class: "hero-sub" }, "It runs on this computer, so your materials stay here. Once downloaded, it needs no internet."),
+    modelPicker(b, { onReady: route, later: () => { state.modelLater = true; route(); } })));
 }
 PAGES.overview = async () => {
   const [d, find, queue, numbers] = await Promise.all([api("/api/overview"), api("/api/settings/search"), api("/api/queue"), api("/api/analysis")]);
   const demo = d.workspace.readonly, has = id => d.checklist.find(c => c.id === id)?.done, jobs = Object.values(d.counts).reduce((a, b) => a + b, 0);
   const running = d.tasks.find(isRun);
-  if (!running && !demo && !jobs && !(has("profile") && has("resume"))) return firstResume();
+  if (!running && !demo && !jobs && d.builtin.supported && !has("model") && !state.modelLater) return firstModel(d.builtin);
+  if (!running && !demo && !jobs && !(has("profile") && has("resume"))) return firstResume(d.builtin, has("model"));
   const last = running ? null : d.tasks.find(t => t.kind === "run");
   const [profile, result] = await Promise.all([jobs || demo || running ? null : api("/api/profile"), last ? api(`/api/tasks/${last.id}`).catch(() => null) : null]);
   const top = queue.rows.slice(0, 5), todo = d.checklist.filter(c => c.id !== "first_run"), done = todo.filter(c => c.done).length;
@@ -515,14 +580,15 @@ function matchHero(d, find, profile) {
     if (auth) await act(() => api("/api/profile", { body: { profile: { ...profile.profile, work_authorization: { ...(profile.profile.work_authorization || {}), ...auth, last_verified: today() } } } }));
   };
   const start = h("button", { class: "primary big", onclick: async () => { start.disabled = true; try { await startRun(demo ? { mode: "sample", sample: "samples/jobs.json" } : { mode: "live" }, save); } finally { start.disabled = false; } } }, "Start matching");
-  return h("div", { class: "hero" }, first ? stepper(2) : null,
+  return h("div", { class: "hero" }, first ? stepper(2, d.builtin, model) : null,
     h("h1", {}, first ? "What are you looking for?" : "Find jobs that fit you"),
     first ? h("div", { class: "form-grid hero-form" }, words("title_keywords", "Job titles"), words("locations_any", "Places"), permit("canada", "Canada work authorization"), permit("us", "US work authorization"))
       : demo ? null : h("div", { class: "hero-sub" }, lookingFor(find.values), h("button", { class: "ghost", onclick: () => searchDrawer() }, "Change")),
     h("div", {}, start),
     h("div", { class: "hero-note" }, demo ? "6 fictional sample jobs" : `Reads the career pages of ${d.boards} companies. This takes a while; you can keep using the app.`,
       h("button", { class: "ghost", onclick: () => runDrawer() }, "Options")),
-    model ? null : h("div", { class: "hero-note" }, h("span", {}, "No local model yet, so scores come from rules only."), " ", h("a", { href: "#/system/local" }, "Set up ›")));
+    model ? null : d.builtin.task ? h("div", { class: "hero-note" }, "Until the AI model is ready, scores come from rules only.", modelStrip(d.builtin))
+      : h("div", { class: "hero-note" }, h("span", {}, "No local model yet, so scores come from rules only."), " ", h("a", { href: "#/system/local" }, "Set up ›")));
 }
 // A run while it works: what it is doing now, how far it is, and the log for whoever wants it
 function runHero(id) {
@@ -558,9 +624,9 @@ function jobCard(r) {
 }
 
 // ---------- first visit: resume in, a look at what was found, saved
-function firstResume() {
-  const stage = h("div", {}), box = h("div", {}), bar = h("div", {}, stepper(0));
-  const pick = () => { bar.replaceChildren(stepper(0)); stage.replaceChildren(h("h1", {}, "Start with your resume"),
+function firstResume(model, ready) {
+  const stage = h("div", {}), box = h("div", {}), bar = h("div", {}, stepper(0, model, ready));
+  const pick = () => { bar.replaceChildren(stepper(0, model, ready)); stage.replaceChildren(h("h1", {}, "Start with your resume"),
     dropZone(read), h("div", { class: "hero-note" }, "It stays on this computer."),
     h("div", { class: "btns center" }, h("a", { class: "btn-link", href: "#/profile" }, "Fill in by hand"), h("button", { class: "ghost", onclick: () => switchWorkspace("demo") }, "Try the demo first"))); };
   const read = async files => {
@@ -574,7 +640,7 @@ function firstResume() {
     check(all.merged, got);
   };
   const check = (P, got) => {
-    bar.replaceChildren(stepper(1)); state.dirty = true;
+    bar.replaceChildren(stepper(1, model, ready)); state.dirty = true;
     P.basics = P.basics || {};
     const field = (k, label) => h("label", { class: "field" }, label, h("input", { value: P.basics[k] ?? "", oninput: e => P.basics[k] = e.target.value }));
     const first = field("first_name", "First name"), notes = got.flatMap(x => x.warnings || []), lost = got.flatMap(x => x.checks.filter(c => c.status === "missing"));
@@ -592,7 +658,7 @@ function firstResume() {
       h("div", { class: "btns center" }, h("button", { class: "ghost", onclick: () => { state.draft = P; state.dirty = false; location.hash = "#/profile"; } }, "Edit everything"), h("button", { class: "ghost", onclick: () => { state.dirty = false; pick(); } }, "Choose another file"))]);
   };
   pick();
-  return h("div", { class: "home" }, h("div", { class: "hero" }, bar, stage));
+  return h("div", { class: "home" }, h("div", { class: "hero" }, bar, stage), modelStrip(model));
 }
 function today() { return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
 
@@ -1515,7 +1581,7 @@ async function localModelPane() {
   const out = h("div", {}), found = h("div", {}, null);
   const gb = v => v == null ? "—" : `${fmt.n(v, 1)} GB`;
   let pick = (d.options.find(o => o.recommended) || d.options[0]).model;
-  const cur = d.current.backend === "none" ? "None" : `${d.current.model} (${d.current.backend === "ollama" ? "Ollama" : d.current.host})`;
+  const own = d.builtin.supported, cur = d.current.backend === "none" ? "None" : d.current.backend === "builtin" ? `${d.builtin.models.find(x => x.model === d.current.model)?.label || d.current.model} (AccurateJob)` : `${d.current.model} (${d.current.backend === "ollama" ? "Ollama" : d.current.host})`;
   const useModel = async (body) => { await act(() => api("/api/local-model/use", { body }), r => `Saved: the local model is now ${body.model}` + (d.recommended.includes(body.model) ? "" : ". Quality is not guaranteed with this model") + (r.backup ? ` (settings backed up at ${r.backup})` : "")); route(); };
   const rows = d.options.map(o => h("tr", {},
     h("td", {}, h("input", { type: "radio", name: "lm-size", checked: o.model === pick, disabled: ro, onchange: () => pick = o.model })),
@@ -1550,8 +1616,7 @@ async function localModelPane() {
         h("table", {}, h("tbody", {}, sv.models.filter(x => x.chat).map(x => h("tr", {}, h("td", { class: "mono small" }, x.name),
           h("td", {}, useBtn({ backend: "openai_local", model: x.name, host: sv.host }, true)))))))) : h("div", { class: "muted" }, "None found (LM Studio, llama.cpp, Jan and vLLM are checked on their usual ports)")]);
   };
-  return h("div", {},
-    h("div", { class: "callout", style: { marginBottom: "14px" } }, "A local model keeps your materials on this computer and costs nothing per use."),
+  const others = [
     h("div", { class: "hint-row warn", style: { marginBottom: "14px" } }, d.other_notice),
     h("div", { class: "grid g2" },
       card("This computer", null, kv({ "Memory": gb(m.ram_gb), "Free now": gb(m.free_ram_gb), "Free disk": gb(m.free_disk_gb), "Chip": m.apple_silicon ? "Apple silicon (uses its GPU)" : `${m.system} ${m.arch}`, "CPU cores": m.cpus ?? "—", "Local model now": raw(cur) })),
@@ -1566,7 +1631,11 @@ async function localModelPane() {
       h("li", {}, "LM Studio: load a model, start the local server (Developer → Start server, port 1234), then “Detect”."),
       h("li", {}, "llama.cpp: run ", h("code", {}, "llama-server -m MODEL.gguf --port 8080"), ", then “Detect”."),
       h("li", {}, "Only programs on this computer (localhost) are used. Embeddings still come from Ollama's nomic-embed-text when it is there, otherwise TF-IDF."),
-      h("li", {}, "In a terminal: ", h("code", {}, "accuratejob setup-model"), " shows the same information and can download, install and switch."))));
+      h("li", {}, "In a terminal: ", h("code", {}, "accuratejob setup-model"), " shows the same information and can download, install and switch.")))];
+  return h("div", { class: "stack" },
+    h("div", { class: "callout" }, "A local model keeps your materials on this computer and costs nothing per use."),
+    own ? card("AI model", null, modelPicker(d.builtin, { onReady: route })) : null,
+    own ? fold("Advanced: Ollama, LM Studio or another program", d.current.backend === "builtin" || (d.current.backend === "ollama" && (!d.ollama.running || d.ollama.missing.length)) ? null : badge("In use", "info"), others) : h("div", {}, others));
 }
 // System → Cloud writing: your own API key, what it costs, what is sent. The key itself is only ever read from .env.
 async function cloudModelPane() {
@@ -1610,8 +1679,8 @@ PAGES.system = async (sub) => {
       const [s, u] = await Promise.all([api("/api/system"), api("/api/updates")]), o = s.ollama;
       const out = h("div", {});
       return h("div", {}, h("div", { class: "stack" },
-        card("Local model (Ollama)", badge(o.running ? "Running" : "Not running", o.running ? "good" : "bad"),
-          kv({ "Address": o.host, "Installed models": o.models.join(", ") || "—", "Missing": o.missing.join(", ") || "None", ...embeddingServer(o), ...(o.error ? { "Error": o.error } : {}) }),
+        card(o.builtin ? "Local model" : "Local model (Ollama)", o.builtin ? badge(!o.running ? "Not available" : o.missing.length ? "Not downloaded" : "Ready", o.running && !o.missing.length ? "good" : "bad") : badge(o.running ? "Running" : "Not running", o.running ? "good" : "bad"),
+          o.builtin ? kv({ "Model": o.name, "Program": "Comes with AccurateJob", "In memory now": o.loaded ? "Yes" : "No, it starts with the next text", ...(o.error ? { "Error": o.error } : {}) }) : kv({ "Address": o.host, "Installed models": o.models.join(", ") || "—", "Missing": o.missing.join(", ") || "None", ...embeddingServer(o), ...(o.error ? { "Error": o.error } : {}) }),
           h("div", { class: "btns", style: { marginTop: "10px" } }, !o.running && o.can_start ? h("button", { class: "primary", onclick: async () => { await act(() => api("/api/ollama/start", { body: {} }), r => r.running ? "Ollama started" : "Startup timed out; see output/logs/ollama_ui.log"); refreshOllama(); route(); } }, "Start Ollama") : null,
             o.started_by_ui ? h("button", { onclick: async () => { await act(() => api("/api/ollama/stop", { body: {} }), "Stopped"); refreshOllama(); route(); } }, "Stop") : null,
             h("button", { onclick: async () => { const r = await act(() => api("/api/models/check")); out.innerHTML = ""; out.append(h("pre", { class: "console" }, jsonText(r))); } }, "Check profile availability")), out),

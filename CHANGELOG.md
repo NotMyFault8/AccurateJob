@@ -4,11 +4,21 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## Unreleased
 
+### Upgrading
+
+- Qwen3 4B is the default model now. If you use `qwen3:8b` in Ollama and never chose it under **System → Local model**, choose it there once; a choice you made stays.
+
+### Added
+
+- **AI model in the macOS app:** one click downloads Qwen3 4B or 8B, checks the file and tests the model. It goes on after a broken connection and works offline afterwards. Ollama and the terminal aren't needed; those who use Ollama, LM Studio or another program can go on doing so, under **Advanced**.
+
 ### Changed
+
+- **Recommended model:** Qwen3 4B, for its smaller download and higher speed. Qwen3 8B is the more accurate choice.
 
 - **Dashboard:** the first page has one main action, **Start matching**, with the best matches below it. Progress shows in the same place. Run options and the search terms open from buttons.
 - **Analysis:** the dashboard and each job page show small charts: how scores are spread, which skills you have, what a score is made of, and how far applications got. Press a chart to read the numbers, jobs and skills behind it. A chart without data isn't shown.
-- **First start:** three steps lead from a resume to the first run: upload, check, start matching.
+- **First start:** a few steps lead to the first run: the AI model (in the macOS app), upload, check, start matching.
 - **Menu:** a quiet column along the left edge that you can hide. The four sections open one at a time, and your own materials are at the bottom under your name. Appearance and workspace moved into the ⚙ menu.
 - **Light theme:** plain white with thin lines and one blue, without the coloured background. The dark theme keeps its look.
 - **Writing:** letters, answers and writing samples are edited in a normal reading font with more room. Only settings, code and logs keep a fixed-width font.

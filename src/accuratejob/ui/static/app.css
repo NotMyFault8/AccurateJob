@@ -430,6 +430,19 @@ button.big { font-size: 17px; font-weight: 650; padding: 13px 38px; }
 .phases { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; max-width: 620px; margin-left: auto; margin-right: auto; font-size: 12.5px; color: var(--faint); }
 .phases .now { color: var(--text); font-weight: 600; }
 .phases .progress { margin-bottom: 6px; }
+/* The two models that come with the app */
+.models { text-align: center; } .models > * + * { margin-top: 14px; } .models .hint-row { max-width: 620px; margin-left: auto; margin-right: auto; }
+.model-options { display: grid; gap: 10px; max-width: 620px; margin: 0 auto; text-align: left; }
+.model-option { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; cursor: pointer; font-size: 14.5px; }
+.model-option:hover { border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.model-option:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.model-option:has(input:focus-visible) { box-shadow: 0 0 0 3px var(--accent-soft); }
+.model-option input { margin-top: 4px; } .model-option button { margin: 4px 0 0 -10px; }
+.model-facts, .model-words { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: center; font-size: 12.5px; color: var(--muted); }
+.model-facts { margin-top: 4px; }
+.model-now { max-width: 520px; margin: 0 auto; } .model-now .model-words { justify-content: center; margin-top: 10px; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.model-strip { display: flex; gap: 14px; align-items: center; margin: 14px auto 0; max-width: 620px; padding: 9px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--glass); color: var(--text); font-size: 12.5px; }
+.model-strip:hover { text-decoration: none; } .model-strip .progress { flex: 1; min-width: 60px; }
 .sect-head { display: flex; justify-content: space-between; align-items: baseline; margin: 8px 6px 10px; }
 .sect-head h2 { margin: 0; }
 a.check-item { color: inherit; grid-template-columns: 22px auto 1fr; }
