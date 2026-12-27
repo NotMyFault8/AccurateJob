@@ -1,6 +1,6 @@
 """Open a built AccurateJob.app the way a user does and check that it works. Needs macOS and the .venv that built it.
 
-    .venv/bin/python scripts/check_app.py dist/AccurateJob-0.1.0-macos-arm64.zip [--screenshot FILE] [--model qwen3-4b]
+    .venv/bin/python scripts/check_app.py dist/AccurateJob-0.2.0-macos-arm64.zip [--screenshot FILE] [--model qwen3-4b]
 
 Unpacks the archive, opens the app with `open` (no terminal, no environment of ours), waits for its window and its page, runs the
 fictional sample jobs, quits it, opens it again and checks that your files are still there. A stand-in for Ollama, started by the app,

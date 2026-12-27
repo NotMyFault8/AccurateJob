@@ -1750,6 +1750,7 @@ window.I18N_ZH = {
   "No, it starts with the next text": "否，下次用到时自动启动",
   "Not available": "不可用",
   "Not downloaded": "未下载",
+  "Model ready": "模型就绪",
   "There is no built-in model called {}": "没有叫 {} 的内置模型",
   "This model is in use. Choose another one first": "这个模型正在使用，请先换成另一个",
   "The built-in model comes with the macOS app only. Here, use Ollama or LM Studio": "内置模型只随 macOS 应用提供。这里请用 Ollama 或 LM Studio",

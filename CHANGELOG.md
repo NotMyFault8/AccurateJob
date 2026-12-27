@@ -2,7 +2,7 @@
 
 English · [简体中文](CHANGELOG.zh-CN.md)
 
-## Unreleased
+## 0.2.0 (2026-12-27)
 
 ### Upgrading
 
@@ -24,6 +24,14 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 - **Writing:** letters, answers and writing samples are edited in a normal reading font with more room. Only settings, code and logs keep a fixed-width font.
 - **Job page:** materials come first. The score's reasons open from the charts at the top; the posting, the record of steps and the raw details have tabs of their own, and what to check before you apply stays next to them.
 - **Less text:** explanations are gone or much shorter on every page, and settings, rules and logs stay closed until you open them.
+
+### Known limits
+
+- The built-in model comes with the macOS app only, for Apple silicon. On Linux and from the source, use Ollama, LM Studio or another program, or build the same program with `scripts/build_llama.py`.
+- Qwen3 4B makes more mistakes than 8B when it compares a job with your experience. In one small comparison it missed the degree in the sample profile and took a line about SQL reports for Snowflake experience. The program's own rules check every sentence with either model.
+- The model files come from Hugging Face or ModelScope. Where both are blocked, only Ollama or another program helps.
+- The macOS app is not notarized by Apple, so macOS blocks its first start until you allow it.
+- What is listed [for 0.1.0](#known-limits-1) still holds.
 
 ## 0.1.0 (2026-12-27)
 

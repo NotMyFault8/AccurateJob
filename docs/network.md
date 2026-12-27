@@ -4,7 +4,7 @@ English · [简体中文](network.zh-CN.md)
 
 Some of these are automatic, some only happen when you ask for them; a setting that stops the automatic ones doesn't stop what you ask for yourself.
 
-There are no others: no telemetry, no analytics, no crash reports, and the interface loads nothing from the internet. Requests to websites carry the program's name and version (`accuratejob/0.1.0 (personal job search)`), never your name, email or materials. As with any connection, the other side sees your IP address.
+There are no others: no telemetry, no analytics, no crash reports, and the interface loads nothing from the internet. Requests to websites carry the program's name and version (`accuratejob/0.2.0 (personal job search)`), never your name, email or materials. As with any connection, the other side sees your IP address.
 
 | Who is asked | When | What is sent | Turn it off |
 |---|---|---|---|

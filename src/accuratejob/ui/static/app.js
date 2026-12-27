@@ -1679,7 +1679,7 @@ PAGES.system = async (sub) => {
       const [s, u] = await Promise.all([api("/api/system"), api("/api/updates")]), o = s.ollama;
       const out = h("div", {});
       return h("div", {}, h("div", { class: "stack" },
-        card(o.builtin ? "Local model" : "Local model (Ollama)", o.builtin ? badge(!o.running ? "Not available" : o.missing.length ? "Not downloaded" : "Ready", o.running && !o.missing.length ? "good" : "bad") : badge(o.running ? "Running" : "Not running", o.running ? "good" : "bad"),
+        card(o.builtin ? "Local model" : "Local model (Ollama)", o.builtin ? badge(!o.running ? "Not available" : o.missing.length ? "Not downloaded" : "Model ready", o.running && !o.missing.length ? "good" : "bad") : badge(o.running ? "Running" : "Not running", o.running ? "good" : "bad"),
           o.builtin ? kv({ "Model": o.name, "Program": "Comes with AccurateJob", "In memory now": o.loaded ? "Yes" : "No, it starts with the next text", ...(o.error ? { "Error": o.error } : {}) }) : kv({ "Address": o.host, "Installed models": o.models.join(", ") || "—", "Missing": o.missing.join(", ") || "None", ...embeddingServer(o), ...(o.error ? { "Error": o.error } : {}) }),
           h("div", { class: "btns", style: { marginTop: "10px" } }, !o.running && o.can_start ? h("button", { class: "primary", onclick: async () => { await act(() => api("/api/ollama/start", { body: {} }), r => r.running ? "Ollama started" : "Startup timed out; see output/logs/ollama_ui.log"); refreshOllama(); route(); } }, "Start Ollama") : null,
             o.started_by_ui ? h("button", { onclick: async () => { await act(() => api("/api/ollama/stop", { body: {} }), "Stopped"); refreshOllama(); route(); } }, "Stop") : null,
