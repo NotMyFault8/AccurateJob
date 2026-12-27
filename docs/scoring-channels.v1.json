@@ -1,0 +1,10 @@
+{
+  "version": "channels-v1",
+  "scope": "screen-only",
+  "direction": "evidence-to-requirement",
+  "aggregation": "max",
+  "rules": [
+    {"id": "ch-01", "evidence": "python", "requirement": "machine learning", "strength": 0.2},
+    {"id": "ch-02", "evidence": "sql", "requirement": "machine learning", "strength": 0.1}
+  ]
+}

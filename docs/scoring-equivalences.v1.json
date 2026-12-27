@@ -1,0 +1,10 @@
+{
+  "version": "equivalences-v1",
+  "scope": "scoring-only",
+  "direction": "evidence-to-requirement",
+  "rules": [
+    {"id": "eq-01", "evidence": "xgboost", "requirement": "machine learning", "condition": "project_use_or_comparison", "depth": 1},
+    {"id": "eq-02", "evidence": "lightgbm", "requirement": "machine learning", "condition": "project_use_or_comparison", "depth": 1},
+    {"id": "eq-03", "evidence": "regression", "requirement": "machine learning", "condition": "fit_for_prediction", "depth": 1}
+  ]
+}
