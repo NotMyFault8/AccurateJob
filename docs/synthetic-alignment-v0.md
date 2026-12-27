@@ -1,13 +1,13 @@
 # Synthetic alignment v0
 
-Fictional requirement-to-evidence labels for AJ-302. People and projects in the file are invented. Nothing here is a real résumé or a real posting.
+Fictional requirement-to-evidence labels for AJ-302 / AJ-307. All requirements, resume bullets and implied systems are invented; nothing here is a real résumé, a real company, or a real posting. This fictionality notice lives only in the documentation so that the JSONL records contain no disclaimer tags or meta-labels.
 
 ## Files
 
 - Generator: `scripts/generate_synthetic_alignment_v0.py`
 - Output: `data/synthetic-alignment-v0.jsonl` (exactly 20 lines)
 
-The generator is a fixed enumeration: requirement templates × skill lexicon × evidence templates × one construction rule per sample. It does not use a random number generator. A second run writes the same bytes, and the script exits with status 1 if a check fails.
+The generator is a fixed enumeration with no random number generator: realistic JD requirement templates × curated skill lexicon × diverse résumé-bullet evidence × one construction rule per sample. Running it twice writes identical bytes, and the script exits with status `1` if any schema, balance, anti-leakage or PII check fails.
 
 ## Record
 
@@ -21,32 +21,45 @@ Each line is one JSON object:
 | `requirements` | `[{id: R1, text}]` |
 | `evidence` | `[{id: E1, text}, …]` |
 | `triples` | `[{requirement_id, evidence_id, tier, depth}]` |
-| `rationale` | One sentence naming the rule, the tier and the depth |
+| `rationale` | One sentence naming the rule, tier, behavioral basis and depth |
 
-`tier` is only `0`, `0.5` or `1`. `depth` is only `1`, `2` or `3`. Every triple cites an existing `R*` / `E*` id, and every requirement and evidence id is cited.
+- `tier` is only `0`, `0.5` or `1`.
+- `depth` is `1`, `2`, `3` or `null`. Every `tier: 0` triple and every bare skills-inventory (`LIST`) triple uses `depth: null`; all other triples carry `1`, `2` or `3`.
+- Every triple cites existing `R*` / `E*` ids, and every requirement and evidence id is cited.
 
-## Template library
+## Behavioral depth definitions
 
-- Requirement templates `REQ-EQ-*`, `REQ-REL-*`, `REQ-NEG-*`, `REQ-OR-*`, `REQ-DEP-*`, `REQ-LIST-*`, `REQ-YRS-*`, `REQ-BI-*`. Each template is used once.
-- Evidence templates `EV-PROJECT`, `EV-ALIAS`, `EV-RELATED`, `EV-DENY`, `EV-UNRELATED`, `EV-OR-ONE`, `EV-DEPTH`, `EV-LIST`, `EV-LIST-RELATED`, `EV-YEARS`, `EV-BI`.
-- Skill lexicon: canonical English name, registered Chinese translation, one alias, one related phrase, one unrelated phrase.
+Evidence text expresses depth through concrete actions rather than explicit markers:
+
+- `1`: coursework, following a tutorial, or a small personal script.
+- `2`: owning a module independently and verifying results (benchmarks, snapshot checks, Lighthouse/integration tests, load tests, cross-checks, or model validation).
+- `3`: production deployment, serving live traffic, on-call rotation, SLA/SLO ownership, or leading operations.
+- `null`: tier `0` (not exposed / other team owns it / no years history) or bare skills inventory (`LIST`) with no project context.
+
+## Anti-leakage and realism checks
+
+`scripts/generate_synthetic_alignment_v0.py` rejects any requirement or evidence string containing meta-labels or leakage phrases, including `Depth marker`, `depth cue`, `registered alias`, `related to but not the same as`, `unrelated to`, `related entry for`, `The depth cue belongs to`, `fictional`, `虚构`, `not a bare skills list`, `rather than only on a skills inventory`, `posting term:`, `English label:`, prompt-style depth requests (`Show the level of`, `Describe the depth of`, `evidence at the level`), `0 years`, or `process supervision scripts`. It also rejects emails, URLs, phone numbers, 4-digit calendar years, and `parameter tuning` on React items.
+
+- `LIST` requirements are written like ordinary JD bullets; evidence is a bare skills line (`Skills: ...` / `Technical Skills: ...`).
+- `BI` requirements contain Chinese text only (no Latin letters), while `BI` evidence mixes Chinese and English.
+- Related pairs use low-controversy same-task tools (`Tableau` ↔ `Power BI`, `Looker` ↔ `Power BI`, `Apache Spark` ↔ `pandas`, `PostgreSQL` ↔ `MySQL`, `Kubernetes` ↔ `Docker Compose`).
 
 ## Construction rules
 
-A sample is labeled by exactly one rule. Depth is the single `Depth marker` on that evidence, except a skills-inventory sample, which has no project and is depth 1.
+A sample is labeled by exactly one rule:
 
-| Rule | Category | Tier |
-|---|---|---|
-| `EQ` | 等价 | 1 when the evidence uses the canonical name or the registered alias in a project sentence |
-| `REL` | 相关 | 0.5 when the evidence uses the related phrase and not the name or alias |
-| `NEG` | 否定 | 0 for an explicit denial or an unrelated phrase |
-| `OR` | OR | 1 when the requirement says A or B and the evidence matches exactly one side |
-| `DEPTH` | 深度区分 | 1, because the skill matches; depth is 1 introductory use, 2 tuning or validation, 3 production ownership |
-| `LIST` | 技能表降档 | one step down from the inventory match: equivalent 1 → 0.5, related 0.5 → 0; depth 1 |
-| `YEARS` | 年限 | equivalent skill, then compare years: evidence ≥ required → 1; `0 < evidence < required` → 0.5; evidence `0` → 0 |
-| `BI` | 中英混合 | registered Chinese/English pair → 1; cross-language related phrase → 0.5 |
+| Rule | Category | Samples | Tier behavior |
+|---|---|---:|---|
+| `EQ` | 等价 | 3 | `1` when evidence uses the canonical name or registered alias (`K8s`, `Postgres`) in project work |
+| `REL` | 相关 | 2 | `0.5` when evidence uses a same-task different tool in project work |
+| `NEG` | 否定 | 3 | `0` (`depth: null`) when the candidate had no exposure or another team owned the function |
+| `OR` | OR | 2 | `1` when matching one side canonically, `0.5` when matching only a same-task related tool |
+| `DEPTH` | 深度区分 | 3 | Two evidences for one requirement at distinct depths (`1`/`2`/`3`); canonical gives `1`, related gives `0.5` |
+| `LIST` | 技能表降档 | 2 | One step down for bare skills lists with no project proof: `1 → 0.5`, `0.5 → 0`; `depth: null` |
+| `YEARS` | 年限 | 3 | Evidence ≥ bar → `1`; `0 < evidence < bar` → `0.5`; no history for the skill → `0` (`depth: null`) |
+| `BI` | 中英混合 | 2 | Chinese-only requirement + mixed zh/en evidence: registered pair → `1`; cross-language related tool → `0.5` |
 
-Counts are 3, 2, 3, 2, 3, 2, 3, 2 in the category order above (each class 2 or 3, total 20).
+Across all 20 samples (23 triples): `tier=0`: 5, `tier=0.5`: 8, `tier=1`: 10 (`tier=1` capped at ≤ 10); `depth=null`: 6, `depth=1`: 4, `depth=2`: 7, `depth=3`: 6.
 
 ## Rerun
 

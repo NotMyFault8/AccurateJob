@@ -1,15 +1,15 @@
 # 合成对齐样本 v0
 
-AJ-302 的虚构岗位要求与候选人证据对齐样本。文件里的项目和候选人证据都是编造的，不是真实简历，也不是真实招聘启事。
+AJ-302 / AJ-307 的虚构岗位要求与候选人证据对齐样本。所有要求、简历 bullet 与涉及的系统均属虚构，不含真实简历、真实公司或真实招聘启事。虚构声明仅保留在文档中，JSONL 样本本身不写“虚构 / fictional”等元标签。
 
 ## 文件
 
 - 生成脚本：`scripts/generate_synthetic_alignment_v0.py`
 - 产出：`data/synthetic-alignment-v0.jsonl`（恰好 20 行）
 
-脚本按固定枚举生成：要求句式库 × 技能词表 × 证据句式库 × 每份样本一条构造规则。不使用随机数。再跑一次，输出字节不变。校验失败时进程以状态码 1 退出。
+脚本按固定枚举生成，不使用随机数：真实感 JD 要求模板 × 精简技能词表 × 多样化简历 bullet 证据 × 每份样本一条构造规则。连续运行两次产出完全相同的字节；任一结构、平衡性、防泄漏或隐私校验失败时，进程以状态码 `1` 退出。
 
-## 记录
+## 记录结构
 
 每一行是一个 JSON 对象：
 
@@ -21,32 +21,45 @@ AJ-302 的虚构岗位要求与候选人证据对齐样本。文件里的项目�
 | `requirements` | `[{id: R1, text}]` |
 | `evidence` | `[{id: E1, text}, …]` |
 | `triples` | `[{requirement_id, evidence_id, tier, depth}]` |
-| `rationale` | 一句话，写明构造规则、档位和深度 |
+| `rationale` | 一句话，写明命中规则、档位、行为依据与深度 |
 
-`tier` 只取 `0`、`0.5`、`1`。`depth` 只取 `1`、`2`、`3`。每条三元组引用的 `R*` / `E*` 都存在，每条要求编号和证据编号也至少被引用一次。
+- `tier` 只取 `0`、`0.5`、`1`。
+- `depth` 取 `1`、`2`、`3` 或 `null`。所有 `tier: 0` 与纯技能清单（`LIST`）三元组固定为 `depth: null`；其余三元组取 `1`、`2` 或 `3`。
+- 每条三元组引用的 `R*` / `E*` 都存在，且每条要求编号和证据编号至少被引用一次。
 
-## 模板库
+## 深度行为定义
 
-- 要求模板：`REQ-EQ-*`、`REQ-REL-*`、`REQ-NEG-*`、`REQ-OR-*`、`REQ-DEP-*`、`REQ-LIST-*`、`REQ-YRS-*`、`REQ-BI-*`。每个模板用一次。
-- 证据模板：`EV-PROJECT`、`EV-ALIAS`、`EV-RELATED`、`EV-DENY`、`EV-UNRELATED`、`EV-OR-ONE`、`EV-DEPTH`、`EV-LIST`、`EV-LIST-RELATED`、`EV-YEARS`、`EV-BI`。
-- 技能词表：英文规范名、登记中文译名、一个别名、一个相关说法、一个无关说法。
+证据文本用具体工作行为体现深度，不写显式标记：
+
+- `1`：课堂练习、跟教程或自用小脚本。
+- `2`：独立负责模块并做验证（基准压测、账本快照校验、Lighthouse/集成测试、KPI 对账或指标验证等）。
+- `3`：上线运行、支撑线上流量、值班、SLA/SLO 保障或主导运维/迁移。
+- `null`：档位为 `0`（未接触 / 由其他团队承担 / 无该技能年限证据）或纯技能清单（`LIST`，无项目上下文）。
+
+## 防泄漏与真实性校验
+
+`scripts/generate_synthetic_alignment_v0.py` 会禁止要求或证据文本中出现以下元标签与泄漏短语：`Depth marker`、`depth cue`、`registered alias`、`related to but not the same as`、`unrelated to`、`related entry for`、`The depth cue belongs to`、`fictional`、`虚构`、`not a bare skills list`、`rather than only on a skills inventory`、`posting term:`、`English label:`、`Show the level of` / `Describe the depth of` / `evidence at the level`、`0 years`、`process supervision scripts`。同时拦截邮箱、URL、电话号码、4 位公历年份，以及在 React 样本中出现 `parameter tuning`。
+
+- `LIST` 要求写成普通 JD 技能要求；证据为纯技能清单行（`Skills: ...` / `Technical Skills: ...`）。
+- `BI` 要求只保留中文（不含英文字母）；证据采用中英混合表达。
+- 相关对选用争议小的同任务异工具：`Tableau` ↔ `Power BI`、`Looker` ↔ `Power BI`、`Apache Spark` ↔ `pandas`、`PostgreSQL` ↔ `MySQL`、`Kubernetes` ↔ `Docker Compose`。
 
 ## 构造规则
 
-每份样本只套用一条规则。除技能清单样本外，深度就是该条证据里唯一的 `Depth marker`。技能清单没有项目，深度固定为 1。
+每份样本只套用一条规则：
 
-| 规则 | 类别 | 档位 |
-|---|---|---|
-| `EQ` | 等价 | 项目叙述里使用规范名或登记别名 → 1 |
-| `REL` | 相关 | 使用相关说法，且不是规范名或别名 → 0.5 |
-| `NEG` | 否定 | 明确否定，或落在无关词表 → 0 |
-| `OR` | OR | 要求写成 A 或 B，证据只等价满足其中一项 → 1 |
-| `DEPTH` | 深度区分 | 技能等价，档位 1；深度 1=用过/入门，2=调参或验证/熟练，3=上生产/专家 |
-| `LIST` | 技能表降档 | 只有清单、没有项目时降一档：等价 1→0.5，相关 0.5→0；深度 1 |
-| `YEARS` | 年限 | 技能等价后比较年限：证据年限 ≥ 要求年限 → 1；0 < 证据年限 < 要求年限 → 0.5；证据年限为 0 → 0 |
-| `BI` | 中英混合 | 登记中英译对 → 1；跨语言相关说法 → 0.5 |
+| 规则 | 类别 | 份数 | 档位判定 |
+|---|---|---:|---|
+| `EQ` | 等价 | 3 | 项目证据命中规范名或登记别名（`K8s`、`Postgres`）→ `1` |
+| `REL` | 相关 | 2 | 项目证据命中同任务不同工具 → `0.5` |
+| `NEG` | 否定 | 3 | 未接触该技能或由其他团队承担 → `0`（`depth: null`） |
+| `OR` | OR | 2 | 命中其中一项规范名 → `1`；仅命中同任务相关工具 → `0.5` |
+| `DEPTH` | 深度区分 | 3 | 同一要求配两条不同深度证据（`1`/`2`/`3`）；规范名 → `1`，相关工具 → `0.5` |
+| `LIST` | 技能表降档 | 2 | 纯技能清单无项目证据降一档：`1 → 0.5`，`0.5 → 0`；`depth: null` |
+| `YEARS` | 年限 | 3 | 证据年限 ≥ 要求年限 → `1`；`0 < 证据年限 < 要求年限` → `0.5`；完全无该技能年限证据 → `0`（`depth: null`） |
+| `BI` | 中英混合 | 2 | 纯中文要求 + 中英混合证据：登记译对 → `1`；跨语言同任务相关工具 → `0.5` |
 
-按上表类别顺序，份数是 3、2、3、2、3、2、3、2（每类 2 或 3 份，合计 20）。
+20 份样本共 23 条三元组：`tier=0` 计 5 条、`tier=0.5` 计 8 条、`tier=1` 计 10 条（脚本校验强制 `tier=1` ≤ 10）；`depth=null` 计 6 条、`depth=1` 计 4 条、`depth=2` 计 7 条、`depth=3` 计 6 条。
 
 ## 重跑
 
