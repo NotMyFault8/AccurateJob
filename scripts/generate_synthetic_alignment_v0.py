@@ -398,10 +398,10 @@ SPECS: list[dict[str, object]] = [
             {
                 "via": "canonical",
                 "depth": 1,
-                "depth_basis": "自用小脚本在本机样本目录体验张量操作与基础分类",
+                "depth_basis": "用自用小脚本在本机样本目录训练小型图像分类模型以熟悉基础操作",
                 "text": (
-                    "Wrote a standalone PyTorch prototype script to classify a small folder of "
-                    "personal sample photos on a laptop to get familiar with tensor operations."
+                    "Trained a small PyTorch image classifier on a folder of personal sample "
+                    "photos on a laptop to get familiar with basic tensor operations."
                 ),
             },
             {
