@@ -277,6 +277,17 @@ def test_file_reader_and_package_paths_are_guarded(app: App, root: Path):
         app.delete_writing("../profile.yaml")
 
 
+def test_menu_shows_the_name_from_the_profile(app: App, root: Path):
+    assert app.workspace_info()["person"] == "Alex Demo"
+    profile = root / "data/profile.yaml"
+    for text, name in (("basics: {first_name: YOUR_FIRST_NAME, last_name: YOUR_LAST_NAME}", ""), ("basics: {first_name: Kim}", "Kim"), ("basics: [", ""), ("- x", "")):
+        profile.write_text(text, encoding="utf-8")
+        app._person_seen = (None, "")
+        assert app.workspace_info()["person"] == name
+    profile.unlink()
+    assert app.workspace_info()["person"] == ""
+
+
 def test_pipeline_task_feeds_every_page(app: App, root: Path):
     r = app.run_pipeline({"mode": "sample", "sample": "samples/jobs.json", "allow_sample": True})
     t = app.tasks.wait(r["task"], 120)
@@ -286,6 +297,14 @@ def test_pipeline_task_feeds_every_page(app: App, root: Path):
         app.run_pipeline({"mode": "sample", "sample": "../config/settings.yaml"})
     ov = app.overview()
     assert ov["funnel"][0]["n"] == t.result["new"] and ov["queue"] >= 1
+    charts = app.analysis()                        # the charts show the same numbers as the database, the funnel and each job page
+    assert [(r["stage"], r["n"]) for r in charts["stages"]] == [(r["stage"], r["n"]) for r in ov["funnel"]]
+    assert charts["scored"] == sum(r["n"] for r in charts["scores"]) > 0
+    for group in charts["scores"]:
+        for j in group["jobs"]:
+            full = app.job(j["id"])
+            assert full["score"] == group["score"]
+            assert sum(p["value"] * p["share"] for p in full["score_parts"]) == pytest.approx(full["raw_score"], abs=0.002)
     arch = app.architecture()
     assert {s["id"] for s in arch["stages"]} >= {"discover", "ats", "bronze", "dedupe", "score", "tailor", "checks", "queue"}
     assert all(a in {s["id"] for s in arch["stages"]} for e in arch["edges"] for a in e)

@@ -14,11 +14,11 @@ AccurateJob is not a mass-apply bot. It concentrates on two questions: which job
 
 The interface is in English by default; a button in the top bar switches it to Chinese.
 
-![The dashboard: Start matching, and the best matches below it](docs/images/dashboard.en.jpg)
+![The dashboard: Start matching, charts of the results, and the best matches](docs/images/dashboard.en.jpg)
 
 | Why a job matches | Materials in your own words |
 |---|---|
-| ![A job page: score and matched skills](docs/images/job.en.jpg) | ![Cover letter and answers for one job](docs/images/materials.en.jpg) |
+| ![A job page: what the score is made of, and the skills behind it](docs/images/job.en.jpg) | ![Cover letter and answers for one job](docs/images/materials.en.jpg) |
 
 ## Quick start
 

@@ -198,42 +198,6 @@ function md(text) {
 
 // ------------------------------------------------------------------ charts (SVG)
 const PALETTE = ["#2f6fed", "#12a150", "#c77700", "#7a5af8", "#d92d20", "#0e9384", "#dd2590", "#667085"];
-function funnelChart(rows) {
-  const max = Math.max(1, ...rows.map(r => r.n));
-  return h("div", { class: "funnel" }, rows.map((r, i) => h("div", { class: "funnel-row" }, h("span", { class: "funnel-label" }, r.stage),
-    h("div", { class: "funnel-track" }, h("i", { style: { width: `${Math.max(r.n ? 3 : 0, (r.n / max) * 100)}%`, opacity: String(1 - i * 0.13) } })),
-    h("b", {}, r.n))));
-}
-function donut(entries, size = 150) {
-  const total = entries.reduce((a, e) => a + e.value, 0) || 1, r = size / 2 - 12, c = size / 2, C = 2 * Math.PI * r;
-  const svg = s("svg", { viewBox: `0 0 ${size} ${size}`, width: size, height: size });
-  let off = 0;
-  entries.forEach((e, i) => {
-    const len = (e.value / total) * C;
-    svg.append(s("circle", { cx: c, cy: c, r, fill: "none", stroke: e.color || PALETTE[i % PALETTE.length], "stroke-width": 20,
-      "stroke-dasharray": `${len} ${C - len}`, "stroke-dashoffset": -off, transform: `rotate(-90 ${c} ${c})` }, s("title", {}, `${e.label}: ${e.value}`)));
-    off += len;
-  });
-  svg.append(s("text", { x: c, y: c + 6, "text-anchor": "middle", "font-size": 20, "font-weight": 700, fill: "currentColor" }, entries.reduce((a, e) => a + e.value, 0)));
-  return svg;
-}
-function barChart(rows, { max = null, height = 180, fmtv = v => v, colors = null } = {}) {
-  const W = Math.max(320, rows.length * 70), H = height, m = Math.max(1e-9, max ?? Math.max(...rows.map(r => r.value || 0)));
-  const svg = s("svg", { viewBox: `0 0 ${W} ${H + 40}`, width: "100%" });
-  const bw = (W - 20) / rows.length;
-  rows.forEach((r, i) => {
-    const v = r.value || 0, bh = (v / m) * (H - 20), x = 10 + i * bw + bw * 0.2, y = H - bh;
-    svg.append(s("rect", { x, y, width: bw * 0.6, height: Math.max(1, bh), rx: 4, fill: (colors && colors[i]) || r.color || PALETTE[0] }, s("title", {}, `${r.label}: ${fmtv(v)}`)));
-    if (r.lo !== undefined && r.hi !== undefined) {
-      const cx = x + bw * 0.3, y1 = H - (r.lo / m) * (H - 20), y2 = H - (r.hi / m) * (H - 20);
-      svg.append(s("line", { x1: cx, x2: cx, y1, y2, stroke: "currentColor", "stroke-width": 1.5, opacity: .6 }),
-        s("line", { x1: cx - 6, x2: cx + 6, y1: y2, y2, stroke: "currentColor", opacity: .6 }), s("line", { x1: cx - 6, x2: cx + 6, y1, y2: y1, stroke: "currentColor", opacity: .6 }));
-    }
-    svg.append(s("text", { x: x + bw * 0.3, y: y - 5, "text-anchor": "middle", "font-size": 11, fill: "currentColor" }, fmtv(v)),
-      s("text", { x: x + bw * 0.3, y: H + 16, "text-anchor": "middle", "font-size": 11, fill: "currentColor", opacity: .7 }, r.label));
-  });
-  return svg;
-}
 function hbars(obj, { max = 1, fmtv = v => fmt.n(v, 2) } = {}) {
   return h("div", {}, Object.entries(obj || {}).map(([k, v]) => h("div", { class: "bar-row" }, h("span", {}, k),
     h("div", { class: "track" }, h("i", { style: { width: `${Math.max(0, Math.min(1, (v || 0) / max)) * 100}%` } })), h("b", {}, fmtv(v)))));
@@ -305,18 +269,26 @@ const NAV = [
   ["Backend", [["pipeline", "Pipeline & runs"], ["discovery", "Data collection"], ["reports", "Reports & experiments"], ["system", "System & settings"]]],
   ["Your materials", [["profile", "Resume & profile"], ["answers", "Answer bank"], ["stories", "Story bank"], ["style", "Writing samples & style"]]],
 ];
+// One line icon per group, drawn for this program: a compass, a folder with a tick, sliders
+const NAV_ICONS = [["M10 2.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 0 0 0-15z", "M13 7l-1.7 4.3L7 13l1.7-4.3z"],
+  ["M2.5 6a1.5 1.5 0 0 1 1.5-1.5h3.5l2 2H16A1.5 1.5 0 0 1 17.5 8v6.5A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5z", "M7.5 11.2l1.8 1.8l3.4-3.6"],
+  ["M3 6h7", "M14 6h3", "M12 4v4", "M3 14h3", "M10 14h7", "M8 12v4"]];
+function icon(paths) { return s("svg", { class: "icon", viewBox: "0 0 20 20", "aria-hidden": "true" }, paths.map(d => s("path", { d }))); }
 const PAGES = {};
-function renderNav(active) {
-  const nav = $("#nav"), groups = []; nav.innerHTML = "";
+let navPage = "overview";
+function renderNav(active = navPage) {
+  navPage = active;
+  const nav = $("#nav"), groups = [], person = state.ws?.person || ""; nav.innerHTML = "";
   const show = (g, on) => { g.list.hidden = !on; g.head.setAttribute("aria-expanded", String(on)); };
   NAV.forEach(([sect, items], i) => {
     const here = items.some(([id]) => id === active);
     const g = { list: h("div", { class: "nav-items", id: `nav-${i}` }, items.map(([id, label]) =>
       h("a", { href: `#/${id}`, class: id === active ? "active" : "", "aria-current": id === active ? "page" : null }, h("span", {}, label)))) };
     g.head = h("button", { type: "button", class: `sect ${here ? "here" : ""}`, "aria-controls": `nav-${i}`, onclick: () => { const on = g.list.hidden; groups.forEach(x => show(x, x === g && on)); } },
-      h("span", {}, sect), h("span", { class: "chev", "aria-hidden": "true" }, "›"));
+      NAV_ICONS[i] ? icon(NAV_ICONS[i]) : h("span", { class: "avatar no-i18n", "aria-hidden": "true" }, person ? person.split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase() : icon(["M10 10.2a3.3 3.3 0 1 0 0-6.6a3.3 3.3 0 0 0 0 6.6z", "M3.8 16.6c1-2.7 3.3-4 6.2-4s5.2 1.3 6.2 4"])),
+      NAV_ICONS[i] || !person ? h("span", {}, sect) : h("span", {}, h("span", { class: "you-name no-i18n" }, person), h("span", {}, sect)), h("span", { class: "chev", "aria-hidden": "true" }, "›"));
     show(g, here); groups.push(g);
-    nav.append(h("div", { class: "nav-group" }, g.head, g.list));
+    nav.append(h("div", { class: `nav-group ${NAV_ICONS[i] ? "" : "you"}` }, g.head, g.list));
   });
 }
 let currentHash = location.hash;
@@ -335,7 +307,8 @@ async function route() {
 async function refreshTopbar() {
   try {
     const [ws, tasks] = await Promise.all([api("/api/workspace"), api("/api/tasks")]);
-    state.ws = ws;
+    const before = state.ws?.person; state.ws = ws;
+    if (before !== ws.person) renderNav();
     const sel = $("#ws-select");
     if (sel.dataset.now !== ws.name) {             // only after a change, so an open menu or a focused button isn't replaced every few seconds
       sel.dataset.now = ws.name; sel.innerHTML = "";
@@ -371,6 +344,10 @@ async function switchWorkspace(name) {
   state.dirty = false; $("#prefs").open = false;
   await refreshTopbar(); route(); lookForUpdate();
 }
+const showSide = on => { $("#shell").classList.toggle("no-side", !on); $("#side-toggle").setAttribute("aria-expanded", String(on)); };
+$("#side-toggle").append(icon(["M4.5 3.5h11a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z", "M7.5 3.5v13"]));
+$("#side-toggle").onclick = () => { const on = $("#shell").classList.contains("no-side"); localStorage.setItem("accuratejob.menu", on ? "on" : "off"); showSide(on); };
+showSide(localStorage.getItem("accuratejob.menu") !== "off");
 $("#ws-select").addEventListener("change", e => switchWorkspace(e.target.value));
 document.addEventListener("pointerdown", e => { const m = $("#prefs"); if (m.open && !m.contains(e.target)) m.open = false; });
 document.addEventListener("keydown", e => { if (/^Esc/.test(e.key)) $("#prefs").open = false; });
@@ -419,7 +396,7 @@ function stepper(now) {
     h("li", { class: i < now ? "done" : i === now ? "now" : "", "aria-current": i === now ? "step" : null }, h("i", {}, i < now ? "✓" : i + 1), h("span", {}, x))));
 }
 PAGES.overview = async () => {
-  const [d, find, queue] = await Promise.all([api("/api/overview"), api("/api/settings/search"), api("/api/queue")]);
+  const [d, find, queue, numbers] = await Promise.all([api("/api/overview"), api("/api/settings/search"), api("/api/queue"), api("/api/analysis")]);
   const demo = d.workspace.readonly, has = id => d.checklist.find(c => c.id === id)?.done, jobs = Object.values(d.counts).reduce((a, b) => a + b, 0);
   const running = d.tasks.find(isRun);
   if (!running && !demo && !jobs && !(has("profile") && has("resume"))) return firstResume();
@@ -430,20 +407,80 @@ PAGES.overview = async () => {
     running ? runHero(running.id) : matchHero(d, find, profile),
     result ? lastRun(result) : null,
     d.follow_ups?.length ? followUps(d.follow_ups) : null,
+    running ? null : searchAnalysis(numbers),
     top.length ? h("section", {}, h("div", { class: "sect-head" }, h("h2", {}, "Top matches"), h("a", { href: "#/queue" }, `See all ${queue.rows.length} ›`)), h("div", { class: "job-list" }, top.map(jobCard)))
       : jobs && !running ? empty("Nothing is waiting for you right now.", h("a", { href: "#/jobs" }, `See all ${jobs} jobs ›`)) : null,
-    !jobs ? null : h("div", { class: "home-foot" },
-      done < todo.length && !demo ? fold("Improve your results", h("span", { class: "muted small" }, `${done}/${todo.length}`), h("div", { class: "check-list" }, todo.map(c =>
-        h("a", { class: "check-item", href: `#/${c.page}` }, h("span", { class: `tick ${c.done ? "on" : ""}` }, c.done ? "✓" : ""), h("span", {}, c.label), h("span", { class: "small muted" }, c.detail))))) : null,
-      h("button", { class: "ghost", onclick: () => statistics(d) }, "Application stats")));
+    jobs && done < todo.length && !demo ? fold("Improve your results", h("span", { class: "muted small" }, `${done}/${todo.length}`), h("div", { class: "check-list" }, todo.map(c =>
+        h("a", { class: "check-item", href: `#/${c.page}` }, h("span", { class: `tick ${c.done ? "on" : ""}` }, c.done ? "✓" : ""), h("span", {}, c.label), h("span", { class: "small muted" }, c.detail))))) : null);
 };
-function statistics(d) {
-  const counts = Object.entries(d.counts).map(([k, v], i) => ({ label: STATUS_LABEL[k] || k, value: v, color: PALETTE[i % PALETTE.length] })), lb = d.latest_bronze;
-  drawer("Application stats", [h("h3", {}, "Application funnel"), funnelChart(d.funnel),
-    h("h3", {}, "Job status"), h("div", { class: "btns", style: { gap: "18px" } }, donut(counts),
-      h("div", { class: "legend", style: { flexDirection: "column", gap: "4px" } }, counts.map(c => h("span", {}, h("i", { style: { background: c.color } }), `${c.label} ${c.value}`)))),
-    h("h3", {}, "Data collection"), kv({ "Latest batch": lb ? `${STATE_LABEL[lb.status] || lb.status} · ${MODE_LABEL[lb.mode] || lb.mode} · ${lb.clean_count}` : "—", "Companies": d.boards,
-      "Nightly schedule": d.schedule.installed ? `On ${d.schedule.time || ""}` : "Off" })]);
+// ================================================================== Analysis
+// Small charts that are always in sight and serve as the way in: press one, and what it is made of opens below as text.
+// Every number comes from the job database (analysis.py). A chart without data isn't drawn.
+function analysis(items) {
+  const shown = items.filter(Boolean), box = h("div", { class: "card analysis-detail", hidden: true, "aria-live": "polite" });
+  if (!shown.length) return null;
+  const tiles = shown.map((it, i) => h("button", { type: "button", class: "analysis-tile", "aria-expanded": "false", onclick: () => {
+    const open = tiles[i].getAttribute("aria-expanded") !== "true";
+    tiles.forEach((t, k) => t.setAttribute("aria-expanded", String(open && k === i)));
+    box.hidden = !open; box.replaceChildren(...(open ? [h("h3", {}, it.title), it.detail()] : []));
+  } }, h("span", { class: "analysis-head" }, h("span", {}, it.title), h("span", { class: "chev", "aria-hidden": "true" }, "›")), it.chart, h("span", { class: "analysis-sum" }, it.sum)));
+  return h("section", { class: "analysis" }, h("div", { class: "sect-head" }, h("h2", {}, icon(["M3 17h14", "M5.5 14v-4", "M10 14V4.5", "M14.5 14V8"]), "Analysis")), h("div", { class: "analysis-row" }, tiles), box);
+}
+// Columns: how many for each value
+function columnChart(rows) {
+  const max = Math.max(1, ...rows.map(r => r.n));
+  return h("span", { class: "cols" }, rows.map(r => h("span", { class: "col", title: `${r.label}: ${r.n}` }, h("b", {}, r.n || ""), h("i", { style: { height: `${r.n ? Math.max(4, r.n / max * 52) : 1}px` } }), h("span", {}, r.label))));
+}
+// One whole in up to three parts: good, in between, not there. The names and counts stand next to it, so it reads without the colours.
+function splitChart(rows) {
+  return h("span", { class: "split-chart" }, h("span", { class: "split-bar" }, rows.map((r, i) => r.n ? h("i", { class: `p${i}`, style: { flexGrow: r.n }, title: `${r.label}: ${r.n}` }) : null)),
+    rows.map((r, i) => h("span", { class: "split-key" }, h("i", { class: `p${i}` }), h("span", {}, r.label), h("b", {}, r.n))));
+}
+// Bars from one line on the left, longest first
+function rowChart(rows, max, fmtv = v => v) {
+  return h("span", { class: "rows-chart" }, rows.map(r => h("span", { title: r.label }, h("span", {}, r.label), h("span", { class: "track" }, h("i", { style: { width: `${max ? Math.min(1, r.n / max) * 100 : 0}%` } })), h("b", {}, fmtv(r.n)))));
+}
+function jobLines(group) {
+  return h("ul", { class: "plain" }, group.jobs.map(j => h("li", {}, h("a", { href: `#/job/${j.id}` }, raw(`${j.company} · ${j.title}`)), " ", h("span", { class: "muted small" }, STATUS_LABEL[j.status] || j.status))),
+    group.n > group.jobs.length ? h("li", {}, h("a", { href: "#/jobs" }, `See all ${group.n} jobs ›`)) : null);
+}
+const SKILL_TIERS = [["have", "You have"], ["related", "Related"], ["gap", "Missing"]];
+function searchAnalysis(d) {
+  const skills = SKILL_TIERS.map(([k, label]) => ({ label, n: d.skills?.[k].length || 0, terms: d.skills?.[k] || [] })), asked = skills.reduce((a, r) => a + r.n, 0);
+  const part = (label, n, el) => n ? h("div", { class: "analysis-part" }, h("div", {}, h("b", {}, label), " · ", h("span", { class: "muted" }, n)), el) : null;
+  return analysis([
+    d.scored ? { title: "Match distribution", sum: `${d.scored} jobs scored`, chart: columnChart(d.scores.map(r => ({ label: r.score, n: r.n }))),
+      detail: () => h("div", {}, [...d.scores].reverse().map(r => part(`Score ${r.score}`, r.n ? `${r.n} jobs` : 0, jobLines(r)))) } : null,
+    asked ? { title: "Skill coverage", sum: `${asked} skills asked for`, chart: splitChart(skills),
+      detail: () => h("div", {}, skills.map(r => part(r.label, r.n ? `${r.n} skills` : 0, h("ul", { class: "plain flow" }, r.terms.map(t => h("li", {}, raw(t.term), " ", h("span", { class: "muted small" }, `in ${t.jobs} job(s)`))))))) } : null,
+    d.stages?.[0].n ? { title: "Application progress", sum: `${d.stages[3].n} applied`, chart: rowChart(d.stages.map(r => ({ label: r.stage, n: r.n })), d.stages[0].n),
+      detail: () => h("div", {}, d.stages.slice(1).map(r => part(r.stage, r.n ? `${r.n} jobs` : 0, jobLines(r)))) } : null]);
+}
+const PART_LABEL = { skills: "Skill coverage", semantic: "Semantic similarity", title: "Job title match", llm: "LLM rating" };
+const REQ_LABEL = { met: "Met", partial: "Partly met", unmet: "Not shown" };
+function jobAnalysis(j, match) {
+  const parts = j.score_parts || [], rows = match?.skill_rows || [], reqs = match?.requirements || [], count = (list, key, v) => list.filter(r => r[key] === v).length;
+  const been = new Set([j.status, ...j.history.map(e => e.status)]), at = been.has("offer") ? 3 : been.has("interview") ? 2 : been.has("applied") ? 1 : j.package?.dir ? 0 : -1;
+  const steps = ["Materials", "Applied", "Interview", "Offer"];
+  return analysis([
+    j.score != null && parts.length ? { title: "Score breakdown", sum: `Score ${j.score} of 5`, chart: rowChart(parts.map(p => ({ label: PART_LABEL[p.part], n: p.value })), 1, v => fmt.n(v, 2)),
+      detail: () => h("div", {}, h("ul", { class: "plain" }, parts.map(p => h("li", {}, h("span", {}, PART_LABEL[p.part]), " ", h("b", {}, fmt.n(p.value, 2)), p.share == null ? null : [" ", h("span", { class: "muted small" }, `counts for ${fmt.pct(p.share)}`)]))),
+        j.raw_score == null ? null : h("p", {}, `Together ${fmt.n(j.raw_score, 2)} of 1, which gives a score of ${j.score}`),
+        parts.some(p => p.share == null) ? h("p", { class: "muted small" }, "The weights have changed since this job was scored, so only the values are shown.") : null,
+        match?.rationale ? h("p", { class: "muted" }, match.rationale) : null) } : null,
+    rows.length ? { title: "Skill coverage", sum: `${rows.length} skills asked for`, chart: splitChart(SKILL_TIERS.map(([k, label]) => ({ label, n: count(rows, "tier", k) }))), detail: () => skillCoverage(rows) } : null,
+    reqs.length ? { title: "Requirements", sum: `${reqs.length} requirements`, chart: splitChart(Object.entries(REQ_LABEL).map(([k, label]) => ({ label, n: count(reqs, "status", k) }))), detail: () => requirementTable(reqs) } : null,
+    at < 0 ? null : { title: "Application progress", sum: h("span", {}, STATUS_LABEL[j.status] || j.status), chart: h("span", { class: "step-chart" }, steps.map((x, i) => h("span", { class: i <= at ? "on" : "" }, h("i", {}), h("span", {}, x)))),
+      detail: () => j.history.length ? h("ul", { class: "plain" }, j.history.map(e => h("li", {}, h("span", { class: "muted" }, e.at.slice(0, 10)), " ", h("span", {}, e.status ? STATUS_LABEL[e.status] || e.status : "Note"), e.note ? [" · ", raw(e.note)] : null))) : h("div", { class: "muted" }, "Nothing recorded yet.") }]);
+}
+function requirementTable(rows) {
+  return h("div", { class: "table-wrap requirements" }, h("table", {},
+    h("thead", {}, h("tr", {}, ["Requirement", "Priority", "Type", "Result", "Profile source"].map(t => h("th", {}, t)))),
+    h("tbody", {}, rows.map(r => h("tr", {}, h("td", RAW, r.requirement),
+      h("td", {}, r.priority === "must" ? "Required" : "Nice to have"),
+      h("td", {}, { years: "Years (not scored)", degree: "Education", tool: "Skills", domain: "Experience", soft: "Soft skills (not scored)" }[r.kind] || "—"),
+      h("td", {}, REQ_LABEL[r.status]),
+      h("td", {}, raw(r.evidence || "—"), r.via ? h("div", { class: "muted small no-i18n" }, r.via) : null))))));
 }
 // The words a run looks for, on one line
 function lookingFor(v) {
@@ -986,7 +1023,7 @@ PAGES.answers = async (focusId) => {
     if (!cur) { editor.append(card(null, null, empty("No answers yet.", ro ? null : h("button", { class: "primary", onclick: pickQuestion }, "+ New answer")))); return; }
     const a = cur, info = d.types[a.question_type] || d.types.other;
     const out = h("div", {});
-    const ta = h("textarea", { rows: 14, disabled: ro, placeholder: "Write the way you normally write",
+    const ta = h("textarea", { class: "write", disabled: ro, placeholder: "Write the way you normally write",
       oninput: e => { a.answer = e.target.value; markDirty(); analyze(a, out); renderCoverage(); } });
     ta.value = a.answer || "";
     const typeSel = h("select", { disabled: ro, onchange: e => { a.question_type = e.target.value; markDirty(); renderEditor(); renderList(); renderCoverage(); } },
@@ -1037,7 +1074,7 @@ PAGES.answers = async (focusId) => {
     } }, "Add ticked answers (not saved)");
     const rows = picks.map(x => {
       const tick = h("input", { type: "checkbox", checked: x.use, onchange: e => x.use = e.target.checked });
-      const text = h("textarea", { rows: 6, "aria-label": "Your answer", oninput: e => x.answer = e.target.value }); text.value = x.answer;
+      const text = h("textarea", { class: "write short", "aria-label": "Your answer", oninput: e => x.answer = e.target.value }); text.value = x.answer;
       return h("div", { class: "qa-import" }, tick, h("div", {},
         h("div", { class: "form-grid" }, h("label", { class: "field", style: { gridColumn: "span 2" } }, "Question", h("input", { value: x.question, oninput: e => x.question = e.target.value })),
           h("label", { class: "field" }, "Question type", h("select", { onchange: e => x.question_type = e.target.value },
@@ -1265,9 +1302,7 @@ function exportCard(j) {
 PAGES.job = async (id) => {
   const j = await api(`/api/jobs/${encodeURIComponent(id)}`);
   const pkg = j.package || {}, meta = pkg.meta || {};
-  const comp = j.components || {};
   const match = j.match_detail || meta.match;
-  const checklist = match?.requirements || [];
   const plan = (j.status === "deferred" && match?.route) || meta.route || match?.route;
   const statusSel = h("select", { disabled: j.readonly, onchange: async e => { await act(() => api(`/api/jobs/${id}/status`, { body: { status: e.target.value } }), `Status changed to ${STATUS_LABEL[e.target.value]}`); if (state.dirty) return; route(); } },
     Object.keys(STATUS_LABEL).map(s => h("option", { value: s, selected: s === j.status ? "selected" : null }, STATUS_LABEL[s])));
@@ -1280,7 +1315,7 @@ PAGES.job = async (id) => {
     ["Materials", () => {
       if (!pkg.dir) return empty(j.status === "deferred" ? "Materials are prepared on the next run." : "No materials for this job (filtered or below cutoff).");
       const editable = name => {
-        const ta = h("textarea", { class: "code", style: { minHeight: "360px" }, readOnly: j.readonly,
+        const ta = h("textarea", { class: "write", readOnly: j.readonly, "aria-label": name === "answers.md" ? "Answers" : "Cover letter",
           oninput: () => { drafts[name] = ta.value; updateDirty(); } });
         ta.value = drafts[name] || "";
         if (j.readonly) return ta;
@@ -1299,19 +1334,6 @@ PAGES.job = async (id) => {
           if (!r.edited_by_you) return toast("No edits found: edit the answers or letter above, save, then learn again", "warn");
           toast(`Edited answers learned: ${r.edited_by_you} · new in the answer bank: ${r.added_to_bank} (confirm them there)`, "good"); } }, "Learn from this final")));
     }],
-    ["Why it matches", () => match || checklist.length ? h("div", { class: "stack" },
-      h("div", {}, hbars(scoreParts)),
-      match ? (match.skill_rows?.length ? skillCoverage(match.skill_rows)
-        : kv({ "Matched skills": raw((match.matched_skills || []).join(", ")) || "—", "Missing skills": raw((match.missing_skills || []).join(", ")) || "—" })) : null,
-      match?.rationale ? h("p", { class: "small" }, match.rationale) : null,
-      checklist.length ? h("div", { class: "table-wrap requirements" }, h("table", {},
-        h("thead", {}, h("tr", {}, ["Requirement", "Priority", "Type", "Result", "Profile source"].map(t => h("th", {}, t)))),
-        h("tbody", {}, checklist.map(r => h("tr", {}, h("td", RAW, r.requirement),
-          h("td", {}, r.priority === "must" ? "Required" : "Nice to have"),
-          h("td", {}, { years: "Years (not scored)", degree: "Education", tool: "Skills", domain: "Experience", soft: "Soft skills (not scored)" }[r.kind] || "—"),
-          h("td", {}, { met: "Met", partial: "Partly met", unmet: "Not shown" }[r.status]),
-          h("td", {}, raw(r.evidence || "—"), r.via ? h("div", { class: "muted small no-i18n" }, r.via) : null)))))) : null,
-      planDetails(plan)) : empty("Not scored yet")],
     ["Job description", () => h("pre", { class: "resume-text", style: { maxHeight: "none" } }, j.description || "(empty)")],
     ["Record", () => applicationRecord(j)],
     ["Details", () => h("div", { class: "stack" },
@@ -1319,6 +1341,7 @@ PAGES.job = async (id) => {
         h("tbody", {}, meta.answers.map(a => h("tr", {}, h("td", {}, raw(a.question) || a.question_type, a.needs_review ? h("div", {}, badge("Needs review", "warn")) : null, FACTS_OF[a.delivery_status] ? h("div", { class: "small muted" }, FACTS_OF[a.delivery_status]) : null), h("td", { class: "small mono" }, a.base_answer_id || "—"),
           h("td", {}, a.metrics?.grounded_claims != null ? "Sourced " + Math.round(a.metrics.grounded_claims * 100) + "%" : fmt.n(a.metrics?.retention, 2)), h("td", {}, a.metrics?.voice_score != null ? "Close to your writing " + fmt.n(a.metrics.voice_score, 2) : fmt.n(a.metrics?.style_similarity, 2)), h("td", {}, a.attempts ?? "—"),
           h("td", { class: "small" }, (a.problems || []).join("; ") || badge("Pass", "good")))))))) : null,
+      planDetails(plan),
       files["report.md"] ? h("details", { class: "part" }, h("summary", {}, "Report"), md(files["report.md"])) : null,
       h("details", { class: "part" }, h("summary", {}, "Dedupe & sources"), h("h3", {}, "All sources"), j.observations.length ? h("table", {}, h("thead", {}, h("tr", {}, ["Site", "Link", "Batch · merge evidence"].map(x => h("th", {}, x)))),
         h("tbody", {}, j.observations.map(o => h("tr", {}, h("td", {}, o.site || "—"), h("td", { class: "small" }, o.url ? ext(o.url, o.url.slice(0, 80)) : "—"), h("td", { class: "small muted" }, `${o.run_id || ""}${o.match_reason ? " · " + o.match_reason : ""}`))))) : h("div", { class: "muted" }, "None"),
@@ -1329,13 +1352,13 @@ PAGES.job = async (id) => {
   T.forEach(([label], i) => tabs.append(h("button", { onclick: () => show(i) }, label)));
   const notices = [...new Set([...(meta.model_notice ? [meta.model_notice] : []), ...(match?.notes || []), ...(meta.warnings || [])])];
   const derived = Object.entries(meta.derived_fields || {});
-  const scoreParts = { "Skill coverage": comp.skills, "Semantic similarity": comp.semantic, ...(comp.title != null ? { "Job title match": comp.title } : {}), ...(comp.llm != null ? { "LLM rating": comp.llm } : {}) };
-  show(pkg.dir ? 0 : match ? 1 : 2);
+  show(pkg.dir ? 0 : 1);
   const applied = h("button", { disabled: j.readonly, onclick: async () => { if (state.dirty) return toast("Save your edits first", "bad"); await act(() => api(`/api/jobs/${id}/status`, { body: { status: "applied" } }), `Status changed to ${STATUS_LABEL.applied}`); route(); } }, "I applied");
   const send = plan && plan.tier !== "skip" ? plan : null;
   return h("div", {}, h("div", { class: "job-head" }, matchRing(j.score, 64), h("div", {}, h("h1", {}, raw(`${j.company} · ${j.title}`)), h("div", { class: "muted" }, raw(j.location), j.location ? " · " : "", `first seen ${(j.first_seen || "").slice(0, 10)}`, " ", matchWord(j.score))),
       h("label", { class: "ws" }, "Status", statusSel)),
     j.closed_at ? h("div", { class: "hint-row warn" }, j.closed_why || "Closed", ` · noticed ${j.closed_at.slice(0, 10)}`) : null,
+    jobAnalysis(j, match),
     h("div", { class: "job-layout" }, h("div", { class: "card" }, tabs, pane), h("aside", { class: "stack" },
       card("Apply", null, h("div", { class: "btns" }, j.url ? h("a", { class: "btn primary", href: j.url, target: "_blank", rel: "noopener noreferrer" }, "Open posting ↗") : null, ["tailored", "deferred"].includes(j.status) ? applied : null),
         send ? kv({ "Resume to send": raw(send.resume_file?.file) || "Upload or choose a resume first" }) : null,

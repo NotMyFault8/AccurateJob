@@ -6,10 +6,13 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ### Changed
 
-- **Dashboard:** the first page has one main action, **Start matching**, with the best matches below it. Progress shows in the same place. Statistics, run options and the search terms open from buttons.
+- **Dashboard:** the first page has one main action, **Start matching**, with the best matches below it. Progress shows in the same place. Run options and the search terms open from buttons.
+- **Analysis:** the dashboard and each job page show small charts: how scores are spread, which skills you have, what a score is made of, and how far applications got. Press a chart to read the numbers, jobs and skills behind it. A chart without data isn't shown.
 - **First start:** three steps lead from a resume to the first run: upload, check, start matching.
-- **Menu:** the four sections open one at a time, and your own materials are at the bottom. Appearance and workspace moved into the ⚙ menu.
-- **Job page:** materials come first. The score's reasons, the posting, the record of steps and the raw details have tabs of their own, and what to check before you apply stays next to them.
+- **Menu:** a quiet column along the left edge that you can hide. The four sections open one at a time, and your own materials are at the bottom under your name. Appearance and workspace moved into the ⚙ menu.
+- **Light theme:** plain white with thin lines and one blue, without the coloured background. The dark theme keeps its look.
+- **Writing:** letters, answers and writing samples are edited in a normal reading font with more room. Only settings, code and logs keep a fixed-width font.
+- **Job page:** materials come first. The score's reasons open from the charts at the top; the posting, the record of steps and the raw details have tabs of their own, and what to check before you apply stays next to them.
 - **Less text:** explanations are gone or much shorter on every page, and settings, rules and logs stay closed until you open them.
 
 ## 0.1.0 (2026-12-27)

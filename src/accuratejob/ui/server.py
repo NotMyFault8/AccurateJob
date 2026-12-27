@@ -53,6 +53,7 @@ def routes(app: App) -> list[Route]:
     add("GET", "/api/workspace", lambda m, q, b: app.workspace_info())
     add("POST", "/api/workspace", lambda m, q, b: app.set_workspace(b.get("name", "")))
     add("GET", "/api/overview", lambda m, q, b: app.overview())
+    add("GET", "/api/analysis", lambda m, q, b: app.analysis())
     add("GET", "/api/system", lambda m, q, b: app.system())
     add("GET", "/api/models/check", lambda m, q, b: app.model_check())
     add("POST", "/api/ollama/start", lambda m, q, b: app.start_ollama())

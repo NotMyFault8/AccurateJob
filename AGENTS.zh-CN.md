@@ -33,6 +33,7 @@
 - 评估：`evaluation.py`、`experiments.py`（profile × min_retention 网格）
 - GitHub 项目：`github_import.py`（公开 README → 规则拆候选句 → 本人勾选 → `merge_into_profile`；只读 api.github.com，存 `data/github/`）
 - 简历解析：`resume_parse.py`（抽文本 → 规则 / 本地模型拆结构 → `verify` 逐字回原文核对 → `merge_into_profile`，`union=True` 合并多份简历）；解析记录在 `data/resume/.parsed/`，界面“简历库”和 `accuratejob resume import` 读它
+- 图表：`analysis.py`（“分析”图表背后的数字，只从数据库里数；按现在的权重能算出当时的分数时，才给出各项占比），测试 `tests/test_analysis.py`
 - 界面：`ui/server.py`（标准库 HTTP、令牌、Host 校验）、`ui/api.py`（`App`：所有页面的数据和写操作）、`ui/tasks.py`（后台任务；停止靠 `cancel.py`：长循环里调 `cancel.check()`，等待用 `cancel.sleep()`）、`ui/static/`（原生 JS 单页，无构建步骤）
 - 问答导入：`qa_import.py`（DOCX / TXT / Markdown → 问题 + 回答，原文照录；本人勾选后保存）；`docx_read.py` 是简历、写作样本和问答导入共用的 DOCX 读取，限制解压大小
 - 独立 App：PyInstaller 打包。打包运行时 `config.ROOT` 是 `~/Library/Application Support/AccurateJob`；`desktop.prepare_home` 在那里创建初始文件，不覆盖用户已有的文件

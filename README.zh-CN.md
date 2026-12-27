@@ -14,11 +14,11 @@ AccurateJob 不是海投机器人。它只关心两件事：哪些职位值得�
 
 界面默认英文，点顶栏的“中文”按钮切换成中文。
 
-![主页：开始匹配，下面是最匹配的职位](docs/images/dashboard.zh.jpg)
+![主页：开始匹配、结果图表和最匹配的职位](docs/images/dashboard.zh.jpg)
 
 | 为什么匹配 | 用你自己的话写的材料 |
 |---|---|
-| ![职位页：分数和命中技能](docs/images/job.zh.jpg) | ![一个职位的求职信和回答](docs/images/materials.zh.jpg) |
+| ![职位页：分数由什么组成，背后是哪些技能](docs/images/job.zh.jpg) | ![一个职位的求职信和回答](docs/images/materials.zh.jpg) |
 
 ## 快速开始
 

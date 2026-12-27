@@ -27,7 +27,7 @@ from typing import Any
 
 import yaml
 
-from ..config import ROOT, Explained, Settings, _load_yaml, as_mapping, bank_items, check_profile, load_personal, load_profile, load_settings, parse_yaml, read_text, strip_template
+from ..config import PLACEHOLDERS, ROOT, Explained, Settings, _load_yaml, as_mapping, bank_items, check_profile, load_personal, load_profile, load_settings, parse_yaml, read_text, strip_template
 from ..llm import CLOUD, cloud_key, cloud_missing
 from ..privacy import as_written, error_text, has_secret, hide_settings, hide_values, redact, repeated_name, secret_in_comment
 from ..local_models import Helpers
@@ -153,9 +153,25 @@ class App:
 
     def workspace_info(self) -> dict:
         s = self.settings()
-        return {"name": self.workspace, "label": self.ws["label"], "readonly": self.readonly,
+        return {"name": self.workspace, "label": self.ws["label"], "readonly": self.readonly, "person": self._person(s),
                 "config": self.ws["config"], "data_dir": self._rel(s.data_dir), "output_dir": self._rel(s.output_dir),
                 "workspaces": {k: v["label"] for k, v in WORKSPACES.items()}}
+
+    def _person(self, s: Settings) -> str:
+        """The name in the saved profile, for the menu; "" while there is none. The page asks every few seconds, so the file is read only when it changed."""
+        path = s.data_dir / "profile.yaml"
+        try:
+            stamp = (str(path), path.stat().st_mtime_ns)
+        except OSError:
+            return ""
+        if getattr(self, "_person_seen", (None, ""))[0] != stamp:
+            try:
+                basics = (parse_yaml(path.read_text(encoding="utf-8"), path.name) or {}).get("basics") or {}
+                name = " ".join(x for x in (str(basics.get(k) or "").strip() for k in ("first_name", "last_name")) if x and x not in PLACEHOLDERS)
+            except Exception:                # a broken file is reported by the profile page
+                name = ""
+            self._person_seen = (stamp, name[:60])
+        return self._person_seen[1]
 
     def _rel(self, p: Path) -> str:
         try:
@@ -259,23 +275,26 @@ class App:
         from ..progress import checklist
         return checklist(s, self.ollama_status(s))
 
+    def analysis(self) -> dict[str, Any]:
+        from ..analysis import summary
+        s = self.settings()
+        if not s.db_path.exists():
+            return {"scored": 0}
+        from ..db import JobDB
+        with JobDB(s.db_path) as db:
+            return summary(db.conn)
+
     def overview(self) -> dict[str, Any]:
+        from ..analysis import funnel
         s = self.settings()
         counts = self.status_counts(s)
-        total = sum(counts.values())
-        after_filter = total - counts.get("filtered_out", 0) - counts.get("new", 0)
         interviewed = 0
         if s.db_path.exists():
             from ..db import JobDB
             with JobDB(s.db_path) as db:          # reached an interview at any time, also when a rejection came later
                 interviewed = db.ever("interview", "offer")
-        prepared = sum(counts.get(k, 0) for k in ("tailored", "applied", "interview", "offer", "rejected", "skipped"))
-        applied = sum(counts.get(k, 0) for k in ("applied", "interview", "offer", "rejected"))
-        funnel = [{"stage": "In database", "n": total}, {"stage": "Passed filters & scored", "n": after_filter},
-                  {"stage": "Materials generated", "n": prepared}, {"stage": "Applied", "n": applied},
-                  {"stage": "Interview / offer", "n": interviewed}]
         runs = self.bronze_runs(limit=1)
-        return {"workspace": self.workspace_info(), "checklist": self.checklist(s), "counts": counts, "funnel": funnel,
+        return {"workspace": self.workspace_info(), "checklist": self.checklist(s), "counts": counts, "funnel": funnel(counts, interviewed),
                 "follow_ups": self.follow_ups(s), "queue": len(self.queue()["rows"]), "latest_bronze": runs[0] if runs else None,
                 "boards": len(self.ats_boards()["boards"]), "tasks": self.tasks.list(self.workspace)[:6],
                 "schedule": self.schedule_status(), "active_profile": s.get("active_model_profile") or ""}
@@ -1164,6 +1183,8 @@ class App:
         finally:
             conn.close()
         d["observations"], d["possible_dups"] = obs, dups
+        from ..analysis import score_parts
+        d["score_parts"] = score_parts(d["components"], d["raw_score"], s.get("matching.weights", {}) or {})
         pkg = {}
         if d.get("package_dir"):
             pdir = self._inside(Path(d["package_dir"]), s.output_dir)
