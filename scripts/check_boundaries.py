@@ -30,7 +30,8 @@ def project_files(root: Path) -> list[str]:
 
 def imported(tree: ast.Module, path: str) -> Iterator[tuple[int, str, bool]]:
     """(line, full name, whether it runs when the file is loaded). "from a import b" gives a.b, which covers a as well."""
-    loaded = {id(n) for n in tree.body}
+    later = {id(n) for f in ast.walk(tree) if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))
+             for part in (f.body if isinstance(f.body, list) else [f.body]) for n in ast.walk(part)}
     package = path.removeprefix("src/").removesuffix(".py").split("/")[:-1]
     for node in ast.walk(tree):
         names: list[str] = []
@@ -44,7 +45,7 @@ def imported(tree: ast.Module, path: str) -> Iterator[tuple[int, str, bool]]:
             if (getattr(node.func, "id", "") or getattr(node.func, "attr", "")) in ("import_module", "__import__"):
                 names = [node.args[0].value]
         for name in names:
-            yield node.lineno, name, id(node) in loaded
+            yield node.lineno, name, id(node) not in later
 
 
 def covers(rule: str, name: str) -> bool:

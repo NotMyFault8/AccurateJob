@@ -67,9 +67,17 @@ def test_what_is_allowed_stays_allowed(tmp_path):
     assert found(tmp_path, **fine) == []
 
 
-def test_the_release_tools_need_nothing_installed(tmp_path):
-    out = found(tmp_path, **{"scripts/release.py": "import yaml"})
-    assert len(out) == 1 and "[release-stdlib] imports yaml" in out[0]
+@pytest.mark.parametrize("text", ["import yaml", "if True:\n    import yaml", "try:\n    import yaml\nexcept ImportError:\n    pass", "class A:\n    import yaml", 'yaml = __import__("yaml")',
+                                  'def f(x=__import__("yaml")):\n    pass'])
+def test_the_release_tools_need_nothing_installed(tmp_path, text):
+    """Whatever runs when the file is loaded counts, however deep it is."""
+    out = found(tmp_path, **{"scripts/release.py": text})
+    assert len(out) == 1 and "[release-stdlib] imports yaml" in out[0], out
+
+
+@pytest.mark.parametrize("text", ["def f():\n    if True:\n        import yaml", "async def f():\n    import yaml", "class A:\n    def f(self):\n        import yaml", 'f = lambda: __import__("yaml")'])
+def test_what_a_release_tool_imports_later_is_fine(tmp_path, text):
+    assert found(tmp_path, **{"scripts/release.py": text}) == []
 
 
 def test_an_exception_covers_one_file_and_goes_when_it_is_not_needed(tmp_path):
