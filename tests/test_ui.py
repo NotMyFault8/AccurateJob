@@ -293,6 +293,7 @@ def test_pipeline_task_feeds_every_page(app: App, root: Path):
     assert any(j["status"] == "filtered_out" and j["filter"] for j in jobs)
     q = app.queue()["rows"]
     detail = app.job(q[0]["id"])
+    assert {"python", "sql"} <= set(q[0]["skills"])          # shown on the job card, read from the stored match
     assert q[0]["tier"] == detail["package"]["meta"]["route"]["tier"] == "focus"
     assert "resume_file" in q[0] and detail["package"]["meta"]["route"]["channel"]["auto_submit"] is False
     assert detail["package"]["files"]["answers.md"] and detail["observations"]

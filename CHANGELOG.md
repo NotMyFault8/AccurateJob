@@ -2,6 +2,16 @@
 
 English · [简体中文](CHANGELOG.zh-CN.md)
 
+## Unreleased
+
+### Changed
+
+- **Dashboard:** the first page has one main action, **Start matching**, with the best matches below it. Progress shows in the same place. Statistics, run options and the search terms open from buttons.
+- **First start:** three steps lead from a resume to the first run: upload, check, start matching.
+- **Menu:** the four sections open one at a time, and your own materials are at the bottom. Appearance and workspace moved into the ⚙ menu.
+- **Job page:** materials come first. The score's reasons, the posting, the record of steps and the raw details have tabs of their own, and what to check before you apply stays next to them.
+- **Less text:** explanations are gone or much shorter on every page, and settings, rules and logs stay closed until you open them.
+
 ## 0.1.0 (2026-12-27)
 
 The first public release. "Changed" and "Removed" compare it with the version on `main` before pull request 3, for people who used that.

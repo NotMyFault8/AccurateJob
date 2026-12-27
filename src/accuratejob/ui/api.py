@@ -1332,7 +1332,8 @@ class App:
         with JobDB(s.db_path) as db:
             rows = pending_rows(db, s.output_dir / "queue", inside=self._inside)
             for r in rows:
-                r["status"] = (db.get(r["id"]) or {"status": "tailored"})["status"]
+                row = db.get(r["id"])
+                r["status"], r["skills"] = row["status"] if row else "tailored", _matched_skills(row["match_detail"] if row else "")
         return {"rows": sorted(rows, key=lambda r: (-(r["score"] or 0), -r.get("raw", 0), r["company"]))}
 
     def check_open(self) -> dict[str, Any]:
@@ -1704,6 +1705,18 @@ class App:
                 shutil.copy(src, dst)
                 made.append(self._rel(dst))
         return {"created": made}
+
+
+def _matched_skills(detail: str | None) -> list[str]:
+    """The skills a posting names that you have, for the job card; the required ones first. Nothing is worked out here, only read."""
+    try:
+        match = json.loads(detail or "{}")
+    except ValueError:
+        return []
+    rows = [r for r in match.get("skill_rows") or [] if r.get("tier") == "have" and r.get("term")]
+    if not rows:
+        return list(match.get("matched_skills") or [])
+    return [r["term"] for r in sorted(rows, key=lambda r: r.get("priority") == "nice")]
 
 
 def _load_json(path: Path) -> dict:

@@ -14,11 +14,11 @@ AccurateJob is not a mass-apply bot. It concentrates on two questions: which job
 
 The interface is in English by default; a button in the top bar switches it to Chinese.
 
-![A job page: score, matched skills and the plan for this application](docs/images/job.en.jpg)
+![The dashboard: Start matching, and the best matches below it](docs/images/dashboard.en.jpg)
 
-| Materials in your own words | Review queue |
+| Why a job matches | Materials in your own words |
 |---|---|
-| ![Answers and cover letter for one job](docs/images/materials.en.jpg) | ![Review queue sorted by score](docs/images/queue.en.jpg) |
+| ![A job page: score and matched skills](docs/images/job.en.jpg) | ![Cover letter and answers for one job](docs/images/materials.en.jpg) |
 
 ## Quick start
 
@@ -38,9 +38,9 @@ python3.12 -m venv .venv
 .venv/bin/accuratejob ui --demo
 ```
 
-This opens http://127.0.0.1:8765 with a fictional person, Alex Demo. For a first look, go to **Pipeline & runs**, keep the sample jobs and run them. Set up [a local model](#set-up-a-local-model) first to see real drafts; without one the run still finishes and says that no model was used.
+This opens http://127.0.0.1:8765 with a fictional person, Alex Demo. For a first look, click **Start matching**; the demo runs the sample jobs. Set up [a local model](#set-up-a-local-model) first to see real drafts; without one the run still finishes and says that no model was used.
 
-The six sample jobs show each outcome: three strong matches get answers and a cover letter, one gets a quick-apply plan and two are filtered out. Open **Kingfisher Bikeshare** in the review queue to see the materials. Without a model they are Alex's own texts with the company and role filled in, marked for review; a model also adapts them to the posting.
+The six sample jobs show each outcome: three strong matches get answers and a cover letter, one gets a quick-apply plan and two are filtered out. Open **Kingfisher Bikeshare** on the dashboard to see the materials. Without a model they are Alex's own texts with the company and role filled in, marked for review; a model also adapts them to the posting.
 
 The same run from the command line:
 
@@ -82,13 +82,16 @@ This creates `dist/AccurateJob.app` and a `.zip` you can share. For the build, u
    .venv/bin/accuratejob ui
    ```
 
-2. In **Resume & profile**, upload one or more resumes (PDF, DOCX, TXT or Markdown). Each extracted field is checked against the original text before you save. Fill in work permit, relocation and salary yourself; the system does not guess them.
+2. The first page takes you through three steps: upload one or more resumes (PDF, DOCX, TXT or Markdown), check what was read, and click **Start matching**. Each extracted field is checked against the original text before you save. The last step also asks for job titles, places and work permits. Relocation and salary are under **Resume & profile**; the system does not guess any of these.
+
+The other steps make the drafts better and can wait until after your first run:
+
 3. In **Answer bank**, write answers to common questions and one general cover letter. Use your normal voice, because these are the texts that get edited. In the letter, write `[company]` and `[role]` where the names belong.
 
    Already have your answers in a document? **Import from file** reads DOCX, TXT and Markdown. It splits the text into questions and answers without changing a word, and you check and tick each one before saving. It works best when each question is a heading or starts with `Q:`. Save a PDF as DOCX first.
 4. In **Story bank**, add real experiences with the facts and numbers that drafts may cite.
 5. In **Writing samples & style**, add some of your own English writing and build the style profile.
-6. Under **Search & filters**, set the job titles, places, filters and the companies to follow, then run the pipeline. The page changes only these values in `config/settings.yaml`; everything else can be edited in that file.
+6. Under **Search & filters**, set the job titles, places, filters and the companies to follow, then click **Start matching** on the dashboard. The page changes only these values in `config/settings.yaml`; everything else can be edited in that file.
 
 `accuratejob doctor` shows what is still missing.
 
@@ -189,7 +192,7 @@ You can name other models in the same place (`--model`, `--strong-model`). Only 
 
 ### Choose a profile
 
-Choose a profile on the **Pipeline & runs** page, set `active_model_profile` in the settings, or put `--profile` before a command: `accuratejob --profile local run`.
+Choose a profile under **Options** on the dashboard, set `active_model_profile` in the settings, or put `--profile` before a command: `accuratejob --profile local run`.
 
 ## How it works
 
