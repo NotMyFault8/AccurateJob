@@ -277,6 +277,17 @@ def test_file_reader_and_package_paths_are_guarded(app: App, root: Path):
         app.delete_writing("../profile.yaml")
 
 
+def test_menu_shows_the_name_from_the_profile(app: App, root: Path):
+    assert app.workspace_info()["person"] == "Alex Demo"
+    profile = root / "data/profile.yaml"
+    for text, name in (("basics: {first_name: YOUR_FIRST_NAME, last_name: YOUR_LAST_NAME}", ""), ("basics: {first_name: Kim}", "Kim"), ("basics: [", ""), ("- x", "")):
+        profile.write_text(text, encoding="utf-8")
+        app._person_seen = (None, "")
+        assert app.workspace_info()["person"] == name
+    profile.unlink()
+    assert app.workspace_info()["person"] == ""
+
+
 def test_pipeline_task_feeds_every_page(app: App, root: Path):
     r = app.run_pipeline({"mode": "sample", "sample": "samples/jobs.json", "allow_sample": True})
     t = app.tasks.wait(r["task"], 120)
@@ -286,6 +297,14 @@ def test_pipeline_task_feeds_every_page(app: App, root: Path):
         app.run_pipeline({"mode": "sample", "sample": "../config/settings.yaml"})
     ov = app.overview()
     assert ov["funnel"][0]["n"] == t.result["new"] and ov["queue"] >= 1
+    charts = app.analysis()                        # the charts show the same numbers as the database, the funnel and each job page
+    assert [(r["stage"], r["n"]) for r in charts["stages"]] == [(r["stage"], r["n"]) for r in ov["funnel"]]
+    assert charts["scored"] == sum(r["n"] for r in charts["scores"]) > 0
+    for group in charts["scores"]:
+        for j in group["jobs"]:
+            full = app.job(j["id"])
+            assert full["score"] == group["score"]
+            assert sum(p["value"] * p["share"] for p in full["score_parts"]) == pytest.approx(full["raw_score"], abs=0.002)
     arch = app.architecture()
     assert {s["id"] for s in arch["stages"]} >= {"discover", "ats", "bronze", "dedupe", "score", "tailor", "checks", "queue"}
     assert all(a in {s["id"] for s in arch["stages"]} for e in arch["edges"] for a in e)
@@ -293,6 +312,7 @@ def test_pipeline_task_feeds_every_page(app: App, root: Path):
     assert any(j["status"] == "filtered_out" and j["filter"] for j in jobs)
     q = app.queue()["rows"]
     detail = app.job(q[0]["id"])
+    assert {"python", "sql"} <= set(q[0]["skills"])          # shown on the job card, read from the stored match
     assert q[0]["tier"] == detail["package"]["meta"]["route"]["tier"] == "focus"
     assert "resume_file" in q[0] and detail["package"]["meta"]["route"]["channel"]["auto_submit"] is False
     assert detail["package"]["files"]["answers.md"] and detail["observations"]
@@ -416,3 +436,22 @@ def test_internship_toggle_preserves_existing_filters(app, filters_text, other):
         for line in filters_text.splitlines():
             if '#' in line:
                 assert line[line.index('#'):] in path.read_text()
+
+
+@pytest.mark.parametrize("part", [
+    {"projects": [{"name": "Trip times", "tech": ["Python"], "bullets": ["Built a model that predicts taxi trip times"]}]},
+    {"skills": [["Python"], ["SQL"]]},
+    {"education": [{"school": "University of Toronto", "degree": "BSc"}]},
+    {"experience": [{"title": "Analyst", "company": "Pinebrook", "bullets": ["Built a weekly report"]}]},
+])
+def test_a_resume_without_work_experience_gets_through_the_first_steps(app: App, part):
+    def done():
+        return next(c for c in app.overview()["checklist"] if c["id"] == "resume")["done"]
+    shutil.copy(ROOT / "data/profile.example.yaml", app.root / "data/profile.example.yaml")
+    (app.root / "data/profile.yaml").unlink(missing_ok=True)
+    assert not done()                                        # the example isn't somebody's resume
+    basics = {"first_name": "Riley", "last_name": "Sample"}
+    app.save_profile({"profile": {"basics": basics}})
+    assert not done()
+    app.save_profile({"profile": {"basics": basics, **part}})
+    assert done()

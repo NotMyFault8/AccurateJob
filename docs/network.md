@@ -4,7 +4,7 @@ English · [简体中文](network.zh-CN.md)
 
 Some of these are automatic, some only happen when you ask for them; a setting that stops the automatic ones doesn't stop what you ask for yourself.
 
-There are no others: no telemetry, no analytics, no crash reports, and the interface loads nothing from the internet. Requests to websites carry the program's name and version (`accuratejob/0.1.0 (personal job search)`), never your name, email or materials. As with any connection, the other side sees your IP address.
+There are no others: no telemetry, no analytics, no crash reports, and the interface loads nothing from the internet. Requests to websites carry the program's name and version (`accuratejob/0.2.0 (personal job search)`), never your name, email or materials. As with any connection, the other side sees your IP address.
 
 | Who is asked | When | What is sent | Turn it off |
 |---|---|---|---|
@@ -15,8 +15,9 @@ There are no others: no telemetry, no analytics, no crash reports, and the inter
 | **GitHub** (`api.github.com`) | When you import projects from GitHub | The GitHub username you typed | Don't import from GitHub |
 | **GitHub** (`api.github.com`, the latest release of AccurateJob) | When the interface opens, at most once a day, and never before you have read that it does and said OK. Not in the demo, the command line or nightly runs. Without an answer nothing is shown, and it isn't asked again that day | Nothing but the program's name and version | **Turn off** in the note, the switch under System & settings, or `updates.check: false` |
 | **GitHub** (`ollama/ollama` releases) | When you choose **Install Ollama** | Nothing about you | Install Ollama yourself |
+| **Hugging Face** (`huggingface.co`), or **ModelScope** (`modelscope.cn`) when that doesn't answer, and the servers they forward to | In the macOS app, when you click **Download and use** | Nothing but the file's address and the program's name and version | Use Ollama or another program |
 | **Ollama's model library**, through Ollama | When you download a model | The model's name | Use a model you already have |
-| **Your local model** on this computer (`localhost` only) | Scoring, checks, writing, resume reading, embeddings | Your materials. They stay on this computer | See [without any model](#without-any-model) |
+| **Your local model** on this computer, built-in or in another program (`localhost` only) | Scoring, checks, writing, resume reading, embeddings | Your materials. They stay on this computer | See [without any model](#without-any-model) |
 | **Ollama, LM Studio, llama.cpp or Jan** on this computer | The interface asks Ollama whether it runs and which models it has. The others only when you press **Detect** or run `accuratejob setup-model` | Nothing about you | Close those programs. The question goes to `localhost` and nowhere else |
 | **Anthropic or OpenAI**, with your own key | Writing, only with a key and the profile `auto`, `hybrid` or `cloud`, and never with a style profile | The posting, the one answer (or the resume bullets and education) a draft is based on, and the stories linked to it. Your name and contact details are not part of that, unless you wrote them there; your name is put under a letter on this computer, after the last request, and taken off again before a letter you confirmed for reuse becomes the base for the next one. Where that can't be told, as in finals learned with an earlier version, the letter is only used here | Profile `local`, or no key. At night also with a key, unless `nightly.allow_cloud: true` |
 

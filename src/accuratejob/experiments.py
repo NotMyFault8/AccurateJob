@@ -101,7 +101,7 @@ def run_experiment(settings: Settings, jobs: list[Job], profiles: list[str], ret
         chosen = sorted([x for x in scored if x[1].score >= threshold], key=lambda x: (-x[1].score, -x[1].raw))
         chosen = chosen[:limit]
         results["profiles"][name]["models"] = {"local": getattr(llm.local, "model", None), "cloud": getattr(llm.cloud, "model", None) if llm.cloud.available() else None,
-                                               "embeddings": emb.model if emb.backend == "ollama" else emb.backend}
+                                               "embeddings": emb.backend if emb.backend == "tfidf" else emb.model}
         for i, ret in enumerate(retentions):
             row = _tailor_grid(with_overrides(s, {"tailoring.min_retention": ret}), pd, name, ret, chosen, baseline, out)
             if i == 0 and row["answers"] and not row["written_by_model"]:

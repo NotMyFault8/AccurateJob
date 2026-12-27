@@ -77,6 +77,14 @@ function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTi
 const RAW = { class: "no-i18n" };
 function raw(text) { return text === null || text === undefined || text === "" ? text : h("span", RAW, text); }
 function badge(text, kind = "") { return h("span", { class: `badge ${kind}` }, text); }
+// The match score (1–5) as a ring, and in words
+function matchRing(v, size = 52) {
+  const r = size / 2 - 4, C = 2 * Math.PI * r, c = size / 2, n = Math.max(0, Math.min(5, v || 0));
+  return s("svg", { class: `ring s${Math.round(n)}`, viewBox: `0 0 ${size} ${size}`, width: size, height: size, role: "img", "aria-label": `${n}/5` },
+    s("circle", { class: "ring-bg", cx: c, cy: c, r }), s("circle", { class: "ring-on", cx: c, cy: c, r, "stroke-dasharray": `${C * n / 5} ${C}`, transform: `rotate(-90 ${c} ${c})` }),
+    s("text", { x: c, y: c + 6, "text-anchor": "middle" }, v || "—"));
+}
+function matchWord(v) { return v >= 4 ? badge("Strong match", "good") : v >= 3 ? badge("Possible match", "warn") : v ? badge("Weak match") : null; }
 function scoreBox(v) { return h("span", { class: `score s${v || 0}` }, v || "—"); }
 const STATUS_LABEL = { new: "New", filtered_out: "Filtered", scored: "Below cutoff", deferred: "To tailor", tailored: "Ready", applied: "Applied",
   skipped: "Skipped", interview: "Interview", rejected: "Rejected", offer: "Offer", closed: "Closed" };
@@ -100,6 +108,27 @@ function card(title, right, ...body) {
 function pageHead(title, desc, right) {
   return h("div", { class: "page-head" }, h("div", {}, h("h1", {}, title), desc ? h("p", {}, desc) : null), right || null);
 }
+// A card that shows only its title until it is opened: settings, details and explanations
+function fold(title, right, ...body) {
+  return h("details", { class: "card fold" }, h("summary", {}, h("h2", {}, title), h("span", { class: "fold-right" }, right || null)), h("div", { class: "fold-body" }, ...body));
+}
+// A panel from the right for settings and extras, so that they don't take room on the page. One at a time; Esc, ✕ and a click beside it close it.
+function drawer(title, body, { wide = false } = {}) {
+  closeDrawer();
+  const before = state.dirty, box = h("dialog", { class: `drawer ${wide ? "wide" : ""}`, "aria-label": title });
+  const leave = () => {
+    if (state.dirty && !before && !confirm("You have unsaved changes. Leave anyway?")) return;
+    state.dirty = before; box.close();
+  };
+  add(box, [h("div", { class: "drawer-head" }, h("h2", {}, title), h("button", { class: "ghost", "aria-label": "Close", onclick: leave }, "✕")), h("div", { class: "drawer-body" }, body)]);
+  box.addEventListener("cancel", e => { if (e.target === box) { e.preventDefault(); leave(); } });        // a file input sends "cancel" too
+  box.addEventListener("pointerdown", e => { if (e.target === box) leave(); });
+  box.addEventListener("close", () => { document.body.append($("#toasts")); box.remove(); });
+  document.body.append(box); box.showModal();
+  box.append($("#toasts"));                      // an open dialog covers everything outside it, messages included
+  return box;
+}
+function closeDrawer() { $("dialog.drawer")?.close(); }
 function empty(msg, action) { return h("div", { class: "empty" }, h("div", {}, msg), action ? h("div", { style: { marginTop: "10px" } }, action) : null); }
 // Raw data box: only fixed text written by the program is translated (filter reasons, check problems...); the rest stays as is
 function jsonText(o) {
@@ -169,42 +198,6 @@ function md(text) {
 
 // ------------------------------------------------------------------ charts (SVG)
 const PALETTE = ["#2f6fed", "#12a150", "#c77700", "#7a5af8", "#d92d20", "#0e9384", "#dd2590", "#667085"];
-function funnelChart(rows) {
-  const max = Math.max(1, ...rows.map(r => r.n));
-  return h("div", { class: "funnel" }, rows.map((r, i) => h("div", { class: "funnel-row" }, h("span", { class: "funnel-label" }, r.stage),
-    h("div", { class: "funnel-track" }, h("i", { style: { width: `${Math.max(r.n ? 3 : 0, (r.n / max) * 100)}%`, opacity: String(1 - i * 0.13) } })),
-    h("b", {}, r.n))));
-}
-function donut(entries, size = 150) {
-  const total = entries.reduce((a, e) => a + e.value, 0) || 1, r = size / 2 - 12, c = size / 2, C = 2 * Math.PI * r;
-  const svg = s("svg", { viewBox: `0 0 ${size} ${size}`, width: size, height: size });
-  let off = 0;
-  entries.forEach((e, i) => {
-    const len = (e.value / total) * C;
-    svg.append(s("circle", { cx: c, cy: c, r, fill: "none", stroke: e.color || PALETTE[i % PALETTE.length], "stroke-width": 20,
-      "stroke-dasharray": `${len} ${C - len}`, "stroke-dashoffset": -off, transform: `rotate(-90 ${c} ${c})` }, s("title", {}, `${e.label}: ${e.value}`)));
-    off += len;
-  });
-  svg.append(s("text", { x: c, y: c + 6, "text-anchor": "middle", "font-size": 20, "font-weight": 700, fill: "currentColor" }, entries.reduce((a, e) => a + e.value, 0)));
-  return svg;
-}
-function barChart(rows, { max = null, height = 180, fmtv = v => v, colors = null } = {}) {
-  const W = Math.max(320, rows.length * 70), H = height, m = Math.max(1e-9, max ?? Math.max(...rows.map(r => r.value || 0)));
-  const svg = s("svg", { viewBox: `0 0 ${W} ${H + 40}`, width: "100%" });
-  const bw = (W - 20) / rows.length;
-  rows.forEach((r, i) => {
-    const v = r.value || 0, bh = (v / m) * (H - 20), x = 10 + i * bw + bw * 0.2, y = H - bh;
-    svg.append(s("rect", { x, y, width: bw * 0.6, height: Math.max(1, bh), rx: 4, fill: (colors && colors[i]) || r.color || PALETTE[0] }, s("title", {}, `${r.label}: ${fmtv(v)}`)));
-    if (r.lo !== undefined && r.hi !== undefined) {
-      const cx = x + bw * 0.3, y1 = H - (r.lo / m) * (H - 20), y2 = H - (r.hi / m) * (H - 20);
-      svg.append(s("line", { x1: cx, x2: cx, y1, y2, stroke: "currentColor", "stroke-width": 1.5, opacity: .6 }),
-        s("line", { x1: cx - 6, x2: cx + 6, y1: y2, y2, stroke: "currentColor", opacity: .6 }), s("line", { x1: cx - 6, x2: cx + 6, y1, y2: y1, stroke: "currentColor", opacity: .6 }));
-    }
-    svg.append(s("text", { x: x + bw * 0.3, y: y - 5, "text-anchor": "middle", "font-size": 11, fill: "currentColor" }, fmtv(v)),
-      s("text", { x: x + bw * 0.3, y: H + 16, "text-anchor": "middle", "font-size": 11, fill: "currentColor", opacity: .7 }, r.label));
-  });
-  return svg;
-}
 function hbars(obj, { max = 1, fmtv = v => fmt.n(v, 2) } = {}) {
   return h("div", {}, Object.entries(obj || {}).map(([k, v]) => h("div", { class: "bar-row" }, h("span", {}, k),
     h("div", { class: "track" }, h("i", { style: { width: `${Math.max(0, Math.min(1, (v || 0) / max)) * 100}%` } })), h("b", {}, fmtv(v)))));
@@ -212,32 +205,38 @@ function hbars(obj, { max = 1, fmtv = v => fmt.n(v, 2) } = {}) {
 function progress(frac, good = false) { return h("div", { class: `progress ${good ? "good" : ""}` }, h("i", { style: { width: `${Math.round(Math.max(0, Math.min(1, frac)) * 100)}%` } })); }
 
 // ------------------------------------------------------------------ task console
-// What a pipeline run did, in one card under its log; a fallback to rules is shown first
-function runSummary(r) {
+// What a run did, on one line, and what you should know about it (a fallback to rules comes first)
+function runLine(r) {
   const n = k => r[k] ?? 0;
-  return h("div", { class: "card tight", style: { marginTop: "10px" } },
-    r.models?.notice ? h("div", { class: "hint-row warn" }, r.models.notice) : null,
-    r.discovery_notice ? h("div", { class: "hint-row warn" }, r.discovery_notice) : null,
-    n("unscored") ? h("div", { class: "hint-row warn" }, `${n("unscored")} job(s) were scored by rules for now, without a usable answer from a model. They are scored again on the next run with a model.`) : null,
-    r.postings && (r.postings.closed.length || r.postings.expired.length) ? h("div", { class: "small muted" }, `Left the queue: ${r.postings.closed.length} closed postings · ${r.postings.expired.length} not seen for a long time`) : null,
-    r.discovery_error ? h("div", { class: "hint-row warn" }, r.discovery_error) : null,
-    h("div", {}, `Fetched ${n("scraped")} → new ${n("new")} → passed filters ${n("passed_filter")} → above cutoff ${n("above_threshold")} → tailored ${n("tailored")}`),
-    h("div", { class: "btns", style: { marginTop: "6px" } }, h("span", { class: "muted small" }, `Review queue: ${n("queue_size")} job(s)`), h("a", { href: "#/queue" }, "Open review queue →")));
+  return `Fetched ${n("scraped")} → new ${n("new")} → passed filters ${n("passed_filter")} → above cutoff ${n("above_threshold")} → tailored ${n("tailored")}`;
 }
-function taskConsole(taskId, { onDone, title } = {}) {
+function runNotices(r) {
+  const warn = x => x ? h("div", { class: "hint-row warn" }, x) : null;
+  return [warn(r.models?.notice), warn(r.discovery_notice), warn(r.discovery_error),
+    r.unscored ? warn(`${r.unscored} job(s) were scored by rules for now, without a usable answer from a model. They are scored again on the next run with a model.`) : null,
+    (r.import_errors || []).map(e => warn(e.error)),
+    r.postings && (r.postings.closed.length || r.postings.expired.length) ? h("div", { class: "small muted" }, `Left the queue: ${r.postings.closed.length} closed postings · ${r.postings.expired.length} not seen for a long time`) : null].flat().filter(Boolean);
+}
+function runSummary(r) {
+  return h("div", { class: "card tight", style: { marginTop: "10px" } }, runNotices(r), h("div", {}, runLine(r)),
+    h("div", { class: "btns", style: { marginTop: "6px" } }, h("a", { href: "#/queue" }, "Open review queue →")));
+}
+function taskConsole(taskId, { onDone, onLine, onTick, title, bare } = {}) {
   const logEl = h("div", { class: "console" }, "");
   const stopBtn = h("button", { class: "ghost danger", onclick: async () => {
     stopBtn.disabled = true; stopBtn.textContent = "Stopping…";
     await act(() => api(`/api/tasks/${taskId}/cancel`, { body: {} }));
   } }, "Stop");
-  const head = h("div", { class: "btns" }, h("span", { class: "spin" }), h("b", {}, title || "Task running"), h("span", { class: "muted small" }, taskId), stopBtn);
-  const box = h("div", { class: "card tight", style: { marginTop: "12px" } }, head, h("div", { style: { marginTop: "8px" } }, logEl));
+  const head = h("div", { class: `btns ${bare ? "hidden" : ""}` }, h("span", { class: "spin" }), h("b", {}, title || "Task running"), h("span", { class: "muted small" }, taskId), stopBtn);
+  const box = h("div", { class: bare ? "" : "card tight", style: { marginTop: "12px" } }, head, h("div", { style: { marginTop: "8px" } }, logEl));
   let since = 0, stopped = false;
   const tick = async () => {
     if (stopped || !document.body.contains(box)) return;
     try {
       const t = await api(`/api/tasks/${taskId}?since=${since}`);
       for (const line of t.logs) logEl.append(h("div", { class: /WARNING/.test(line) ? "w" : /ERROR|Traceback|Error/.test(line) ? "e" : "" }, line));
+      if (onLine) t.logs.forEach(onLine);
+      if (onTick) onTick(t);
       since += t.logs.length; logEl.scrollTop = logEl.scrollHeight;
       if (t.stopping) { stopBtn.disabled = true; stopBtn.textContent = "Stopping…"; }
       if (t.status === "done" || t.status === "failed" || t.status === "cancelled") {
@@ -264,29 +263,44 @@ async function startTask(promise, container, opts = {}) {
 }
 
 // ------------------------------------------------------------------ layout / routing
+// Four groups that open one at a time. Your own details are entered once and used for a long time, so they come last.
 const NAV = [
-  ["Start", [["overview", "Overview"], ["search", "Search & filters"], ["pipeline", "Pipeline & runs"]]],
-  ["Your materials", [["profile", "Resume & profile"], ["answers", "Answer bank"], ["stories", "Story bank"], ["style", "Writing samples & style"]]],
+  ["Start", [["overview", "Dashboard"], ["search", "Search & filters"]]],
   ["Applications", [["queue", "Review queue"], ["jobs", "Jobs"]]],
-  ["Backend", [["discovery", "Data collection"], ["reports", "Reports & experiments"], ["system", "System & settings"]]],
+  ["Backend", [["pipeline", "Pipeline & runs"], ["discovery", "Data collection"], ["reports", "Reports & experiments"], ["system", "System & settings"]]],
+  ["Your materials", [["profile", "Resume & profile"], ["answers", "Answer bank"], ["stories", "Story bank"], ["style", "Writing samples & style"]]],
 ];
+// One line icon per group, drawn for this program: a compass, a folder with a tick, sliders
+const NAV_ICONS = [["M10 2.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 0 0 0-15z", "M13 7l-1.7 4.3L7 13l1.7-4.3z"],
+  ["M2.5 6a1.5 1.5 0 0 1 1.5-1.5h3.5l2 2H16A1.5 1.5 0 0 1 17.5 8v6.5A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5z", "M7.5 11.2l1.8 1.8l3.4-3.6"],
+  ["M3 6h7", "M14 6h3", "M12 4v4", "M3 14h3", "M10 14h7", "M8 12v4"]];
+function icon(paths) { return s("svg", { class: "icon", viewBox: "0 0 20 20", "aria-hidden": "true" }, paths.map(d => s("path", { d }))); }
 const PAGES = {};
-function renderNav(active) {
-  const nav = $("#nav"); nav.innerHTML = "";
-  for (const [sect, items] of NAV) {
-    nav.append(h("div", { class: "sect" }, sect));
-    for (const [id, label] of items) nav.append(h("a", { href: `#/${id}`, class: id === active ? "active" : "" }, h("span", {}, label)));
-  }
+let navPage = "overview";
+function renderNav(active = navPage) {
+  navPage = active;
+  const nav = $("#nav"), groups = [], person = state.ws?.person || ""; nav.innerHTML = "";
+  const show = (g, on) => { g.list.hidden = !on; g.head.setAttribute("aria-expanded", String(on)); };
+  NAV.forEach(([sect, items], i) => {
+    const here = items.some(([id]) => id === active);
+    const g = { list: h("div", { class: "nav-items", id: `nav-${i}` }, items.map(([id, label]) =>
+      h("a", { href: `#/${id}`, class: id === active ? "active" : "", "aria-current": id === active ? "page" : null }, h("span", {}, label)))) };
+    g.head = h("button", { type: "button", class: `sect ${here ? "here" : ""}`, "aria-controls": `nav-${i}`, onclick: () => { const on = g.list.hidden; groups.forEach(x => show(x, x === g && on)); } },
+      NAV_ICONS[i] ? icon(NAV_ICONS[i]) : h("span", { class: "avatar no-i18n", "aria-hidden": "true" }, person ? person.split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase() : icon(["M10 10.2a3.3 3.3 0 1 0 0-6.6a3.3 3.3 0 0 0 0 6.6z", "M3.8 16.6c1-2.7 3.3-4 6.2-4s5.2 1.3 6.2 4"])),
+      NAV_ICONS[i] || !person ? h("span", {}, sect) : h("span", {}, h("span", { class: "you-name no-i18n" }, person), h("span", {}, sect)), h("span", { class: "chev", "aria-hidden": "true" }, "›"));
+    show(g, here); groups.push(g);
+    nav.append(h("div", { class: `nav-group ${NAV_ICONS[i] ? "" : "you"}` }, g.head, g.list));
+  });
 }
 let currentHash = location.hash;
 async function route() {
   if (state.dirty && location.hash !== currentHash && !confirm("You have unsaved changes. Leave anyway?")) { history.replaceState(null, "", currentHash || "#/overview"); return; }
-  state.dirty = false; currentHash = location.hash;
+  state.dirty = false; currentHash = location.hash; closeDrawer();
   const [, page = "overview", ...rest] = location.hash.replace(/^#/, "").split("/");
   const fn = PAGES[page] || PAGES.overview;
   renderNav(page === "job" ? "jobs" : page);
   const label = NAV.flatMap(([, it]) => it).find(([id]) => id === page);
-  $("#crumb").textContent = label ? label[1] : page === "job" ? "Job details" : "Overview";
+  $("#crumb").textContent = label ? label[1] : page === "job" ? "Job details" : "Dashboard";
   const view = $("#view"); view.innerHTML = ""; view.append(h("div", { class: "muted" }, h("span", { class: "spin" }), " Loading…"));
   try { const el = await fn(...rest.map(decodeURIComponent)); view.innerHTML = ""; view.append(el); view.focus(); }
   catch (e) { view.innerHTML = ""; view.append(card("Something went wrong", null, h("pre", {}, e.message))); }
@@ -294,17 +308,20 @@ async function route() {
 async function refreshTopbar() {
   try {
     const [ws, tasks] = await Promise.all([api("/api/workspace"), api("/api/tasks")]);
-    state.ws = ws;
-    const sel = $("#ws-select"); sel.innerHTML = "";
-    for (const [k, v] of Object.entries(ws.workspaces)) sel.append(h("option", { value: k, selected: k === ws.name ? "selected" : null }, v));
-    $("#banner").textContent = ws.readonly ? "Demo workspace: profile and config are read-only (fictional person Alex Demo). You can run the pipeline and browse all backend data; switch to “Main” to edit your own materials." : "";
+    const before = state.ws?.person; state.ws = ws;
+    if (before !== ws.person) renderNav();
+    const sel = $("#ws-select");
+    if (sel.dataset.now !== ws.name) {             // only after a change, so an open menu or a focused button isn't replaced every few seconds
+      sel.dataset.now = ws.name; sel.innerHTML = "";
+      for (const [k, v] of Object.entries(ws.workspaces)) sel.append(h("option", { value: k, selected: k === ws.name ? "selected" : null }, v));
+      const b = $("#banner"); b.innerHTML = "";
+      if (ws.readonly) add(b, [h("span", {}, "Demo with a fictional person. Materials are read-only."), h("button", { class: "ghost", onclick: () => switchWorkspace("main") }, "Use my own")]);
+    }
     const running = tasks.tasks.filter(t => t.status === "running" || t.status === "queued");
     const pill = $("#task-pill");
     pill.classList.toggle("hidden", !running.length);
     pill.innerHTML = ""; add(pill, [h("i", { class: "dot run" }), `${running.length} task(s) running`]);
     pill.className = `pill clickable ${running.length ? "" : "hidden"}`; pill.onclick = () => location.hash = "#/system/tasks";
-    const foot = $("#side-foot"); foot.innerHTML = "";
-    foot.append(h("div", {}, "Settings file: ", h("code", {}, ws.config)), h("div", {}, "Data folder: ", h("code", {}, String(ws.data_dir).replace(/\/?$/, "/"))));
   } catch (e) { /* stay quiet when the server has stopped */ }
 }
 // A second Ollama, when the embeddings have an address of their own
@@ -321,18 +338,24 @@ async function refreshOllama() {
     pill.className = "pill clickable"; pill.onclick = () => location.hash = "#/system";
   } catch { }
 }
-$("#ws-select").addEventListener("change", async e => {
-  if (state.dirty && !confirm("You have unsaved changes. Switch workspace anyway?")) {
-    e.target.value = state.ws.name;
-    return;
-  }
-  await act(() => api("/api/workspace", { body: { name: e.target.value } }), "Workspace switched");
+async function switchWorkspace(name) {
+  if (state.dirty && !confirm("You have unsaved changes. Switch workspace anyway?")) { $("#ws-select").value = state.ws.name; return; }
+  try { await act(() => api("/api/workspace", { body: { name } }), "Workspace switched"); }
+  catch { $("#ws-select").value = state.ws.name; return; }
+  state.dirty = false; $("#prefs").open = false;
   await refreshTopbar(); route(); lookForUpdate();
-});
+}
+const showSide = on => { $("#shell").classList.toggle("no-side", !on); $("#side-toggle").setAttribute("aria-expanded", String(on)); };
+$("#side-toggle").append(icon(["M4.5 3.5h11a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z", "M7.5 3.5v13"]));
+$("#side-toggle").onclick = () => { const on = $("#shell").classList.contains("no-side"); localStorage.setItem("accuratejob.menu", on ? "on" : "off"); showSide(on); };
+showSide(localStorage.getItem("accuratejob.menu") !== "off");
+$("#ws-select").addEventListener("change", e => switchWorkspace(e.target.value));
+document.addEventListener("pointerdown", e => { const m = $("#prefs"); if (m.open && !m.contains(e.target)) m.open = false; });
+document.addEventListener("keydown", e => { if (/^Esc/.test(e.key)) $("#prefs").open = false; });
 window.addEventListener("hashchange", route);
 window.addEventListener("beforeunload", e => { if (state.dirty) { e.preventDefault(); e.returnValue = ""; } });
 
-// ================================================================== Overview
+// ================================================================== Clean-up, last night, follow-ups
 // Lists what is old first; deleting needs a second click and a yes.
 function cleanCard() {
   const out = h("div", { style: { marginTop: "10px" } }), days = h("input", { type: "number", min: 1, max: 3650, value: 30, style: { width: "90px" }, oninput: () => { out.innerHTML = ""; }, "aria-label": "Days" });
@@ -349,7 +372,7 @@ function cleanCard() {
         await act(() => api("/api/cleanup", { body: { ...body, apply: true } }), x => `Deleted, ${mb(x.bytes)} freed`); out.innerHTML = "";
       } }, "Delete")]);
   };
-  return card("Clean up", null, h("p", { class: "small" }, "Raw batches, cached model answers, logs and backups grow with every run. The newest 5 batches and the newest 5 backups of each file always stay. Your materials, jobs and reports are never touched."),
+  return fold("Clean up", null, h("p", { class: "small" }, "Deletes old batches, cache, logs and backups. Your materials, jobs and reports stay."),
     h("div", { class: "btns" }, "Older than", days, "days", h("button", { onclick: look }, "Show what can go")), out);
 }
 function nightResult(last) {
@@ -365,37 +388,336 @@ function followUps(rows) {
     h("tr", { class: "click", onclick: () => location.hash = `#/job/${r.id}` }, h("td", {}, h("b", RAW, r.company), h("div", RAW, r.title)), h("td", {}, statusBadge(r.status)),
       h("td", { class: "small muted" }, r.applied_at ? `Applied ${r.applied_at.slice(0, 10)}` : ""), h("td", { class: "small" }, `Due ${r.due}`)))))));
 }
-PAGES.overview = async () => {
-  const d = await api("/api/overview");
-  const done = d.checklist.filter(c => c.done).length;
-  const checklist = card("Setup progress", h("span", { class: "muted" }, `${done}/${d.checklist.length}`),
-    progress(done / d.checklist.length, done === d.checklist.length),
-    h("div", { class: "check-list", style: { marginTop: "10px" } }, d.checklist.map(c =>
-      h("div", { class: "check-item", onclick: () => location.hash = `#/${c.page}` },
-        h("span", { class: `tick ${c.done ? "on" : ""}` }, c.done ? "✓" : ""), h("div", {}, h("div", {}, c.label), h("div", { class: "small muted" }, c.detail)),
-        h("span", { class: "faint" }, "›")))));
-  const counts = Object.entries(d.counts).map(([k, v], i) => ({ label: STATUS_LABEL[k] || k, value: v, color: PALETTE[i % PALETTE.length] }));
-  const statusCard = card("Job status", null, counts.length ? h("div", { class: "btns", style: { alignItems: "center", gap: "18px" } }, donut(counts),
-    h("div", { class: "legend", style: { flexDirection: "column", gap: "4px" } }, counts.map(c => h("span", {}, h("i", { style: { background: c.color } }), `${c.label} ${c.value}`))))
-    : empty("No job data yet. Run the sample in “Pipeline & runs”.", h("button", { class: "primary", onclick: () => location.hash = "#/pipeline" }, "Go run it")));
-  const lb = d.latest_bronze;
-  const stats = h("div", { class: "grid g4" },
-    card(null, null, h("div", { class: "stat" }, d.queue), h("div", { class: "stat-label" }, "To apply (ready / to tailor)"), h("a", { href: "#/queue" }, "Open queue ›")),
-    card(null, null, h("div", { class: "stat" }, lb ? lb.clean_count : "—"), h("div", { class: "stat-label" }, lb ? `Latest batch: ${STATE_LABEL[lb.status] || lb.status} · ${MODE_LABEL[lb.mode] || lb.mode}` : "No collection batches yet"), h("a", { href: "#/discovery" }, "Data collection ›")),
-    card(null, null, h("div", { class: "stat" }, d.boards), h("div", { class: "stat-label" }, "Companies read on each run"), h("a", { href: "#/discovery" }, "Data collection ›")),
-    card(null, null, h("div", { class: "stat" }, d.schedule.installed ? "On" : "Off"), h("div", { class: "stat-label" }, `Nightly schedule ${d.schedule.time || ""}`), h("a", { href: "#/system" }, "System ›")));
-  const tasks = card("Recent tasks", h("a", { href: "#/system/tasks" }, "All ›"), d.tasks.length ? h("table", {}, h("tbody", {}, d.tasks.map(t =>
-    h("tr", {}, h("td", {}, stateBadge(t.status)), h("td", {}, t.title), h("td", { class: "muted" }, `${t.seconds}s`))))) : h("div", { class: "muted" }, "No tasks run since the UI started"));
-  return h("div", {}, pageHead(`Hello${d.workspace.name === "demo" ? " (demo)" : ""}`, "Overnight it finds jobs, filters and scores them, and drafts each application from your own words; in the morning you only review and submit. The sidebar runs “Your materials → Applications → Backend”."),
-    stats, d.follow_ups?.length ? h("div", { style: { marginTop: "16px" } }, followUps(d.follow_ups)) : null, h("div", { class: "grid g3", style: { marginTop: "16px" } }, checklist, card("Application funnel", null, d.funnel.some(f => f.n) ? funnelChart(d.funnel) : h("div", { class: "muted" }, "Shown after a run")), statusCard),
-    h("div", { style: { marginTop: "16px" } }, tasks));
-};
 
-// ================================================================== Pipeline (architecture map + runs)
-PAGES.pipeline = async () => {
+// ================================================================== Dashboard: one main action, then the best matches; everything else a click away
+const isRun = t => t.kind === "run" && ["queued", "running"].includes(t.status);
+// The first visit in three steps. Which one shows depends on what is saved, so closing the page loses nothing.
+// Where the program brings its own model, that is the first step. model: what /api/builtin-model says, ready: whether a model answers
+function stepper(now, model, ready) {
+  const own = model?.supported ? 1 : 0, at = now + own;
+  return h("ol", { class: "steps" }, [...(own ? ["AI model"] : []), "Upload resume", "Check", "Start matching"].map((x, i) => {
+    const done = i < at && (i || !own || ready);
+    return h("li", { class: done ? "done" : i === at ? "now" : "", "aria-current": i === at ? "step" : null }, h("i", {}, done ? "✓" : i + 1), h("span", {}, x));
+  }));
+}
+// ---------- the two models that come with the app: pick one, and one click downloads, checks and uses it
+const gb = n => `${(n / 1e9).toFixed(1)} GB`;
+function downloadWords(p) {
+  if (p.stage === "check") return ["Checking the file…"];
+  if (p.stage === "self_check") return ["Testing the model…"];
+  if (!p.total) return ["Getting ready…"];
+  const left = p.per_second ? (p.total - p.done) / p.per_second / 60 : null;
+  return [`${gb(p.done)} of ${gb(p.total)}`, p.per_second ? `${(p.per_second / 1e6).toFixed(p.per_second < 1e7 ? 1 : 0)} MB/s` : null, left === null ? null : left < 1 ? "less than a minute left" : `about ${Math.round(left)} min left`].filter(Boolean);
+}
+// end: called with the finished task. The bar and its words follow the task for as long as they are on the page
+function modelProgress(id, end) {
+  const bar = progress(0), words = h("div", { class: "model-words" }), log = taskConsole(id, { bare: true, onTick: t => {
+    const p = t.progress || {}; if (p.total) bar.firstChild.style.width = `${Math.floor(100 * p.done / p.total)}%`;
+    words.replaceChildren(...downloadWords(p).map(x => h("span", {}, x)));
+  }, onDone: end });
+  return { bar, words, log };
+}
+function modelPicker(b, { onReady, later, laterText = "Set up later" }) {
+  const box = h("div", { class: "models" }), ro = b.readonly;
+  const choose = (error) => {
+    let pick = (b.models.find(m => m.model === b.current) || b.models.find(m => m.got && !m.ready) || b.models.find(m => m.recommended)).model;
+    const go = h("button", { class: "primary big", disabled: ro, onclick: async () => { go.disabled = true; try { watch((await act(() => api("/api/builtin-model/install", { body: { model: pick } }))).task); } catch { go.disabled = false; } } });
+    const label = () => { const m = b.models.find(x => x.model === pick); go.textContent = m.ready ? "Use this model" : m.got ? "Continue the download" : "Download and use"; go.classList.toggle("hidden", m.ready && m.model === b.current); };
+    label();
+    box.replaceChildren(); add(box, [h("div", { class: "model-options", role: "radiogroup", "aria-label": "AI model" }, b.models.map(m => h("label", { class: "model-option" },
+      h("input", { type: "radio", name: "builtin-model", value: m.model, checked: m.model === pick, disabled: ro, onchange: () => { pick = m.model; label(); } }),
+      h("span", {}, h("b", {}, m.text), h("span", { class: "model-facts" }, h("span", {}, `Download ${gb(m.size)}`), h("span", {}, `${m.memory_gb} GB of memory suggested`),
+        m.ready ? badge(m.model === b.current ? "In use" : "Downloaded", "good") : m.got ? badge(`${Math.floor(100 * m.got / m.size)}% downloaded`, "info") : null,
+        m.tight ? badge("Tight on this computer", "warn") : null),
+        m.ready && m.model !== b.current && !ro ? h("button", { class: "ghost", type: "button", onclick: async e => { e.preventDefault(); if (!confirm("Delete this model from this computer? You can download it again.")) return; await act(() => api("/api/builtin-model/remove", { body: { model: m.model } }), "Deleted"); route(); } }, "Delete") : null)))),
+      error ? h("div", { class: "hint-row error" }, error) : null,
+      h("div", { class: "btns center" }, go), later ? h("div", { class: "btns center" }, h("button", { class: "ghost", onclick: later }, laterText)) : null]);
+  };
+  const watch = id => {
+    const stop = h("button", { class: "ghost danger", onclick: async () => { stop.disabled = true; stop.textContent = "Stopping…"; await act(() => api(`/api/tasks/${id}/cancel`, { body: {} })); } }, "Stop");
+    const p = modelProgress(id, async t => {
+      if (t.status === "done") { toast("The AI model is ready", "good"); refreshOllama(); return onReady(); }
+      b = await api("/api/builtin-model"); choose(t.status === "failed" ? t.error : null);
+    });
+    box.replaceChildren(); add(box, [h("div", { class: "model-now" }, p.bar, p.words), h("div", { class: "hero-note" }, "Leave AccurateJob open. If the download stops, it goes on from there next time."),
+      later ? h("div", { class: "btns center" }, h("button", { onclick: later }, "Continue meanwhile")) : null, h("div", { class: "btns center" }, stop),
+      h("details", { class: "log" }, h("summary", {}, "Log"), p.log)]);
+  };
+  b.task ? watch(b.task) : choose();
+  return box;
+}
+// One line about the download on the pages after it
+function modelStrip(b) {
+  if (!b?.task) return null;
+  const p = modelProgress(b.task, t => { toast(...(t.status === "done" ? ["The AI model is ready", "good"] : t.status === "failed" ? ["The model wasn't set up; see System → Local model", "bad"] : ["Stopped", "warn"])); refreshOllama(); refreshTopbar(); box.remove(); });
+  p.log.classList.add("hidden");
+  const box = h("a", { class: "model-strip", href: "#/system/local" }, h("b", {}, "AI model"), p.bar, p.words, p.log);
+  return box;
+}
+function firstModel(b) {
+  return h("div", { class: "home" }, h("div", { class: "hero" }, stepper(-1, b), h("h1", {}, "Set up your AI model"),
+    h("div", { class: "hero-sub" }, "It runs on this computer, so your materials stay here. Once downloaded, it needs no internet."),
+    modelPicker(b, { onReady: route, later: () => { state.modelLater = true; route(); } })));
+}
+PAGES.overview = async () => {
+  const [d, find, queue, numbers] = await Promise.all([api("/api/overview"), api("/api/settings/search"), api("/api/queue"), api("/api/analysis")]);
+  const demo = d.workspace.readonly, has = id => d.checklist.find(c => c.id === id)?.done, jobs = Object.values(d.counts).reduce((a, b) => a + b, 0);
+  const running = d.tasks.find(isRun);
+  if (!running && !demo && !jobs && d.builtin.supported && !has("model") && !state.modelLater) return firstModel(d.builtin);
+  if (!running && !demo && !jobs && !(has("profile") && has("resume"))) return firstResume(d.builtin, has("model"));
+  const last = running ? null : d.tasks.find(t => t.kind === "run");
+  const [profile, result] = await Promise.all([jobs || demo || running ? null : api("/api/profile"), last ? api(`/api/tasks/${last.id}`).catch(() => null) : null]);
+  const top = queue.rows.slice(0, 5), todo = d.checklist.filter(c => c.id !== "first_run"), done = todo.filter(c => c.done).length;
+  return h("div", { class: "home" },
+    running ? runHero(running.id) : matchHero(d, find, profile),
+    result ? lastRun(result) : null,
+    d.follow_ups?.length ? followUps(d.follow_ups) : null,
+    running ? null : searchAnalysis(numbers),
+    top.length ? h("section", {}, h("div", { class: "sect-head" }, h("h2", {}, "Top matches"), h("a", { href: "#/queue" }, `See all ${queue.rows.length} ›`)), h("div", { class: "job-list" }, top.map(jobCard)))
+      : jobs && !running ? empty("Nothing is waiting for you right now.", h("a", { href: "#/jobs" }, `See all ${jobs} jobs ›`)) : null,
+    jobs && done < todo.length && !demo ? fold("Improve your results", h("span", { class: "muted small" }, `${done}/${todo.length}`), h("div", { class: "check-list" }, todo.map(c =>
+        h("a", { class: "check-item", href: `#/${c.page}` }, h("span", { class: `tick ${c.done ? "on" : ""}` }, c.done ? "✓" : ""), h("span", {}, c.label), h("span", { class: "small muted" }, c.detail))))) : null);
+};
+// ================================================================== Analysis
+// Small charts that are always in sight and serve as the way in: press one, and what it is made of opens below as text.
+// Every number comes from the job database (analysis.py). A chart without data isn't drawn.
+function analysis(items) {
+  const shown = items.filter(Boolean), box = h("div", { class: "card analysis-detail", hidden: true, "aria-live": "polite" });
+  if (!shown.length) return null;
+  const tiles = shown.map((it, i) => h("button", { type: "button", class: "analysis-tile", "aria-expanded": "false", onclick: () => {
+    const open = tiles[i].getAttribute("aria-expanded") !== "true";
+    tiles.forEach((t, k) => t.setAttribute("aria-expanded", String(open && k === i)));
+    box.hidden = !open; box.replaceChildren(...(open ? [h("h3", {}, it.title), it.detail()] : []));
+  } }, h("span", { class: "analysis-head" }, h("span", {}, it.title), h("span", { class: "chev", "aria-hidden": "true" }, "›")), it.chart, h("span", { class: "analysis-sum" }, it.sum)));
+  return h("section", { class: "analysis" }, h("div", { class: "sect-head" }, h("h2", {}, icon(["M3 17h14", "M5.5 14v-4", "M10 14V4.5", "M14.5 14V8"]), "Analysis")), h("div", { class: "analysis-row" }, tiles), box);
+}
+// Columns: how many for each value
+function columnChart(rows) {
+  const max = Math.max(1, ...rows.map(r => r.n));
+  return h("span", { class: "cols" }, rows.map(r => h("span", { class: "col", title: `${r.label}: ${r.n}` }, h("b", {}, r.n || ""), h("i", { style: { height: `${r.n ? Math.max(4, r.n / max * 52) : 1}px` } }), h("span", {}, r.label))));
+}
+// One whole in up to three parts: good, in between, not there. The names and counts stand next to it, so it reads without the colours.
+function splitChart(rows) {
+  return h("span", { class: "split-chart" }, h("span", { class: "split-bar" }, rows.map((r, i) => r.n ? h("i", { class: `p${i}`, style: { flexGrow: r.n }, title: `${r.label}: ${r.n}` }) : null)),
+    rows.map((r, i) => h("span", { class: "split-key" }, h("i", { class: `p${i}` }), h("span", {}, r.label), h("b", {}, r.n))));
+}
+// Bars from one line on the left, longest first
+function rowChart(rows, max, fmtv = v => v) {
+  return h("span", { class: "rows-chart" }, rows.map(r => h("span", { title: r.label }, h("span", {}, r.label), h("span", { class: "track" }, h("i", { style: { width: `${max ? Math.min(1, r.n / max) * 100 : 0}%` } })), h("b", {}, fmtv(r.n)))));
+}
+function jobLines(group) {
+  return h("ul", { class: "plain" }, group.jobs.map(j => h("li", {}, h("a", { href: `#/job/${j.id}` }, raw(`${j.company} · ${j.title}`)), " ", h("span", { class: "muted small" }, STATUS_LABEL[j.status] || j.status))),
+    group.n > group.jobs.length ? h("li", {}, h("a", { href: "#/jobs" }, `See all ${group.n} jobs ›`)) : null);
+}
+const SKILL_TIERS = [["have", "You have"], ["related", "Related"], ["gap", "Missing"]];
+function searchAnalysis(d) {
+  const skills = SKILL_TIERS.map(([k, label]) => ({ label, n: d.skills?.[k].length || 0, terms: d.skills?.[k] || [] })), asked = skills.reduce((a, r) => a + r.n, 0);
+  const part = (label, n, el) => n ? h("div", { class: "analysis-part" }, h("div", {}, h("b", {}, label), " · ", h("span", { class: "muted" }, n)), el) : null;
+  return analysis([
+    d.scored ? { title: "Match distribution", sum: `${d.scored} jobs scored`, chart: columnChart(d.scores.map(r => ({ label: r.score, n: r.n }))),
+      detail: () => h("div", {}, [...d.scores].reverse().map(r => part(`Score ${r.score}`, r.n ? `${r.n} jobs` : 0, jobLines(r)))) } : null,
+    asked ? { title: "Skill coverage", sum: `${asked} skills asked for`, chart: splitChart(skills),
+      detail: () => h("div", {}, skills.map(r => part(r.label, r.n ? `${r.n} skills` : 0, h("ul", { class: "plain flow" }, r.terms.map(t => h("li", {}, raw(t.term), " ", h("span", { class: "muted small" }, `in ${t.jobs} job(s)`))))))) } : null,
+    d.stages?.[0].n ? { title: "Application progress", sum: `${d.stages[3].n} applied`, chart: rowChart(d.stages.map(r => ({ label: r.stage, n: r.n })), d.stages[0].n),
+      detail: () => h("div", {}, d.stages.slice(1).map(r => part(r.stage, r.n ? `${r.n} jobs` : 0, jobLines(r)))) } : null]);
+}
+const PART_LABEL = { skills: "Skill coverage", semantic: "Semantic similarity", title: "Job title match", llm: "LLM rating" };
+const REQ_LABEL = { met: "Met", partial: "Partly met", unmet: "Not shown" };
+function jobAnalysis(j, match) {
+  const parts = j.score_parts || [], rows = match?.skill_rows || [], reqs = match?.requirements || [], count = (list, key, v) => list.filter(r => r[key] === v).length;
+  const been = new Set([j.status, ...j.history.map(e => e.status)]), at = been.has("offer") ? 3 : been.has("interview") ? 2 : been.has("applied") ? 1 : j.package?.dir ? 0 : -1;
+  const steps = ["Materials", "Applied", "Interview", "Offer"];
+  return analysis([
+    j.score != null && parts.length ? { title: "Score breakdown", sum: `Score ${j.score} of 5`, chart: rowChart(parts.map(p => ({ label: PART_LABEL[p.part], n: p.value })), 1, v => fmt.n(v, 2)),
+      detail: () => h("div", {}, h("ul", { class: "plain" }, parts.map(p => h("li", {}, h("span", {}, PART_LABEL[p.part]), " ", h("b", {}, fmt.n(p.value, 2)), p.share == null ? null : [" ", h("span", { class: "muted small" }, `counts for ${fmt.pct(p.share)}`)]))),
+        j.raw_score == null ? null : h("p", {}, `Together ${fmt.n(j.raw_score, 2)} of 1, which gives a score of ${j.score}`),
+        parts.some(p => p.share == null) ? h("p", { class: "muted small" }, "The weights have changed since this job was scored, so only the values are shown.") : null,
+        match?.rationale ? h("p", { class: "muted" }, match.rationale) : null) } : null,
+    rows.length ? { title: "Skill coverage", sum: `${rows.length} skills asked for`, chart: splitChart(SKILL_TIERS.map(([k, label]) => ({ label, n: count(rows, "tier", k) }))), detail: () => skillCoverage(rows) } : null,
+    reqs.length ? { title: "Requirements", sum: `${reqs.length} requirements`, chart: splitChart(Object.entries(REQ_LABEL).map(([k, label]) => ({ label, n: count(reqs, "status", k) }))), detail: () => requirementTable(reqs) } : null,
+    at < 0 ? null : { title: "Application progress", sum: h("span", {}, STATUS_LABEL[j.status] || j.status), chart: h("span", { class: "step-chart" }, steps.map((x, i) => h("span", { class: i <= at ? "on" : "" }, h("i", {}), h("span", {}, x)))),
+      detail: () => j.history.length ? h("ul", { class: "plain" }, j.history.map(e => h("li", {}, h("span", { class: "muted" }, e.at.slice(0, 10)), " ", h("span", {}, e.status ? STATUS_LABEL[e.status] || e.status : "Note"), e.note ? [" · ", raw(e.note)] : null))) : h("div", { class: "muted" }, "Nothing recorded yet.") }]);
+}
+function requirementTable(rows) {
+  return h("div", { class: "table-wrap requirements" }, h("table", {},
+    h("thead", {}, h("tr", {}, ["Requirement", "Priority", "Type", "Result", "Profile source"].map(t => h("th", {}, t)))),
+    h("tbody", {}, rows.map(r => h("tr", {}, h("td", RAW, r.requirement),
+      h("td", {}, r.priority === "must" ? "Required" : "Nice to have"),
+      h("td", {}, { years: "Years (not scored)", degree: "Education", tool: "Skills", domain: "Experience", soft: "Soft skills (not scored)" }[r.kind] || "—"),
+      h("td", {}, REQ_LABEL[r.status]),
+      h("td", {}, raw(r.evidence || "—"), r.via ? h("div", { class: "muted small no-i18n" }, r.via) : null))))));
+}
+// The words a run looks for, on one line
+function lookingFor(v) {
+  const some = list => list.slice(0, 3).join(", ") + (list.length > 3 ? ` +${list.length - 3}` : "");
+  return h("span", RAW, [some(v.title_keywords), some(v.locations_any)].filter(Boolean).join(" · "));
+}
+// A list of words as removable tags. Never one text split at commas: ", on" (Ontario) is a word of its own.
+function wordTags(list, label, onChange) {
+  const words = [...list], tags = h("div", { class: "tags" }), input = h("input", { placeholder: "Type one and press Enter", "aria-label": label });
+  const draw = () => tags.replaceChildren(...words.map((w, i) => h("span", { class: "tag" }, h("span", RAW, w), h("button", { type: "button", title: "Remove", "aria-label": "Remove", onclick: () => { words.splice(i, 1); draw(); onChange(words); } }, "✕"))));
+  const take = () => { const w = input.value.trim(); input.value = ""; if (w && !words.includes(w)) { words.push(w); draw(); onChange(words); } };
+  input.addEventListener("keydown", e => { if (/^Enter$/.test(e.key) && !e.isComposing) { e.preventDefault(); take(); } });
+  input.addEventListener("change", take);              // also when you leave the field without Enter
+  draw();
+  return h("div", { class: "field words" }, h("span", {}, label), tags, input);
+}
+async function startRun(body, before) {
+  if (before) await before();
+  await act(() => api("/api/run", { body }));
+  state.dirty = false; closeDrawer(); refreshTopbar();
+  if (/^#?\/?(overview)?$/.test(location.hash)) route(); else location.hash = "#/overview";
+}
+// profile is given on the first visit only: then the few things a first run needs are asked right here
+function matchHero(d, find, profile) {
+  const demo = d.workspace.readonly, first = !!profile, model = d.checklist.find(c => c.id === "model")?.done, changes = {};
+  let auth = null;
+  const words = (key, label) => wordTags(find.values[key], label, list => { changes[key] = [...list]; state.dirty = true; });
+  const permit = (key, label) => h("label", { class: "field" }, label, h("select", { onchange: e => { auth = { ...(auth || {}), [key]: e.target.value }; state.dirty = true; } },
+    WORK_PERMIT[key].map(([v, l]) => h("option", { value: v, selected: (profile.profile.work_authorization?.[key] || "FILL_IN") === v }, l))));
+  const save = async () => {
+    if (Object.keys(changes).length) await act(() => api("/api/settings/search", { body: { changes } }));
+    if (auth) await act(() => api("/api/profile", { body: { profile: { ...profile.profile, work_authorization: { ...(profile.profile.work_authorization || {}), ...auth, last_verified: today() } } } }));
+  };
+  const start = h("button", { class: "primary big", onclick: async () => { start.disabled = true; try { await startRun(demo ? { mode: "sample", sample: "samples/jobs.json" } : { mode: "live" }, save); } finally { start.disabled = false; } } }, "Start matching");
+  return h("div", { class: "hero" }, first ? stepper(2, d.builtin, model) : null,
+    h("h1", {}, first ? "What are you looking for?" : "Find jobs that fit you"),
+    first ? h("div", { class: "form-grid hero-form" }, words("title_keywords", "Job titles"), words("locations_any", "Places"), permit("canada", "Canada work authorization"), permit("us", "US work authorization"))
+      : demo ? null : h("div", { class: "hero-sub" }, lookingFor(find.values), h("button", { class: "ghost", onclick: () => searchDrawer() }, "Change")),
+    h("div", {}, start),
+    h("div", { class: "hero-note" }, demo ? "6 fictional sample jobs" : `Reads the career pages of ${d.boards} companies. This takes a while; you can keep using the app.`,
+      h("button", { class: "ghost", onclick: () => runDrawer() }, "Options")),
+    model ? null : d.builtin.task ? h("div", { class: "hero-note" }, "Until the AI model is ready, scores come from rules only.", modelStrip(d.builtin))
+      : h("div", { class: "hero-note" }, h("span", {}, "No local model yet, so scores come from rules only."), " ", h("a", { href: "#/system/local" }, "Set up ›")));
+}
+// A run while it works: what it is doing now, how far it is, and the log for whoever wants it
+function runHero(id) {
+  const names = ["Find jobs", "Score jobs", "Prepare materials"], bars = names.map(() => progress(0)), now = h("div", { class: "hero-sub" }, "Getting ready…");
+  let at = 0;
+  const move = (i, frac) => { at = Math.max(at, i); bars.forEach((b, k) => { b.firstChild.style.width = `${k < at ? 100 : k === i ? Math.round(frac * 100) : parseInt(b.firstChild.style.width)}%`; b.parentNode?.classList.toggle("now", k === at); }); };
+  const onLine = line => {
+    const text = line.replace(/^\d\d:\d\d:\d\d [A-Z]+ +[\w.]+ · /, ""), m = text.match(/^(Read|Scoring job|Preparing job) (\d+) of (\d+)/);
+    if (m) { const i = "RSP".indexOf(m[1][0]); move(i, (Number(m[2]) - (i ? 1 : 0)) / Number(m[3])); now.textContent = text; }
+    else if (/^Reading the career pages/.test(text)) now.textContent = text;
+    else if (/^Fetched \d+, new/.test(text)) { move(1, 0); now.textContent = text; }
+  };
+  const stop = h("button", { class: "ghost danger", onclick: async () => { stop.disabled = true; stop.textContent = "Stopping…"; await act(() => api(`/api/tasks/${id}/cancel`, { body: {} })); } }, "Stop");
+  const phases = h("div", { class: "phases" }, names.map((x, i) => h("div", { class: i ? "" : "now" }, bars[i], h("span", {}, x))));
+  const log = taskConsole(id, { bare: true, onLine, onDone: t => { toast(...{ done: ["Matching is done", "good"], failed: ["The run failed", "bad"], cancelled: ["Stopped; results already written are kept", "warn"] }[t.status]); refreshTopbar(); route(); } });
+  return h("div", { class: "hero" }, h("h1", {}, "Matching in progress"), now, phases, stop, h("details", { class: "log" }, h("summary", {}, "Log"), log));
+}
+// How the last run since the program started went; what fell back to rules is said here, not only in the log
+function lastRun(t) {
+  if (t.status === "failed") return h("div", { class: "hint-row error" }, h("b", {}, "The run failed"), ": ", h("span", {}, t.error));
+  const r = t.result; if (!r) return null;
+  const notes = runNotices(r);
+  return h("div", { class: "last-run" }, h("div", { class: "small muted" }, `Last run: ${r.scraped ?? 0} found · ${r.above_threshold ?? 0} matched · ${r.tailored ?? 0} with materials`), notes.length ? h("details", { class: "notes" }, h("summary", {}, `Notes on this run: ${notes.length}`), notes) : null);
+}
+function jobCard(r) {
+  const known = (r.skills || []).slice(0, 5);
+  return h("a", { class: "job-card", href: `#/job/${r.id}` }, matchRing(r.score),
+    h("div", { class: "job-main" }, h("b", RAW, r.title), h("div", { class: "muted no-i18n" }, [r.company, r.location].filter(Boolean).join(" · ")),
+      known.length ? h("div", { class: "tags" }, known.map(x => h("span", { class: "tag no-i18n" }, x)), r.skills.length > known.length ? h("span", { class: "small muted" }, `+${r.skills.length - known.length}`) : null) : null,
+      r.closed ? h("div", { class: "small" }, badge("Looks closed", "bad"), " ", h("span", {}, r.closed)) : null),
+    h("div", { class: "job-side" }, matchWord(r.score), h("span", { class: "small muted" }, r.status === "deferred" || !r.dir ? "Materials not ready yet" : r.needs_review ? `Materials ready · check ${r.needs_review}` : "Materials ready")),
+    h("span", { class: "chev", "aria-hidden": "true" }, "›"));
+}
+
+// ---------- first visit: resume in, a look at what was found, saved
+function firstResume(model, ready) {
+  const stage = h("div", {}), box = h("div", {}), bar = h("div", {}, stepper(0, model, ready));
+  const pick = () => { bar.replaceChildren(stepper(0, model, ready)); stage.replaceChildren(h("h1", {}, "Start with your resume"),
+    dropZone(read), h("div", { class: "hero-note" }, "It stays on this computer."),
+    h("div", { class: "btns center" }, h("a", { class: "btn-link", href: "#/profile" }, "Fill in by hand"), h("button", { class: "ghost", onclick: () => switchWorkspace("demo") }, "Try the demo first"))); };
+  const read = async files => {
+    if (!files.length) return;
+    stage.replaceChildren(h("h1", {}, "Reading your resume"), box); box.replaceChildren();
+    const got = [];
+    for (const f of files) { const t = await parseResume(f, "local", box); if (t?.status === "done") got.push(t.result); }
+    if (!stage.isConnected) return;
+    if (!got.length) { stage.append(h("div", { class: "btns center", style: { marginTop: "12px" } }, h("button", { class: "primary", onclick: pick }, "Choose another file"))); return; }
+    const all = got.length > 1 ? await act(() => api("/api/resumes/merge", { body: { names: got.map(x => x.filename) } })) : got[0];
+    check(all.merged, got);
+  };
+  const check = (P, got) => {
+    bar.replaceChildren(stepper(1, model, ready)); state.dirty = true;
+    P.basics = P.basics || {};
+    const field = (k, label) => h("label", { class: "field" }, label, h("input", { value: P.basics[k] ?? "", oninput: e => P.basics[k] = e.target.value }));
+    const first = field("first_name", "First name"), notes = got.flatMap(x => x.warnings || []), lost = got.flatMap(x => x.checks.filter(c => c.status === "missing"));
+    const entry = x => h("div", { class: "found" }, h("b", RAW, [x.title || x.name || x.degree, x.company || x.school].filter(Boolean).join(" · ")), (x.bullets || []).length ? h("ul", { class: "small no-i18n" }, x.bullets.map(b => h("li", {}, b))) : null);
+    const part = (key, label) => (P[key] || []).length ? h("details", { class: "part" }, h("summary", {}, h("span", {}, label), h("b", {}, P[key].length)), key === "skills" ? h("div", { class: "tags" }, P[key].map(g => h("span", { class: "tag no-i18n" }, [].concat(g)[0]))) : P[key].map(entry)) : null;
+    const save = async () => {
+      if (!String(P.basics.first_name || "").trim()) { first.querySelector("input").focus(); return toast("Add your first name", "bad"); }
+      await act(() => api("/api/profile", { body: { profile: P } })); state.dirty = false; route();
+    };
+    stage.replaceChildren(); add(stage, [h("h1", {}, "Is this right?"), h("div", { class: "form-grid hero-form" }, first, field("last_name", "Last name"), field("email", "Email"), field("phone", "Phone")),
+      h("div", { class: "parts" }, part("education", "Education"), part("experience", "Experience"), part("projects", "Projects"), part("skills", "Skills")),
+      notes.length ? h("details", { class: "notes", open: true }, h("summary", {}, `Please compare with your resume: ${notes.length}`), notes.map(w => h("div", { class: "hint-row warn" }, w))) : null,
+      lost.length ? h("details", { class: "notes" }, h("summary", {}, `Left out, not found in the resume: ${lost.length}`), h("ul", { class: "small no-i18n" }, lost.map(c => h("li", {}, String(c.value))))) : null,
+      h("div", { class: "btns center", style: { marginTop: "18px" } }, h("button", { class: "primary big", onclick: save }, "Save and continue")),
+      h("div", { class: "btns center" }, h("button", { class: "ghost", onclick: () => { state.draft = P; state.dirty = false; location.hash = "#/profile"; } }, "Edit everything"), h("button", { class: "ghost", onclick: () => { state.dirty = false; pick(); } }, "Choose another file"))]);
+  };
+  pick();
+  return h("div", { class: "home" }, h("div", { class: "hero" }, bar, stage), modelStrip(model));
+}
+function today() { return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+
+// ================================================================== Pipeline: a run with every option; the map of the stages on request
+// after: what to do with the started task; without it the dashboard shows the run
+async function runForm(after) {
   const [arch, samples, bronze, intern] = await Promise.all([api("/api/architecture"), api("/api/samples"), api("/api/bronze"), api("/api/settings/internships")]);
-  const groups = [...new Set(arch.stages.map(x => x.group))];
-  const detail = h("div", { class: "card", style: { marginTop: "14px" } }, h("div", { class: "muted" }, "Click any stage to see what it reads and writes and which settings it uses."));
+  const PROFILES = ["auto", "local", "hybrid", "cloud"].filter(p => arch.profile_chips?.[p]);
+  const demo = !!intern.readonly;       // sample jobs belong in the demo workspace: in Main they would sit among your real applications
+  const f = { mode: demo ? "sample" : "live", sample: samples.samples[0] || "samples/jobs.json", bronze_run: bronze.runs[0]?.path || "",
+    profile: PROFILES.includes(arch.active_profile) ? arch.active_profile : "auto", limit: "", no_tailor: false, rescore: false, refresh_llm: false, urls: "" };
+  const MODES = { live: "Company career pages", urls: "Job links", sample: "Sample or imported jobs", bronze: "Replay a batch" };
+  const modeSel = h("select", { onchange: e => { f.mode = e.target.value; sync(); } }, Object.entries(MODES).map(([v, label]) => h("option", { value: v, selected: v === f.mode ? "selected" : null }, label)));
+  const urlsField = h("label", { class: "field span2" }, "Job links", h("textarea", { rows: 4, placeholder: "One link per line, from the employer's own site", oninput: e => f.urls = e.target.value }));
+  const sampleField = h("label", { class: "field" }, "Sample file", h("select", { onchange: e => f.sample = e.target.value }, samples.samples.map(x => h("option", { value: x }, x))));
+  const bronzeField = h("label", { class: "field" }, "Bronze batch", h("select", { onchange: e => f.bronze_run = e.target.value }, bronze.runs.map(r => h("option", { value: r.path }, `${r.run_id} · ${r.mode} · ${r.clean_count} rows`))));
+  // model names and a warning follow the profile picked here, so what you see is what this run will use
+  const chipBox = h("div", { class: "chips" }), modelWarn = h("div", { class: "hint-row warn hidden" }), writeNote = h("div", { class: "hint-row info hidden" });
+  const showModels = () => {
+    const c = arch.profile_chips?.[f.profile] || {};
+    chipBox.innerHTML = "";
+    add(chipBox, [badge(`Scoring/checks: ${c.local || "None"}`, "info"), badge(`Writing: ${c.writing || "—"}`, "info"), badge(`Embeddings: ${c.embeddings || "—"}`, "info")]);
+    writeNote.textContent = arch.profile_notes?.[f.profile] || "";
+    writeNote.classList.toggle("hidden", !writeNote.textContent);
+    const off = c.needs_local && !c.local_ok && c.writing === c.local;
+    modelWarn.classList.toggle("hidden", !off && c.local_ok !== false);
+    modelWarn.textContent = off ? "The local model isn't ready, so this run uses rule scores and your own text. Set it up under System → Local model."
+      : "The local model isn't ready, so scoring and fact checks use rules. Set it up under System → Local model.";
+  };
+  const profSel = h("select", { onchange: e => { f.profile = e.target.value; showModels(); } },
+    PROFILES.map(p => h("option", { value: p, selected: p === f.profile }, p === "auto" ? "auto (recommended)" : p)));
+  showModels();
+  const sync = () => { sampleField.classList.toggle("hidden", f.mode !== "sample"); bronzeField.classList.toggle("hidden", f.mode !== "bronze"); urlsField.classList.toggle("hidden", f.mode !== "urls"); };
+  sync();
+  const go = async () => {
+    const fictional = !demo && (f.mode === "sample" ? f.sample.startsWith("samples/") : f.mode === "bronze" && bronze.runs.find(r => r.path === f.bronze_run)?.mode === "sample");
+    if (fictional && !confirm("These sample jobs may be fictional. They would be saved among your real applications and can't be removed here. Run them anyway?")) return;
+    const body = { ...f, allow_sample: fictional };
+    return after ? after(body) : startRun(body);
+  };
+  const tick = (key, label) => h("label", { class: "inline" }, h("input", { type: "checkbox", onchange: e => f[key] = e.target.checked }), label);
+  return h("div", { class: "run-form" }, h("div", { class: "form-grid" }, h("label", { class: "field" }, "Job source", modeSel), sampleField, bronzeField, urlsField),
+    modelWarn, writeNote,
+    h("details", { class: "part" }, h("summary", {}, "More options"),
+      h("div", { class: "form-grid" }, h("label", { class: "field" }, "Model profile", profSel),
+        h("label", { class: "field" }, "Max jobs to tailor", h("input", { type: "number", min: 0, placeholder: "Config default", oninput: e => f.limit = e.target.value }))),
+      chipBox,
+      h("div", { class: "ticks" }, tick("no_tailor", "Score only, no tailoring"), tick("rescore", "Reprocess unfinished jobs"), tick("refresh_llm", "Re-extract requirements and rescore"),
+        h("label", { class: "inline", title: "Saved in your settings" }, h("input", { type: "checkbox", checked: intern.enabled, disabled: intern.readonly, onchange: async e => {
+          const on = e.target.checked;
+          try { await act(() => api("/api/settings/internships", { body: { enabled: on } }), on ? "On: internship / co-op jobs are kept" : "Off: internship / co-op jobs are dropped"); }
+          catch { e.target.checked = !on; }
+        } }), "Include internship / co-op jobs"))),
+    h("div", { class: "btns", style: { marginTop: "14px" } }, h("button", { class: "primary", onclick: go }, "Start matching")));
+}
+async function runDrawer() { drawer("Options", await runForm()); }
+async function stageMap() {
+  const arch = await api("/api/architecture"), groups = [...new Set(arch.stages.map(x => x.group))];
+  const detail = h("div", { class: "card tight", style: { marginTop: "14px" } }, h("div", { class: "muted" }, "Click a stage for its settings."));
   const stageEls = {};
   const wrap = h("div", { class: "arch" });
   for (const g of groups) {
@@ -405,7 +727,7 @@ PAGES.pipeline = async () => {
         Object.values(stageEls).forEach(e => e.classList.remove("on")); el.classList.add("on");
         detail.innerHTML = ""; add(detail, [h("div", { class: "card-head" }, h("h2", {}, `${st.group} · ${st.name}`), h("code", {}, `src/accuratejob/${st.module}`)),
           h("p", {}, st.desc), kv({ "Current state": st.metric, ...Object.fromEntries(Object.entries(st.config || {}).map(([k, v]) => [k, typeof v === "object" ? JSON.stringify(v) : String(v)])) })]);
-      } }, h("div", { class: "n" }, st.name), h("div", { class: "m" }, st.module), h("div", { class: "v" }, st.metric));
+      } }, h("div", { class: "n" }, st.name), h("div", { class: "v" }, st.metric));
       stageEls[st.id] = el; col.append(el);
     }
     wrap.append(col);
@@ -415,7 +737,7 @@ PAGES.pipeline = async () => {
     s("path", { d: "M0,0 L10,5 L0,10 z", fill: "#98a2b3" }))));
   wrap.prepend(svg);
   const drawLines = () => {
-    if (!document.body.contains(wrap)) return;
+    if (!document.body.contains(wrap)) return window.removeEventListener("resize", drawLines);
     [...svg.querySelectorAll("path.l")].forEach(p => p.remove());
     const base = wrap.getBoundingClientRect();
     svg.setAttribute("width", wrap.scrollWidth); svg.setAttribute("height", wrap.scrollHeight);
@@ -429,130 +751,82 @@ PAGES.pipeline = async () => {
       svg.append(s("path", { class: "l", d, fill: "none", stroke: "#98a2b3", "stroke-width": 1.5, "marker-end": "url(#arr)" }));
     }
   };
-  setTimeout(drawLines, 30); window.addEventListener("resize", debounce(drawLines, 100));
-
-  // run panel
-  const out = h("div", {});
-  const PROFILES = ["auto", "local", "hybrid", "cloud"].filter(p => arch.profile_chips?.[p]);
-  const demo = !!intern.readonly;       // sample jobs belong in the demo workspace: in Main they would sit among your real applications
-  const f = { mode: demo ? "sample" : "live", sample: samples.samples[0] || "samples/jobs.json", bronze_run: bronze.runs[0]?.path || "",
-    profile: PROFILES.includes(arch.active_profile) ? arch.active_profile : "auto", limit: "", no_tailor: false, rescore: false, refresh_llm: false, urls: "" };
-  const MODES = { sample: ["Sample or imported jobs", "Jobs from a file; nothing is fetched"], bronze: ["Replay a batch", "A batch collected earlier; nothing is fetched"],
-    urls: ["Job links", "Visits only the job pages you paste"], live: ["Live fetch", "Your companies and the company directory"] };
-  const modeHint = h("span", { class: "hint" });
-  const modeSel = h("select", { onchange: e => { f.mode = e.target.value; sync(); } }, Object.entries(MODES).map(([v, [label]]) => h("option", { value: v, selected: v === f.mode ? "selected" : null }, label)));
-  const urlsBox = h("textarea", { rows: 4, placeholder: "One job link per line: Workday / Greenhouse / Lever / SuccessFactors / any job page with JSON-LD",
-    oninput: e => f.urls = e.target.value });
-  const urlsField = h("label", { class: "field span2" }, "Job links", urlsBox, h("span", { class: "hint" }, "Reads the structured data on each job page, saves it to output/imports/, then scores and tailors; tracking parameters are stripped"));
-  const sampleSel = h("select", { onchange: e => f.sample = e.target.value }, samples.samples.map(x => h("option", { value: x }, x)));
-  const bronzeSel = h("select", { onchange: e => f.bronze_run = e.target.value }, bronze.runs.map(r => h("option", { value: r.path }, `${r.run_id} · ${r.mode} · ${r.clean_count} rows`)));
-  // model chips and a warning follow the profile picked here, so what you see is what this run will use
-  const chipBox = h("div", { class: "chips" }), modelWarn = h("div", { class: "hint-row warn hidden" }), writeNote = h("div", { class: "hint-row info hidden" });
-  const showModels = () => {
-    const c = arch.profile_chips?.[f.profile] || {};
-    chipBox.innerHTML = "";
-    add(chipBox, [badge(`Scoring/checks: ${c.local || "None"}`, "info"), badge(`Writing: ${c.writing || "—"}`, "info"), badge(`Embeddings: ${c.embeddings || "—"}`, "info")]);
-    writeNote.textContent = arch.profile_notes?.[f.profile] || "";
-    writeNote.classList.toggle("hidden", !writeNote.textContent);
-    const off = c.needs_local && !c.local_ok && c.writing === c.local;
-    modelWarn.classList.toggle("hidden", !off && c.local_ok !== false);
-    modelWarn.textContent = off ? "The local model isn't ready (not running, or not downloaded), so this run would fall back to rule scores and your own text. Set it up under System → Local model."
-      : "The local model isn't ready (not running, or not downloaded): scoring and fact checks would use rules. Set it up under System → Local model.";
-  };
-  const profSel = h("select", { onchange: e => { f.profile = e.target.value; showModels(); } },
-    PROFILES.map(p => h("option", { value: p, selected: p === f.profile }, p === "auto" ? "auto (recommended)" : p)));
-  showModels();
-  const sampleField = h("label", { class: "field" }, "Sample file", sampleSel), bronzeField = h("label", { class: "field" }, "Bronze batch", bronzeSel);
-  const sync = () => { modeHint.textContent = MODES[f.mode][1]; sampleField.classList.toggle("hidden", f.mode !== "sample"); bronzeField.classList.toggle("hidden", f.mode !== "bronze");
-    urlsField.classList.toggle("hidden", f.mode !== "urls"); };
-  sync();
-  const runBtn = h("button", { class: "primary", onclick: async () => {
-    if (f.mode === "live" && !confirm("A live fetch visits company career pages and writes to the main database. Continue?")) return;
-    const fictional = !demo && (f.mode === "sample" ? f.sample.startsWith("samples/") : f.mode === "bronze" && bronze.runs.find(r => r.path === f.bronze_run)?.mode === "sample");
-    if (fictional && !confirm("These jobs come from a sample file and may be fictional. They would be saved among your real applications and can't be removed from the interface. To try the sample, switch to the demo workspace instead. Run them here anyway?")) return;
-    await startTask(api("/api/run", { body: { ...f, allow_sample: fictional } }), out, { title: "Pipeline", onDone: t => {
-      if (t.status !== "done") return toast(t.status === "failed" ? "The run failed; the reason is in the log above" : "Stopped; results already written are kept", t.status === "failed" ? "bad" : "warn");
-      const r = t.result || {}, notice = r.models?.notice;
-      out.append(runSummary(r));
-      refreshStages();
-      toast(notice ? "Done, but some models weren't used; see the notice under the log" : "Done: see the results in “Review queue”", notice ? "warn" : "good");
-    } });
-  } }, "▶ Run pipeline");
-  const runCard = card("Run", h("div", { class: "btns" }, h("button", { onclick: async () => {
-    if (!confirm("Fetch only: visits company career pages and writes a new Bronze batch. Continue?")) return;
-    await startTask(api("/api/discover", { body: {} }), out, { title: "Fetch only" });
-  } }, "Fetch only"), runBtn),
-    h("div", { class: "form-grid" }, h("label", { class: "field" }, "Job source", modeSel, modeHint), sampleField, bronzeField, urlsField,
-      h("label", { class: "field" }, "Model profile", profSel, h("span", { class: "hint" }, "auto uses every model you have: the local model, and Claude or OpenAI for writing if you set its API key and there is no style profile")),
-      h("label", { class: "field" }, "Max jobs to tailor", h("input", { type: "number", min: 0, placeholder: "Config default", oninput: e => f.limit = e.target.value }))),
-    h("div", { class: "btns", style: { marginTop: "10px" } },
-      h("label", { class: "inline" }, h("input", { type: "checkbox", onchange: e => f.no_tailor = e.target.checked }), "Score only, no tailoring"),
-      h("label", { class: "inline" }, h("input", { type: "checkbox", onchange: e => f.rescore = e.target.checked }), "Reprocess unfinished jobs"),
-      h("label", { class: "inline" }, h("input", { type: "checkbox", onchange: e => f.refresh_llm = e.target.checked }), "Re-extract requirements and rescore")),
-    h("div", { class: "btns", style: { marginTop: "6px" } },
-      h("label", { class: "inline", title: "Unticked: jobs whose title or JD marks them as internship / co-op / student roles are dropped. Ticked: they're kept, but graduates are still filtered out of students-only roles." },
-        h("input", { type: "checkbox", checked: intern.enabled, disabled: intern.readonly, onchange: async e => {
-          const on = e.target.checked;
-          try { await act(() => api("/api/settings/internships", { body: { enabled: on } }), on ? "On: internship / co-op jobs are kept" : "Off: internship / co-op jobs are dropped"); }
-          catch { e.target.checked = !on; }
-        } }), "Include internship / co-op jobs"),
-      h("span", { class: "hint" }, "Changes the config file and applies from the next run; jobs already queued are re-filtered only when you tick “Reprocess unfinished jobs” or rerun")),
-    writeNote, modelWarn, out);
-  // after a run: new counts in the boxes without re-rendering the page (which would wipe the log)
-  const refreshStages = async () => {
-    const fresh = await api("/api/architecture").catch(() => null);
-    for (const st of fresh?.stages || []) {
-      const el = stageEls[st.id], old = arch.stages.find(x => x.id === st.id);
-      if (el) el.querySelector(".v").textContent = st.metric;
-      if (old) Object.assign(old, st);
-    }
-  };
-  return h("div", {}, pageHead("Pipeline & runs", "Each box is a backend stage; the numbers are live data for this workspace. Click a box to see its code module and settings.", chipBox),
-    card(null, null, wrap, h("div", { class: "loops" }, h("b", {}, "Feedback loops"), arch.loops.map(l => h("span", { class: "loop", onclick: () => stageEls[l.from].click() }, "↺ ", l.label)))),
-    detail, h("div", { style: { marginTop: "16px" } }, runCard));
+  drawer("How a run works", [wrap, h("div", { class: "loops" }, h("b", {}, "Feedback loops"), arch.loops.map(l => h("span", { class: "loop", onclick: () => stageEls[l.from].click() }, "↺ ", l.label))), detail], { wide: true });
+  setTimeout(drawLines, 30); window.addEventListener("resize", drawLines);
+}
+PAGES.pipeline = async () => {
+  const d = await api("/api/tasks"), out = h("div", {});
+  const form = await runForm(body => startTask(api("/api/run", { body }), out, { title: "Pipeline", onDone: t => {
+    if (t.status !== "done") return toast(t.status === "failed" ? "The run failed; the reason is in the log above" : "Stopped; results already written are kept", t.status === "failed" ? "bad" : "warn");
+    out.append(runSummary(t.result || {}));
+  } }));
+  return h("div", {}, pageHead("Pipeline & runs", null, h("div", { class: "btns" }, h("button", { onclick: stageMap }, "How a run works"),
+    h("button", { onclick: async () => {
+      if (!confirm("Fetch only: visits company career pages and writes a new Bronze batch. Continue?")) return;
+      await startTask(api("/api/discover", { body: {} }), out, { title: "Fetch only" });
+    } }, "Fetch only"))),
+    card("Run", null, form), out,
+    fold("Recent tasks", h("a", { href: "#/system/tasks" }, "All ›"), d.tasks.length ? h("table", {}, h("tbody", {}, d.tasks.slice(0, 6).map(t =>
+      h("tr", {}, h("td", {}, stateBadge(t.status)), h("td", {}, t.title), h("td", { class: "muted" }, `${t.seconds}s`))))) : h("div", { class: "muted" }, "None")));
 };
 
 // ================================================================== Search & filters
 // A form over the settings file: only fields you change are sent, and only their values are replaced in the file.
-PAGES.search = async () => {
+async function searchForm() {
   const d = await api("/api/settings/search"), v = structuredClone(d.values), ro = d.readonly, touched = new Set();
   const mark = k => { touched.add(k); state.dirty = true; };
-  const lines = (key, label, hint, ph) => h("label", { class: "field" }, label,
-    (() => { const t = h("textarea", { rows: Math.min(10, Math.max(3, v[key].length + 1)), disabled: ro, placeholder: ph || "", oninput: e => { v[key] = e.target.value.split("\n").map(x => x.trim()).filter(Boolean); mark(key); } }); t.value = v[key].join("\n"); return t; })(),
-    h("span", { class: "hint" }, hint));
-  const num = (key, label, hint, min) => h("label", { class: "field" }, label, h("input", { type: "number", min, value: v[key], disabled: ro, oninput: e => { v[key] = e.target.value === "" ? null : Number(e.target.value); mark(key); } }), h("span", { class: "hint" }, hint));
+  const lines = (key, label, hint) => h("label", { class: "field" }, label,
+    (() => { const t = h("textarea", { rows: Math.min(8, Math.max(3, v[key].length + 1)), disabled: ro, placeholder: "One per line", oninput: e => { v[key] = e.target.value.split("\n").map(x => x.trim()).filter(Boolean); mark(key); } }); t.value = v[key].join("\n"); return t; })(),
+    hint ? h("span", { class: "hint" }, hint) : null);
+  const num = (key, label, min) => h("label", { class: "field" }, label, h("input", { type: "number", min, value: v[key], disabled: ro, oninput: e => { v[key] = e.target.value === "" ? null : Number(e.target.value); mark(key); } }));
   const tick = (key, label) => h("label", { class: "inline" }, h("input", { type: "checkbox", checked: v[key], disabled: ro, onchange: e => { v[key] = e.target.checked; mark(key); } }), label);
 
   const boards = h("div", {}), link = h("input", { placeholder: "https://boards.greenhouse.io/company", disabled: ro, "aria-label": "Careers page link" });
   const addBoard = () => { const x = link.value.trim(); if (!/^https?:\/\//.test(x)) return toast("Paste the link of a careers page", "bad"); v.boards.push({ link: x }); link.value = ""; mark("boards"); drawBoards(); };
-  const drawBoards = () => { boards.innerHTML = ""; add(boards, [
-    v.boards.length ? h("table", {}, h("tbody", {}, v.boards.map((b, i) => h("tr", {}, h("td", {}, badge(b.ats || "New", "info")), h("td", { class: "mono small no-i18n" }, b.link || b.board || b.url || (b.urls || []).join(" ")), h("td", RAW, b.company || ""),
-      h("td", {}, h("button", { class: "ghost danger", disabled: ro, onclick: () => { v.boards.splice(i, 1); mark("boards"); drawBoards(); } }, "Remove")))))) : h("div", { class: "muted" }, "No companies added yet."),
-    h("div", { class: "small muted", style: { marginTop: "8px" } }, `${d.directory} companies from the built-in directory are read too (Data collection lists them).`)]); };
+  const drawBoards = () => { boards.innerHTML = ""; if (v.boards.length) boards.append(h("table", {}, h("tbody", {}, v.boards.map((b, i) => h("tr", {}, h("td", {}, badge(b.ats || "New", "info")), h("td", { class: "mono small no-i18n" }, b.link || b.board || b.url || (b.urls || []).join(" ")), h("td", RAW, b.company || ""),
+    h("td", {}, h("button", { class: "ghost danger", disabled: ro, onclick: () => { v.boards.splice(i, 1); mark("boards"); drawBoards(); } }, "Remove"))))))); };
   drawBoards();
-
   const save = h("button", { class: "primary", disabled: ro, onclick: async () => {
     if (!touched.size) return toast("Nothing changed");
     await act(() => api("/api/settings/search", { body: { changes: Object.fromEntries([...touched].map(k => [k, v[k]])) } }), r => `Saved; backup at ${r.backup}`);
-    state.dirty = false; route();
+    state.dirty = false; closeDrawer(); route();
   } }, "Save");
-  return h("div", {}, pageHead("Search & filters", "Which jobs are collected and which are dropped before scoring. Changes apply from the next run.", save),
-    card("Companies to follow", tick("ats_enabled", "Read company career pages"), boards,
-      h("form", { class: "btns", style: { marginTop: "8px" }, onsubmit: e => { e.preventDefault(); addBoard(); } }, link, h("button", { type: "submit", disabled: ro }, "Add company")),
-      h("div", { class: "hint" }, "Paste a careers page or job link on Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Workday, BambooHR or Personio."),
-      h("div", { class: "form-grid", style: { marginTop: "12px" } }, lines("title_keywords", "Titles to read", "One per line. Only jobs whose title contains one of these are read; empty = all"),
-        lines("locations_any", "Places to read", "One per line. Part of the location text is enough; empty = everywhere"))),
-    h("div", { style: { marginTop: "16px" } }, card("Filters", null, h("div", { class: "form-grid" },
-      lines("title_exclude", "Drop titles with these words", "One per line, whole words"), lines("title_include_any", "Keep only titles with", "One per line; empty = no restriction"),
-      lines("company_blocklist", "Never show these companies", "One full company name per line"), num("max_years_required", "Most years of experience", "Jobs asking for more are dropped", 0)),
-      tick("include_internships", "Include internship / co-op jobs"))),
-    h("div", { class: "small muted", style: { marginTop: "12px" } }, "Saved in ", h("code", {}, d.path), ". Your place and relocation rules are under Resume & profile."));
-};
+  return { save, form: h("div", { class: "stack" },
+    card("Jobs to look for", null, h("div", { class: "form-grid two" }, lines("title_keywords", "Job titles", "Empty = all"), lines("locations_any", "Places", "Empty = everywhere"))),
+    fold("Filters", null, h("div", { class: "form-grid" }, lines("title_exclude", "Drop titles with these words"), lines("title_include_any", "Keep only titles with", "Empty = no restriction"),
+      lines("company_blocklist", "Never show these companies"), num("max_years_required", "Most years of experience", 0)), tick("include_internships", "Include internship / co-op jobs")),
+    fold("Companies", h("span", { class: "muted small" }, `${d.directory} built in + ${v.boards.length} of your own`), tick("ats_enabled", "Read company career pages"), boards,
+      h("form", { class: "btns", style: { marginTop: "8px", flexWrap: "nowrap" }, onsubmit: e => { e.preventDefault(); addBoard(); } }, link, h("button", { type: "submit", disabled: ro }, "Add company")))) };
+}
+async function searchDrawer() { const { form, save } = await searchForm(); drawer("Search & filters", [form, h("div", { class: "drawer-foot" }, save)]); }
+PAGES.search = async () => { const { form, save } = await searchForm(); return h("div", {}, pageHead("Search & filters", null, save), form); };
 
 // ================================================================== Resume & profile
+const WORK_PERMIT = {
+  canada: [["FILL_IN", "Not filled"], ["citizen", "Citizen"], ["permanent_resident", "Permanent resident"], ["open_work_permit", "Open work permit"], ["pgwp", "Post-graduation work permit (PGWP)"], ["employer_specific", "Employer-specific work permit"], ["none", "None"]],
+  us: [["FILL_IN", "Not filled"], ["citizen", "Citizen"], ["green_card", "Green card"], ["none", "None"]],
+};
+function dropZone(onFiles) {
+  const input = h("input", { type: "file", multiple: true, accept: ".pdf,.docx,.txt,.md,.html", class: "hidden", onchange: e => { const files = [...e.target.files]; e.target.value = ""; onFiles(files); } });
+  const drop = h("button", { type: "button", class: "drop", onclick: () => input.click() }, h("span", { class: "drop-icon", "aria-hidden": "true" }, "⬆"), h("b", {}, "Drop your resume here or click to choose"), h("span", { class: "small" }, "PDF / DOCX / TXT / MD"));
+  drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); onFiles([...e.dataTransfer.files]); });
+  return h("div", {}, drop, input);
+}
+// Reads one resume in the background, with its log in box; resolves to the finished task, or null if it could not start
+function parseResume(file, mode, box) {
+  return new Promise(async resolve => {
+    try {
+      const raw = await file.arrayBuffer(), own = h("div", {}); box.append(own);
+      await startTask(api(`/api/resume/parse?filename=${encodeURIComponent(file.name)}&mode=${mode}`, { raw }), own, { title: `Parse ${file.name}`, onDone: resolve });
+    } catch { resolve(null); }
+  });
+}
 PAGES.profile = async () => {
   const d = await api("/api/profile");
-  let P = structuredClone(d.profile || {});
+  const draft = state.draft; delete state.draft;         // brought along from the first steps, not saved yet
+  let P = structuredClone(draft || d.profile || {});
   const ro = d.readonly;
   const markDirty = () => { state.dirty = !ro; saveBtn.disabled = ro; };
   const parseOut = h("div", {});
@@ -560,27 +834,12 @@ PAGES.profile = async () => {
 
   // ---------- upload
   let mode = "local";
-  const fileIn = h("input", { type: "file", multiple: true, accept: ".pdf,.docx,.txt,.md,.html", class: "hidden", onchange: e => uploadAll([...e.target.files]) });
-  const drop = h("div", { class: "drop", onclick: () => fileIn.click() }, h("div", { style: { fontSize: "26px" } }, "⬆"),
-    h("div", {}, h("b", {}, "Drop resumes here or click to choose (multiple allowed)"), " · PDF / DOCX / TXT / MD"), h("div", { class: "small" }, "Files stay on this machine in data/resume/; parsing uses the local model and uploads nothing. Multiple versions merge into one profile"));
-  drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
-  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
-  drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); uploadAll([...e.dataTransfer.files]); });
-  function upload(file, box) {
-    return new Promise(async resolve => {
-      const buf = await file.arrayBuffer();
-      try {
-        await startTask(api(`/api/resume/parse?filename=${encodeURIComponent(file.name)}&mode=${mode}`, { raw: buf }), box,
-          { title: `Parse ${file.name}`, onDone: t => { if (t.status === "done") showParse(t.result); resolve(t); } });
-      } catch (e) { resolve(null); }
-    });
-  }
   async function uploadAll(files) {
     if (!files.length) return;
     resultBox.innerHTML = ""; parseOut.innerHTML = "";
     for (const f of files) {                 // one after another: the local model handles one at a time
-      const box = h("div", {}); parseOut.append(box);
-      await upload(f, box);
+      const t = await parseResume(f, mode, parseOut);
+      if (t?.status === "done") showParse(t.result);
     }
     await refreshLibrary();
     if (files.length > 1 && !ro) toast(`Parsed ${files.length}. Review each in “Resume library”, or click “Merge all into form”`);
@@ -612,8 +871,7 @@ PAGES.profile = async () => {
         h("td", { class: "small" }, p ? `Roles ${p.counts.experience} · Projects ${p.counts.projects} · Bullets ${p.counts.bullets} · Skills ${p.counts.skills}` : "—"),
         h("td", {}, view));
     });
-    add(library, [card("Resume library", mergeBtn,
-      h("div", { class: "small muted", style: { marginBottom: "8px" } }, "Each version's parse is kept in data/resume/.parsed/. Merging folds the same role or project (similar names count) into one entry, unions the bullets and keeps one of any near-identical sentences; each job's resume then picks the most relevant bullets, one wording per achievement."),
+    add(library, [fold("Resume library", h("span", { class: "muted small" }, lib.resumes.length), mergeBtn ? h("div", { class: "btns", style: { marginBottom: "10px" } }, mergeBtn) : null,
       h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "File"), h("th", {}, "Method"), h("th", {}, "Check"), h("th", {}, "Content"), h("th", {}, ""))),
         h("tbody", {}, rows))))]);
   }
@@ -627,11 +885,10 @@ PAGES.profile = async () => {
     add(resultBox, [card(`Parse result · ${r.filename}`, h("div", { class: "chips" }, badge(r.method === "local_model" ? "Local model" : "Rule-based parse", "info"),
       badge(`Verbatim ${r.summary.verbatim}`, "good"), badge(`Replaced with source ${r.summary.snapped}`, "info"), badge(`Not found ${r.summary.missing}`, r.summary.missing ? "bad" : ""),
       (r.warnings || []).length ? badge(`Structure notes ${r.warnings.length}`, "warn") : badge("Structure check passed", "good")),
-      h("div", { class: "callout" }, "The model only splits the structure; all content is checked against the resume text. Reworded bullets were swapped back to the original; fields not found in the source are not used by default. Rule fields such as work permit / relocation / salary keep your existing values."),
       (r.warnings || []).length ? h("div", { class: "callout warn", style: { marginTop: "8px" } },
-        h("b", {}, "Structure notes:"), "A verbatim check only proves the sentence is in the source, not that it landed in the right field. Please compare these with the original:",
+        h("b", {}, "Please compare these with your resume:"),
         h("ul", {}, r.warnings.map(w => h("li", {}, w)))) : null,
-      h("div", { class: "split-wide", style: { marginTop: "12px" } }, h("div", {}, h("h3", {}, "Field-by-field check"), checks), h("div", {}, h("h3", {}, "Extracted text"), h("pre", { class: "resume-text" }, r.text))),
+      h("details", { class: "part", style: { marginTop: "12px" } }, h("summary", {}, "Field-by-field check"), h("div", { class: "split-wide" }, checks, h("pre", { class: "resume-text" }, r.text))),
       ro ? null : h("div", { class: "btns", style: { marginTop: "12px" } }, h("button", { class: "primary", onclick: async () => {
         const merged = fromLibrary ? (await act(() => api("/api/resumes/merge", { body: { names: fromLibrary } })))?.merged : r.merged;
         if (!merged) return;
@@ -641,7 +898,7 @@ PAGES.profile = async () => {
   }
 
   // ---------- form
-  const form = h("div", {});
+  const form = h("div", { class: "stack" });
   const get = (path) => path.split(".").reduce((o, k) => (o ?? {})[k], P);
   const set = (path, val) => { const ks = path.split("."); let o = P; ks.slice(0, -1).forEach(k => { if (typeof o[k] !== "object" || o[k] === null) o[k] = {}; o = o[k]; }); o[ks.at(-1)] = val; markDirty(); };
   const inp = (path, label, opts = {}) => h("label", { class: "field" }, label, h("input", { value: get(path) ?? "", type: opts.type || "text", placeholder: opts.ph || "", disabled: ro,
@@ -665,26 +922,28 @@ PAGES.profile = async () => {
     if (!ro) box.append(h("button", { onclick: () => { arr.push(withBullets ? { bullets: [] } : {}); markDirty(); renderForm(); } }, `+ Add ${title}`));
     return box;
   }
+  const count = key => h("span", { class: "muted small" }, (P[key] || []).length);
   function renderForm() {
+    const open = [...form.children].map(x => x.open);              // sections stay as you left them
     form.innerHTML = "";
     const skills = h("textarea", { rows: 6, disabled: ro, placeholder: "One group per line: main name, alias 1, alias 2\ne.g. sql, postgresql, mysql",
       oninput: e => { P.skills = e.target.value.split("\n").map(l => l.split(",").map(x => x.trim()).filter(Boolean)).filter(g => g.length); markDirty(); } });
     skills.value = (P.skills || []).map(g => (Array.isArray(g) ? g : [g]).join(", ")).join("\n");
     const roles = h("input", { value: (get("target.roles") || []).join(", "), disabled: ro, oninput: e => set("target.roles", e.target.value.split(",").map(x => x.trim()).filter(Boolean)) });
     add(form, [
-      card("Basics", null, h("div", { class: "form-grid" }, inp("basics.first_name", "First name"), inp("basics.last_name", "Last name"), inp("basics.email", "Email"), inp("basics.phone", "Phone"),
+      fold("Basics", h("span", { class: "muted small no-i18n" }, [get("basics.first_name"), get("basics.last_name")].filter(Boolean).join(" ")), h("div", { class: "form-grid" }, inp("basics.first_name", "First name"), inp("basics.last_name", "Last name"), inp("basics.email", "Email"), inp("basics.phone", "Phone"),
         inp("basics.city", "City"), inp("basics.province", "Province / state"), inp("basics.country", "Country"), inp("basics.linkedin", "LinkedIn"), inp("basics.github", "GitHub"))),
-      card("Education", null, listEditor("education", "Education", [["school", "School"], ["degree", "Degree", "BSc"], ["major", "Major"], ["graduated", "Graduated", "YYYY-MM"]], false)),
-      card("Work / internship experience", h("span", { class: "muted small" }, "Bullets are reordered for each job but never reworded"),
+      fold("Education", count("education"), listEditor("education", "Education", [["school", "School"], ["degree", "Degree", "BSc"], ["major", "Major"], ["graduated", "Graduated", "YYYY-MM"]], false)),
+      fold("Work / internship experience", count("experience"),
         listEditor("experience", "Experience", [["title", "Job title"], ["company", "Company"], ["location", "Location"], ["start", "Start", "YYYY-MM"], ["end", "End", "YYYY-MM / present"]], true)),
-      card("Projects", h("span", { class: "muted small" }, "Tech stack counts toward JD skill matching, like skills"),
+      fold("Projects", count("projects"),
         listEditor("projects", "Projects", [["name", "Project name"], ["tech", "Tech stack (comma-separated, as on the resume)", "e.g. Python, Apache Airflow, PostgreSQL", "list"]], true)),
-      card("Skills (for JD skill matching)", null, skills, h("div", { class: "small muted", style: { marginTop: "6px" } }, "Put spellings of the same skill on one line; any one of them counts as a match. Tech listed under projects but not here still counts when scoring.")),
-      card("Targets and rule fields (confirmed by you; the model never guesses)", null,
+      fold("Skills", count("skills"), skills),
+      fold("Work permit, relocation & salary", d.stale.length ? badge("Needs updating", "warn") : null,
         h("div", { class: "form-grid" }, h("label", { class: "field" }, "Target roles (comma-separated)", roles), inp("target.years_of_experience", "Years of matching experience", { type: "number" }),
-          sel("work_authorization.canada", "Canada work authorization", [["FILL_IN", "Not filled"], ["citizen", "Citizen"], ["permanent_resident", "Permanent resident"], ["open_work_permit", "Open work permit"], ["pgwp", "Post-graduation work permit (PGWP)"], ["employer_specific", "Employer-specific work permit"], ["none", "None"]]),
+          sel("work_authorization.canada", "Canada work authorization", WORK_PERMIT.canada),
           sel("work_authorization.canada_requires_sponsorship", "Needs sponsorship in Canada", [["", "Not set"], [false, "No"], [true, "Yes"]]),
-          sel("work_authorization.us", "US work authorization", [["FILL_IN", "Not filled"], ["citizen", "Citizen"], ["green_card", "Green card"], ["none", "None"]]),
+          sel("work_authorization.us", "US work authorization", WORK_PERMIT.us),
           sel("work_authorization.us_requires_sponsorship", "Needs sponsorship in the US", [["", "Not set"], [true, "Yes"], [false, "No"]]),
           inp("work_authorization.last_verified", "Work permit info verified on", { type: "date" }),
           sel("relocation.rule", "Relocation range", [["all_canada", "Anywhere in Canada"], ["provinces", "Specific provinces"], ["cities", "Specific cities"], ["none", "Won't relocate"], ["ask", "Ask me each time"]]),
@@ -693,6 +952,7 @@ PAGES.profile = async () => {
           inp("salary_expectation.default", "Default salary expectation", { ph: "e.g. 65,000 CAD" }), inp("stale_after_days", "Remind to update after (days)", { type: "number" })),
         d.stale.length ? h("div", { class: "hint-row warn" }, `Needs updating: ${d.stale.join("; ")}`) : null),
     ]);
+    [...form.children].forEach((x, i) => { x.open = !!open[i]; });
   }
   renderForm();
   refreshLibrary();
@@ -731,18 +991,20 @@ PAGES.profile = async () => {
       toast(`Merged ${r.added} sentence(s) into ${r.projects.join(", ")} (in the form, not saved). Check, then click “Save profile”`);
       form.scrollIntoView({ behavior: "smooth" });
     } }, "Fill ticked sentences into the form (not saved)");
-    add(github, [card("GitHub projects", mergeBtn,
-      h("div", { class: "small muted", style: { marginBottom: "8px" } },
-        "Reads only the READMEs of your public repositories (api.github.com) and splits them into candidate sentences by rules, verbatim, with no model involved. Ticked sentences go into the form below and are written only when you click “Save profile”; letters use only sentences you saved."),
-      h("div", { class: "btns" }, userIn, fetchBtn), taskBox,
+    const was = github.dataset.used === "1";
+    add(github, [fold("GitHub projects", rec ? h("span", { class: "muted small no-i18n" }, rec.user) : null,
+      h("div", { class: "small muted", style: { marginBottom: "8px" } }, "Reads the READMEs of your public repositories from api.github.com."),
+      h("div", { class: "btns" }, userIn, fetchBtn, mergeBtn), taskBox,
       rec ? h("div", { class: "small faint", style: { marginTop: "6px" } }, `${rec.user} · read ${rec.fetched_at.replace("T", " ")} · ${rec.repos.length} repositories, ${repos.length} with usable sentences`) : null,
       ...repos)]);
+    github.firstChild.open = was; github.dataset.used = "1";      // open after a read, closed when the page opens
   }
   refreshGithub();
   const saveBtn = h("button", { class: "primary", disabled: true, onclick: async () => {
     await act(() => api("/api/profile", { body: { profile: P } }), r => `Saved ${r.saved}` + (r.backup ? ` (previous version backed up at ${r.backup})` : ""));
     state.dirty = false; saveBtn.disabled = true;
   } }, "Save profile");
+  if (draft) markDirty();
   const duplicates = h("div", { hidden: true });
   async function showDuplicates() {
     const { groups } = await act(() => api("/api/profile/duplicates", { body: { experience: P.experience, projects: P.projects } }));
@@ -762,15 +1024,12 @@ PAGES.profile = async () => {
     form.hidden = !duplicates.hidden;
     toggleDuplicates.textContent = duplicates.hidden ? "Duplicates only" : "Back to full profile";
   } }, "Duplicates only");
-  const modeSel = h("select", { onchange: e => mode = e.target.value }, h("option", { value: "local" }, "Parse with the local model"), h("option", { value: "rules" }, "Rule-based parse (no model, seconds)"));
-  return h("div", {}, pageHead("Resume & profile", "Upload a resume and the local model splits it into structured data; every field is checked word for word against the source. This is the only source of facts for all application materials.",
-    h("div", { class: "btns" }, d.is_example && !ro ? h("button", { onclick: async () => { await act(() => api("/api/init", { body: {} }), "Created the real file from the template"); route(); } }, "Create the real file from the template") : null, saveBtn)),
-    d.is_example ? h("div", { class: "callout warn", style: { marginBottom: "14px" } }, `Showing the template ${d.path}. Saving writes the real profile.yaml.`) : null,
-    h("div", { class: "grid g2" }, card("Upload resume", modeSel, drop, fileIn),
-      card("Why check word for word", null, h("ul", { class: "small" }, h("li", {}, "When generating materials the model may only cite facts from here. A mistake at extraction would carry into every application."),
-        h("li", {}, "Bullets the model reworded are swapped back to the resume sentence (similarity ≥ 0.80); anything without a source is marked red and not saved by default."),
-        h("li", {}, "Rule fields (work permit, relocation, salary) are yours to fill; the system never guesses.")))),
-    parseOut, library, github, resultBox, h("h3", { style: { marginTop: "22px" } }, "Profile"), toggleDuplicates, duplicates, form);
+  const modeSel = h("select", { "aria-label": "How to read it", onchange: e => mode = e.target.value }, h("option", { value: "local" }, "Read with the local model"), h("option", { value: "rules" }, "Read with rules (seconds)"));
+  const upload = ro ? null : fold("Upload resume", null, dropZone(uploadAll), h("div", { class: "btns center", style: { marginTop: "10px" } }, modeSel));
+  if (upload) upload.open = !d.resumes.length && !draft;
+  return h("div", {}, pageHead("Resume & profile", null,
+    saveBtn), upload,
+    parseOut, resultBox, library, form, duplicates, github, h("div", { class: "btns" }, toggleDuplicates));
 };
 
 // ================================================================== Answer bank
@@ -803,7 +1062,7 @@ PAGES.answers = async (focusId) => {
   function renderList() {
     listBox.innerHTML = "";
     const shown = items.filter(a => !filter || a.question_type === filter);
-    if (!shown.length) listBox.append(h("div", { class: "muted small", style: { padding: "8px" } }, "No answer of this type yet. Start one from “Common questions” on the right."));
+    if (!shown.length) listBox.append(h("div", { class: "muted small", style: { padding: "8px" } }, "No answer of this type yet."));
     for (const a of shown) listBox.append(h("div", { class: `list-item ${a === cur ? "active" : ""}`, onclick: () => { cur = a; renderList(); renderEditor(); } },
       h("div", { class: "t no-i18n" }, a.question || a.id), h("div", { class: "s" }, (d.types[a.question_type] || {}).label || a.question_type, " · ",
         `${(a.answer || "").split(/\s+/).filter(Boolean).length} words`, a.approved && !a._placeholder ? " · ✓ confirmed" : "", String(a.source || "").startsWith("learned") ? " · from a final" : "")));
@@ -824,12 +1083,13 @@ PAGES.answers = async (focusId) => {
         r.hints.length ? r.hints.map(x => h("div", { class: `hint-row ${x.level}` }, x.msg)) : h("div", { class: "hint-row info" }, "No problems found.")]);
     } catch (e) { out.textContent = e.message; }
   }, 450);
+  let storiesOpen = false;
   function renderEditor() {
     editor.innerHTML = "";
-    if (!cur) { editor.append(card(null, null, empty("No answers yet. Start your first from the common questions on the right."))); return; }
+    if (!cur) { editor.append(card(null, null, empty("No answers yet.", ro ? null : h("button", { class: "primary", onclick: pickQuestion }, "+ New answer")))); return; }
     const a = cur, info = d.types[a.question_type] || d.types.other;
     const out = h("div", {});
-    const ta = h("textarea", { rows: 14, disabled: ro, placeholder: "Write the way you normally write. The system makes minimal edits to this text, so the more it sounds like you, the more your applications will.",
+    const ta = h("textarea", { class: "write", disabled: ro, placeholder: "Write the way you normally write",
       oninput: e => { a.answer = e.target.value; markDirty(); analyze(a, out); renderCoverage(); } });
     ta.value = a.answer || "";
     const typeSel = h("select", { disabled: ro, onchange: e => { a.question_type = e.target.value; markDirty(); renderEditor(); renderList(); renderCoverage(); } },
@@ -841,20 +1101,21 @@ PAGES.answers = async (focusId) => {
     add(editor, card(null, h("div", { class: "btns" }, ro ? null : h("button", { class: "ghost danger", onclick: () => {
       if (!confirm(`Delete “${a.question || a.id}”? Takes effect when saved (a backup is kept).`)) return;
       items = items.filter(x => x !== a); cur = items[0] || null; markDirty(); renderList(); renderEditor(); renderCoverage(); } }, "Delete")),
-      h("div", { class: "form-grid" }, h("label", { class: "field" }, "ID", h("input", { value: a.id, disabled: ro, oninput: e => { a.id = e.target.value.trim(); markDirty(); } })),
-        h("label", { class: "field" }, "Question type", typeSel),
-        h("label", { class: "field", style: { gridColumn: "span 2" } }, "Question (as worded on the form)", h("input", { value: a.question || "", disabled: ro, oninput: e => { a.question = e.target.value; markDirty(); renderList(); renderCoverage(); } }))),
+      h("div", { class: "form-grid" }, h("label", { class: "field" }, "Question type", typeSel),
+        h("label", { class: "field", style: { gridColumn: "span 2" } }, "Question", h("input", { value: a.question || "", disabled: ro, oninput: e => { a.question = e.target.value; markDirty(); renderList(); renderCoverage(); } }))),
       h("label", { class: "field", style: { marginTop: "10px" } }, "Your answer", ta), out,
-      h("h3", {}, "Linked stories (fact checks accept only these stories' facts)"), storyChips,
       h("div", { class: "btns", style: { marginTop: "12px" } }, h("label", { class: "inline" }, h("input", { type: "checkbox", checked: a.approved, disabled: ro, onchange: e => { a.approved = e.target.checked; markDirty(); renderList(); renderCoverage(); } }),
-        "I confirm this is the version I'd submit (only confirmed answers are used as a base for rewriting)")),
-      a.learned_job_id || String(a.source || "").startsWith("learned") ? h("div", { class: "hint-row info", style: { marginTop: "8px" } }, "From a final you edited. Once confirmed it can be the base for other jobs: the company and job title are swapped, and your own general text still comes first. It never counts as a sample of your writing style.") : null,
-      h("div", { class: "callout", style: { marginTop: "12px" } }, h("b", {}, `Tips for “${info.label}”`), h("ul", { class: "small" }, info.tips.map(t => h("li", {}, t))))));
+        "I'd submit this (only confirmed answers are used)")),
+      a.learned_job_id || String(a.source || "").startsWith("learned") ? h("div", { class: "hint-row info", style: { marginTop: "8px" } }, "Learned from a final you edited") : null,
+      h("details", { class: "part" }, h("summary", {}, `Tips for “${info.label}”`), h("ul", { class: "small" }, info.tips.map(t => h("li", {}, t)))),
+      h("details", { class: "part", open: storiesOpen, ontoggle: e => storiesOpen = e.target.open }, h("summary", {}, h("span", {}, "Linked stories"), h("b", {}, (a.story_ids || []).length)), h("div", { class: "small muted", style: { marginBottom: "8px" } }, "Only facts from linked stories may be cited."), storyChips,
+        h("label", { class: "field", style: { marginTop: "10px" } }, "ID", h("input", { value: a.id, disabled: ro, oninput: e => { a.id = e.target.value.trim(); markDirty(); } })))));
     analyze(a, out);
   }
-  const common = card("Common questions", null, h("div", { class: "small muted", style: { marginBottom: "6px" } }, "Click to start a new answer with the type already set."),
-    h("div", { class: "list", style: { maxHeight: "320px" } }, d.common.map(c => h("div", { class: "list-item", onclick: () => ro ? toast("Demo workspace is read-only", "bad") : newAnswer(c.q, c.t) },
-      h("div", { class: "t" }, c.q), h("div", { class: "s" }, d.types[c.t].label)))));
+  const pickQuestion = () => {
+    const box = drawer("Common questions", [h("div", { class: "list", style: { maxHeight: "none" } }, d.common.map(c => h("div", { class: "list-item", onclick: () => { box.close(); newAnswer(c.q, c.t); } },
+      h("div", { class: "t" }, c.q), h("div", { class: "s" }, d.types[c.t].label)))), h("div", { class: "drawer-foot" }, h("button", { onclick: () => { box.close(); newAnswer("", filter || "other"); } }, "Another question"))]);
+  };
   // ---------- import a prepared Q&A file: parse → check, correct, tick → into the list (not saved yet)
   const importBox = h("div", {});
   const importIn = h("input", { type: "file", accept: ".docx,.txt,.md,.markdown", class: "hidden", onchange: async e => {
@@ -879,7 +1140,7 @@ PAGES.answers = async (focusId) => {
     } }, "Add ticked answers (not saved)");
     const rows = picks.map(x => {
       const tick = h("input", { type: "checkbox", checked: x.use, onchange: e => x.use = e.target.checked });
-      const text = h("textarea", { rows: 6, "aria-label": "Your answer", oninput: e => x.answer = e.target.value }); text.value = x.answer;
+      const text = h("textarea", { class: "write short", "aria-label": "Your answer", oninput: e => x.answer = e.target.value }); text.value = x.answer;
       return h("div", { class: "qa-import" }, tick, h("div", {},
         h("div", { class: "form-grid" }, h("label", { class: "field", style: { gridColumn: "span 2" } }, "Question", h("input", { value: x.question, oninput: e => x.question = e.target.value })),
           h("label", { class: "field" }, "Question type", h("select", { onchange: e => x.question_type = e.target.value },
@@ -889,21 +1150,19 @@ PAGES.answers = async (focusId) => {
     });
     add(importBox, card("Check the imported answers", h("button", { class: "ghost", onclick: () => { importBox.innerHTML = ""; } }, "Cancel"),
       h("div", { class: "small muted" }, `Found ${picks.length} entries in`, " ", h("span", { class: "no-i18n" }, r.filename)),
-      h("div", { class: "small muted" }, "The text is copied as written, without a model. Entries that may have been split wrongly are marked and not ticked. Correct them here before adding."),
+      h("div", { class: "small muted" }, "Entries that may have been split wrongly are marked and not ticked."),
       rows,
       r.ignored.length ? h("details", {}, h("summary", {}, `Text not assigned to any question: ${r.ignored.length}`), h("pre", {}, r.ignored.join("\n"))) : null,
       h("div", { class: "btns", style: { marginTop: "12px" } }, h("label", { class: "inline" }, h("input", { type: "checkbox", onchange: e => confirmed = e.target.checked }),
-        "I wrote these answers and confirm them (otherwise confirm each one later)"), addBtn)));
+        "I wrote these answers and confirm them"), addBtn)));
     importBox.scrollIntoView({ behavior: "smooth", block: "start" });
   }
   renderCoverage(); renderList(); renderEditor();
-  return h("div", {}, pageHead("Answer bank", "Write one answer in your own words for each type of open question. The pipeline only makes minimal edits to these (retention, style and fact sources are all checked); questions with no matching answer are left for you to write.",
+  return h("div", {}, pageHead("Answer bank", null,
     h("div", { class: "btns" }, ro ? null : h("button", { title: "DOCX, TXT or Markdown. Save a PDF as DOCX first", onclick: () => importIn.click() }, "Import from file"), ro ? null : importIn,
-      ro ? null : h("button", { onclick: () => newAnswer("", filter || "other") }, "+ New answer"), saveBtn)),
-    importBox,
-    d.is_example ? h("div", { class: "callout warn", style: { marginBottom: "14px" } }, `Showing the template ${d.path}; saving writes the real answer_bank.yaml.`) : null,
-    card("Type coverage", h("span", { class: "muted small" }, "Green = you have an answer; click to filter"), covBox),
-    h("div", { class: "split", style: { marginTop: "16px", gridTemplateColumns: "280px minmax(0,1fr) 280px" } }, card("Answers", null, listBox), editor, common));
+      ro ? null : h("button", { onclick: pickQuestion }, "+ New answer"), saveBtn)),
+    importBox, covBox,
+    h("div", { class: "split" }, card("Answers", null, listBox), editor));
 };
 
 // ================================================================== Story bank
@@ -948,16 +1207,15 @@ PAGES.stories = async () => {
       })),
       h("div", { class: "grid g2", style: { marginTop: "12px" } }, area("situation", "S · Situation", "What was going on"), area("task", "T · Task", "What you needed to solve"),
         area("action", "A · Action", "What you specifically did (your decisions, not the team's)"), area("result", "R · Result", "Outcome and numbers")),
-      h("label", { class: "field", style: { marginTop: "10px" } }, "Facts (allow-list for fact checks)", facts),
+      h("label", { class: "field", style: { marginTop: "10px" } }, "Facts that may be cited", facts),
       h("label", { class: "inline" }, h("input", { type: "checkbox", disabled: ro, checked: x.approved !== false,
         onchange: e => { x.approved = e.target.checked; markDirty(); renderList(); } }),
-        "Actions, results and facts verified; allowed for matching and writing. Unconfirmed drafts are not used."),
+        "Checked; may be used"),
       (x._used_by || []).length ? h("div", { class: "small muted", style: { marginTop: "8px" } }, "Used by these answers:", " ", raw(x._used_by.join(", "))) : null));
   }
   renderList(); renderEditor();
-  return h("div", {}, pageHead("Story bank", "Real experiences in STAR form. Generated materials may only use numbers and facts written here (or in your profile); any other number is blocked by the fact check.",
+  return h("div", {}, pageHead("Story bank", null,
     h("div", { class: "btns" }, ro ? null : h("button", { onclick: () => { const x = { id: `story_${items.length + 1}`, approved: false, title: "", tags: [], situation: "", task: "", action: "", result: "", facts: [] }; items.unshift(x); cur = x; markDirty(); renderList(); renderEditor(); } }, "+ New story"), saveBtn)),
-    d.is_example ? h("div", { class: "callout warn", style: { marginBottom: "14px" } }, "The story bank isn't set up yet. Drafts copy source text only; check that actions and results match.") : null,
     ro ? null : h("div", { class: "btns" }, picker, draftBtn),
     h("div", { class: "split" }, card("Stories", null, listBox), editor));
 };
@@ -982,10 +1240,10 @@ PAGES.style = async () => {
   const d = await api("/api/writing");
   const ro = d.readonly;
   const out = h("div", {});
-  const name = h("input", { placeholder: "File name, e.g. blog_post_2025.txt" }), text = h("textarea", { rows: 8, placeholder: "Paste English you wrote yourself (emails, blog posts, coursework, old cover letters… not versions someone else edited)" });
+  const name = h("input", { placeholder: "File name, e.g. blog_post_2025.txt" }), text = h("textarea", { rows: 8, placeholder: "Or paste English you wrote yourself" });
   const st = d.style || {};
   const features = st.stats || {};
-  return h("div", {}, pageHead("Writing samples & style", "The style profile measures sentence length, punctuation, your usual phrases and a cliché blacklist from your own writing; it constrains the model when rewriting and measures “does this sound like you” in checks.",
+  return h("div", {}, pageHead("Writing samples & style", null,
     h("div", { class: "btns" }, h("button", { disabled: ro, onclick: () => startTask(api("/api/style/build", { body: { offline: true } }), out, { title: "Build style profile (offline stats)", onDone: styleBuilt(out) }) }, "Build offline"),
       h("button", { class: "primary", disabled: ro, onclick: () => startTask(api("/api/style/build", { body: { offline: false } }), out, { title: "Build style profile (with local model description)", onDone: styleBuilt(out) }) }, "Build with local model"))),
     out,
@@ -995,7 +1253,7 @@ PAGES.style = async () => {
           h("td", { class: "muted" }, `${f.words} words`), h("td", {}, ro ? null : h("button", { class: "ghost danger", onclick: async () => { if (!confirm(`Remove ${f.name}? (moved to data/.backups)`)) return; await act(() => api(`/api/writing/${encodeURIComponent(f.name)}`, { method: "DELETE" }), "Removed"); route(); } }, "Remove"))))))
           : h("div", { class: "muted" }, st.corpus_docs ? `No sample files. The current profile was built from ${st.corpus_docs} texts you wrote in the answer bank.` : "No samples yet")),
         ro ? null : h("div", { style: { marginTop: "12px" } }, h("h3", {}, "Add sample"),
-          h("label", {}, "Upload PDF, DOCX, TXT or Markdown; quotes and references are cleaned out automatically",
+          h("label", {}, "PDF, DOCX, TXT or Markdown",
             h("input", { type: "file", accept: ".pdf,.docx,.txt,.md", onchange: async e => {
               const file = e.target.files[0];
               if (!file) return;
@@ -1011,10 +1269,10 @@ PAGES.style = async () => {
         st.description && !st.description.startsWith("(No LLM") ? h("div", { class: "callout no-i18n" }, st.description)
           : Object.keys(st).length ? h("div", { class: "muted small" }, "No description of your style yet: it needs the local model (“Build with local model”).") : null,
         st.warning ? h("div", { class: "hint-row warn" }, st.warning) : null,
-        st.built_on ? h("div", { class: "small muted" }, `Built ${st.built_on} · ${st.corpus_docs} texts · ${st.corpus_words} words` + (st.description_model && st.description_model !== "none" ? ` · description from ${st.description_model}` : "")) : null, h("h3", {}, "Statistics"), kv(Object.fromEntries(Object.entries(features).map(([k, v]) => [(STYLE_STAT[k] || [k])[0], typeof v === "number" ? fmt.n(v, (STYLE_STAT[k] || [k, 2])[1]) : JSON.stringify(v)]))),
+        st.built_on ? h("div", { class: "small muted" }, `Built ${st.built_on} · ${st.corpus_docs} texts · ${st.corpus_words} words` + (st.description_model && st.description_model !== "none" ? ` · description from ${st.description_model}` : "")) : null, h("details", { class: "part" }, h("summary", {}, "Statistics"), kv(Object.fromEntries(Object.entries(features).map(([k, v]) => [(STYLE_STAT[k] || [k])[0], typeof v === "number" ? fmt.n(v, (STYLE_STAT[k] || [k, 2])[1]) : JSON.stringify(v)])))),
         st.signature_phrases ? [h("h3", {}, "Your usual phrases"), h("div", { class: "chips" }, st.signature_phrases.slice(0, 25).map(p => h("span", { class: "chip no-i18n" }, p)))] : null,
-        h("h3", {}, "Cliché blacklist"), h("div", { class: "chips" }, (st.banned_phrases || []).map(p => h("span", { class: "chip no-i18n" }, p))))
-        : empty("No style profile yet. Add at least 1,500 words of samples, then click “Build”."))));
+        h("details", { class: "part" }, h("summary", {}, "Cliché blacklist"), h("div", { class: "chips" }, (st.banned_phrases || []).map(p => h("span", { class: "chip no-i18n" }, p)))))
+        : empty("No style profile yet. Add at least 1,500 words of samples first."))));
 };
 
 // ================================================================== Review queue
@@ -1022,19 +1280,12 @@ function tierBadge(tier) {
   return badge({ focus: "Focus", quick: "Quick", skip: "Skip" }[tier] || "Untiered", tier === "focus" ? "good" : "");
 }
 
-function routeCard(plan) {
+// Why this job got its tier, for whoever wants to know
+function planDetails(plan) {
   if (!plan) return null;
-  if (plan.tier === "skip") return card("Plan", tierBadge(plan.tier), plan.why);
-  const resume = plan.resume_file || {};
-  const others = (resume.others || []).map(o => o.file + " (" + fmt.n(o.score, 2) + ")").join(", ");
-  return card("Plan", tierBadge(plan.tier),
-    kv({ "Why this tier": plan.why, "Resume to send": raw(resume.file) || "Upload or choose a resume first", "Other candidates": raw(others) || "—",
-      "Highlights": raw((plan.highlights || []).join(", ")) || "See resume order",
-      "Cover letter": [plan.letter_state || (plan.write_letter ? "Not drafted" : "None"), plan.cover_letter?.why].filter(Boolean).join(" · "),
-      "How to submit": plan.channel?.how || "You submit" }),
-    h("h3", {}, "Review before submitting"),
-    (plan.reminders || []).map(note => h("label", { class: "inline", style: { display: "flex", marginBottom: "8px" } },
-      h("input", { type: "checkbox" }), note)));
+  const others = (plan.resume_file?.others || []).map(o => o.file + " (" + fmt.n(o.score, 2) + ")").join(", ");
+  return h("details", { class: "part" }, h("summary", {}, "Plan"), kv({ "Tier": tierBadge(plan.tier), "Why this tier": plan.why, "Highlights": raw((plan.highlights || []).join(", ")) || "—", "Other candidates": raw(others) || "—",
+    "Cover letter": [plan.letter_state || (plan.write_letter ? "Not drafted" : "None"), plan.cover_letter?.why].filter(Boolean).join(" · ") }));
 }
 
 PAGES.queue = async () => {
@@ -1042,14 +1293,9 @@ PAGES.queue = async () => {
   const out = h("div", {});
   const check = h("button", { disabled: state.ws?.readonly, onclick: () => startTask(api("/api/queue/check-open", { body: {} }), out, { title: "Check open postings",
     onDone: t => { if (t.status === "done") toast(`Checked ${t.result.checked} · closed ${t.result.closed.length + t.result.expired.length + t.result.flagged.length}`, "good"); } }) }, "Check which are still open");
-  return h("div", {}, pageHead("Review queue", "Jobs whose materials are ready (or waiting to be tailored), accumulated across days. Open a job to review its answers, submit on the company site yourself when happy, then set its status to “Applied”.", check), out,
-    d.rows.length ? card(null, null, h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["Score", "Tier", "Company", "Job", "Resume to send", "Status", "Needs review", "Materials"].map(x => h("th", {}, x)))),
-      h("tbody", {}, d.rows.map(r => h("tr", { class: "click", onclick: () => location.hash = `#/job/${r.id}` },
-        h("td", {}, scoreBox(r.score)), h("td", {}, tierBadge(r.tier)), h("td", RAW, h("b", {}, r.company)), h("td", RAW, r.title, h("div", { class: "small muted" }, r.location || "")),
-        h("td", {}, raw(r.resume_file) || "To choose"), h("td", {}, statusBadge(r.status), r.closed ? h("div", { class: "small" }, badge("Looks closed", "bad"), " ", r.closed) : null, r.status === "deferred" ?
-          h("a", { href: "#/answers", onclick: e => e.stopPropagation() }, " Fill answer bank") : null), h("td", {}, r.needs_review ? badge(`${r.needs_review}`, "warn") : badge("None", "good")),
-        h("td", { class: "small muted" }, r.dir || "Waiting to tailor")))))))
-      : card(null, null, empty("The queue is empty. Run the pipeline in “Pipeline & runs”.", h("button", { class: "primary", onclick: () => location.hash = "#/pipeline" }, "Go run it"))));
+  return h("div", {}, pageHead("Review queue", null, d.rows.length ? check : null), out,
+    d.rows.length ? h("div", { class: "job-list" }, d.rows.map(jobCard))
+      : card(null, null, empty("Nothing is waiting for you right now.", h("a", { class: "btn primary", href: "#/overview" }, "Start matching"))));
 };
 
 // ================================================================== Job list / details
@@ -1061,35 +1307,34 @@ PAGES.jobs = async () => {
     body.innerHTML = "";
     const chips = h("div", { class: "chips", style: { marginBottom: "10px" } }, h("span", { class: `chip ${!status ? "on" : ""}`, onclick: () => { status = ""; load(); } }, `All ${Object.values(d.counts).reduce((a, b) => a + b, 0)}`),
       d.statuses.filter(s => d.counts[s]).map(s => h("span", { class: `chip ${status === s ? "on" : ""}`, onclick: () => { status = s; load(); } }, `${STATUS_LABEL[s] || s} ${d.counts[s]}`)));
-    add(body, [followUps(d.follow_ups), chips, d.jobs.length ? h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["Score", "Company / title", "Location", "Source", "Status", "Skills / embedding / LLM", "First seen"].map(x => h("th", {}, x)))),
+    add(body, [followUps(d.follow_ups), chips, d.jobs.length ? h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["Score", "Job", "Location", "Status", "First seen"].map(x => h("th", {}, x)))),
       h("tbody", {}, d.jobs.map(j => h("tr", { class: "click", onclick: () => location.hash = `#/job/${j.id}` },
-        h("td", {}, scoreBox(j.score)), h("td", {}, h("b", RAW, j.company), h("div", RAW, j.title), Array.isArray(j.filter) && j.filter.length ? h("div", { class: "small faint" }, j.filter.join("; ")) : null),
-        h("td", { class: "small no-i18n" }, j.location || "—"), h("td", { class: "small muted" }, j.site), h("td", {}, statusBadge(j.status)),
-        h("td", { class: "small mono" }, j.components ? `${fmt.n(j.components.skills, 2)} / ${fmt.n(j.components.semantic, 2)} / ${fmt.n(j.components.llm, 2)}` : "—"),
+        h("td", {}, scoreBox(j.score)), h("td", {}, h("b", RAW, j.title), h("div", { class: "muted no-i18n" }, j.company), Array.isArray(j.filter) && j.filter.length ? h("div", { class: "small faint" }, j.filter.join("; ")) : null),
+        h("td", { class: "small no-i18n" }, j.location || "—"), h("td", {}, statusBadge(j.status)),
         h("td", { class: "small muted" }, (j.first_seen || "").slice(0, 10)))))))
       : empty("No matching jobs.")]);
   };
   const search = h("input", { placeholder: "Search company, title, location", style: { maxWidth: "320px" }, oninput: debounce(e => { q = e.target.value; load(); }, 300) });
   await load();
-  return h("div", {}, pageHead("Jobs", "Every job in the database, including filtered ones (with the reason) and those below the cutoff. Open one for its score breakdown, dedupe evidence and materials.", search), card(null, null, body));
+  return h("div", {}, pageHead("Jobs", null, search), card(null, null, body));
 };
 
 // What happened to this application: steps with dates, notes, and when to follow up. Saved at once, in the local database.
 function applicationRecord(j) {
-  const url = `/api/jobs/${encodeURIComponent(j.id)}`, ro = j.readonly, today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const url = `/api/jobs/${encodeURIComponent(j.id)}`, ro = j.readonly, now = today();
   const reload = () => { if (!state.dirty) route(); };
   const save = async (body, msg) => { await act(() => api(`${url}/history`, { body }), msg); reload(); };
   const rows = j.history.map(e => h("tr", {},
-    h("td", {}, h("input", { type: "date", value: e.at.slice(0, 10), max: today, disabled: ro, style: { width: "150px" }, onchange: x => x.target.value && save({ event: e.id, at: x.target.value }, "Date saved") })),
+    h("td", {}, h("input", { type: "date", value: e.at.slice(0, 10), max: now, disabled: ro, style: { width: "150px" }, onchange: x => x.target.value && save({ event: e.id, at: x.target.value }, "Date saved") })),
     h("td", {}, e.status ? statusBadge(e.status) : badge("Note")), h("td", { class: "small no-i18n", style: { whiteSpace: "pre-wrap", width: "100%" } }, e.note || ""),
     h("td", {}, ro ? null : h("div", { class: "btns", style: { flexWrap: "nowrap", whiteSpace: "nowrap" } }, h("button", { class: "ghost", onclick: () => { const v = window.prompt("Note", e.note || ""); if (v != null) save({ event: e.id, note: v }, "Note saved"); } }, "Edit note"),
       h("button", { class: "ghost danger", onclick: () => confirm("Remove this entry? The job's current status stays as it is.") && save({ event: e.id, remove: true }, "Entry removed") }, "Remove")))));
-  const day = h("input", { type: "date", value: today, max: today, disabled: ro, style: { width: "150px" } });
+  const day = h("input", { type: "date", value: now, max: now, disabled: ro, style: { width: "150px" } });
   const note = h("textarea", { rows: 2, disabled: ro, placeholder: "Who you spoke to, what they asked, what comes next" });
   const waiting = j.status === "applied" || j.status === "interview";
   const follow = async v => { await act(() => api(`${url}/follow-up`, { body: { day: v } }), v ? "Reminder saved" : v === "" ? "Reminder off" : "Back to the default reminder"); reload(); };
-  return card("Application record", null,
-    rows.length ? h("div", { class: "table-wrap" }, h("table", {}, h("tbody", {}, rows))) : h("div", { class: "muted small" }, "Nothing recorded yet. Set the status when you apply, and correct the date here if it was earlier."),
+  return h("div", {},
+    rows.length ? h("div", { class: "table-wrap" }, h("table", {}, h("tbody", {}, rows))) : h("div", { class: "muted small" }, "Nothing recorded yet."),
     ro ? null : h("div", { style: { marginTop: "10px" } }, note, h("div", { class: "btns", style: { marginTop: "8px" } }, day,
       h("button", { onclick: () => note.value.trim() ? save({ kind: "note", at: day.value, note: note.value }, "Note saved") : toast("Write a note first", "bad") }, "Add note"),
       h("button", { onclick: () => save({ kind: "interview", at: day.value, note: note.value }, "Interview recorded") }, "Add interview"))),
@@ -1116,20 +1361,17 @@ function exportCard(j) {
   };
   const pair = (label, kind) => h("div", { class: "btns", style: { marginBottom: "6px" } }, h("span", { style: { minWidth: "90px" } }, label),
     h("button", { onclick: () => go(kind, "docx") }, "Word"), h("button", { onclick: () => go(kind, "pdf") }, "PDF"));
-  return card("Files to upload", null, "resume.md" in files ? pair("Resume", "resume") : null, "cover_letter.md" in files ? pair("Cover letter", "cover_letter") : null,
-    h("div", { class: "hint" }, "Your own bullets in the order chosen for this job. Read the file before you send it."), out);
+  return h("div", {}, "resume.md" in files ? pair("Resume", "resume") : null, "cover_letter.md" in files ? pair("Cover letter", "cover_letter") : null,
+    out);
 }
 
 PAGES.job = async (id) => {
   const j = await api(`/api/jobs/${encodeURIComponent(id)}`);
   const pkg = j.package || {}, meta = pkg.meta || {};
-  const comp = j.components || {};
   const match = j.match_detail || meta.match;
-  const checklist = match?.requirements || [];
   const plan = (j.status === "deferred" && match?.route) || meta.route || match?.route;
   const statusSel = h("select", { disabled: j.readonly, onchange: async e => { await act(() => api(`/api/jobs/${id}/status`, { body: { status: e.target.value } }), `Status changed to ${STATUS_LABEL[e.target.value]}`); if (state.dirty) return; route(); } },
     Object.keys(STATUS_LABEL).map(s => h("option", { value: s, selected: s === j.status ? "selected" : null }, STATUS_LABEL[s])));
-  const record = applicationRecord(j);
   const tabs = h("div", { class: "tabs" }), pane = h("div", {});
   const files = pkg.files || {};
   const drafts = { ...files };
@@ -1137,9 +1379,9 @@ PAGES.job = async (id) => {
   const FACTS_OF = { VERIFIED_DRAFT: "Every sentence confirmed", ORIGINAL: "Your own text", EXTRACTIVE: "Only what your own words prove", NEEDS_INPUT: "Nothing to hand over yet" };
   const T = [
     ["Materials", () => {
-      if (!pkg.dir) return empty(j.status === "deferred" ? "This job is scheduled to be tailored tomorrow." : "No materials for this job (filtered or below cutoff).");
+      if (!pkg.dir) return empty(j.status === "deferred" ? "Materials are prepared on the next run." : "No materials for this job (filtered or below cutoff).");
       const editable = name => {
-        const ta = h("textarea", { class: "code", style: { minHeight: "360px" }, readOnly: j.readonly,
+        const ta = h("textarea", { class: "write", readOnly: j.readonly, "aria-label": name === "answers.md" ? "Answers" : "Cover letter",
           oninput: () => { drafts[name] = ta.value; updateDirty(); } });
         ta.value = drafts[name] || "";
         if (j.readonly) return ta;
@@ -1149,54 +1391,48 @@ PAGES.job = async (id) => {
           files[name] = text;
           if (ta.isConnected) updateDirty();
         };
-        return h("div", {}, ta, h("div", { class: "btns", style: { marginTop: "8px" } }, h("button", { class: "primary", onclick: save }, `Save ${name}`)));
+        return h("div", {}, ta, h("div", { class: "btns", style: { marginTop: "8px" } }, h("button", { onclick: save }, "Save")));
       };
-      return h("div", {}, h("div", { class: "callout", style: { marginBottom: "12px" } }, j.readonly ? "Materials in the demo workspace are read-only." : "Edit it into your final version here. After you submit, click “Learn from this final” and your edits flow back into the answer bank to improve the next rewrite."),
-        h("div", { class: "grid g2" }, "answers.md" in files ? card("answers.md", null, editable("answers.md")) : card("Resume", null, files["resume.md"] ? resumeMd(files["resume.md"]) : empty("To generate")), card("cover_letter.md", null, "cover_letter.md" in files ? editable("cover_letter.md") : empty("No cover letter"))),
-        "resume.md" in files || "cover_letter.md" in files ? h("div", { style: { marginTop: "12px" } }, exportCard(j)) : null,
+      const box = (title, el) => h("section", { class: "material" }, h("h2", {}, title), el);
+      return h("div", { class: "stack" }, "cover_letter.md" in files ? box("Cover letter", editable("cover_letter.md")) : null, "answers.md" in files ? box("Answers", editable("answers.md")) : null,
+        files["resume.md"] ? h("details", { class: "part", open: !("answers.md" in files || "cover_letter.md" in files) }, h("summary", {}, "Resume order"), resumeMd(files["resume.md"])) : null,
         !("answers.md" in files || "cover_letter.md" in files) ? null : h("div", { class: "btns", style: { marginTop: "12px" } }, h("button", { disabled: j.readonly, onclick: async () => { if (state.dirty) return toast("Save your edits first", "bad"); const r = (await act(() => api(`/api/jobs/${id}/learn`, { body: {} }))).result || {};
           if (!r.edited_by_you) return toast("No edits found: edit the answers or letter above, save, then learn again", "warn");
           toast(`Edited answers learned: ${r.edited_by_you} · new in the answer bank: ${r.added_to_bank} (confirm them there)`, "good"); } }, "Learn from this final")));
     }],
-    ["Checks", () => meta.answers ? h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["Question", "Base", "Retention / source trace", "Style", "Attempts", "Problems"].map(x => h("th", {}, x)))),
-      h("tbody", {}, meta.answers.map(a => h("tr", {}, h("td", {}, raw(a.question) || a.question_type, a.needs_review ? h("div", {}, badge("Needs review", "warn")) : null, FACTS_OF[a.delivery_status] ? h("div", { class: "small muted" }, FACTS_OF[a.delivery_status]) : null), h("td", { class: "small mono" }, a.base_answer_id || "—"),
-        h("td", {}, a.metrics?.grounded_claims != null ? "Sourced " + Math.round(a.metrics.grounded_claims * 100) + "%" : fmt.n(a.metrics?.retention, 2)), h("td", {}, a.metrics?.voice_score != null ? "Close to your writing " + fmt.n(a.metrics.voice_score, 2) : fmt.n(a.metrics?.style_similarity, 2)), h("td", {}, a.attempts ?? "—"),
-        h("td", { class: "small" }, (a.problems || []).join("; ") || badge("Pass", "good"))))))) : empty("No check data")],
-    ["Report", () => files["report.md"] ? md(files["report.md"]) : empty("No report")],
-    ["Resume order", () => files["resume.md"] ? resumeMd(files["resume.md"]) : empty("No bullet ordering (only jobs with materials have one)")],
     ["Job description", () => h("pre", { class: "resume-text", style: { maxHeight: "none" } }, j.description || "(empty)")],
-    ["Dedupe & sources", () => h("div", {}, h("h3", {}, "All sources"), j.observations.length ? h("table", {}, h("thead", {}, h("tr", {}, ["Site", "Link", "Batch · merge evidence"].map(x => h("th", {}, x)))),
-      h("tbody", {}, j.observations.map(o => h("tr", {}, h("td", {}, o.site || "—"), h("td", { class: "small" }, o.url ? ext(o.url, o.url.slice(0, 80)) : "—"), h("td", { class: "small muted" }, `${o.run_id || ""}${o.match_reason ? " · " + o.match_reason : ""}`))))) : h("div", { class: "muted" }, "None"),
-      h("h3", {}, "Possible duplicates (not enough evidence, not merged)"), j.possible_dups.length ? h("pre", { class: "console" }, jsonText(j.possible_dups)) : h("div", { class: "muted" }, "None"),
-      h("h3", {}, "Raw fields"), h("pre", { class: "console" }, jsonText(Object.fromEntries(Object.entries(j).filter(([k]) => !["description", "package", "observations", "possible_dups"].includes(k))))))],
+    ["Record", () => applicationRecord(j)],
+    ["Details", () => h("div", { class: "stack" },
+      meta.answers ? h("details", { class: "part", open: true }, h("summary", {}, "Checks"), h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["Question", "Base", "Retention / source trace", "Style", "Attempts", "Problems"].map(x => h("th", {}, x)))),
+        h("tbody", {}, meta.answers.map(a => h("tr", {}, h("td", {}, raw(a.question) || a.question_type, a.needs_review ? h("div", {}, badge("Needs review", "warn")) : null, FACTS_OF[a.delivery_status] ? h("div", { class: "small muted" }, FACTS_OF[a.delivery_status]) : null), h("td", { class: "small mono" }, a.base_answer_id || "—"),
+          h("td", {}, a.metrics?.grounded_claims != null ? "Sourced " + Math.round(a.metrics.grounded_claims * 100) + "%" : fmt.n(a.metrics?.retention, 2)), h("td", {}, a.metrics?.voice_score != null ? "Close to your writing " + fmt.n(a.metrics.voice_score, 2) : fmt.n(a.metrics?.style_similarity, 2)), h("td", {}, a.attempts ?? "—"),
+          h("td", { class: "small" }, (a.problems || []).join("; ") || badge("Pass", "good")))))))) : null,
+      planDetails(plan),
+      files["report.md"] ? h("details", { class: "part" }, h("summary", {}, "Report"), md(files["report.md"])) : null,
+      h("details", { class: "part" }, h("summary", {}, "Dedupe & sources"), h("h3", {}, "All sources"), j.observations.length ? h("table", {}, h("thead", {}, h("tr", {}, ["Site", "Link", "Batch · merge evidence"].map(x => h("th", {}, x)))),
+        h("tbody", {}, j.observations.map(o => h("tr", {}, h("td", {}, o.site || "—"), h("td", { class: "small" }, o.url ? ext(o.url, o.url.slice(0, 80)) : "—"), h("td", { class: "small muted" }, `${o.run_id || ""}${o.match_reason ? " · " + o.match_reason : ""}`))))) : h("div", { class: "muted" }, "None"),
+        h("h3", {}, "Possible duplicates (not enough evidence, not merged)"), j.possible_dups.length ? h("pre", { class: "console" }, jsonText(j.possible_dups)) : h("div", { class: "muted" }, "None"),
+        h("h3", {}, "Raw fields"), h("pre", { class: "console" }, jsonText(Object.fromEntries(Object.entries(j).filter(([k]) => !["description", "package", "observations", "possible_dups"].includes(k)))))))],
   ];
   const show = i => { [...tabs.children].forEach((b, k) => b.classList.toggle("on", k === i)); pane.innerHTML = ""; pane.append(T[i][1]()); };
   T.forEach(([label], i) => tabs.append(h("button", { onclick: () => show(i) }, label)));
-  show(pkg.dir ? 0 : 4);
   const notices = [...new Set([...(meta.model_notice ? [meta.model_notice] : []), ...(match?.notes || []), ...(meta.warnings || [])])];
   const derived = Object.entries(meta.derived_fields || {});
-  const scoreParts = { "Skill coverage": comp.skills, "Semantic similarity": comp.semantic, ...(comp.title != null ? { "Job title match": comp.title } : {}), ...(comp.llm != null ? { "LLM rating": comp.llm } : {}) };
-  const closed = j.closed_at ? h("div", { class: "hint-row warn", style: { marginBottom: "12px" } }, j.closed_why || "Closed", ` · noticed ${j.closed_at.slice(0, 10)}`) : null;
-  return h("div", {}, pageHead(raw(`${j.company} · ${j.title}`), [raw(j.location), j.location ? " · " : "", `${j.site || "—"} · first seen ${(j.first_seen || "").slice(0, 10)}`],
-    h("div", { class: "btns" }, j.url ? ext(j.url, "Open original posting ↗") : null, h("label", { class: "ws" }, "Status", statusSel))), closed,
-    h("div", { class: "grid g3" }, card("Score", null, h("div", { class: "btns" }, scoreBox(j.score), h("span", { class: "muted small" }, `Raw ${fmt.n(j.raw_score, 2)}`)),
-      h("div", { style: { marginTop: "8px" } }, hbars(scoreParts))),
-      card("Match notes", null, match ? (match.skill_rows?.length ? h("div", {}, skillCoverage(match.skill_rows), kv({ "Reasons": match.rationale || "—" }))
-        : kv({ "Matched skills": raw((match.matched_skills || []).join(", ")) || "—", "Missing skills": raw((match.missing_skills || []).join(", ")) || "—", "Reasons": match.rationale || "—" })) : h("div", { class: "muted" }, "None")),
-      card("Check before you apply", null, notices.map(w => h("div", { class: "hint-row warn" }, w)),
-        derived.length ? h("div", { style: { marginTop: notices.length ? "10px" : "0" } }, h("h3", {}, "Form answers from your profile"),
-          kv(Object.fromEntries(derived.map(([k, v]) => [FIELD_LABEL[k] || k, v === "Needs your confirmation" ? badge(v, "warn") : v])))) : null,
-        !notices.length && !derived.length ? h("div", { class: "muted" }, "Nothing to check") : null)),
-    routeCard(plan),
-    checklist.length ? card("Requirements checklist", null, h("div", { class: "table-wrap requirements" }, h("table", {},
-      h("thead", {}, h("tr", {}, ["Requirement", "Priority", "Type", "Result", "Profile source"].map(t => h("th", {}, t)))),
-      h("tbody", {}, checklist.map(r => h("tr", {}, h("td", RAW, r.requirement),
-        h("td", {}, r.priority === "must" ? "Required" : "Nice to have"),
-        h("td", {}, { years: "Years (not scored)", degree: "Education", tool: "Skills", domain: "Experience", soft: "Soft skills (not scored)" }[r.kind] || "—"),
-        h("td", {}, { met: "Met", partial: "Partly met", unmet: "Not shown" }[r.status]),
-        h("td", {}, raw(r.evidence || "—"), r.via ? h("div", { class: "muted small no-i18n" }, r.via) : null))))))) : null,
-    h("div", { style: { marginTop: "16px" } }, record),
-    h("div", { class: "card", style: { marginTop: "16px" } }, tabs, pane));
+  show(pkg.dir ? 0 : 1);
+  const applied = h("button", { disabled: j.readonly, onclick: async () => { if (state.dirty) return toast("Save your edits first", "bad"); await act(() => api(`/api/jobs/${id}/status`, { body: { status: "applied" } }), `Status changed to ${STATUS_LABEL.applied}`); route(); } }, "I applied");
+  const send = plan && plan.tier !== "skip" ? plan : null;
+  return h("div", {}, h("div", { class: "job-head" }, matchRing(j.score, 64), h("div", {}, h("h1", {}, raw(`${j.company} · ${j.title}`)), h("div", { class: "muted" }, raw(j.location), j.location ? " · " : "", `first seen ${(j.first_seen || "").slice(0, 10)}`, " ", matchWord(j.score))),
+      h("label", { class: "ws" }, "Status", statusSel)),
+    j.closed_at ? h("div", { class: "hint-row warn" }, j.closed_why || "Closed", ` · noticed ${j.closed_at.slice(0, 10)}`) : null,
+    jobAnalysis(j, match),
+    h("div", { class: "job-layout" }, h("div", { class: "card" }, tabs, pane), h("aside", { class: "stack" },
+      card("Apply", null, h("div", { class: "btns" }, j.url ? h("a", { class: "btn primary", href: j.url, target: "_blank", rel: "noopener noreferrer" }, "Open posting ↗") : null, ["tailored", "deferred"].includes(j.status) ? applied : null),
+        send ? kv({ "Resume to send": raw(send.resume_file?.file) || "Upload or choose a resume first" }) : null,
+        pkg.dir && ("resume.md" in files || "cover_letter.md" in files) ? exportCard(j) : null),
+      notices.length || derived.length || send?.reminders?.length ? card("Check before you apply", null, notices.map(w => h("div", { class: "hint-row warn" }, w)),
+        (send?.reminders || []).map(note => h("label", { class: "reminder" }, h("input", { type: "checkbox" }), h("span", {}, note))),
+        derived.length ? h("details", { class: "part" }, h("summary", {}, "Form answers from your profile"),
+          kv(Object.fromEntries(derived.map(([k, v]) => [FIELD_LABEL[k] || k, v === "Needs your confirmation" ? badge(v, "warn") : v])))) : null) : null)));
 };
 
 // One JD skill with its best evidence: "machine learning ✓ ← XGBoost 0.85 (from project NYC Taxi)".
@@ -1215,12 +1451,10 @@ function skillTrace(r) {
   return h("div", { class: "small", title: r.weights_from ? `Weights: ${r.weights_from}` : "" }, ...parts);
 }
 function skillCoverage(rows) {
-  const group = (tier, label) => {
-    const list = rows.filter(r => r.tier === tier);
-    return list.length ? h("div", { style: { marginBottom: "6px" } }, h("div", { class: "muted small" }, label), list.map(skillTrace)) : null;
-  };
-  return h("div", {}, group("have", "Have (weight ≥ 0.80)"), group("related", "Related (0.30–0.80): counts toward the score, never claimed in writing"),
-    group("gap", "Gaps (< 0.30)"));
+  const of = tier => rows.filter(r => r.tier === tier);
+  const group = (tier, label, kind) => of(tier).length ? h("div", { class: "skill-row" }, h("span", { class: "muted small" }, label), h("div", { class: "tags" }, of(tier).map(r => h("span", { class: `tag ${kind} no-i18n` }, r.term)))) : null;
+  return h("div", {}, group("have", "You have", "good"), group("related", "Related", "warn"), group("gap", "Missing", ""),
+    h("details", { class: "part", style: { marginTop: "12px" } }, h("summary", {}, "Evidence"), ["have", "related", "gap"].map(t => of(t).map(skillTrace))));
 }
 
 // ================================================================== Data collection
@@ -1236,7 +1470,7 @@ PAGES.discovery = async (runId) => {
       h("td", { class: "small" }, `${r.raw_count} / ${r.clean_count} / ${r.rejected_count} / ${r.duplicate_count}`)))))) : empty("No collection batches yet.");
   if (runId) {
     const d = await api(`/api/bronze/${encodeURIComponent(runId)}`);
-    add(detail, card(`Batch ${runId}`, h("a", { href: "#/discovery" }, "Off"),
+    add(detail, card(`Batch ${runId}`, h("a", { href: "#/discovery" }, "Close"),
       h("div", { class: "grid g2" }, h("div", {}, h("h3", {}, "Per search"), h("table", {}, h("thead", {}, h("tr", {}, ["Source", "Search", "Status", "Rows", "Errors / warnings"].map(x => h("th", {}, x)))),
         h("tbody", {}, d.searches.map(x => h("tr", {}, h("td", {}, x.source), h("td", { class: "small mono" }, JSON.stringify(x.search)), h("td", {}, stateBadge(x.status, (ST[x.status] || [""])[0])), h("td", {}, x.returned_rows),
           h("td", { class: "small" }, [x.errors, x.warnings].filter(Boolean).map(v => JSON.stringify(v)).join(" ")))))) ),
@@ -1250,12 +1484,12 @@ PAGES.discovery = async (runId) => {
   const atsSel = h("select", {}, ats.supported.map(x => h("option", { value: x }, x)));
   const boardIn = h("input", { placeholder: "Board name (e.g. stripe) or careers page URL" });
   const allChk = h("input", { type: "checkbox" });
-  const atsCard = card("Company career pages (ATS direct)", badge(ats.enabled ? "Enabled" : "Disabled", ats.enabled ? "good" : ""),
+  const atsCard = fold("Company career pages (ATS direct)", badge(ats.enabled ? "Enabled" : "Disabled", ats.enabled ? "good" : ""),
     ats.boards.length ? h("div", { class: "table-wrap", style: { maxHeight: "260px" } }, h("table", {}, h("thead", {}, h("tr", {}, ["ATS", "board / URL", "Company", "Source"].map(x => h("th", {}, x)))),
       h("tbody", {}, ats.boards.map(x => h("tr", {}, h("td", {}, badge(x.ats, "info")), h("td", { class: "mono small" }, x.board), h("td", RAW, x.company || "—"), h("td", {}, x.source === "directory" ? badge("Directory", "info") : "Config")))))) : h("div", { class: "muted" }, "No companies yet. Add some under Search & filters."),
     ats.problems.map(p => h("div", { class: "hint-row warn" }, h("span", {}, p.error), h("span", { class: "mono small no-i18n" }, ` ${p.entry}`))),
     h("div", { class: "small muted", style: { margin: "8px 0" } }, `Title keywords: ${ats.title_keywords.join(", ") || "—"} · Locations: ${ats.locations_any.join(", ") || "any"}`),
-    h("h3", {}, "Test-fetch one company (read-only, no database writes)"), h("div", { class: "form-grid" }, h("label", { class: "field" }, "ATS", atsSel), h("label", { class: "field", style: { gridColumn: "span 2" } }, "Board", boardIn)),
+    h("h3", {}, "Test one company"), h("div", { class: "form-grid" }, h("label", { class: "field" }, "ATS", atsSel), h("label", { class: "field", style: { gridColumn: "span 2" } }, "Board", boardIn)),
     h("div", { class: "btns", style: { marginTop: "8px" } }, h("label", { class: "inline" }, allChk, "Don't filter by keyword"), h("button", { class: "primary", onclick: () => {
       if (!boardIn.value.trim()) return toast("Enter a board name or URL", "bad");
       startTask(api("/api/ats/test", { body: { ats: atsSel.value, board: boardIn.value.trim(), all: allChk.checked, n: 10 } }), testOut, { title: "Test fetch", onDone: t => {
@@ -1265,7 +1499,7 @@ PAGES.discovery = async (runId) => {
         if (!t.result.length) testOut.append(h("div", { class: "muted" }, "No matching jobs."));
       } });
     } }, "Test fetch")), testOut);
-  return h("div", {}, pageHead("Data collection", "A Bronze batch is the immutable raw record of each fetch: every job traces back to the search and raw row it came from. Below are each batch's results per source and the company career pages."),
+  return h("div", {}, pageHead("Data collection", null),
     card("Collection batches (usable / raw)", h("span", { class: "legend" }, h("span", {}, "✓ OK"), h("span", {}, "0 empty"), h("span", {}, "429 rate-limited"), h("span", {}, "Skip · cooldown")), heat),
     detail.childNodes.length ? h("div", { style: { marginTop: "16px" } }, detail) : null,
     h("div", { style: { marginTop: "16px" } }, atsCard));
@@ -1323,7 +1557,7 @@ PAGES.reports = async () => {
             } }, "Use these values"))
           : h("div", { class: "hint-row warn" }, `Not enough data: ${Object.entries(cal.suggestion.need || {}).filter(([, v]) => v).map(([k, v]) => `${k} needs ${v} more`).join(", ")}`))))
       : empty("No calibration results yet."), h("div", { class: "btns", style: { marginTop: "12px" } }, h("button", { class: "primary", onclick: () => startTask(api("/api/calibrate", { body: { ghost_days: 30 } }), out, { title: "Score calibration", onDone: () => setTimeout(route, 600) }) }, "Recalibrate"),
-        h("span", { class: "small muted" }, "Setting a job to “Interview / Rejected” on its page builds calibration data. An interview counts even when a rejection follows; no reply 30 days after applying counts as a rejection.")))],
+        h("span", { class: "small muted" }, "Learns from jobs you mark as Interview or Rejected; no reply after 30 days counts as a rejection.")))],
     ["Material quality", () => m.note ? empty(m.note) : h("div", { class: "grid g2" },
       card("Overall metrics", null, kv(Object.fromEntries(Object.entries(m).filter(([, v]) => typeof v !== "object").map(([k, v]) => [k, typeof v === "number" ? fmt.n(v, 3) : v])))),
       card("Other", null, h("pre", { class: "console" }, jsonText(Object.fromEntries(Object.entries(m).filter(([, v]) => typeof v === "object"))))))],
@@ -1332,11 +1566,11 @@ PAGES.reports = async () => {
   T.forEach(([label], i) => tabs.append(h("button", { onclick: () => show(i) }, label)));
   show(0);
   const prof = { baseline: true, local: false }, ret = { "0.6": true, "0.7": true, "0.8": true };
-  const runExp = card("Run comparison experiment", null, h("div", { class: "btns" }, h("span", { class: "muted small" }, "profile"), ["baseline", "local", "hybrid", "cloud"].map(p => h("label", { class: "inline" }, h("input", { type: "checkbox", checked: prof[p], onchange: e => prof[p] = e.target.checked }), p)),
+  const runExp = fold("Run comparison experiment", null, h("div", { class: "btns" }, h("span", { class: "muted small" }, "profile"), ["baseline", "local", "hybrid", "cloud"].map(p => h("label", { class: "inline" }, h("input", { type: "checkbox", checked: prof[p], onchange: e => prof[p] = e.target.checked }), p)),
     h("span", { class: "muted small", style: { marginLeft: "12px" } }, "min_retention"), Object.keys(ret).map(r => h("label", { class: "inline" }, h("input", { type: "checkbox", checked: ret[r], onchange: e => ret[r] = e.target.checked }), r)),
     h("button", { class: "primary", onclick: () => startTask(api("/api/experiment", { body: { profiles: Object.keys(prof).filter(k => prof[k]), retention: Object.keys(ret).filter(k => ret[k]).map(Number) } }), out, { title: "Comparison experiment", onDone: () => toast("Experiment done; results are in output/experiments/", "good") }) }, "Run")),
     h("div", { class: "small muted", style: { marginTop: "6px" } }, "Uses the sample jobs in samples/jobs.json; local takes about 1–2 min per grid cell."), out);
-  return h("div", {}, pageHead("Reports & experiments", "This is the same data as the Markdown + JSON in reports/ for Codex / Claude Code."), h("div", { class: "card" }, tabs, pane), h("div", { style: { marginTop: "16px" } }, runExp));
+  return h("div", {}, pageHead("Reports & experiments", null), h("div", { class: "card" }, tabs, pane), h("div", { style: { marginTop: "16px" } }, runExp));
 };
 
 // ================================================================== System & settings
@@ -1344,10 +1578,10 @@ PAGES.reports = async () => {
 // Every probe, download and install starts from a button here; nothing runs in the background.
 async function localModelPane() {
   const d = await api("/api/local-model"), m = d.machine, ro = d.readonly;
-  const out = h("div", {}), found = h("div", {}, h("div", { class: "muted" }, "Click “Detect” to list models in Ollama and in other local model programs."));
+  const out = h("div", {}), found = h("div", {}, null);
   const gb = v => v == null ? "—" : `${fmt.n(v, 1)} GB`;
   let pick = (d.options.find(o => o.recommended) || d.options[0]).model;
-  const cur = d.current.backend === "none" ? "None" : `${d.current.model} (${d.current.backend === "ollama" ? "Ollama" : d.current.host})`;
+  const own = d.builtin.supported, cur = d.current.backend === "none" ? "None" : d.current.backend === "builtin" ? `${d.builtin.models.find(x => x.model === d.current.model)?.label || d.current.model} (AccurateJob)` : `${d.current.model} (${d.current.backend === "ollama" ? "Ollama" : d.current.host})`;
   const useModel = async (body) => { await act(() => api("/api/local-model/use", { body }), r => `Saved: the local model is now ${body.model}` + (d.recommended.includes(body.model) ? "" : ". Quality is not guaranteed with this model") + (r.backup ? ` (settings backed up at ${r.backup})` : "")); route(); };
   const rows = d.options.map(o => h("tr", {},
     h("td", {}, h("input", { type: "radio", name: "lm-size", checked: o.model === pick, disabled: ro, onchange: () => pick = o.model })),
@@ -1382,8 +1616,7 @@ async function localModelPane() {
         h("table", {}, h("tbody", {}, sv.models.filter(x => x.chat).map(x => h("tr", {}, h("td", { class: "mono small" }, x.name),
           h("td", {}, useBtn({ backend: "openai_local", model: x.name, host: sv.host }, true)))))))) : h("div", { class: "muted" }, "None found (LM Studio, llama.cpp, Jan and vLLM are checked on their usual ports)")]);
   };
-  return h("div", {},
-    h("div", { class: "callout", style: { marginBottom: "14px" } }, "A local model keeps your materials on this computer and costs nothing per use. Without one, runs fall back to rule scores and your own text."),
+  const others = [
     h("div", { class: "hint-row warn", style: { marginBottom: "14px" } }, d.other_notice),
     h("div", { class: "grid g2" },
       card("This computer", null, kv({ "Memory": gb(m.ram_gb), "Free now": gb(m.free_ram_gb), "Free disk": gb(m.free_disk_gb), "Chip": m.apple_silicon ? "Apple silicon (uses its GPU)" : `${m.system} ${m.arch}`, "CPU cores": m.cpus ?? "—", "Local model now": raw(cur) })),
@@ -1393,12 +1626,16 @@ async function localModelPane() {
         h("button", { class: "primary", disabled: ro, onclick: () => startTask(api("/api/local-model/pull", { body: { model: pick } }), out, { title: "Download model", onDone: t => { if (t.status === "done") { toast(`Ready: ${t.result.model}`, "good"); setTimeout(route, 1500); } } }) }, "Download and use"),
         h("span", { class: "hint" }, `Also downloads the embedding model ${d.embed_model.model} (${fmt.n(d.embed_model.download_gb, 1)} GB). Smaller sizes run on more computers but check requirements less reliably.`)), out),
     card("Models already on this computer", h("button", { onclick: detect }, "Detect"), found),
-    card("Guide: other models", null, h("ol", { class: "small" },
+    fold("Guide: other models", null, h("ol", { class: "small" },
       h("li", {}, "Any Ollama model: run ", h("code", {}, "ollama pull NAME"), " (names on ollama.com/library), click “Detect”, then “Use this”. Models of 7–9B with instruction tuning work best."),
       h("li", {}, "LM Studio: load a model, start the local server (Developer → Start server, port 1234), then “Detect”."),
       h("li", {}, "llama.cpp: run ", h("code", {}, "llama-server -m MODEL.gguf --port 8080"), ", then “Detect”."),
       h("li", {}, "Only programs on this computer (localhost) are used. Embeddings still come from Ollama's nomic-embed-text when it is there, otherwise TF-IDF."),
-      h("li", {}, "In a terminal: ", h("code", {}, "accuratejob setup-model"), " shows the same information and can download, install and switch."))));
+      h("li", {}, "In a terminal: ", h("code", {}, "accuratejob setup-model"), " shows the same information and can download, install and switch.")))];
+  return h("div", { class: "stack" },
+    h("div", { class: "callout" }, "A local model keeps your materials on this computer and costs nothing per use."),
+    own ? card("AI model", null, modelPicker(d.builtin, { onReady: route })) : null,
+    own ? fold("Advanced: Ollama, LM Studio or another program", d.current.backend === "builtin" || (d.current.backend === "ollama" && (!d.ollama.running || d.ollama.missing.length)) ? null : badge("In use", "info"), others) : h("div", {}, others));
 }
 // System → Cloud writing: your own API key, what it costs, what is sent. The key itself is only ever read from .env.
 async function cloudModelPane() {
@@ -1413,7 +1650,7 @@ async function cloudModelPane() {
   const save = async () => { await act(() => api("/api/cloud-model/use", { body: { backend: pick, model: model.value.trim(), escalate_model: strong.value.trim() } }),
     r => (r.writes_in_cloud ? "Saved" : "Saved, but not in use: the current model profile writes nothing in the cloud") + (r.backup ? ` (settings backed up at ${r.backup})` : "")); route(); };
   return h("div", {},
-    h("div", { class: "callout", style: { marginBottom: "14px" } }, "Cloud writing is optional. It uses your own API key, and the provider bills you for each use. AccurateJob has no account or server of its own."),
+    h("div", { class: "callout", style: { marginBottom: "14px" } }, "Optional. Uses your own API key; the provider bills you for each use."),
     d.style_private ? h("div", { class: "hint-row info", style: { marginBottom: "14px" } }, "You have a style profile, which never leaves this computer, so your local model writes everything and no cloud model is used.") : null,
     !d.writes_in_cloud ? h("div", { class: "hint-row info", style: { marginBottom: "14px" } }, "Nothing is written in the cloud now: the model profile in use has no cloud service. What you save here counts for the profiles auto, hybrid and cloud.") : null,
     card("Who writes", null,
@@ -1425,11 +1662,11 @@ async function cloudModelPane() {
       h("label", { class: "field" }, "Model for the first draft", model),
       h("label", { class: "field" }, "Stronger model, used when checks fail", strong),
       h("div", { class: "btns", style: { marginTop: "10px" } }, h("button", { class: "primary", disabled: ro, onclick: save }, "Save"))),
-    card("Set your key", null, h("ol", { class: "small" },
+    fold("Set your key", null, h("ol", { class: "small" },
       h("li", {}, "Create an API key on the provider's page and add billing there. A Claude, ChatGPT or Codex subscription is not an API key: the API is billed separately."),
       h("li", {}, "Put it in this file, one line per key, for example OPENAI_API_KEY=…:", " ", h("code", {}, raw(d.env_file))),
       h("li", {}, "Restart AccurateJob. The key is never shown here, saved in the settings or written to logs."))),
-    card("What is sent", null, h("ul", { class: "small" },
+    fold("What is sent", null, h("ul", { class: "small" },
       h("li", {}, "Sent to the provider you chose: the job posting, the one answer, or the resume bullets and education, that a draft is based on, and the stories you linked to that answer."),
       h("li", {}, "Never sent: your other answers, your profile, your style profile and writing samples. Scoring, fact checks and resume reading always use your local model. When a cloud call fails, that draft stays on this computer."),
       h("li", {}, "Keep your local model running: it checks what the cloud model wrote. Without it, most cloud drafts are replaced by your own text."),
@@ -1441,18 +1678,18 @@ PAGES.system = async (sub) => {
     ["Status", "status", async () => {
       const [s, u] = await Promise.all([api("/api/system"), api("/api/updates")]), o = s.ollama;
       const out = h("div", {});
-      return h("div", {}, h("div", { class: "grid g2" },
-        card("Local model (Ollama)", badge(o.running ? "Running" : "Not running", o.running ? "good" : "bad"),
-          kv({ "Address": o.host, "Installed models": o.models.join(", ") || "—", "Missing": o.missing.join(", ") || "None", ...embeddingServer(o), ...(o.error ? { "Error": o.error } : {}) }),
+      return h("div", {}, h("div", { class: "stack" },
+        card(o.builtin ? "Local model" : "Local model (Ollama)", o.builtin ? badge(!o.running ? "Not available" : o.missing.length ? "Not downloaded" : "Model ready", o.running && !o.missing.length ? "good" : "bad") : badge(o.running ? "Running" : "Not running", o.running ? "good" : "bad"),
+          o.builtin ? kv({ "Model": o.name, "Program": "Comes with AccurateJob", "In memory now": o.loaded ? "Yes" : "No, it starts with the next text", ...(o.error ? { "Error": o.error } : {}) }) : kv({ "Address": o.host, "Installed models": o.models.join(", ") || "—", "Missing": o.missing.join(", ") || "None", ...embeddingServer(o), ...(o.error ? { "Error": o.error } : {}) }),
           h("div", { class: "btns", style: { marginTop: "10px" } }, !o.running && o.can_start ? h("button", { class: "primary", onclick: async () => { await act(() => api("/api/ollama/start", { body: {} }), r => r.running ? "Ollama started" : "Startup timed out; see output/logs/ollama_ui.log"); refreshOllama(); route(); } }, "Start Ollama") : null,
             o.started_by_ui ? h("button", { onclick: async () => { await act(() => api("/api/ollama/stop", { body: {} }), "Stopped"); refreshOllama(); route(); } }, "Stop") : null,
             h("button", { onclick: async () => { const r = await act(() => api("/api/models/check")); out.innerHTML = ""; out.append(h("pre", { class: "console" }, jsonText(r))); } }, "Check profile availability")), out),
-        card("Environment", null, kv({ Python: s.python, "Platform": s.platform, "Project folder": s.root, ...Object.fromEntries(Object.entries(s.cloud_keys).map(([k, v]) => [k, v ? "Set" : "Not set"])),
+        fold("Environment", null, kv({ Python: s.python, "Platform": s.platform, "Project folder": s.root, "Settings file": state.ws?.config || "—", "Data folder": state.ws?.data_dir || "—", ...Object.fromEntries(Object.entries(s.cloud_keys).map(([k, v]) => [k, v ? "Set" : "Not set"])),
           "Dependencies": h("div", { class: "chips" }, Object.entries(s.packages).map(([k, v]) => badge(k, v ? "good" : "bad"))) })),
-        card("Model profile", s.active_profile ? badge(`Current: ${s.active_profile}`, "info") : badge("Current: from llm config", ""), h("table", {}, h("thead", {}, h("tr", {}, ["profile", "Chat model", "Writing tier", "Embeddings", "Notes"].map(x => h("th", {}, x)))),
+        fold("Model profile", s.active_profile ? badge(`Current: ${s.active_profile}`, "info") : badge("Current: from llm config", ""), h("table", {}, h("thead", {}, h("tr", {}, ["profile", "Chat model", "Writing tier", "Embeddings", "Notes"].map(x => h("th", {}, x)))),
           h("tbody", {}, Object.entries(s.profiles).map(([k, v]) => h("tr", {}, h("td", {}, h("b", {}, k)), h("td", { class: "mono small" }, v.chat), h("td", {}, v.writing || "—"), h("td", {}, v.embeddings || "—"), h("td", { class: "small" }, v.description)))))),
-        card("Nightly schedule", badge(s.schedule.installed ? "Enabled" : "Disabled", s.schedule.installed ? "warn" : ""),
-          h("p", { class: "small" }, "The schedule runs the pipeline daily at 02:17. The UI doesn't toggle it (it's a system setting); when needed, run in a terminal:"),
+        fold("Nightly schedule", badge(s.schedule.installed ? "Enabled" : "Disabled", s.schedule.installed ? "warn" : ""),
+          h("p", { class: "small" }, "Runs daily at 02:17. To change it, run in a terminal:"),
           h("pre", { class: "console" }, s.schedule.installed ? s.schedule.remove : s.schedule.install || "python scripts/schedule.py install"), nightResult(s.schedule.last)), updateCard(u), cleanCard()));
     }],
     ["Local model", "local", localModelPane],
@@ -1461,7 +1698,7 @@ PAGES.system = async (sub) => {
       const c = await api("/api/config");
       const ta = h("textarea", { class: "code", disabled: c.readonly, oninput: () => state.dirty = true }); ta.value = c.text;
       return card(c.path, c.readonly ? badge("Read-only", "warn") : h("button", { class: "primary", onclick: async () => { await act(() => api("/api/config", { body: { text: ta.value } }), r => `Saved; backup at ${r.backup}`); state.dirty = false; } }, "Validate and save"),
-        h("div", { class: "small muted", style: { marginBottom: "8px" } }, "Before saving, the loader fully validates it (YAML syntax, required fields, model profiles); nothing is written on failure."), ta);
+        h("div", { class: "small muted", style: { marginBottom: "8px" } }, "Checked before it is saved."), ta);
     }],
     ["Tasks", "tasks", async () => {
       const [t, l] = await Promise.all([api("/api/tasks"), api("/api/logs")]);
@@ -1481,19 +1718,19 @@ PAGES.system = async (sub) => {
   const idx = Math.max(0, T.findIndex(x => x[1] === sub));
   T.forEach(([label, key], i) => tabs.append(h("button", { class: i === idx ? "on" : "", onclick: () => location.hash = `#/system/${key}` }, label)));
   pane.append(await T[idx][2]());
-  return h("div", {}, pageHead("System & settings", "Models, dependencies, config files and background tasks."), tabs, pane);
+  return h("div", {}, pageHead("System & settings", null), tabs, pane);
 };
 
 // ------------------------------------------------------------------ newer versions
-const ASKS_GITHUB = "Once a day AccurateJob asks GitHub (api.github.com) whether there is a newer version. GitHub sees your IP address and the version you use, nothing about you or your materials. Nothing is downloaded or installed by itself.";
+const ASKS_GITHUB = "Look for a new version once a day? AccurateJob asks GitHub (api.github.com), which sees your IP address and version, nothing else. Nothing is installed by itself.";
 function updateNote(u) {
   const box = $("#update-note"), set = body => act(() => api("/api/updates", { body }));
   box.innerHTML = "";
   const note = (text, ...buttons) => box.append(h("div", { class: "callout" }, h("div", {}, text), h("div", { class: "btns" }, buttons)));
   if (!u.on) return;
   if (!u.told) return note(ASKS_GITHUB,
-    h("button", { class: "primary", onclick: async () => { await set({ on: true }); lookForUpdate(); } }, "OK, go ahead"),
-    h("button", { onclick: async () => { await set({ on: false }); box.innerHTML = ""; toast("Off: AccurateJob won't look for new versions. You can turn it on under System & settings", "good"); } }, "Turn off"));
+    h("button", { onclick: async () => { await set({ on: true }); lookForUpdate(); } }, "OK, go ahead"),
+    h("button", { class: "ghost", onclick: async () => { await set({ on: false }); box.innerHTML = ""; toast("Off: AccurateJob won't look for new versions. You can turn it on under System & settings", "good"); } }, "Turn off"));
   if (u.newer) note(`Version ${u.newer.version} is available; you have ${u.current}. Install it yourself when it suits you.`,
     h("a", { class: "btn primary", href: u.newer.url, target: "_blank", rel: "noopener noreferrer" }, "Open the download page"),
     h("button", { onclick: async () => { await set({ hide: u.newer.tag }); box.innerHTML = ""; } }, "Hide this version"));
@@ -1512,7 +1749,7 @@ function updateCard(u) {
     try { await act(() => api("/api/updates", { body: { on } }), on ? "On: AccurateJob looks for a new version once a day" : "Off: AccurateJob won't look for new versions"); await lookForUpdate(); route(); }
     catch { e.target.checked = !on; }
   } });
-  return card("New versions", u.newer ? badge(`${u.newer.version} is available`, "info") : null, kv({ "This version": u.current }),
+  return fold("New versions", u.newer ? badge(`${u.newer.version} is available`, "info") : null, kv({ "This version": u.current }),
     h("label", { class: "inline", style: { marginTop: "8px" } }, box, "Look for a new version once a day"), h("p", { class: "small" }, ASKS_GITHUB),
     u.readonly ? h("p", { class: "small muted" }, "The demo never looks for new versions.") : null);
 }

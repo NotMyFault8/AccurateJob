@@ -41,7 +41,7 @@ def split_feedback(path):
 
 def metric(example, pred, trace=None):
     a = pred.draft
-    if not a.text or not a.check or not a.model.startswith(("ollama:", "openai_local:")):
+    if not a.text or not a.check or not a.model.startswith(("builtin:", "ollama:", "openai_local:")):
         return 0.0
     problems = [p for p in a.check.problems if not p.startswith(STANDING)]
     if any(p.startswith(UNSOURCED) for p in problems):
@@ -113,11 +113,11 @@ def main():
     if report.exists() and json.loads(report.read_text())["fingerprint"] == key:
         print("Skipped: unchanged tuning inputs")
         return
-    ollama = cfg.get("llm.local.backend") == "ollama"                 # other local servers have no strict mode: checked here and per draft
-    llm = LLMRouter(cfg, require_local=ollama)
+    strict = cfg.get("llm.local.backend") in ("builtin", "ollama")    # other local servers have no strict mode: checked here and per draft
+    llm = LLMRouter(cfg, require_local=strict)
     if not llm.local.available():
         raise SystemExit("The local model isn't running")
-    bank = AnswerBank(pd.answers, pd.stories, Embedder(cfg, require_local=ollama))
+    bank = AnswerBank(pd.answers, pd.stories, Embedder(cfg, require_local=strict))
     if len(bank.answers) < 2:
         raise SystemExit("Need at least two original answers")
     rw = Rewriter(cfg, pd, llm, bank)

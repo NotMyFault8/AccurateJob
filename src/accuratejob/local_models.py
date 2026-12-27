@@ -3,8 +3,8 @@
 A local model keeps your materials on this machine and costs nothing per call, so it is the default; rules are only the fallback.
 
   machine()         memory, disk, chip: enough to suggest a model size
-  OPTIONS           model sizes, the recommended 8B first, then smaller ones for computers it does not fit
-  recommend()       qwen3:8b, or the largest smaller option when this computer's memory or free disk is short
+  OPTIONS           model sizes for Ollama, the recommended 4B first. The macOS app has its own (builtin_models) and needs no Ollama
+  recommend()       qwen3:4b-instruct, or the smallest option when this computer's memory or free disk is short
   tight_now()       what to say when the chosen size fits the computer, but other programs hold the memory at the moment
   detect()          Ollama (program, server, installed models) and other local servers that speak the OpenAI API
                     (LM Studio, llama.cpp, Jan, vLLM), probed on this machine only (loopback)
@@ -47,17 +47,17 @@ logger = logging.getLogger(__name__)
 
 # Sizes are what Ollama's library lists for these tags (approximate); the real size shows while downloading.
 OPTIONS: list[dict[str, Any]] = [
+    {"model": "qwen3:4b-instruct", "label": "4B · 4-bit", "download_gb": 2.5, "min_ram_gb": 6, "loaded_gb": 4,
+     "quality": "Recommended. More efficient, faster to download"},
     {"model": "qwen3:8b", "label": "8B · 4-bit", "download_gb": 5.2, "min_ram_gb": 10, "loaded_gb": 6.5,
-     "quality": "Recommended. AccurateJob is designed for this model"},
+     "quality": "More accurate, larger, needs more memory"},
     {"model": "qwen3:8b-q8_0", "label": "8B · 8-bit", "download_gb": 8.9, "min_ram_gb": 16, "loaded_gb": 10,
-     "quality": "The same model, slightly more precise, at nearly twice the size"},
-    {"model": "qwen3:4b-instruct", "label": "4B · 4-bit · speed first", "download_gb": 2.5, "min_ram_gb": 6, "loaded_gb": 4,
-     "quality": "Faster, for computers with less memory. More mistakes when it compares a job with your experience"},
+     "quality": "8B, slightly more precise, at nearly twice the size"},
     {"model": "qwen3:1.7b", "label": "1.7B · 4-bit", "download_gb": 1.4, "min_ram_gb": 0, "loaded_gb": 2.5,
      "quality": "Lowest quality, for older machines. Still private and free"},
 ]
-RECOMMENDED = {"qwen3:8b", "qwen3:8b-q8_0"}
-OTHER_MODEL_NOTICE = ("AccurateJob recommends qwen3:8b. You can use any other local model, but the quality of its scores, checks "
+RECOMMENDED = {"qwen3:4b-instruct", "qwen3:8b", "qwen3:8b-q8_0"}
+OTHER_MODEL_NOTICE = ("AccurateJob recommends Qwen3 4B or 8B. You can use any other local model, but the quality of its scores, checks "
                       "and writing is not guaranteed: read every draft with extra care.")
 EMBED_MODEL = {"model": "nomic-embed-text", "download_gb": 0.3}
 
@@ -228,7 +228,7 @@ def end_programs(procs, wait: float = 5) -> list[subprocess.Popen]:
         except subprocess.TimeoutExpired:
             return False
         except Exception as exc:                                  # its text may quote the environment
-            logger.warning("Trouble stopping Ollama: %s", type(exc).__name__)
+            logger.warning("Trouble stopping a model program: %s", type(exc).__name__)
             return False
 
     def gone(proc) -> bool:
@@ -246,7 +246,7 @@ def end_programs(procs, wait: float = 5) -> list[subprocess.Popen]:
         attempt(lambda: p.wait(max(0.0, end - time.monotonic())))
     left = [p for p in left if not gone(p)]
     if left:
-        logger.warning("%d Ollama program(s) didn't end", len(left))
+        logger.warning("%d model program(s) didn't end", len(left))
     return left
 
 
@@ -531,8 +531,13 @@ def install_ollama(root: Path, opener=None, progress=None, system: str | None = 
 def set_local_model(text: str, choice: dict[str, Any]) -> str:
     """Settings text with local_model set to choice ({backend, model, host}); every other line and comment stays."""
     value = {k: str(choice[k]) for k in ("backend", "model", "host") if choice.get(k)}
-    if value.get("backend") not in {"ollama", "openai_local"} or not value.get("model"):
-        raise SetupError("A local model needs a backend (ollama or openai_local) and a model name")
+    if value.get("backend") not in {"builtin", "ollama", "openai_local"} or not value.get("model"):
+        raise SetupError("A local model needs a backend (builtin, ollama or openai_local) and a model name")
+    if value["backend"] == "builtin":
+        from .builtin_models import MODELS
+        if value["model"] not in MODELS:
+            raise SetupError(f"There is no built-in model called {value['model']}")
+        value.pop("host", None)
     _must_be_local(value.get("host") or "http://localhost", value["model"])
     if value["backend"] == "openai_local" and choice.get("read_style") is True:
         value["read_style"] = True

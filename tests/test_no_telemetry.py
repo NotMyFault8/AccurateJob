@@ -9,6 +9,7 @@ from accuratejob.config import ROOT
 SRC = ROOT / "src/accuratejob"
 # Every file that can open a connection, and what for. A new one has to be put here, and in docs/network.md
 REACHES_OUT = {
+    "builtin_models.py": "Hugging Face or ModelScope, for the model you choose", "builtin_server.py": "the built-in model on this computer",
     "ats.py": "job boards, links you paste, GitHub READMEs", "llm.py": "your model program on this computer, Claude or OpenAI with your key",
     "local_models.py": "installing Ollama, model programs on this computer", "ollama_api.py": "Ollama on this computer", "updates.py": "GitHub, for a newer version"}
 SERVES = {"ui/server.py"}                                                # listens on 127.0.0.1 and opens your browser

@@ -34,7 +34,7 @@ footer { color: var(--muted); font-size: .92rem; border-top: 1px solid var(--lin
 <main>
 <h1>Download AccurateJob</h1>
 <p>It finds jobs on company career pages, scores them against your experience and prepares each application in your own words, on your own computer. You review everything and submit it yourself. 1502 companies come with the program, and you can add your own. LinkedIn, Indeed and other job sites are never read.</p>
-<p class="note"><strong>Version 0.1.0</strong> is available as an <a href="#app">app for Macs with Apple silicon</a> and as a <a href="#source">source version</a> for macOS and Linux.</p>
+<p class="note"><strong>Version 0.2.0</strong> is available as an <a href="#app">app for Macs with Apple silicon</a> and as a <a href="#source">source version</a> for macOS and Linux.</p>
 
 <h2 id="source">Source version for macOS and Linux</h2>
 <p>You need Python 3.12 or later. Windows is not supported.</p>
@@ -44,12 +44,12 @@ python3.12 -m venv .venv
 .venv/bin/pip install -e ".[dev,ui,cloud]"
 .venv/bin/accuratejob ui --demo</code></pre>
 <p>This opens a demo with a fictional person. It needs no model and no account. The <a href="https://github.com/NotMyFault8/AccurateJob/blob/main/README.md#quick-start">quick start</a> explains the next steps.</p>
-<img src="../images/queue.en.jpg" width="1279" height="859" alt="The review queue with the fictional sample jobs">
+<img src="../images/dashboard.en.jpg" width="1279" height="859" alt="The dashboard: Start matching, charts of the results, and the best matches among the fictional sample jobs">
 
 <h2 id="app">macOS app</h2>
-<p>The app needs macOS 14 or later, and no Python or terminal. Download two files of version 0.1.0 from its <a href="https://github.com/NotMyFault8/AccurateJob/releases">page on GitHub</a>:</p>
+<p>The app needs macOS 14 or later, and no Python or terminal. Download two files of version 0.2.0 from its <a href="https://github.com/NotMyFault8/AccurateJob/releases">page on GitHub</a>:</p>
 <ul>
-<li><code>AccurateJob-0.1.0-macos-arm64.zip</code>, the app for Macs with Apple silicon</li>
+<li><code>AccurateJob-0.2.0-macos-arm64.zip</code>, the app for Macs with Apple silicon</li>
 <li><code>SHA256SUMS</code>, the list of checksums</li>
 </ul>
 <p>You can also <a href="https://github.com/NotMyFault8/AccurateJob/blob/main/README.md#macos-app">build the app yourself</a>, which is also the way for a Mac with an Intel processor.</p>
@@ -58,11 +58,10 @@ python3.12 -m venv .venv
 <ol>
 <li>Before you open the app, open Terminal and run:
 <pre tabindex="0"><code>cd ~/Downloads
-grep AccurateJob-0.1.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c</code></pre></li>
-<li>The answer has to be <code>AccurateJob-0.1.0-macos-arm64.zip: OK</code>.</li>
+grep AccurateJob-0.2.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c</code></pre></li>
+<li>The answer has to be <code>AccurateJob-0.2.0-macos-arm64.zip: OK</code>.</li>
 <li>If it says <code>FAILED</code>, delete the file and download it again. If it fails again, don't open it and <a href="https://github.com/NotMyFault8/AccurateJob/issues">report it</a>.</li>
 </ol>
-<p>The SHA-256 checksum of the app in version 0.1.0 is <code>d9352684d5e688c979b5bcae79d94c19c0cd2586c2f420781b00dbf2e2568a50</code>.</p>
 <p>Safari may unpack the file and remove the <code>.zip</code>. If it is missing, turn off “Open safe files after downloading” in Safari's settings and download it again.</p>
 <p>The checksum shows that the file is the one on the GitHub page and that nothing was damaged on the way. It doesn't prove who made it, so download only from the page linked here.</p>
 
@@ -71,7 +70,7 @@ grep AccurateJob-0.1.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c</code></pre
 
 <h2 id="models">Models</h2>
 <ul>
-<li><strong>Qwen3 8B is recommended.</strong> It runs on your own computer with Ollama (<code>qwen3:8b</code>), needs 10 GB of memory or more, and the program can install it for you.</li>
+<li><strong>Qwen3 4B is recommended.</strong> Qwen3 8B is more accurate, larger and needs more memory. In the macOS app one click downloads the one you choose (2.8 or 5.3 GB), checks it and starts it, without Ollama or a terminal. Suggested memory: 8 GB for 4B, 16 GB for 8B. From the source, the program can install Ollama for you.</li>
 <li>You can choose any other local model. Quality is not guaranteed with it.</li>
 <li>Cloud writing is optional and needs your own Claude or OpenAI API key. A subscription is not an API key, and the service charges you for use.</li>
 </ul>

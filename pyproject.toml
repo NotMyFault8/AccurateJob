@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "accuratejob"
-version = "0.1.0"
+version = "0.2.0"
 description = "Personal job search agent: find, filter and score jobs, then tailor applications in your own words"
 readme = "README.md"
 requires-python = ">=3.12"

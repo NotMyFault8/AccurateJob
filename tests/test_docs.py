@@ -81,7 +81,8 @@ def test_release_documents_match_in_both_languages(name):
 def test_every_site_the_program_can_ask_is_listed():
     """A new address in the code has to be explained in docs/network.md."""
     known = {"api.anthropic.com": "Anthropic", "api.openai.com": "OpenAI", "api.github.com": "GitHub", "boards-api.greenhouse.io": "Greenhouse", "job-boards.greenhouse.io": "Greenhouse", "api.smartrecruiters.com": "SmartRecruiters",
-             "jobs.smartrecruiters.com": "SmartRecruiters", "danaher.wd1.myworkdayjobs.com": "Workday", "rbi.wd3.myworkdayjobs.com": "Workday", "api.ashbyhq.com": "Ashby", "apply.workable.com": "Workable", "ollama.com": "Ollama", "github.com": "GitHub"}
+             "jobs.smartrecruiters.com": "SmartRecruiters", "danaher.wd1.myworkdayjobs.com": "Workday", "rbi.wd3.myworkdayjobs.com": "Workday", "api.ashbyhq.com": "Ashby", "apply.workable.com": "Workable", "ollama.com": "Ollama", "github.com": "GitHub",
+             "huggingface.co": "Hugging Face", "modelscope.cn": "ModelScope"}
     never_asked = {"linkedin.com", "platform.openai.com", "platform.claude.com", "purl.org", "base.google.com", "schemas.openxmlformats.org", "localhost", "127.0.0.1", "www.w3.org"}
     listed = parts("docs/network.md")[0]
     for path in sorted((ROOT / "src").rglob("*.py")):
@@ -91,8 +92,8 @@ def test_every_site_the_program_can_ask_is_listed():
 
 
 # What each public page has to say, in both languages: (English, Chinese)
-SAID = {"version": ("0.1.0", "0.1.0"), "systems": ("macOS or Linux|macOS and Linux", "macOS 和 Linux|macOS 或 Linux"), "not on": ("Windows", "Windows"), "python": (r"Python 3\.12 or later", r"Python 3\.12 或更高版本"),
-        "app": ("macOS 14 or later", "macOS 14 或更高版本"), "model": (r"Qwen3 8B[^.]*recommended|recommended Qwen3 8B", "推荐[^。]*Qwen3 8B"), "other models": ("without a promise about quality|Quality is not guaranteed", "不保证(?:生成)?质量"),
+SAID = {"version": ("0.2.0", "0.2.0"), "systems": ("macOS or Linux|macOS and Linux", "macOS 和 Linux|macOS 或 Linux"), "not on": ("Windows", "Windows"), "python": (r"Python 3\.12 or later", r"Python 3\.12 或更高版本"),
+        "app": ("macOS 14 or later", "macOS 14 或更高版本"), "model": (r"Qwen3 4B is (?:the )?recommended|recommended model is Qwen3 4B", "推荐 Qwen3 4B"), "other models": ("without a promise about quality|Quality is not guaranteed", "不保证(?:生成)?质量"),
         "key": ("your own (?:Claude or OpenAI )?API key", "自己的 (?:Claude 或 OpenAI )?API key"), "subscription": ("subscription is not an API key", "订阅不等于 API key"), "licence": (r"PolyForm Noncommercial 1\.0\.0", r"PolyForm Noncommercial 1\.0\.0"),
         "commercial": ("[Cc]ommercial use is not allowed", "不允许商业使用"), "job sites": ("LinkedIn, Indeed|LinkedIn and Indeed", "LinkedIn、Indeed"), "where": ("AccurateJob/releases", "AccurateJob/releases"), "sums": ("SHA256SUMS", "SHA256SUMS")}
 

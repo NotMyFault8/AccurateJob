@@ -14,11 +14,11 @@ AccurateJob 不是海投机器人。它只关心两件事：哪些职位值得�
 
 界面默认英文，点顶栏的“中文”按钮切换成中文。
 
-![职位页：分数、命中技能和投递方案](docs/images/job.zh.jpg)
+![主页：开始匹配、结果图表和最匹配的职位](docs/images/dashboard.zh.jpg)
 
-| 用你自己的话写的材料 | 待投递队列 |
+| 为什么匹配 | 用你自己的话写的材料 |
 |---|---|
-| ![一个职位的回答和求职信](docs/images/materials.zh.jpg) | ![按分数排序的待投递队列](docs/images/queue.zh.jpg) |
+| ![职位页：分数由什么组成，背后是哪些技能](docs/images/job.zh.jpg) | ![一个职位的求职信和回答](docs/images/materials.zh.jpg) |
 
 ## 快速开始
 
@@ -38,9 +38,9 @@ python3.12 -m venv .venv
 .venv/bin/accuratejob ui --demo
 ```
 
-浏览器会打开 http://127.0.0.1:8765，使用虚构人物 Alex Demo 的数据。先看看效果：进入“流水线与运行”，保持样例职位，点运行即可。想看到真正的草稿，请先[安装本地模型](#安装本地模型)；没有模型时运行也能完成，并会说明这次没有用模型。
+浏览器会打开 http://127.0.0.1:8765，使用虚构人物 Alex Demo 的数据。先看看效果：点“开始匹配”，演示空间会运行样例职位。想看到真正的草稿，请先[安装本地模型](#模型)；没有模型时运行也能完成，并会说明这次没有用模型。
 
-六个样例职位展示各种结果：三个高匹配职位会生成回答和求职信，一个走快投，两个被过滤。在待投递队列里打开 **Kingfisher Bikeshare** 就能看到材料。不用模型时，材料是 Alex 的原文加上公司名和职位名，并标记需人工；接入模型后还会按职位描述改写。
+六个样例职位展示各种结果：三个高匹配职位会生成回答和求职信，一个走快投，两个被过滤。在主页打开 **Kingfisher Bikeshare** 就能看到材料。不用模型时，材料是 Alex 的原文加上公司名和职位名，并标记需人工；接入模型后还会按职位描述改写。
 
 在命令行做同样的运行：
 
@@ -52,11 +52,11 @@ python3.12 -m venv .venv
 
 App 需要 macOS 14 或更高版本，里面已经装好 Python 和所有依赖，使用时不需要终端。
 
-下载 0.1.0 版：从 [Releases 页面](https://github.com/NotMyFault8/AccurateJob/releases)下载 `AccurateJob-0.1.0-macos-arm64.zip`（Apple 芯片）和 `SHA256SUMS`。打开之前先校验，结果必须以 `OK` 结尾：
+下载 0.2.0 版：从 [Releases 页面](https://github.com/NotMyFault8/AccurateJob/releases)下载 `AccurateJob-0.2.0-macos-arm64.zip`（Apple 芯片）和 `SHA256SUMS`。打开之前先校验，结果必须以 `OK` 结尾：
 
 ```bash
 cd ~/Downloads
-grep AccurateJob-0.1.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c
+grep AccurateJob-0.2.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c
 ```
 
 用的是 Intel Mac，或者想自己构建时，在 Mac 上运行：
@@ -70,7 +70,7 @@ grep AccurateJob-0.1.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c
 
 - **第一次打开**：App 没有经过 Apple 公证，macOS 会拦截。确认来源可信后，到“系统设置 → 隐私与安全性”点“仍要打开”。
 - **你的数据**在 `~/Library/Application Support/AccurateJob`，不在 App 里。换新版 App 不会丢数据。
-- **本地模型**不打包在 App 里（一个模型 1–9 GB）。打开“系统与设置 → 本地模型”即可安装 Ollama 并下载模型，两者都放在数据文件夹里（见[模型](#模型)）。
+- **AI 模型**在首页一键下载：选 Qwen3 4B（2.8 GB，推荐）或 Qwen3 8B（5.3 GB），App 会自动下载、校验和自检。不需要 Ollama 或终端，之后也不需要联网。模型放在数据文件夹里（见[模型](#模型)）。
 - 本文其他地方的命令和路径针对源码版。在 App 里，`data/`、`config/` 和 `.env` 都在上面的数据文件夹中。
 
 ## 用于自己的求职
@@ -82,13 +82,16 @@ grep AccurateJob-0.1.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c
    .venv/bin/accuratejob ui
    ```
 
-2. 在“简历与资料”上传一份或多份简历（PDF、DOCX、TXT 或 Markdown）。每个字段都会回到原文核对，确认后再保存。工作许可、搬迁和薪资由你填写，系统不猜。
+2. 首次打开时，主页分三步带你完成（在 macOS 应用里，前面还有一步：设置 AI 模型）：上传一份或多份简历（PDF、DOCX、TXT 或 Markdown），核对读到的内容，然后点“开始匹配”。每个字段都会回到原文核对，确认后再保存。最后一步还会问职位名称、地点和工作许可。搬迁和薪资在“简历与资料”里填。这些系统都不猜。
+
+其余几步能让草稿更好，可以等第一次运行之后再做：
+
 3. 在“答案库”用平时的语气写常见问题的回答和一封通用求职信，系统会在这些文字上改写。求职信里，在公司名和职位名的位置写 `[company]` 和 `[role]`。
 
    如果你已经把回答整理成文档，可以点“从文件导入”，支持 DOCX、TXT 和 Markdown。它只把文字拆成问题和回答，不改一个字，由你逐条核对、勾选后保存。每个问题设成标题，或以 `Q:` 开头，识别最准。PDF 请先另存为 DOCX。
 4. 在“故事库”写下真实经历，以及可以引用的事实和数字。
 5. 在“写作样本与风格”加入自己写的英文，构建风格档案。
-6. 在“搜索与过滤”页设置职位名称、地点、过滤条件和要关注的公司，然后运行流水线。这个页面只改 `config/settings.yaml` 里的这些值，其他设置可以直接编辑该文件。
+6. 在“搜索与过滤”页设置职位名称、地点、过滤条件和要关注的公司，然后在主页点“开始匹配”。这个页面只改 `config/settings.yaml` 里的这些值，其他设置可以直接编辑该文件。
 
 `accuratejob doctor` 会列出还缺什么。
 
@@ -125,18 +128,35 @@ AccurateJob 默认就要用模型。本地模型让资料留在你的电脑上�
 
 没有“不用模型”的配置档。万一没有模型可用，运行照样能完成，用规则打分、保留你的原文，同时命令行、报告和每个职位页都会提示这次没有用模型。会读取你整份资料或写作样本的步骤（事实核查、简历解析、文风、技能权重）无论选哪个配置档，都只交给这台电脑上的模型。
 
-### 安装本地模型
+### 在 macOS 应用里
+
+App 自带运行模型的程序（[llama.cpp](https://github.com/ggml-org/llama.cpp) 的一个构建版本）。在首页或“系统与设置 → 本地模型”里选一个模型，点“下载并使用”：
+
+| 模型 | 下载大小 | 建议内存 |
+|---|---|---|
+| **Qwen3 4B**：效率更高，下载更快（推荐） | 2.8 GB | 8 GB |
+| **Qwen3 8B**：更精准，体积更大，需要更多内存 | 5.3 GB | 16 GB |
+
+- 两个选项都包含用来比较文字的向量模型 `nomic-embed-text`。文件来自 Hugging Face，连不上时改用 ModelScope；只有 SHA-256 与程序里写定的一致才会使用。
+- 下载中断后会接着下。最后模型要答对两道小题，通过了才启用。
+- 第一次用到时启动，空闲五分钟后释放内存，随 App 一起退出。
+- 仍然可以用 Ollama、LM Studio 等程序：在同一页的“高级”里。
+- 许可：llama.cpp 使用 MIT 许可，模型使用 Apache 2.0。许可全文在 App 的 `Contents/Resources/llama/LICENSES.txt` 里。
+
+用源码运行时，可以用 `python scripts/build_llama.py` 构建同一个程序（需要 git、cmake 和 C++ 编译器）；否则按下面的方法使用 Ollama。
+
+### 用 Ollama 安装本地模型
 
 在界面里打开“系统与设置 → 本地模型”，或者在终端运行 `accuratejob setup-model`。两者都会显示内存、可用磁盘、适合的模型大小，以及已经装好的内容。
 
 1. **安装 Ollama**：点“安装 Ollama”（或 `accuratejob setup-model --install-ollama`），会从 [github.com/ollama/ollama](https://github.com/ollama/ollama/releases) 下载最新版本，用该版本公布的 SHA-256 校验，再解压到 `.runtime/`（App 里是数据文件夹）。不会装到系统目录，模型也放在 `.runtime/models`。支持 macOS 和 Linux（x86-64 与 ARM）。也可以自己从 [ollama.com](https://ollama.com/download) 安装。
-2. **选择大小**：**推荐 Qwen3 8B**，AccurateJob 按它设计。更小的几档留给运行不了它的电脑：
+2. **选择大小**：**推荐 Qwen3 4B**；Qwen3 8B 更精准，但更大、更慢：
 
    | 规格 | Ollama 标签 | 下载 | 内存 | 质量 |
    |---|---|---|---|---|
-   | 8B · 4-bit | `qwen3:8b` | 5.2 GB | 10 GB 以上 | **推荐** |
-   | 8B · 8-bit | `qwen3:8b-q8_0` | 8.9 GB | 16 GB 以上 | 同一个模型，精度略高 |
-   | 4B · 4-bit | `qwen3:4b-instruct` | 2.5 GB | 6 GB 以上 | 速度优先；把职位和你的经历对照时，出错更多 |
+   | 4B · 4-bit | `qwen3:4b-instruct` | 2.5 GB | 6 GB 以上 | **推荐**，效率更高，下载更快 |
+   | 8B · 4-bit | `qwen3:8b` | 5.2 GB | 10 GB 以上 | 更精准，体积更大，需要更多内存 |
+   | 8B · 8-bit | `qwen3:8b-q8_0` | 8.9 GB | 16 GB 以上 | 8B，精度略高 |
    | 1.7B · 4-bit | `qwen3:1.7b` | 1.4 GB | 不限 | 适合较旧的电脑，同样私密、免费 |
 
    程序按电脑的总内存推荐大小；如果其他程序眼下占用太多内存，也会提醒你。
@@ -150,7 +170,7 @@ AccurateJob 默认就要用模型。本地模型让资料留在你的电脑上�
 
 ### 使用电脑上已有的模型
 
-> **使用其他模型不保证生成质量。** 你可以选用任何本地模型，但 AccurateJob 按 Qwen3 8B 设计。换用其他模型时，打分、核查和写作都可能变差，请格外仔细地检查每份草稿。
+> **使用其他模型不保证生成质量。** 你可以选用任何本地模型，但 AccurateJob 按 Qwen3 4B 和 8B 设计。换用其他模型时，打分、核查和写作都可能变差，请格外仔细地检查每份草稿。
 
 点“检测”（或不带参数运行 `accuratejob setup-model`），会列出 Ollama 里的模型，以及其他本地模型程序在常用端口上提供的模型：LM Studio（1234）、llama.cpp 的 `llama-server`（8080）、Jan（1337）、vLLM（8000）。点“使用这个”，或者在命令行指定：
 
@@ -189,7 +209,7 @@ AccurateJob 默认就要用模型。本地模型让资料留在你的电脑上�
 
 ### 选择配置档
 
-可以在“流水线与运行”页选择配置档，也可以在设置里改 `active_model_profile`，或者把 `--profile` 写在命令前面：`accuratejob --profile local run`。
+可以在主页的“选项”里选择配置档，也可以在设置里改 `active_model_profile`，或者把 `--profile` 写在命令前面：`accuratejob --profile local run`。
 
 ## 工作流程
 

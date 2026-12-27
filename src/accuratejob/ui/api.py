@@ -8,6 +8,7 @@ Workspaces:
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import importlib.util
 import json
@@ -27,7 +28,8 @@ from typing import Any
 
 import yaml
 
-from ..config import ROOT, Explained, Settings, _load_yaml, as_mapping, bank_items, check_profile, load_personal, load_profile, load_settings, parse_yaml, read_text, strip_template
+from ..config import PLACEHOLDERS, ROOT, Explained, Settings, _load_yaml, as_mapping, bank_items, check_profile, load_personal, load_profile, load_settings, parse_yaml, read_text, strip_template
+from .. import cancel
 from ..llm import CLOUD, cloud_key, cloud_missing
 from ..privacy import as_written, error_text, has_secret, hide_settings, hide_values, redact, repeated_name, secret_in_comment
 from ..local_models import Helpers
@@ -126,6 +128,8 @@ class App:
         self.updates = Updates(root / "output" / "state" / "updates.json")
         self._ollama_lock = threading.Lock()      # starting one and noting it down is one step, so ending the app can't miss it
         self._ending = False
+        from ..builtin_server import servers
+        servers().reopen()
 
     # ------------------------------------------------------------------ workspaces
     @property
@@ -141,21 +145,47 @@ class App:
         s = self._cli_settings or load_settings(self.root / self.ws["config"])
         if s.root != self.root:
             s = Settings(raw=s.raw, root=self.root)
+        if self.readonly and not s.get("local_model") and (mine := self._builtin_of_main()):
+            s = Settings(raw={**s.raw, "local_model": mine}, root=s.root)
         return apply_profile(s, profile) if profile else apply_profile(s, None)
+
+    def _builtin_of_main(self) -> dict[str, str]:
+        """The demo has settings of its own that nobody can change, so it uses the built-in model you set up in the main workspace."""
+        try:
+            mine = _load_yaml(self.root / (self._config or WORKSPACES["main"]["config"])).get("local_model") or {}
+            return {"backend": "builtin", "model": str(mine["model"])} if mine.get("backend") == "builtin" else {}
+        except (OSError, KeyError, AttributeError, ValueError, yaml.YAMLError):
+            return {}                    # a broken settings file is reported in the main workspace
 
     def set_workspace(self, name: str) -> dict:
         if name not in WORKSPACES:
             raise ApiError(f"Unknown workspace {name}")
-        if any(t["status"] in ("queued", "running") for t in self.tasks.list()):
+        if any(t["status"] in ("queued", "running") and t["kind"] != "builtin_model" for t in self.tasks.list()):     # a download may take a while
             raise ApiError("A task is running; switch workspace after it finishes", 409)
         self.workspace = self.tasks.scope = name
         return self.workspace_info()
 
     def workspace_info(self) -> dict:
         s = self.settings()
-        return {"name": self.workspace, "label": self.ws["label"], "readonly": self.readonly,
+        return {"name": self.workspace, "label": self.ws["label"], "readonly": self.readonly, "person": self._person(s),
                 "config": self.ws["config"], "data_dir": self._rel(s.data_dir), "output_dir": self._rel(s.output_dir),
                 "workspaces": {k: v["label"] for k, v in WORKSPACES.items()}}
+
+    def _person(self, s: Settings) -> str:
+        """The name in the saved profile, for the menu; "" while there is none. The page asks every few seconds, so the file is read only when it changed."""
+        path = s.data_dir / "profile.yaml"
+        try:
+            stamp = (str(path), path.stat().st_mtime_ns)
+        except OSError:
+            return ""
+        if getattr(self, "_person_seen", (None, ""))[0] != stamp:
+            try:
+                basics = (parse_yaml(path.read_text(encoding="utf-8"), path.name) or {}).get("basics") or {}
+                name = " ".join(x for x in (str(basics.get(k) or "").strip() for k in ("first_name", "last_name")) if x and x not in PLACEHOLDERS)
+            except Exception:                # a broken file is reported by the profile page
+                name = ""
+            self._person_seen = (stamp, name[:60])
+        return self._person_seen[1]
 
     def _rel(self, p: Path) -> str:
         try:
@@ -259,25 +289,28 @@ class App:
         from ..progress import checklist
         return checklist(s, self.ollama_status(s))
 
+    def analysis(self) -> dict[str, Any]:
+        from ..analysis import summary
+        s = self.settings()
+        if not s.db_path.exists():
+            return {"scored": 0}
+        from ..db import JobDB
+        with JobDB(s.db_path) as db:
+            return summary(db.conn)
+
     def overview(self) -> dict[str, Any]:
+        from ..analysis import funnel
         s = self.settings()
         counts = self.status_counts(s)
-        total = sum(counts.values())
-        after_filter = total - counts.get("filtered_out", 0) - counts.get("new", 0)
         interviewed = 0
         if s.db_path.exists():
             from ..db import JobDB
             with JobDB(s.db_path) as db:          # reached an interview at any time, also when a rejection came later
                 interviewed = db.ever("interview", "offer")
-        prepared = sum(counts.get(k, 0) for k in ("tailored", "applied", "interview", "offer", "rejected", "skipped"))
-        applied = sum(counts.get(k, 0) for k in ("applied", "interview", "offer", "rejected"))
-        funnel = [{"stage": "In database", "n": total}, {"stage": "Passed filters & scored", "n": after_filter},
-                  {"stage": "Materials generated", "n": prepared}, {"stage": "Applied", "n": applied},
-                  {"stage": "Interview / offer", "n": interviewed}]
         runs = self.bronze_runs(limit=1)
-        return {"workspace": self.workspace_info(), "checklist": self.checklist(s), "counts": counts, "funnel": funnel,
+        return {"workspace": self.workspace_info(), "checklist": self.checklist(s), "counts": counts, "funnel": funnel(counts, interviewed),
                 "follow_ups": self.follow_ups(s), "queue": len(self.queue()["rows"]), "latest_bronze": runs[0] if runs else None,
-                "boards": len(self.ats_boards()["boards"]), "tasks": self.tasks.list(self.workspace)[:6],
+                "builtin": self.builtin_model(s), "boards": len(self.ats_boards()["boards"]), "tasks": self.tasks.list(self.workspace)[:6],
                 "schedule": self.schedule_status(), "active_profile": s.get("active_model_profile") or ""}
 
     # ------------------------------------------------------------------ system
@@ -285,9 +318,11 @@ class App:
         """The Ollama that runs the chat model and the one that makes the embeddings; usually the same. servers has one row for each address,
         the other fields sum them up: running = all of them answer, models = what the chat one has, missing = what any of them lacks."""
         s = s or self.settings()
+        if s.get("llm.local.backend") == "builtin":
+            return self._builtin_status(s)
         from ..ollama_api import chat_ollama_host, embedding_ollama_host, same_host
         chat, embed = chat_ollama_host(s), embedding_ollama_host(s)
-        want_chat = [s.get("llm.local.model", "qwen3:8b")] if s.get("llm.local.backend") == "ollama" else []
+        want_chat = [s.get("llm.local.model", "qwen3:4b-instruct")] if s.get("llm.local.backend") == "ollama" else []
         want_embed = [s.get("embeddings.model", "nomic-embed-text")] if s.get("embeddings.backend") == "ollama" else []
         if not want_embed or same_host(chat, embed):
             servers = [self._ollama_at(chat, want_chat + want_embed)]
@@ -298,6 +333,16 @@ class App:
         if down:
             out.update(error=down[0]["error"], can_start=any(x["can_start"] for x in down))
         return {**out, "started_by_ui": any(p.poll() is None for p in self.ollama_procs)}
+
+    def _builtin_status(self, s: Settings) -> dict[str, Any]:
+        """The same for the built-in model. Its program starts with the first text, so it runs as soon as it can be started."""
+        from .. import builtin_models as bm, builtin_server
+        want = [str(s.get("llm.local.model") or ""), *([bm.EMBED_NAME] if s.get("embeddings.backend") == "builtin" else [])]
+        there = builtin_server.program(self.root) is not None
+        return {"running": there, "builtin": True, "host": "", "models": [m for m in want if bm.find(self.root, m)],
+                "missing": [m for m in want if not bm.find(self.root, m)], "servers": [], "started_by_ui": False,
+                "loaded": bool(builtin_server.servers().running()), "name": bm.label(want[0]),
+                **({} if there else {"error": "The built-in model program isn't part of this installation", "can_start": False})}
 
     def _ollama_at(self, host: str, want: list[str]) -> dict[str, Any]:
         from .. import local_models as lm
@@ -360,13 +405,68 @@ class App:
     def _local_choice(s: Settings) -> dict[str, Any]:
         return {k: s.get(f"llm.local.{k}", "") for k in ("backend", "model", "host")}
 
+    def builtin_model(self, s: Settings | None = None) -> dict[str, Any]:
+        """The two models that come with the app: what is downloaded, which one is used, and the download that runs now."""
+        from .. import builtin_models as bm, local_models as lm
+        s, info = s or self.settings(), lm.machine(self.root)
+        now = next((t for t in self.tasks.tasks.values() if t.kind == "builtin_model" and t.status in ("queued", "running")), None)
+        return {**bm.status(self.root, info["ram_gb"]), "current": s.get("llm.local.model") if s.get("llm.local.backend") == "builtin" else "",
+                "task": now.id if now else "", "free_disk_gb": info["free_disk_gb"], "readonly": self.readonly}
+
+    def install_builtin(self, body: dict[str, Any]) -> dict[str, Any]:
+        """One click: download (or go on with it), check the files, ask the model something, use it from now on."""
+        from .. import builtin_models as bm, builtin_server
+        self._guard_write()
+        model = str(body.get("model") or bm.RECOMMENDED)
+        if model not in bm.MODELS:
+            raise ApiError(f"There is no built-in model called {model}")
+        if builtin_server.program(self.root) is None:
+            raise ApiError("The built-in model comes with the macOS app only. Here, use Ollama or LM Studio")
+        if running := self.builtin_model()["task"]:
+            return {"task": running}
+
+        main = copy.copy(self)
+        main.workspace = "main"                      # also when the demo is open by the time the download ends
+
+        def job(task):
+            seen: list[tuple[float, int]] = []
+
+            def progress(stage, done, total):
+                now = time.monotonic()
+                seen.append((now, done))
+                while now - seen[0][0] > 8:
+                    seen.pop(0)
+                span = now - seen[0][0]
+                task.progress = {"stage": stage, "done": done, "total": total, "per_second": round((done - seen[0][1]) / span) if span > 1 else None}
+            bm.download(self.root, model, progress, task.logs.append)
+            task.progress = {**task.progress, "stage": "self_check"}
+            task.logs.append("Self-check: starting the model and asking it something with a known answer…")
+            seconds = bm.self_check(self.root, model)
+            cancel.check()
+            main.use_local_model({"backend": "builtin", "model": model})
+            task.logs.append(f"{bm.label(model)} works ({seconds:.0f} s, loading included). From now on it needs no internet connection")
+            return {"model": model, "seconds": round(seconds, 1)}
+        return {"task": self.tasks.submit("builtin_model", f"Set up {bm.label(model)}", job, {"model": model}).id}
+
+    def remove_builtin(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Deletes a downloaded model that isn't the one in use."""
+        from .. import builtin_models as bm
+        self._guard_write()
+        model = str(body.get("model") or "")
+        now = self.builtin_model()
+        if model == now["current"]:
+            raise ApiError("This model is in use. Choose another one first")
+        if busy := self.tasks.busy():
+            raise ApiError(f"A task may be using the model: {busy.title}. Try again when it has finished", 409)
+        return {"freed": bm.remove(self.root, model)}
+
     def local_model(self) -> dict[str, Any]:
         """This machine, the model sizes that fit it, what is set now. Probes nothing but the configured Ollama."""
         from .. import local_models as lm
         s = self.settings()
         info = lm.machine(self.root)
         return {"machine": info, "options": lm.options_for(info), "tight": lm.tight_now(info, lm.recommend(info)["model"]), "embed_model": lm.EMBED_MODEL,
-                "current": self._local_choice(s),
+                "current": self._local_choice(s), "builtin": self.builtin_model(s),
                 "chosen": s.get("local_model") or {}, "ollama": self.ollama_status(s),
                 "binary": lm.ollama_binary(self.root), "can_install": bool(lm._asset_patterns(info["system"], info["arch"])),
                 "other_notice": lm.OTHER_MODEL_NOTICE, "recommended": sorted(lm.RECOMMENDED), "readonly": self.readonly}
@@ -496,6 +596,9 @@ class App:
         """The app is closing: nothing new is started, and what it started is stopped. A second call waits for the first and
         tries again what is still there."""
         self._ending = True
+        from ..builtin_server import servers
+        if servers().end():
+            servers().end()
         if self._end_ollama():
             self._end_ollama()
         self.helpers.end()
@@ -611,7 +714,7 @@ class App:
             local = loc.get("model", "") if loc.get("backend") not in (None, "none") else ""
             cloud = cl.get("model", "") if cl.get("backend") not in (None, "none") and not missing and not own_style else ""
             return {"local": local or "None", "writing": (cloud if lc.get("writing_tier") == "cloud" and cloud else local) or "Your own text",
-                    "embeddings": em.get("model", "") if em.get("backend") == "ollama" else "TF-IDF", "needs_local": bool(local),
+                    "embeddings": em.get("model", "") if em.get("backend") in ("builtin", "ollama") else "TF-IDF", "needs_local": bool(local),
                     "local_ok": bool(local) and ost["running"] and local not in ost.get("missing", [])}
 
         def note(p: dict[str, Any]) -> str:
@@ -623,7 +726,7 @@ class App:
                 return "ANTHROPIC_API_KEY is set, but the anthropic package isn't installed, so Claude can't write. Run: .venv/bin/pip install -e \".[cloud]\""
             return f"Your style profile stays on this computer, so the local model writes the drafts, not {service['label']}." if own_style else ""
         return {"stages": stages, "edges": edges, "loops": loops, "counts": c, "writing_model": writing,
-                "profile_chips": {name: chips(p) for name, p in profiles(s).items()},
+                "profile_chips": {name: chips(apply_profile(s, name).raw) for name in profiles(s)},
                 "active_profile": s.get("active_model_profile") or "",
                 "local_state": {k: ost.get(k) for k in ("running", "missing", "error", "host")},
                 "profile_notes": {name: note(p) for name, p in profiles(s).items()},
@@ -1164,6 +1267,8 @@ class App:
         finally:
             conn.close()
         d["observations"], d["possible_dups"] = obs, dups
+        from ..analysis import score_parts
+        d["score_parts"] = score_parts(d["components"], d["raw_score"], s.get("matching.weights", {}) or {})
         pkg = {}
         if d.get("package_dir"):
             pdir = self._inside(Path(d["package_dir"]), s.output_dir)
@@ -1332,7 +1437,8 @@ class App:
         with JobDB(s.db_path) as db:
             rows = pending_rows(db, s.output_dir / "queue", inside=self._inside)
             for r in rows:
-                r["status"] = (db.get(r["id"]) or {"status": "tailored"})["status"]
+                row = db.get(r["id"])
+                r["status"], r["skills"] = row["status"] if row else "tailored", _matched_skills(row["match_detail"] if row else "")
         return {"rows": sorted(rows, key=lambda r: (-(r["score"] or 0), -r.get("raw", 0), r["company"]))}
 
     def check_open(self) -> dict[str, Any]:
@@ -1704,6 +1810,18 @@ class App:
                 shutil.copy(src, dst)
                 made.append(self._rel(dst))
         return {"created": made}
+
+
+def _matched_skills(detail: str | None) -> list[str]:
+    """The skills a posting names that you have, for the job card; the required ones first. Nothing is worked out here, only read."""
+    try:
+        match = json.loads(detail or "{}")
+    except ValueError:
+        return []
+    rows = [r for r in match.get("skill_rows") or [] if r.get("tier") == "have" and r.get("term")]
+    if not rows:
+        return list(match.get("matched_skills") or [])
+    return [r["term"] for r in sorted(rows, key=lambda r: r.get("priority") == "nice")]
 
 
 def _load_json(path: Path) -> dict:

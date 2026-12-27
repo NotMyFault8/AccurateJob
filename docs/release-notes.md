@@ -1,8 +1,17 @@
-# Release notes for 0.1.0
+# Release notes for 0.2.0
 
 English · [简体中文](release-notes.zh-CN.md)
 
 **AccurateJob finds jobs on company career pages, scores them against your experience and prepares each application in your own words, on your own computer. You review everything and submit it yourself.**
+
+**New in this version**
+
+- **AI model with one click.** The macOS app downloads Qwen3 4B or 8B for you, checks and tests it. No Ollama, no terminal, and it works offline afterwards.
+- **A new interface.** One main action, **Start matching**, on a dashboard that also shows your best matches; a plain light theme next to the dark one; a quieter menu; settings and rules closed until you need them.
+- **Analysis.** Charts of scores, skills and applications. Press one to read the numbers, jobs and skills behind it.
+- **Comfortable writing.** Letters and answers are edited in a normal reading font.
+
+If you use `qwen3:8b` in Ollama and never chose it under **System → Local model**, choose it there once: the default is now 4B.
 
 - **Company pages only.** 1502 companies come with the program, and you can add your own. LinkedIn, Indeed and other job sites are never read.
 - **Your own facts.** Each sentence a model writes needs a line of your materials that backs it. What isn't confirmed doesn't reach your resume or letter.
@@ -22,23 +31,24 @@ python3.12 -m venv .venv
 
 This opens a demo with a fictional person, without a model or an account. The [quick start](../README.md#quick-start) goes on from there.
 
-**macOS app:** for macOS 14 or later on Apple silicon. Download `AccurateJob-0.1.0-macos-arm64.zip` and `SHA256SUMS` from the [releases page](https://github.com/NotMyFault8/AccurateJob/releases) and check the file before you open it:
+**macOS app:** for macOS 14 or later on Apple silicon. Download `AccurateJob-0.2.0-macos-arm64.zip` and `SHA256SUMS` from the [releases page](https://github.com/NotMyFault8/AccurateJob/releases) and check the file before you open it:
 
 ```bash
 cd ~/Downloads
-grep AccurateJob-0.1.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c
+grep AccurateJob-0.2.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c
 ```
 
 The answer has to end with `OK`. For an Intel Mac, [build the app](../README.md#macos-app).
 
-**Models:** Qwen3 8B (`qwen3:8b`, run by Ollama) on your own computer is recommended. You can choose any other local model, without a promise about quality. Cloud writing needs your own Claude or OpenAI API key; a subscription is not an API key.
+**Models:** The recommended model is Qwen3 4B; Qwen3 8B is more accurate and larger. In the macOS app one click downloads either (2.8 or 5.3 GB), and you need neither Ollama nor a terminal. On Linux and from the source, Ollama runs them. You can choose any other local model, without a promise about quality. Cloud writing needs your own Claude or OpenAI API key; a subscription is not an API key.
 
 **Before you rely on it**
 
 - Read every draft before you send it. The fact check compares a draft with what you wrote; it can't know whether that is true.
 - Writing with the real Claude and OpenAI services has not been tried yet.
 - The macOS app is not notarized by Apple: allow it once under System Settings → Privacy & Security.
-- Local models need memory: a computer with 10 GB or more for the recommended Qwen3 8B. Without a graphics card they are slow; let a run work overnight.
+- Local models need memory: 8 GB is suggested for Qwen3 4B, 16 GB for 8B. Without a graphics card they are slow; let a run work overnight.
+- In one small comparison Qwen3 4B missed the degree in the sample profile and took a line about SQL reports for Snowflake experience; 8B found the degree. Choose 8B if your computer has the memory.
 
 **Known limits of this version**
 

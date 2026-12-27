@@ -78,7 +78,7 @@ def test_the_answer_to_a_saved_choice_is_the_one_the_page_shows(web):         # 
 
 def test_an_empty_section_of_a_profile_keeps_the_built_in_one():
     s = apply_profile(Settings({"model_profiles": {"local": {"llm": None, "embeddings": None}}}, root=None), "local")
-    assert s.get("llm.local.model") == "qwen3:8b" and s.get("embeddings.model") == "nomic-embed-text"
+    assert s.get("llm.local.model") == "qwen3:4b-instruct" and s.get("embeddings.model") == "nomic-embed-text"
 
 
 # ---------------------------------------------------------------- P1-5: whose board, whose job

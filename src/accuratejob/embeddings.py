@@ -1,8 +1,9 @@
 """Text embeddings, used for KNN retrieval, semantic matching and style similarity.
 
+- builtin: nomic-embed-text, downloaded with the built-in model
 - ollama : a local embedding model such as nomic-embed-text (recommended)
 - tfidf  : scikit-learn TF-IDF, no model needed, works offline (weaker; good for tests)
-Falls back to tfidf when Ollama is unavailable.
+Falls back to tfidf when neither is there.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ import logging
 
 import numpy as np
 
+from .builtin_server import BuiltinAPI
 from .config import Settings
 from .ollama_api import OllamaAPI, OllamaError, embedding_ollama_host, not_local_reason
 from .privacy import error_text
@@ -42,14 +44,20 @@ class Embedder:
                 self._validate_vectors(self.api.embed(self.model, ["ping"]), 1)
             except Exception as exc:
                 self._fall_back(stage, exc)
+        elif self.backend == "builtin":
+            self.api = BuiltinAPI(settings.root)
+            try:                                     # started by the first text; until then only its file is looked for
+                self.api.require_model(self.model)
+            except Exception as exc:
+                self._fall_back("start", exc)
         elif require_local:
-            raise OllamaError("Strict local inference requires loopback Ollama embeddings")
+            raise OllamaError("Strict local inference requires the built-in or loopback Ollama embeddings")
 
     def _fall_back(self, stage: str, exc: Exception) -> None:
         """TF-IDF takes over from here on, or strict mode stops."""
         if self.require_local:
             raise OllamaError(f"Required embedding model {self.model} failed ({stage}): {error_text(exc)}") from None
-        log.warning("Ollama embeddings unavailable (%s); falling back to TF-IDF: %s", stage, error_text(exc))
+        log.warning("Local embeddings unavailable (%s); falling back to TF-IDF: %s", stage, error_text(exc))
         self.backend = "tfidf"
         self.fallbacks += 1
         self.fallback = {"stage": stage, "reason": {"config": "not_local" if self.host else "no_address", "start": "embedding_unavailable",
@@ -74,7 +82,7 @@ class Embedder:
         texts = [t or "" for t in texts]
         if not texts:
             return np.zeros((0, 0))
-        if self.backend == "ollama":
+        if self.backend != "tfidf":
             # Requests use truncate=False (too long is an error, not a silent cut), so text is first cut to fit the model's context;
             # otherwise one long text would push the whole run back to TF-IDF and make scores incomparable
             if any(len(t) > MAX_CHARS for t in texts):

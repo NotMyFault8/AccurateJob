@@ -34,7 +34,7 @@ footer { color: var(--muted); font-size: .92rem; border-top: 1px solid var(--lin
 <main>
 <h1>下载 AccurateJob</h1>
 <p>它从公司官网招聘页找职位，对照你的经历打分，并用你自己的话准备每份申请，全部在你自己的电脑上完成。所有内容由你审阅、由你提交。程序自带 1502 家公司，也可以添加自己的。从不读取 LinkedIn、Indeed 等招聘网站。</p>
-<p class="note"><strong>0.1.0 版</strong>有 <a href="#app">Apple 芯片 Mac 用的 App</a>，也有 macOS 和 Linux 用的<a href="#source">源码版</a>。</p>
+<p class="note"><strong>0.2.0 版</strong>有 <a href="#app">Apple 芯片 Mac 用的 App</a>，也有 macOS 和 Linux 用的<a href="#source">源码版</a>。</p>
 
 <h2 id="source">源码版：macOS 和 Linux</h2>
 <p>需要 Python 3.12 或更高版本。不支持 Windows。</p>
@@ -44,12 +44,12 @@ python3.12 -m venv .venv
 .venv/bin/pip install -e ".[dev,ui,cloud]"
 .venv/bin/accuratejob ui --demo</code></pre>
 <p>浏览器会打开一个用虚构人物做的演示，不需要模型，也不需要账号。接下来怎么做见<a href="https://github.com/NotMyFault8/AccurateJob/blob/main/README.zh-CN.md#快速开始">快速开始</a>。</p>
-<img src="../images/queue.zh.jpg" width="1279" height="859" alt="待投递队列，里面是虚构的样例职位">
+<img src="../images/dashboard.zh.jpg" width="1279" height="859" alt="主页：“开始匹配”按钮、结果图表，以及虚构样例职位里最匹配的几个">
 
 <h2 id="app">macOS App</h2>
-<p>App 需要 macOS 14 或更高版本，不需要 Python 和终端。从它的 <a href="https://github.com/NotMyFault8/AccurateJob/releases">GitHub 页面</a>下载 0.1.0 版的两个文件：</p>
+<p>App 需要 macOS 14 或更高版本，不需要 Python 和终端。从它的 <a href="https://github.com/NotMyFault8/AccurateJob/releases">GitHub 页面</a>下载 0.2.0 版的两个文件：</p>
 <ul>
-<li><code>AccurateJob-0.1.0-macos-arm64.zip</code>：Apple 芯片 Mac 用的 App</li>
+<li><code>AccurateJob-0.2.0-macos-arm64.zip</code>：Apple 芯片 Mac 用的 App</li>
 <li><code>SHA256SUMS</code>：校验值列表</li>
 </ul>
 <p>也可以<a href="https://github.com/NotMyFault8/AccurateJob/blob/main/README.zh-CN.md#macos-app">自己构建 App</a>。Intel 处理器的 Mac 也用这个办法。</p>
@@ -58,11 +58,10 @@ python3.12 -m venv .venv
 <ol>
 <li>打开 App 之前，先打开“终端”运行：
 <pre tabindex="0"><code>cd ~/Downloads
-grep AccurateJob-0.1.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c</code></pre></li>
-<li>结果必须是 <code>AccurateJob-0.1.0-macos-arm64.zip: OK</code>。</li>
+grep AccurateJob-0.2.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c</code></pre></li>
+<li>结果必须是 <code>AccurateJob-0.2.0-macos-arm64.zip: OK</code>。</li>
 <li>如果显示 <code>FAILED</code>，删掉文件重新下载。还是失败就不要打开，并<a href="https://github.com/NotMyFault8/AccurateJob/issues">告诉我们</a>。</li>
 </ol>
-<p>0.1.0 版 App 的 SHA-256 校验值是 <code>d9352684d5e688c979b5bcae79d94c19c0cd2586c2f420781b00dbf2e2568a50</code>。</p>
 <p>Safari 可能会自动解压并删掉 <code>.zip</code>。如果找不到它，请在 Safari 设置里关闭“下载后打开‘安全的’文件”，再下载一次。</p>
 <p>校验通过，说明文件和 GitHub 页面上的一致，下载途中没有损坏。它不能证明文件是谁做的，所以只从这里链接的页面下载。</p>
 
@@ -71,7 +70,7 @@ grep AccurateJob-0.1.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c</code></pre
 
 <h2 id="models">模型</h2>
 <ul>
-<li><strong>推荐 Qwen3 8B。</strong>它通过 Ollama 在你自己的电脑上运行（<code>qwen3:8b</code>），需要 10 GB 或更多内存，程序可以帮你安装。</li>
+<li><strong>推荐 Qwen3 4B。</strong>Qwen3 8B 更精准，体积更大，需要更多内存。在 macOS 应用里点一下，就会下载你选的模型（2.8 GB 或 5.3 GB）、校验并启动，不需要 Ollama 和终端。建议内存：4B 为 8 GB，8B 为 16 GB。用源码运行时，程序可以帮你安装 Ollama。</li>
 <li>可以选用任何其他本地模型，但不保证生成质量。</li>
 <li>云端写作是可选的，需要你自己的 Claude 或 OpenAI API key。订阅不等于 API key，用量由服务商向你收费。</li>
 </ul>

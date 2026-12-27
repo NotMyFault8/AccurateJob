@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 import uuid
 
+from .builtin_server import BuiltinAPI
 from .config import load_settings
 from .ollama_api import OllamaAPI, chat_ollama_host, not_local_reason
 from .privacy import error_text
@@ -133,7 +134,10 @@ class LocalModels:
         self.models = {}
         for role in ("content", "voice"):
             cfg = settings.get(f"personal_writing.{role}", {})
-            model = cfg.get("model", settings.get("llm.local.model", "qwen3:8b"))
+            model = cfg.get("model", settings.get("llm.local.model", "qwen3:4b-instruct"))
+            if not cfg and settings.get("llm.local.backend") == "builtin":
+                self.roles[role], self.models[role] = BuiltinAPI(settings.root), model
+                continue
             api = OllamaAPI(cfg.get("host", chat_ollama_host(settings)))
             if reason := not_local_reason(api.host, model):
                 raise ValueError(f"Personal writing needs a model on this computer: {reason}")

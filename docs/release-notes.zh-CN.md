@@ -1,8 +1,17 @@
-# 0.1.0 发布说明
+# 0.2.0 发布说明
 
 [English](release-notes.md) · 简体中文
 
 **AccurateJob 从公司官网招聘页找职位，对照你的经历打分，并用你自己的话准备每份申请，全部在你自己的电脑上完成。所有内容由你审阅、由你提交。**
+
+**这个版本的新内容**
+
+- **一键 AI 模型。** macOS 应用替你下载 Qwen3 4B 或 8B，并校验和自检。不需要 Ollama 和终端，之后可以离线使用。
+- **全新界面。** 主页只有一个主要操作“开始匹配”，下面是最匹配的职位；新增干净的白色主题，黑色主题保留；菜单更安静，设置和规则默认收起。
+- **分析。** 用图表呈现分数、技能和投递进度，点一下就能看到背后的数字、岗位和技能。
+- **舒适的写作框。** 求职信和回答改用正常的阅读字体。
+
+如果你在 Ollama 里用 `qwen3:8b`，但从没在“系统与设置 → 本地模型”里选过它，请去那里选一次：默认模型已改为 4B。
 
 - **只读公司官网。** 自带 1502 家公司，也可以添加自己的。从不读取 LinkedIn、Indeed 等招聘网站。
 - **只写你的事实。** 模型写的每句话都要有你资料里的一句作为依据，没有确认的内容不会进入简历或求职信。
@@ -22,23 +31,24 @@ python3.12 -m venv .venv
 
 这会打开一个用虚构人物做的演示，不需要模型或账号。接下来见[快速开始](../README.zh-CN.md#快速开始)。
 
-**macOS 应用：** 需要 macOS 14 或更高版本和 Apple 芯片。从 [Releases 页面](https://github.com/NotMyFault8/AccurateJob/releases)下载 `AccurateJob-0.1.0-macos-arm64.zip` 和 `SHA256SUMS`，打开之前先校验：
+**macOS 应用：** 需要 macOS 14 或更高版本和 Apple 芯片。从 [Releases 页面](https://github.com/NotMyFault8/AccurateJob/releases)下载 `AccurateJob-0.2.0-macos-arm64.zip` 和 `SHA256SUMS`，打开之前先校验：
 
 ```bash
 cd ~/Downloads
-grep AccurateJob-0.1.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c
+grep AccurateJob-0.2.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c
 ```
 
 结果必须以 `OK` 结尾。Intel Mac 请[自己构建](../README.zh-CN.md#macos-app)。
 
-**模型：** 推荐在自己电脑上用 Ollama 运行 Qwen3 8B（`qwen3:8b`）。可以选用任何其他本地模型，但不保证质量。云端写作需要你自己的 Claude 或 OpenAI API key；订阅不等于 API key。
+**模型：** 推荐 Qwen3 4B；Qwen3 8B 更精准，也更大。在 macOS 应用里点一下就能下载（2.8 GB 或 5.3 GB），不需要 Ollama 和终端。在 Linux 上或用源码运行时，由 Ollama 运行它们。可以选用任何其他本地模型，但不保证质量。云端写作需要你自己的 Claude 或 OpenAI API key；订阅不等于 API key。
 
 **使用前请知道**
 
 - 每份草稿发送前都要读一遍。事实核查只对照你写过的内容，不能判断你写的是否属实。
 - 还没有用真实的 Claude 和 OpenAI 服务试过写作。
 - macOS 应用没有经过 Apple 公证：需要在“系统设置 → 隐私与安全性”里允许一次。
-- 本地模型需要内存：推荐的 Qwen3 8B 需要 10 GB 或更多内存的电脑。没有显卡时会很慢，适合放到夜里运行。
+- 本地模型需要内存：Qwen3 4B 建议 8 GB，8B 建议 16 GB。没有显卡时会很慢，适合放到夜里运行。
+- 在一次小规模对比里，Qwen3 4B 漏掉了样例资料里的学位，还把一条 SQL 报表的经历当成 Snowflake 经验；8B 认出了学位。内存够的话可以选 8B。
 
 **这个版本的已知限制**
 

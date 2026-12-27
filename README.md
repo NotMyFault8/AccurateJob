@@ -14,11 +14,11 @@ AccurateJob is not a mass-apply bot. It concentrates on two questions: which job
 
 The interface is in English by default; a button in the top bar switches it to Chinese.
 
-![A job page: score, matched skills and the plan for this application](docs/images/job.en.jpg)
+![The dashboard: Start matching, charts of the results, and the best matches](docs/images/dashboard.en.jpg)
 
-| Materials in your own words | Review queue |
+| Why a job matches | Materials in your own words |
 |---|---|
-| ![Answers and cover letter for one job](docs/images/materials.en.jpg) | ![Review queue sorted by score](docs/images/queue.en.jpg) |
+| ![A job page: what the score is made of, and the skills behind it](docs/images/job.en.jpg) | ![Cover letter and answers for one job](docs/images/materials.en.jpg) |
 
 ## Quick start
 
@@ -38,9 +38,9 @@ python3.12 -m venv .venv
 .venv/bin/accuratejob ui --demo
 ```
 
-This opens http://127.0.0.1:8765 with a fictional person, Alex Demo. For a first look, go to **Pipeline & runs**, keep the sample jobs and run them. Set up [a local model](#set-up-a-local-model) first to see real drafts; without one the run still finishes and says that no model was used.
+This opens http://127.0.0.1:8765 with a fictional person, Alex Demo. For a first look, click **Start matching**; the demo runs the sample jobs. Set up [a local model](#models) first to see real drafts; without one the run still finishes and says that no model was used.
 
-The six sample jobs show each outcome: three strong matches get answers and a cover letter, one gets a quick-apply plan and two are filtered out. Open **Kingfisher Bikeshare** in the review queue to see the materials. Without a model they are Alex's own texts with the company and role filled in, marked for review; a model also adapts them to the posting.
+The six sample jobs show each outcome: three strong matches get answers and a cover letter, one gets a quick-apply plan and two are filtered out. Open **Kingfisher Bikeshare** on the dashboard to see the materials. Without a model they are Alex's own texts with the company and role filled in, marked for review; a model also adapts them to the posting.
 
 The same run from the command line:
 
@@ -52,11 +52,11 @@ The same run from the command line:
 
 The app needs macOS 14 or later, and no Python or terminal: Python and all dependencies are inside.
 
-Download version 0.1.0: `AccurateJob-0.1.0-macos-arm64.zip` (for Apple silicon) and `SHA256SUMS` from the [releases page](https://github.com/NotMyFault8/AccurateJob/releases). Check the file before you open it; the answer has to end with `OK`:
+Download version 0.2.0: `AccurateJob-0.2.0-macos-arm64.zip` (for Apple silicon) and `SHA256SUMS` from the [releases page](https://github.com/NotMyFault8/AccurateJob/releases). Check the file before you open it; the answer has to end with `OK`:
 
 ```bash
 cd ~/Downloads
-grep AccurateJob-0.1.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c
+grep AccurateJob-0.2.0-macos-arm64.zip SHA256SUMS | shasum -a 256 -c
 ```
 
 For an Intel Mac, or if you prefer, build the app yourself on a Mac:
@@ -70,7 +70,7 @@ This creates `dist/AccurateJob.app` and a `.zip` you can share. For the build, u
 
 - **First start.** The app is not notarized by Apple, so macOS blocks it the first time. If you trust where you got it, open **System Settings → Privacy & Security** and choose **Open Anyway**.
 - **Your data** is in `~/Library/Application Support/AccurateJob`, not inside the app. Replacing the app with a newer version keeps it.
-- **Local models** are not inside the app (a model is 1–9 GB). Open **System → Local model** to install Ollama and download one; both go into the data folder (see [Models](#models)).
+- **The AI model** is one click on the first page: choose Qwen3 4B (2.8 GB, recommended) or Qwen3 8B (5.3 GB), and the app downloads, checks and tests it. It needs no Ollama and no terminal, and afterwards no internet. The model stays in the data folder (see [Models](#models)).
 - **Commands and paths** elsewhere in this README are for the source version. In the app, `data/`, `config/` and `.env` are in the data folder above.
 
 ## Use it for your own search
@@ -82,13 +82,16 @@ This creates `dist/AccurateJob.app` and a `.zip` you can share. For the build, u
    .venv/bin/accuratejob ui
    ```
 
-2. In **Resume & profile**, upload one or more resumes (PDF, DOCX, TXT or Markdown). Each extracted field is checked against the original text before you save. Fill in work permit, relocation and salary yourself; the system does not guess them.
+2. The first page takes you through three steps (in the macOS app a first one sets up the AI model): upload one or more resumes (PDF, DOCX, TXT or Markdown), check what was read, and click **Start matching**. Each extracted field is checked against the original text before you save. The last step also asks for job titles, places and work permits. Relocation and salary are under **Resume & profile**; the system does not guess any of these.
+
+The other steps make the drafts better and can wait until after your first run:
+
 3. In **Answer bank**, write answers to common questions and one general cover letter. Use your normal voice, because these are the texts that get edited. In the letter, write `[company]` and `[role]` where the names belong.
 
    Already have your answers in a document? **Import from file** reads DOCX, TXT and Markdown. It splits the text into questions and answers without changing a word, and you check and tick each one before saving. It works best when each question is a heading or starts with `Q:`. Save a PDF as DOCX first.
 4. In **Story bank**, add real experiences with the facts and numbers that drafts may cite.
 5. In **Writing samples & style**, add some of your own English writing and build the style profile.
-6. Under **Search & filters**, set the job titles, places, filters and the companies to follow, then run the pipeline. The page changes only these values in `config/settings.yaml`; everything else can be edited in that file.
+6. Under **Search & filters**, set the job titles, places, filters and the companies to follow, then click **Start matching** on the dashboard. The page changes only these values in `config/settings.yaml`; everything else can be edited in that file.
 
 `accuratejob doctor` shows what is still missing.
 
@@ -125,18 +128,35 @@ AccurateJob is meant to work with a model. A local model keeps your materials on
 
 There is no profile without a model. If no model answers, a run still finishes with rule scores and your own text, and the command line, the report and each job page say that no model was used. Steps that read your whole profile or writing samples (fact checks, resume parsing, style, skill weights) only ever use a model on this computer, whatever the profile.
 
-### Set up a local model
+### In the macOS app
+
+The app brings its own program for models, a build of [llama.cpp](https://github.com/ggml-org/llama.cpp). Choose a model on the first page or under **System → Local model** and click **Download and use**:
+
+| Model | Download | Suggested memory |
+|---|---|---|
+| **Qwen3 4B**: more efficient, faster to download (recommended) | 2.8 GB | 8 GB |
+| **Qwen3 8B**: more accurate, larger, needs more memory | 5.3 GB | 16 GB |
+
+- Both sizes include the embedding model `nomic-embed-text`, which compares texts. The files come from Hugging Face, or from ModelScope when that doesn't answer, and are used only if their SHA-256 is the one written in the program.
+- A download that stops goes on where it was. At the end the model answers two small questions; only then is it used.
+- The model starts with the first text, frees its memory after five idle minutes and ends with the app.
+- Ollama, LM Studio and others still work: they are under **Advanced** on the same page.
+- Licences: llama.cpp is under the MIT license, the models are under Apache 2.0. The texts are in the app, in `Contents/Resources/llama/LICENSES.txt`.
+
+From the source, the same program can be built with `python scripts/build_llama.py` (it needs git, cmake and a C++ compiler); otherwise use Ollama as below.
+
+### Set up a local model with Ollama
 
 Open **System → Local model** in the interface, or run `accuratejob setup-model` in a terminal. Both show your memory and free disk, the size that fits, and what is already installed.
 
 1. **Install Ollama.** **Install Ollama** (or `accuratejob setup-model --install-ollama`) downloads the latest release from [github.com/ollama/ollama](https://github.com/ollama/ollama/releases), checks it against the SHA-256 sums published with the release, and unpacks it into `.runtime/` (in the app: the data folder). Nothing is installed system-wide, and its models are kept in `.runtime/models`. This works on macOS and on Linux (x86-64 and ARM). You can also install Ollama yourself from [ollama.com](https://ollama.com/download).
-2. **Choose a size.** **Qwen3 8B is the recommended model**; AccurateJob is designed for it. The smaller sizes are for computers it does not fit:
+2. **Choose a size.** **Qwen3 4B is the recommended model**; Qwen3 8B is more accurate, but larger and slower:
 
    | Size | Ollama tag | Download | Memory | Quality |
    |---|---|---|---|---|
-   | 8B · 4-bit | `qwen3:8b` | 5.2 GB | 10 GB+ | **Recommended** |
-   | 8B · 8-bit | `qwen3:8b-q8_0` | 8.9 GB | 16 GB+ | The same model, slightly more precise |
-   | 4B · 4-bit | `qwen3:4b-instruct` | 2.5 GB | 6 GB+ | Speed first; more mistakes when it compares a job with your experience |
+   | 4B · 4-bit | `qwen3:4b-instruct` | 2.5 GB | 6 GB+ | **Recommended.** More efficient, faster to download |
+   | 8B · 4-bit | `qwen3:8b` | 5.2 GB | 10 GB+ | More accurate, larger, needs more memory |
+   | 8B · 8-bit | `qwen3:8b-q8_0` | 8.9 GB | 16 GB+ | 8B, slightly more precise |
    | 1.7B · 4-bit | `qwen3:1.7b` | 1.4 GB | any | For older computers; still private and free |
 
    The program suggests a size by the memory this computer has, and says so when other programs hold too much of it at the moment.
@@ -150,7 +170,7 @@ Commands that use the model (runs, `resume import`, `style build`, `models --che
 
 ### Use a model you already have
 
-> **Quality is not guaranteed with other models.** You can use any local model, but AccurateJob is designed for Qwen3 8B. With another one, scores, checks and writing may be worse, so read every draft with extra care.
+> **Quality is not guaranteed with other models.** You can use any local model, but AccurateJob is designed for Qwen3 4B and 8B. With another one, scores, checks and writing may be worse, so read every draft with extra care.
 
 **Detect** (or `accuratejob setup-model` with no options) lists the models in Ollama and in other local model programs on their usual ports: LM Studio (1234), llama.cpp's `llama-server` (8080), Jan (1337) and vLLM (8000). Click **Use this**, or name it on the command line:
 
@@ -189,7 +209,7 @@ You can name other models in the same place (`--model`, `--strong-model`). Only 
 
 ### Choose a profile
 
-Choose a profile on the **Pipeline & runs** page, set `active_model_profile` in the settings, or put `--profile` before a command: `accuratejob --profile local run`.
+Choose a profile under **Options** on the dashboard, set `active_model_profile` in the settings, or put `--profile` before a command: `accuratejob --profile local run`.
 
 ## How it works
 

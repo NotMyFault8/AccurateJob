@@ -2,6 +2,38 @@
 
 English · [简体中文](CHANGELOG.zh-CN.md)
 
+## 0.2.0 (2026-12-27)
+
+### Upgrading
+
+- Qwen3 4B is the default model now. If you use `qwen3:8b` in Ollama and never chose it under **System → Local model**, choose it there once; a choice you made stays.
+
+### Added
+
+- **AI model in the macOS app:** one click downloads Qwen3 4B or 8B, checks the file and tests the model. It goes on after a broken connection and works offline afterwards. Ollama and the terminal aren't needed; those who use Ollama, LM Studio or another program can go on doing so, under **Advanced**.
+
+### Changed
+
+- **Recommended model:** Qwen3 4B, for its smaller download and higher speed. Qwen3 8B is the more accurate choice.
+
+- **Dashboard:** the first page has one main action, **Start matching**, with the best matches below it. Progress shows in the same place. Run options and the search terms open from buttons.
+- **Analysis:** the dashboard and each job page show small charts: how scores are spread, which skills you have, what a score is made of, and how far applications got. Press a chart to read the numbers, jobs and skills behind it. A chart without data isn't shown.
+- **First start:** a few steps lead to the first run: the AI model (in the macOS app), upload, check, start matching.
+- **Menu:** a quiet column along the left edge that you can hide. The four sections open one at a time, and your own materials are at the bottom under your name. Appearance and workspace moved into the ⚙ menu.
+- **Light theme:** plain white with thin lines and one blue, without the coloured background. The dark theme keeps its look.
+- **Writing:** letters, answers and writing samples are edited in a normal reading font with more room. Only settings, code and logs keep a fixed-width font.
+- **Job page:** materials come first. The score's reasons open from the charts at the top; the posting, the record of steps and the raw details have tabs of their own, and what to check before you apply stays next to them.
+- **Less text:** explanations are gone or much shorter on every page, and settings, rules and logs stay closed until you open them.
+
+### Known limits
+
+- The built-in model comes with the macOS app only, for Apple silicon. On Linux and from the source, use Ollama, LM Studio or another program, or build the same program with `scripts/build_llama.py`.
+- Qwen3 4B makes more mistakes than 8B when it compares a job with your experience. In one small comparison it missed the degree in the sample profile and took a line about SQL reports for Snowflake experience. The program's own rules check every sentence with either model.
+- The model files come from Hugging Face or ModelScope. Where both are blocked, only Ollama or another program helps.
+- A job whose materials were prepared before the AI model was ready keeps them, with a score from rules. Jobs that were only scored are scored again on the next run. Let the download finish before you start matching.
+- The macOS app is not notarized by Apple, so macOS blocks its first start until you allow it.
+- What is listed [for 0.1.0](#known-limits-1) still holds.
+
 ## 0.1.0 (2026-12-27)
 
 The first public release. "Changed" and "Removed" compare it with the version on `main` before pull request 3, for people who used that.
