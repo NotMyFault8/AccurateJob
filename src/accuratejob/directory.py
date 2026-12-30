@@ -23,7 +23,7 @@ from urllib.parse import urlsplit
 from .ats import SITES, Board, board_from_url, workday_site
 from .identity import is_job_site
 
-FILE = Path(__file__).with_name("companies.json")
+FILE = Path(__file__).parent / "reference/companies.json"
 SIZES = ("large", "medium", "small")
 # Column names in lists other people (or agents) collect → ours. "region" there is where the company is, not Lever's EU region
 _NAMES = {"name": "company", "公司名": "company", "公司": "company", "规模": "size", "官网招聘页url": "careers", "官网招聘页": "careers",

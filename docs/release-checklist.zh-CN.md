@@ -7,7 +7,7 @@
 ## 合并之前
 
 - [ ] 最后一个提交经过独立复核，意见已修好，或已列入[已知限制](release-notes.zh-CN.md)
-- [ ] `PYTHONPATH=src:tests python tests/benchmark.py` 报告没有虚假句子进入文件，误淘汰不超过 2%
+- [ ] `PYTHONPATH=src:tests:tests/reviews python tests/frozen_benchmark/benchmark.py` 报告没有虚假句子进入文件，误淘汰不超过 2%
 - [ ] 该提交的 Linux 测试、macOS 测试和 macOS 应用构建都是绿的
 
 ## 合并

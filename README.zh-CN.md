@@ -318,7 +318,7 @@ App 自带运行模型的程序（[llama.cpp](https://github.com/ggml-org/llama.
 .venv/bin/python -m pytest -q
 ```
 
-测试不联网，也不调用模型。每个 PR 和 `main` 的每次改动，GitHub Actions 都会按 `uv.lock` 里的确切版本在 Linux 和 macOS 上运行测试，其他分支可手动启动（`uv sync --locked --extra dev --extra ui --extra cloud` 安装同一组依赖，Linux 上还有 `--extra optimize`）。改了 `pyproject.toml` 里的依赖后，运行 `uv lock`。代码地图和约定见 [AGENTS.zh-CN.md](AGENTS.zh-CN.md)。
+测试不联网，也不调用模型。每个 PR 和 `main` 的每次改动，GitHub Actions 都会按 `uv.lock` 里的确切版本在 Linux 和 macOS 上运行测试，其他分支可手动启动（`uv sync --locked --extra dev --extra ui --extra cloud` 安装同一组依赖，Linux 上还有 `--extra optimize`）。另有一个不用模型的检查守住文件位置和导入关系：`python scripts/check_boundaries.py`（见[路径边界](docs/path-boundaries.zh-CN.md)）。改了 `pyproject.toml` 里的依赖后，运行 `uv lock`。代码地图和约定见 [AGENTS.zh-CN.md](AGENTS.zh-CN.md)。
 
 ```
 config/             设置
@@ -329,6 +329,7 @@ docs/                全部联网行为、发布说明、截图
 scripts/            样例运行、构建和检查 macOS App、夜间定时
 reports/            演示数据的样例输出
 tests/              测试，不联网、不调用模型
+boundaries.toml     哪类文件放哪里，各部分可以导入什么
 ```
 
 ## 许可证

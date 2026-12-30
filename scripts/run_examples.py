@@ -4,7 +4,8 @@
 
 - Profile: the fictional Alex Demo (samples/demo_data). After filling in data/*.yaml, add --config config/settings.yaml to use your own
 - Each run writes to its own folder output/examples/<time>/ (database, Bronze and queue included), never the main database
-- The summary always goes to reports/examples/REPORT.md and report.json (overwriting the last one), where agents can read it
+- The summary of a demo run goes to reports/examples/REPORT.md and report.json (overwriting the last one), where agents can read it.
+  With your own profile it stays in the folder of the run: reports/ is in Git
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ def main() -> None:
     ap.add_argument("--jobs", default="samples/jobs.json")
     ap.add_argument("--config", default="samples/demo_settings.yaml")
     ap.add_argument("--profile", default="baseline", help="model profile, or baseline (no model)")
-    ap.add_argument("--report-dir", default="reports/examples")
+    ap.add_argument("--report-dir", help="default: reports/examples for the demo; your own run is only kept in its folder")
     args = ap.parse_args()
 
     stamp = datetime.now().strftime("%Y%m%dT%H%M%S")
@@ -57,13 +58,18 @@ def main() -> None:
     summary = run(settings, sample=ROOT / args.jobs, offline=baseline)
     seconds = round(time.time() - t0, 1)
     report = collect(settings, summary, args, seconds, stamp)
-    out = ROOT / args.report_dir
+    out = ROOT / (args.report_dir or ("reports/examples" if is_demo(settings) else run_dir))
     out.mkdir(parents=True, exist_ok=True)
     (out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2, default=str).replace(f"{ROOT}/", ""), encoding="utf-8")
     (out / "REPORT.md").write_text(render(report).replace(f"{ROOT}/", ""), encoding="utf-8")
-    shutil.copy(out / "REPORT.md", run_dir / "REPORT.md")
-    shutil.copy(out / "report.json", run_dir / "report.json")
+    for name in ("REPORT.md", "report.json"):
+        if out.resolve() != run_dir.resolve():
+            shutil.copy(out / name, run_dir / name)
     print(f"\nReport: {out / 'REPORT.md'}\nMachine-readable: {out / 'report.json'}\nRun folder: {run_dir}")
+
+
+def is_demo(settings) -> bool:
+    return settings.data_dir.resolve() == ROOT / "samples/demo_data"
 
 
 def collect(settings, summary, args, seconds, stamp) -> dict:
@@ -101,7 +107,7 @@ def collect(settings, summary, args, seconds, stamp) -> dict:
     keep = {k: v for k, v in summary.items() if k not in ("merged", "possible_duplicates", "stale")}
     return {"generated": datetime.now().isoformat(timespec="seconds"), "run_id": stamp, "profile": args.profile,
             "config": args.config, "jobs_file": args.jobs, "seconds": seconds, "summary": keep,
-            "persona": "Alex Demo (fictional demo persona, not the user)" if "demo" in args.config else "data/*.yaml",
+            "persona": "Alex Demo (fictional demo persona, not the user)" if is_demo(settings) else "data/*.yaml",
             "jobs": jobs}
 
 

@@ -7,7 +7,7 @@ What is left to do between the finished pull request and a published version, in
 ## Before the merge
 
 - [ ] An independent review of the last commit is done, and its findings are fixed or listed under [known limits](release-notes.md)
-- [ ] `PYTHONPATH=src:tests python tests/benchmark.py` reports no false sentence in a file and at most 2% wrongly dropped jobs
+- [ ] `PYTHONPATH=src:tests:tests/reviews python tests/frozen_benchmark/benchmark.py` reports no false sentence in a file and at most 2% wrongly dropped jobs
 - [ ] The Linux tests, the macOS tests and the macOS app build are green on that commit
 
 ## Merge

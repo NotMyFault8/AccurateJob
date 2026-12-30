@@ -447,8 +447,8 @@ def test_a_thread_that_is_stopped_while_it_reads_the_rules_leaves_them_free():
 
 # ---------------------------------------------------------------- P1-6: the directory from its sources
 def test_the_career_sites_of_the_directory_have_a_source_of_their_own(tmp_path):
-    """The collected list calls these 26 "other"; docs/directory-sites.csv says which site is read, and how."""
-    source = Path(__file__).parents[1] / "docs" / "directory-sites.csv"
+    """The collected list calls these 26 "other"; reference/directory-sites.csv says which site is read, and how."""
+    source = directory.FILE.with_name("directory-sites.csv")
     want = [e for e in directory.load() if e["ats"] in ats.SITES]
     out = directory.merge(directory.read_rows(source), tmp_path / "c.json", approved=want)
     assert out["ready"] and not out["differences"] and not out["problems"] and directory.load(tmp_path / "c.json") == want and len(want) == 26

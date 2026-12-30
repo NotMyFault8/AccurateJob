@@ -16,6 +16,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lint:                                       # the same files always give the same answer: no model is asked
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python scripts/check_boundaries.py      # boundaries.toml: where files belong and what each part may import
+      - run: pip install uv
+      - run: uv lock --check
+      - run: uv sync --locked --extra dev
+      - run: uv run --no-sync ruff check src scripts optimize tests
+
   test:
     strategy:
       fail-fast: false
@@ -31,5 +45,6 @@ jobs:
       - run: pip install uv
       # the tests of the optional tuning (optimize/) need dspy; once is enough
       - run: uv sync --locked --extra dev --extra ui --extra cloud ${{ runner.os == 'Linux' && '--extra optimize' || '' }}
-      - run: uv run --no-sync ruff check src scripts optimize tests
       - run: uv run --no-sync python -m pytest -q -rs
+      - name: The tests left the project as it was
+        run: git status --porcelain && test -z "$(git status --porcelain)"
